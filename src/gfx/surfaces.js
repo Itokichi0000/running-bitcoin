@@ -60,7 +60,8 @@ const OUT_N = /* glsl */`uniform sampler2D tS1, tN; uniform float uLod; out vec4
 void main(){ vec4 n=textureLod(tN,vUv,uLod); float r=textureLod(tS1,vUv,uLod).r;
   float var=max(n.z-dot(n.xy,n.xy),0.); float a=r*r; r=sqrt(sqrt(clamp(a*a+min(var*1.4,.2),0.,1.))); o=vec4(n.xy*.5+.5, r, n.w); }`;
 
-export async function bakeSurfaces(renderer, size = 512) {
+// two steps: the constructor-like part makes the shaders (main.js hands them to the driver at once), bake() draws
+export function bakeSurfaces(renderer, size = 512) {
   const T = THREE, half = { type: T.HalfFloatType, format: T.RGBAFormat, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, generateMipmaps: true, depthBuffer: false, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping };
   const opt = { type: T.UnsignedByteType, format: T.RGBAFormat, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, generateMipmaps: false, depthBuffer: false };
   const mk = () => { const t = new T.WebGLArrayRenderTarget(size, size, NUM_SURF_LAYERS, opt); t.texture.wrapS = t.texture.wrapT = T.RepeatWrapping; t.texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); return t; };
@@ -72,8 +73,7 @@ export async function bakeSurfaces(renderer, size = 512) {
   const mA = fsMaterial(OUT_A, { uId, uLod, uHmin: v(0), uHmax: v(1), uPaint: v(0), tS0: v(s0), tS1: v(s1) });
   const mN = fsMaterial(OUT_N, { uLod, tS1: v(s1), tN: v(nrm.texture) });
   const all = [mNoise, ...mMat, mNrm, mA, mN];
-  if (renderer.extensions.has('KHR_parallel_shader_compile')) { const sc = new T.Scene(), geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(new Float32Array(9), 3)); for (const m of all) sc.add(new T.Mesh(geo, m)); await renderer.compileAsync(sc, new T.Camera()); geo.dispose(); }   // compile in parallel
-  fsPass(renderer, mNoise, noise);
+  const bake = () => { fsPass(renderer, mNoise, noise);
   // allocate every mip level of both arrays once (contents are overwritten below)
   A.texture.generateMipmaps = N.texture.generateMipmaps = true; fsPass(renderer, mA, A, 0); fsPass(renderer, mN, N, 0); A.texture.generateMipmaps = N.texture.generateMipmaps = false;
   const levels = Math.log2(size) + 1;
@@ -85,5 +85,6 @@ export async function bakeSurfaces(renderer, size = 512) {
   }
   renderer.setRenderTarget(null); for (const m of all) m.dispose(); for (const t of [noise, src, nrm]) t.dispose();
   A.viewport.set(0, 0, size, size); N.viewport.set(0, 0, size, size);
-  G.uSurfA.value = A.texture; G.uSurfN.value = N.texture;
+  G.uSurfA.value = A.texture; G.uSurfN.value = N.texture; };
+  return { materials: all, bake };
 }

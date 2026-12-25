@@ -35,35 +35,43 @@ registerSign('tr-bul', 576, 96, (c, w, h) => LINES.forEach((l, i) => { const x =
   else { c.font = '800 62px Inter'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(l.glyph, x, 52); } c.restore(); }));
 registerSign('tr-dig', 320, 44, (c, w, h) => { c.fillStyle = '#cfcbbd'; c.fillRect(0, 0, w, h); c.fillStyle = '#14130f'; c.font = '600 38px Oswald'; c.textAlign = 'center'; c.textBaseline = 'middle'; for (let i = 0; i < 10; i++) c.fillText(String(i), i * 32 + 16, 24); });
 
-// --- passengers: 12 half figures, each 0.7 x 1.4 m --------------------------
-const SKINS = ['#f0c4a0', '#d9a077', '#b97a52', '#8a5636', '#5f3a25', '#e8b48c'], HAIR = ['#1b1512', '#2c1e16', '#4a2f1c', '#7a5230', '#b58a4e', '#8c8781', '#120f10'];
-const COATS = ['#2f6f9e', '#c43a2e', '#e8e2d4', '#2c8a58', '#2b2f3c', '#d99a2b', '#6b4a8c', '#4b5560', '#a8543a', '#dfe6ea', '#1f2a44', '#8c9a5a'];
+// --- passengers: 12 half figures, each 0.7 x 1.4 m: 0-4 seen from behind, 5-7 seated, facing us, 8-11 standing, one hand up at the pole --------------------------
+// Natural proportions (160 px = 1 m): head 15 x 23 cm, sloping shoulders 42 cm wide, arms that hang free of the waist. Dark winter clothes; the light comes from the ceiling.
+const SKINS = ['#d9ab86', '#c08c66', '#9a6646', '#6e452c', '#4a2d1e', '#cf9c78'], HAIR = ['#15110f', '#1f1712', '#33231a', '#533a26', '#7d6240', '#6d6964', '#0f0e0d'];
+const COATS = ['#23262e', '#3b3531', '#2c3a48', '#4d463c', '#1d2129', '#5a5650', '#3a2f3a', '#31403a', '#6e675a', '#5b322c', '#26334a', '#454b52'];
 function person(c, W, H, i, r, opt = {}) {
-  const k = W / 112, cx = W / 2 + r.range(-4, 4) * k, coat = opt.coat || COATS[i % COATS.length], skin = opt.skin || r.pick(SKINS), hair = opt.hair || r.pick(HAIR), back = opt.back ?? r.chance(.35), hy = r.range(34, 44) * k, sh = r.range(31, 37) * k;
-  c.save(); c.lineJoin = 'round';
-  const shade = (x0, x1, y0, y1) => { const g = c.createLinearGradient(x0, 0, x1, 0); g.addColorStop(0, 'rgba(0,0,0,.5)'); g.addColorStop(.3, 'rgba(0,0,0,.05)'); g.addColorStop(.62, 'rgba(255,255,255,.1)'); g.addColorStop(1, 'rgba(0,0,0,.45)'); c.fillStyle = g; c.fillRect(x0, y0, x1 - x0, y1 - y0); };
-  // torso
-  const ty = hy + 25 * k; c.save(); c.beginPath(); c.moveTo(cx - 9 * k, ty); c.bezierCurveTo(cx - sh * .7, ty + 5 * k, cx - sh, ty + 10 * k, cx - sh - 3 * k, ty + 34 * k); c.lineTo(cx - sh - 5 * k, H); c.lineTo(cx + sh + 5 * k, H); c.lineTo(cx + sh + 3 * k, ty + 34 * k); c.bezierCurveTo(cx + sh, ty + 10 * k, cx + sh * .7, ty + 5 * k, cx + 9 * k, ty); c.closePath(); c.clip();
-  c.fillStyle = coat; c.fillRect(0, 0, W, H); if (!back) { c.fillStyle = r.pick(['#f2f0ea', '#2a2a2e', '#9fb4c4', '#d8cdb8']); c.beginPath(); c.moveTo(cx - 9 * k, ty - 2 * k); c.lineTo(cx + 9 * k, ty - 2 * k); c.lineTo(cx, ty + r.range(28, 80) * k); c.fill(); }
-  // sleeves + folds
-  c.strokeStyle = 'rgba(0,0,0,.4)'; c.lineWidth = 2.4 * k; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(cx + s * (sh - 9 * k), ty + 30 * k); c.lineTo(cx + s * (sh - 8 * k), H); c.stroke(); }
-  c.strokeStyle = 'rgba(0,0,0,.14)'; for (let q = 0; q < 7; q++) { c.beginPath(); const y = ty + r.range(30, 160) * k; c.moveTo(cx - sh * r(), y); c.lineTo(cx + sh * r(), y + r.range(-14, 14) * k); c.stroke(); }
-  shade(cx - sh - 5 * k, cx + sh + 5 * k, 0, H); const g = c.createLinearGradient(0, ty, 0, H); g.addColorStop(0, 'rgba(255,255,255,.24)'); g.addColorStop(.18, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,.6)'); c.fillStyle = g; c.fillRect(0, 0, W, H); c.restore();
-  if (!opt.plain && r.chance(.4)) { c.strokeStyle = r.pick(['#1c1c1f', '#5a3a22', '#c7a65a']); c.lineWidth = 5 * k; c.beginPath(); c.moveTo(cx - sh * .75, ty + 8 * k); c.lineTo(cx + sh * .8, ty + 95 * k); c.stroke(); }
-  // neck + head
-  c.fillStyle = skin; c.fillRect(cx - 7 * k, hy + 8 * k, 14 * k, 20 * k); c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(cx - 7 * k, hy + 13 * k, 14 * k, 9 * k);
-  c.fillStyle = skin; c.beginPath(); c.ellipse(cx, hy, 14.5 * k, 19 * k, 0, 0, 7); c.fill();
-  c.fillStyle = hair; c.beginPath(); if (back) c.ellipse(cx, hy - 2 * k, 16 * k, 19 * k, 0, 0, 7); else { c.ellipse(cx, hy - 5 * k, 16 * k, 17 * k, 0, Math.PI, 0); c.lineTo(cx + 13 * k, hy - 5 * k); c.quadraticCurveTo(cx, hy - 14 * k, cx - 13 * k, hy - 5 * k); } c.fill();
-  if (!opt.plain && r.chance(.35)) { c.fillStyle = hair; c.beginPath(); c.ellipse(cx - 14 * k, hy + 6 * k, 5 * k, 17 * k, .1, 0, 7); c.ellipse(cx + 14 * k, hy + 6 * k, 5 * k, 17 * k, -.1, 0, 7); c.fill(); }
-  if (!back) { c.fillStyle = 'rgba(20,10,5,.7)'; c.fillRect(cx - 8 * k, hy - 2 * k, 5 * k, 2.4 * k); c.fillRect(cx + 3 * k, hy - 2 * k, 5 * k, 2.4 * k); c.fillStyle = 'rgba(90,30,20,.45)'; c.fillRect(cx - 4 * k, hy + 9 * k, 8 * k, 2 * k); }
-  const hg = c.createLinearGradient(cx - 16 * k, 0, cx + 16 * k, 0); hg.addColorStop(0, 'rgba(0,0,0,.45)'); hg.addColorStop(.45, 'rgba(0,0,0,0)'); hg.addColorStop(1, 'rgba(0,0,0,.3)'); c.globalCompositeOperation = 'source-atop'; c.fillStyle = hg; c.fillRect(cx - 17 * k, hy - 22 * k, 34 * k, 44 * k); c.globalCompositeOperation = 'source-over';
-  if (opt.cap) { c.fillStyle = opt.cap; c.beginPath(); c.ellipse(cx, hy - 9 * k, 17 * k, 11 * k, 0, Math.PI, 0); c.fill(); c.fillRect(cx - 18 * k, hy - 11 * k, 36 * k, 5 * k); }
-  else if (r.chance(.25)) { c.strokeStyle = r.pick(['#111', '#f7931a', '#ddd']); c.lineWidth = 4 * k; c.beginPath(); c.arc(cx, hy - 2 * k, 18 * k, Math.PI * 1.05, Math.PI * 1.95); c.stroke(); c.fillStyle = c.strokeStyle; c.fillRect(cx - 20 * k, hy - 4 * k, 6 * k, 12 * k); c.fillRect(cx + 14 * k, hy - 4 * k, 6 * k, 12 * k); }
-  if (opt.arm ?? i % 3 === 0) { c.strokeStyle = coat; c.lineWidth = 15 * k; c.lineCap = 'round'; c.beginPath(); c.moveTo(cx + sh - 3 * k, ty + 16 * k); c.lineTo(cx + sh + 10 * k, ty - 26 * k); c.stroke(); c.strokeStyle = 'rgba(0,0,0,.25)'; c.lineWidth = 6 * k; c.stroke(); c.strokeStyle = skin; c.lineWidth = 9 * k; c.beginPath(); c.moveTo(cx + sh + 10 * k, ty - 30 * k); c.lineTo(cx + sh + 11 * k, ty - 42 * k); c.stroke(); }
+  const k = W / 112, cx = W / 2 + r.range(-3, 3) * k, coat = opt.coat || COATS[i % COATS.length], skin = opt.skin || r.pick(SKINS), hair = opt.hair || r.pick(HAIR), back = opt.back ?? i < 5, hy = r.range(27, 33) * k, sh = r.range(30, 35) * k, turn = back ? 0 : r.range(-3.5, 3.5) * k, up = opt.arm ?? i > 7, side = r.sign();
+  c.save(); c.lineJoin = 'round'; c.lineCap = 'round'; const ty = hy + 17 * k, tilt = r.range(-1.5, 1.5) * k;      // ty: base of the neck
+  const limb = (pts, w, col) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(...pts[0]); for (let q = 1; q < pts.length; q++) c.lineTo(...pts[q]); c.stroke(); };
+  // hanging arms first, they sit behind the chest; the gap to the waist is what makes it a body
+  for (const s of [-1, 1]) if (!(up && s === side)) { const e = [cx + s * (sh + r.range(1, 5) * k), ty + 86 * k], hnd = [cx + s * (sh - r.range(4, 14) * k), ty + 138 * k]; limb([[cx + s * (sh - 7 * k), ty + 25 * k], e, hnd], 14 * k, coat); limb([[cx + s * (sh - 7 * k), ty + 25 * k], e, hnd], 14 * k, 'rgba(0,0,0,.28)'); }
+  // trunk: trapezius slope, deltoids, chest, waist
+  c.beginPath(); c.moveTo(cx - 6 * k, ty - 4 * k); c.bezierCurveTo(cx - 10 * k, ty + 5 * k, cx - sh * .6, ty + 7 * k, cx - sh + 3 * k, ty + 14 * k); c.quadraticCurveTo(cx - sh - 2 * k, ty + 19 * k, cx - sh, ty + 36 * k); c.bezierCurveTo(cx - sh + 7 * k, ty + 60 * k, cx - sh + 11 * k, ty + 84 * k, cx - sh + 8 * k, H);
+  c.lineTo(cx + sh - 8 * k, H); c.bezierCurveTo(cx + sh - 11 * k, ty + 84 * k, cx + sh - 7 * k, ty + 60 * k, cx + sh, ty + 36 * k); c.quadraticCurveTo(cx + sh + 2 * k, ty + 19 * k, cx + sh - 3 * k, ty + 14 * k); c.bezierCurveTo(cx + sh * .6, ty + 7 * k, cx + 10 * k, ty + 5 * k, cx + 6 * k, ty - 4 * k); c.closePath(); c.fillStyle = coat; c.fill(); c.save(); c.clip();
+  if (!back) { c.fillStyle = r.pick(['#8d8a82', '#1a1b1f', '#4b5a68', '#6d6455']); c.beginPath(); c.moveTo(cx - 7 * k + turn, ty - 3 * k); c.lineTo(cx + 7 * k + turn, ty - 3 * k); c.lineTo(cx + turn, ty + r.range(26, 62) * k); c.fill(); c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineWidth = 2 * k; c.beginPath(); c.moveTo(cx + turn, ty + 40 * k); c.lineTo(cx + turn, H); c.stroke(); }
+  else { c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 1.6 * k; c.beginPath(); c.moveTo(cx, ty + 14 * k); c.lineTo(cx + tilt, H); c.stroke(); }
+  c.strokeStyle = 'rgba(0,0,0,.20)'; c.lineWidth = 2.2 * k; for (let q = 0; q < 6; q++) { const y = ty + r.range(30, 150) * k; c.beginPath(); c.moveTo(cx - sh * r(), y); c.quadraticCurveTo(cx, y + r.range(2, 12) * k, cx + sh * r(), y + r.range(-10, 10) * k); c.stroke(); }
+  let g = c.createLinearGradient(cx - sh, 0, cx + sh, 0); g.addColorStop(0, 'rgba(0,0,0,.55)'); g.addColorStop(.3, 'rgba(0,0,0,.05)'); g.addColorStop(.6, 'rgba(255,240,215,.07)'); g.addColorStop(1, 'rgba(0,0,0,.5)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  g = c.createLinearGradient(0, ty, 0, H); g.addColorStop(0, 'rgba(255,236,205,.30)'); g.addColorStop(.10, 'rgba(255,236,205,.10)'); g.addColorStop(.25, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.72)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  if (!opt.plain && r.chance(.45)) { limb([[cx - sh * .62, ty + 6 * k], [cx + (back ? -sh * .5 : sh * .7), ty + 100 * k]], 5 * k, r.pick(['#0f0f11', '#3a2a1c'])); if (back && r.chance(.6)) { c.fillStyle = r.pick(['#17191d', '#2b2a27', '#27303a']); c.beginPath(); c.roundRect(cx - 21 * k, ty + 22 * k, 42 * k, 68 * k, 9 * k); c.fill(); c.strokeStyle = 'rgba(255,255,255,.10)'; c.lineWidth = 1.5 * k; c.stroke(); } }
+  c.restore();
+  // neck, head (a little turned), ears, hair
+  const hx = cx + turn * .6 + tilt; c.fillStyle = skin; c.beginPath(); c.moveTo(cx - 6 * k, ty + 3 * k); c.lineTo(hx - 6 * k, hy + 4 * k); c.lineTo(hx + 6 * k, hy + 4 * k); c.lineTo(cx + 6 * k, ty + 3 * k); c.fill(); c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect(cx - 8 * k, hy + 9 * k, 16 * k, 10 * k);
+  if (r.chance(.35) && !opt.plain) { c.fillStyle = r.pick(['#5a2f28', '#6f695c', '#22262c', '#3f4c56']); c.beginPath(); c.ellipse(cx, ty + 2 * k, 12 * k, 6.5 * k, 0, 0, 7); c.fill(); }       // scarf
+  c.fillStyle = skin; c.beginPath(); c.ellipse(hx, hy, 11.2 * k, 16 * k, 0, 0, 7); c.fill(); if (!back) { c.beginPath(); c.ellipse(hx, hy + 8 * k, 7.5 * k, 9 * k, 0, 0, 7); c.fill(); } for (const s of [-1, 1]) { c.beginPath(); c.ellipse(hx + s * 11.5 * k, hy + 2 * k, 2.2 * k, 4 * k, 0, 0, 7); c.fill(); }
+  const long = r.chance(.4) && !opt.plain; c.fillStyle = hair; c.beginPath();
+  if (back) { c.ellipse(hx, hy - 2.5 * k, 12.6 * k, 15.5 * k, 0, 0, 7); c.fill(); if (long) { c.beginPath(); c.moveTo(hx - 12.5 * k, hy - 2 * k); c.quadraticCurveTo(hx - 15 * k, hy + 20 * k, hx - 10 * k, hy + 34 * k); c.quadraticCurveTo(hx, hy + 38 * k, hx + 10 * k, hy + 34 * k); c.quadraticCurveTo(hx + 15 * k, hy + 20 * k, hx + 12.5 * k, hy - 2 * k); c.fill(); } }
+  else { c.moveTo(hx - 12.3 * k, hy + 1 * k); c.bezierCurveTo(hx - 14 * k, hy - 22 * k, hx + 14 * k, hy - 22 * k, hx + 12.3 * k, hy + 1 * k); c.quadraticCurveTo(hx + 10 * k, hy - 7 * k, hx + turn, hy - 9 * k); c.quadraticCurveTo(hx - 10 * k, hy - 7 * k, hx - 12.3 * k, hy + 1 * k); c.fill(); if (long) for (const s of [-1, 1]) { c.beginPath(); c.moveTo(hx + s * 9 * k, hy - 9 * k); c.quadraticCurveTo(hx + s * 16 * k, hy + 6 * k, hx + s * 13 * k, hy + 30 * k); c.lineTo(hx + s * 7 * k, hy + 26 * k); c.quadraticCurveTo(hx + s * 11 * k, hy + 6 * k, hx + s * 9 * k, hy - 9 * k); c.fill(); }
+    c.fillStyle = 'rgba(15,8,4,.55)'; for (const s of [-1, 1]) c.fillRect(hx + turn + s * 4.3 * k - 2 * k, hy + .5 * k, 4 * k, 1.8 * k); c.fillStyle = 'rgba(20,8,4,.28)'; c.fillRect(hx + turn - 1.2 * k, hy + 3 * k, 2.6 * k, 5 * k); c.fillRect(hx + turn - 3.5 * k, hy + 10.5 * k, 7 * k, 1.6 * k); }
+  // the light from above: bright crown, dark jaw
+  c.globalCompositeOperation = 'source-atop'; g = c.createLinearGradient(0, hy - 18 * k, 0, hy + 18 * k); g.addColorStop(0, 'rgba(255,232,200,.26)'); g.addColorStop(.3, 'rgba(255,232,200,.05)'); g.addColorStop(1, 'rgba(0,0,0,.5)'); c.fillStyle = g; c.fillRect(hx - 18 * k, hy - 22 * k, 36 * k, 40 * k); c.globalCompositeOperation = 'source-over';
+  if (opt.cap || (!opt.plain && r.chance(.22))) { c.fillStyle = opt.cap || r.pick(['#1b1e24', '#4a2723', '#2e3a33', '#55504a']); c.beginPath(); c.moveTo(hx - 13 * k, hy - 5 * k); c.bezierCurveTo(hx - 14 * k, hy - 24 * k, hx + 14 * k, hy - 24 * k, hx + 13 * k, hy - 5 * k); c.closePath(); c.fill(); if (opt.cap) c.fillRect(hx - 14 * k, hy - 7 * k, 28 * k, 4 * k); else { c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(hx - 13 * k, hy - 9 * k, 26 * k, 5 * k); } }
+  if (up) { const s = side, S = [cx + s * (sh - 7 * k), ty + 22 * k], E = [cx + s * (sh + 9 * k), ty + 6 * k], N = [cx + s * (sh + 6 * k), hy - 20 * k]; limb([S, E, N], 12 * k, coat); limb([S, E], 12 * k, 'rgba(0,0,0,.25)'); limb([N, [N[0] - s * k, N[1] - 5 * k]], 8 * k, skin); }
+  else if (!back && !opt.plain) { limb([[cx - 12 * k, ty + 82 * k], [cx + 3 * k, ty + 70 * k]], 7 * k, skin); c.fillStyle = '#0c0d10'; c.fillRect(cx - 4 * k, ty + 52 * k, 11 * k, 20 * k); c.fillStyle = '#9fb7cc'; c.fillRect(cx - 2.5 * k, ty + 54 * k, 8 * k, 15 * k); }       // reading the phone
   c.restore();
 }
 registerSign('tr-pax', 1344, 224, (c, w, h) => { const r = makeRng(77); for (let i = 0; i < 12; i++) { c.save(); c.translate(i * 112, 0); c.beginPath(); c.rect(1, 0, 110, h); c.clip(); person(c, 112, 224, i, r); c.restore(); } });
-registerSign('tr-drv', 176, 240, (c, w, h) => { const r = makeRng(5); person(c, w, h, 2, r, { coat: '#e6dfcf', skin: '#d9a077', hair: '#2c1e16', cap: '#27303f', back: false, arm: false, plain: true }); });
+registerSign('tr-drv', 176, 240, (c, w, h) => { const r = makeRng(5); person(c, w, h, 2, r, { coat: '#b9b3a4', skin: '#c99672', hair: '#2c1e16', cap: '#27303f', back: false, arm: false, plain: true }); });
 // coin relief (far LOD): white = raised
 registerSign('tr-coin', 192, 192, (c, w) => { c.fillStyle = '#5a5a5a'; c.fillRect(0, 0, w, w); c.strokeStyle = '#fff'; c.lineWidth = 15; c.beginPath(); c.arc(w / 2, w / 2, w / 2 - 9, 0, 7); c.stroke(); c.filter = 'blur(1.5px)'; c.fillStyle = '#141414'; bitcoinB(c, w / 2 + 5, w / 2 + 6, 92); c.filter = 'none'; c.fillStyle = '#fff'; bitcoinB(c, w / 2, w / 2, 92); });
 
@@ -73,35 +81,37 @@ const PARS = /* glsl */`
 uniform vec4 uPax, uBul, uDig, uDrv, uCoinT, uLed[6];
 const vec3 LINE_C[6] = vec3[6](${LINES.map(l => lin(l.color)).join(',')});
 vec4 atl(vec4 r, vec2 p, vec2 dx, vec2 dy){ vec2 s = r.zw-r.xy; return textureGrad(uSignTex, r.xy+s*clamp(p,0.,1.), dx*s, dy*s); }
-// Lit interior of a car, traced in car space from the glass. Box |x|<1.42, floor 1.08, ceiling 3.4, z -17..-0.2
-vec4 paxPlane(float px, vec3 ro, vec3 rd, float t, float base, float seed, float dens, vec2 dx, vec2 dy, float dist){
+// Lit interior of a car, traced in car space from the glass. Box |x|<1.42, floor 1.08, ceiling 3.4, z -17..-0.2. We look down into it from another roof; true perspective would show
+// little but floor and coats, so the ray is flattened: heads, the far windows and the lamps come into view, like from a platform.
+// One row of people in the plane x = px: cells of .74 m, tiles w0 .. w0+wn-1 of the atlas, base = height of the lower edge
+vec4 paxPlane(float px, vec3 ro, vec3 rd, float t, float base, float seed, float dens, float w0, float wn, vec2 dx, vec2 dy, float dist){
   float tp = (px-ro.x)/(abs(rd.x)<1e-3 ? 1e-3 : rd.x); if (tp < 0. || tp > t) return vec4(0.);
-  vec3 h = ro+rd*tp; float q = h.z/.74+seed*13.; float c = floor(q); float r = hash12(vec2(c, seed*97.+px*3.));
-  float py = (h.y-base-.16*hash11(c*1.7+seed*31.))/1.4; if (r > dens || py > 1. || py < 0.) return vec4(0.);
-  float w = floor(hash12(vec2(c*3.1+px, seed*41.))*12.); float k = 1.+tp/dist;
+  vec3 h = ro+rd*tp; float q = h.z/.74+seed*13.; float c = floor(q); vec2 r = hash22(vec2(c, seed*97.+px*3.));
+  float py = (h.y-base-.15*(r.y-.5))/1.4; if (r.x > dens || py > .995 || py < 0.) return vec4(0.);
+  float w = w0+floor(hash12(vec2(c*3.1+px, seed*41.))*wn); float k = 1.+tp/dist;
   float fx = fract(q); if (hash11(c+seed)>.5) fx = 1.-fx;
   vec2 gx = vec2(dx.x/.74/12., dx.y/1.4)*k, gy = vec2(dy.x/.74/12., dy.y/1.4)*k;
-  return atl(uPax, vec2((w+clamp(fx,.02,.98))/12., py), gx, gy);
+  vec4 p = atl(uPax, vec2((w+clamp(fx,.02,.98))/12., py), gx, gy); p.rgb *= .40+1.1*smoothstep(1.4,2.4,h.y); return p;       // light falls from the ceiling
 }
 float winMask(float z){ z = -z; float a = step(4.25,z)*step(z,7.25)+step(9.95,z)*step(z,12.95)+step(.5,z)*step(z,1.7)+step(15.5,z)*step(z,16.7);
   float d = min(min(abs(z-3.),abs(z-8.6)),abs(z-14.2)); return a+step(.12,d)*step(d,.52); }
 vec3 carInterior(vec3 ro, vec3 rd, float seed, vec2 dx, vec2 dy, float dist){
+  rd = normalize(vec3(rd.x, rd.y*.34, rd.z)); float sx = ro.x > 0. ? 1. : -1.; float full = .40+.42*hash11(seed*57.3);        // how full the car is
   vec3 lo = vec3(-1.42,1.08,-17.), hi = vec3(1.42,3.4,-.2); vec3 q = vec3(abs(rd.x)<1e-4?1e-4:rd.x, abs(rd.y)<1e-4?1e-4:rd.y, abs(rd.z)<1e-4?1e-4:rd.z);
-  vec3 t3 = (mix(lo,hi,step(0.,q))-ro)/q; float t = min(t3.x,min(t3.y,t3.z)); vec3 h = ro+rd*t; vec3 c;
-  if (t == t3.y) c = rd.y > 0. ? vec3(.62,.62,.6)+vec3(7.,6.7,6.)*smoothstep(.13,.1,abs(abs(h.x)-.66))*step(.07,fract(h.z/1.6)) : vec3(.12,.12,.13);
-  else if (t == t3.x) { float y = h.y; c = vec3(.40,.385,.35);
-    float ad = step(2.98,y)*step(y,3.3)*step(.04,fract(h.z/1.1)); c = mix(c, .25+hash32(vec2(floor(h.z/1.1),seed*9.))*1.0, ad*.8);
-    float w = winMask(h.z)*step(1.95,y)*step(y,2.82); c = mix(c, vec3(.30,.32,.33), w*.85);
-    float seat = step(y,1.98)*(1.-step(min(min(abs(h.z+3.),abs(h.z+8.6)),abs(h.z+14.2)),.75)); c = mix(c, mix(vec3(.75,.3,.07),vec3(.62,.2,.05),step(.5,fract(h.z/.46)))*(.5+.5*smoothstep(1.5,1.98,y)), seat); }
-  else c = vec3(.5,.49,.46)*mix(1.,.5,step(abs(h.x),.4)*step(h.y,2.95));
-  // poles
-  c *= .35+.65*smoothstep(1.1,3.2,h.y);
-  float sx = ro.x > 0. ? 1. : -1.;
-  if (abs(ro.z+.0) > .35) { // three rows: seated on the far side, standing in the aisle, seated with their backs to us
-    vec4 p = paxPlane(-1.02*sx, ro, rd, t, 1.3, seed, .62, dx, dy, dist); c = mix(c, p.rgb*.95, p.a);
-    float tp = (.1*sx-ro.x)/q.x; vec3 hp = ro+rd*tp; if (tp>0. && tp<t) c = mix(c, vec3(1.5,1.5,1.45), smoothstep(.028,.018,abs(fract(hp.z/1.9)-.5)*1.9));
-    p = paxPlane(.05*sx, ro, rd, t, 1.62, seed+.31, .4, dx, dy, dist); c = mix(c, p.rgb*1.05, p.a);
-    p = paxPlane(.98*sx, ro, rd, t, 1.3, seed+.57, .58, dx, dy, dist); c = mix(c, p.rgb*.75, p.a); }
+  vec3 t3 = (mix(lo,hi,step(0.,q))-ro)/q; float t = min(t3.x,min(t3.y,t3.z)); vec3 h = ro+rd*t; vec3 c; float lamp = smoothstep(.55,.0,abs(fract(h.z/1.6)-.5)-.12);
+  if (t == t3.y) c = rd.y > 0. ? vec3(.21,.19,.155)+vec3(3.4,2.9,2.1)*smoothstep(.13,.1,abs(abs(h.x)-.66))*step(.07,fract(h.z/1.6)) : vec3(.050,.046,.040)+vec3(.085,.070,.048)*lamp*smoothstep(.9,.1,abs(h.x));
+  else if (t == t3.x) { float y = h.y; c = vec3(.062,.048,.032)*(.60+.55*lamp);                                      // (heights of the far wall are pressed together to fit the flattened view: seats, windows, lamp strip)
+    float w = winMask(h.z)*smoothstep(1.56,1.58,y)*smoothstep(2.10,2.08,y); c = mix(c, vec3(.034,.036,.040)*(.45+1.1*hash12(vec2(floor(h.z/.73),seed*31.)))*(.7+.6*smoothstep(1.56,2.08,y)), w);            // the far windows: a strip of evening street
+    c += vec3(1.3,.94,.52)*smoothstep(2.150,2.162,y)*smoothstep(2.206,2.194,y)*step(.05,fract(h.z/1.6));
+    float door = step(min(min(abs(h.z+3.),abs(h.z+8.6)),abs(h.z+14.2)),.75), seat = step(y,1.50)*(1.-door); c = mix(c, mix(vec3(.026,.023,.021),vec3(.062,.028,.014),step(.5,hash11(floor(seed*7.))))*(.8+.2*step(.06,fract(h.z/.46))), seat); }
+  else c = vec3(.058,.045,.030)*mix(1.,.35,step(abs(h.x),.4)*step(h.y,2.95));
+  c *= .55+.55*smoothstep(1.1,2.3,h.y);
+  // from far to near: people on the far bench, poles, people standing in the aisle, seat backs with the heads of those who sit with their backs to us
+  vec4 p = paxPlane(-1.0*sx, ro, rd, t, .80, seed, full*1.1, 5., 3., dx, dy, dist); c = mix(c, p.rgb*vec3(1.,.90,.76)*.80, p.a);
+  float tp = (.1*sx-ro.x)/q.x; vec3 hp = ro+rd*tp; if (tp>0. && tp<t) c = mix(c, vec3(.46,.42,.35)*(.5+.5*smoothstep(1.6,2.8,hp.y)), smoothstep(.024,.012,abs(fract(hp.z/1.9)-.5)*1.9)*.85);
+  p = paxPlane(.05*sx, ro, rd, t, 1.16, seed+.31, full*.70, 8., 4., dx, dy, dist); c = mix(c, p.rgb*vec3(1.,.91,.78)*.92, p.a);
+  p = paxPlane(1.02*sx, ro, rd, t, 1.06, seed+.57, full, 0., 5., dx, dy, dist); c = mix(c, p.rgb*vec3(1.,.92,.82)*.62, p.a);
+  tp = (1.18*sx-ro.x)/q.x; hp = ro+rd*tp; if (tp>0. && tp<t) { float dz = min(min(abs(hp.z+3.),abs(hp.z+8.6)),abs(hp.z+14.2)), f = abs(fract(hp.z/.49)-.5); c = mix(c, vec3(.020,.018,.017)+vec3(.05,.045,.035)*smoothstep(2.02,2.07,hp.y), smoothstep(2.085,2.07,hp.y+smoothstep(.40,.5,f)*.05)*step(.80,dz)); }
   return c;
 }
 // driver's cab seen through the windscreen (front face at z ~ 0)
@@ -119,6 +129,7 @@ vec3 cabInterior(vec3 ro, vec3 rd, float seed, vec2 dx, vec2 dy, float dist){
 // The whole roof sheet in car space: x across, u along the car (0 = near end). Everything is box filtered with the pixel footprint pw, so one shader serves all distances.
 // type 0 single ribs, two fan wells | 1 rib pairs, long narrow grilles | 2 single ribs, wide grille | 3 rib pairs, small vents, hatch | 4 fine ribs, hatches | 5 enamelled, rib pairs, grille
 const ROOF = /* glsl */`
+#define SUN_GAIN 1.1
 void roofSurf(inout Surf s, int t, float seed, vec3 V, vec3 Ng, vec3 dpx, vec3 dpy, float dist){
   float x = vOPos.x, u = -vOPos.z, a = abs(x), sx = x < 0. ? -1. : 1.; vec2 pw = max(vec2(abs(dpx.x)+abs(dpy.x), abs(dpx.z)+abs(dpy.z)), vec2(1e-4)); float py = max(abs(dpx.y)+abs(dpy.y), 1e-4);
   bool pairs = t == 1 || t == 3 || t == 5; float sh = smoothstep(1.10, 1.16, a);                 // sh: on the rounded shoulder
@@ -127,10 +138,12 @@ void roofSurf(inout Surf s, int t, float seed, vec3 V, vec3 Ng, vec3 dpx, vec3 d
   float st = vnoise(vec2(q.x*31., q.y*.28))*.55+vnoise(vec2(q.x*9., q.y*.16))*.45, cl = vnoise(q*vec2(1.3,.31)+3.)*.65+vnoise(q*vec2(3.1,.8)+17.)*.35; float dirt = smoothstep(.36,.86, st*.22+cl*.80);
   vec2 k = q*vec2(1.55,.42); float w0 = vnoise(k+5.); vec2 wv = vec2(vnoise(k+vec2(5.3,5.))-w0, vnoise(k+vec2(5.,5.3))-w0);
   vec3 N = normalize(mix(Ng,s.N,.22)+vec3(wv.x*.014+ph.x*.010, 0., wv.y*.010+ph.y*.008)*fade);
-  float gz = 1.-smoothstep(.12,.60,dot(V,Ng)); vec3 alb = mix(s.albedo, mix(vec3(.215,.295,.425), vec3(.41,.44,.49), gz), .86)*mix(1.08,.90,dirt)*(1.+.10*ph.z); float metal = mix(.90,.74,dirt), rough = s.rough*.18+.090+.085*dirt, coat = 0.;
-  if (t == 5) { vec3 h = hash32(vec2(floor(seed*91.),7.)); vec3 c = h.x < .4 ? vec3(.030,.058,.085) : h.x < .7 ? vec3(.030,.066,.052) : vec3(.105,.022,.018); float wn = smoothstep(.55,.85,cl*.7+st*.35); c = mix(c, vec3(dot(c,vec3(.4)))+.03, .35*wn); alb = mix(c, alb, sh); metal *= sh; rough = mix(.30+.16*wn, rough, sh); coat = (1.-sh)*(.75-.45*wn); }
+  float gz = 1.-smoothstep(.12,.60,dot(V,Ng)); vec3 alb = mix(s.albedo, mix(vec3(.600,.590,.630), vec3(.695,.675,.690), gz), .88)*mix(1.06,.88,dirt)*(1.+.10*ph.z); float metal = mix(.92,.78,dirt), rough = s.rough*.14+.082+.080*dirt, coat = 0.;
+  // the sheet bulges a little between two ribs and carries fine brush lines: what it mirrors, the sun above all, breaks into streaks along the car
+  float bay = pairs ? (a < .385 ? x/.77 : a < .82 ? (a-.6025)/.435*sx : 0.) : t == 4 ? fract(x/.16+.5)-.5 : fract(x/.26+.5)-.5; N = normalize(N+vec3((bay*.075+(st-.5)*.035*saturate(1.5-pw.x/.012))*saturate(1.6-pw.x/.09)*(1.-sh),0.,0.));
+  if (t == 5) { vec3 h = hash32(vec2(floor(seed*91.),7.)); vec3 c = h.x < .4 ? vec3(.058,.066,.080) : h.x < .7 ? vec3(.098,.092,.092) : vec3(.066,.060,.066); float wn = smoothstep(.55,.85,cl*.7+st*.35); c = mix(c, vec3(dot(c,vec3(.4)))+.03, .35*wn); alb = mix(c, alb, sh); metal *= sh; rough = mix(.30+.16*wn, rough, sh); coat = (1.-sh)*(.55-.35*wn); }
   // shoulders: coarser brushing, warm run-off stains
-  float stain = smoothstep(.46,.78, vnoise(vec2(u*.42+seed*60., sx*5.))*.62+vnoise(vec2(u*2.6, sx*9.+seed*9.))*.38)*smoothstep(1.0,1.30,a); alb = mix(alb, alb*.22+vec3(.062,.057,.050), sh*.92); alb *= mix(vec3(1.), vec3(.72,.56,.44), stain*.8); rough += .15*sh+.10*stain; metal *= 1.-.25*stain;
+  float stain = smoothstep(.46,.78, vnoise(vec2(u*.42+seed*60., sx*5.))*.62+vnoise(vec2(u*2.6, sx*9.+seed*9.))*.38)*smoothstep(1.0,1.30,a); alb = mix(alb, alb*.66+vec3(.030,.028,.026), sh*.92); alb *= mix(vec3(1.), vec3(.72,.56,.44), stain*.8); rough += .10*sh+.10*stain; metal *= 1.-.25*stain;
   float ao = 1., seam = 0.; vec3 add = vec3(0.);
   // --- where the ribs are interrupted, and what sits there
   float c0 = u < 8.6 ? 4.5 : 12.7, e = u-c0; vec2 gh = vec2(0.); float hole = 0.;
@@ -139,7 +152,7 @@ void roofSurf(inout Surf s, int t, float seed, vec3 V, vec3 Ng, vec3 dpx, vec3 d
   // --- ribs: d = signed distance to the nearest one, w = half width
   float w = .0078, d = 9.; if (t == 4) { d = (fract(x/.16)-.5)*.16; w = .0050; if (a > 1.05) d = 9.; } else if (!pairs) { d = (fract(x/.26)-.5)*.26; if (a > 1.05) d = 9.; } else { float p = a < .60 ? .385 : .82, o = a-p; d = (abs(o)-.033)*(o < 0. ? -1. : 1.)*sx; w = .0068; }
   if (hole > .5) d = 9.; { float g = a-1.085; if (abs(g) < .03) { d = g*sx; w = .010; } } d = abs(u-8.6) > 8.79 ? 9. : d; float ad = abs(d);
-  float rib = cov(ad,-w,w,pw.x), foot = cov(ad,w,w+.009,pw.x)+cov(ad,w+.009,w+.020,pw.x)*.35, near = 1.-smoothstep(.65,1.7,pw.x/(2.*w)); float tt = clamp(d/w,-1.,1.);
+  float rib = cov(ad,-w,w,pw.x), foot = cov(ad,w,w+.007,pw.x)+cov(ad,w+.007,w+.016,pw.x)*.25, near = 1.-smoothstep(.65,1.7,pw.x/(2.*w)); float tt = clamp(d/w,-1.,1.);
   // --- transverse joints with a rolled lip and rivets
   float su = mod(u+.001,2.867); if (hole < .5 && !(gh.x > 0. && a < gh.x+.04 && ae < gh.y+.04)) { seam = cov(su,0.,.0045,pw.y); float lip = cov(su,.0045,.020,pw.y)*(1.-rib); N = normalize(N+vec3(0.,0.,.22*lip*saturate(2.-pw.y/.02))); ao *= 1.-.55*seam;
     vec2 bp = vec2((fract(x/.13+.5)-.5)*.13, su-.045); float bo = 1.-smoothstep(.0065-pw.x*.5, .0065+pw.x*.5, length(bp)); bo *= saturate(1.6-pw.x/.012)*step(a,1.05)*step(su,.08); N = normalize(N+vec3(bp.x,0.,bp.y)*70.*bo); alb *= 1.-.35*bo; }
@@ -148,9 +161,11 @@ void roofSurf(inout Surf s, int t, float seed, vec3 V, vec3 Ng, vec3 dpx, vec3 d
   if (t == 3 || t == 4) { float c1 = t == 3 ? 8.6 : (u < 8.6 ? 4.4 : 12.8); vec2 h = vec2(a-.27, abs(u-c1)-.46)+.05; float sd = length(max(h,0.))+min(max(h.x,h.y),0.)-.05, wd = max(pw.x,pw.y*.7);
     if (sd < .03) { float l = cov(sd,-.0055,.0045,wd), bv = cov(sd,-.026,-.0055,wd); vec2 g = h.x > h.y ? vec2(sx,0.) : vec2(0.,sign(c1-u)); if (sd < 0.) { rib = 0.; foot = 0.; near = 0.; } N = normalize(N+vec3(g.x,0.,g.y)*.35*bv*saturate(1.6-wd/.02)); ao *= 1.-.75*l; alb *= 1.-.8*l; metal *= 1.-.8*l; rough += .06*step(sd,0.);
       float bo = 1.-smoothstep(.013-wd*.5,.013+wd*.5,length(vec2(a-.215,abs(u-c1)-.40))); alb *= 1.-.55*bo; ao *= 1.-.3*bo; } }
-  N = normalize(mix(N, normalize(vec3(tt*1.05, sqrt(1.02-tt*tt*.96), 0.)+Ng*vec3(1.,0.,0.)*sh), rib*near)); rough = mix(rough, .33, rib*.85); alb = mix(alb, vec3(.40,.375,.34), rib*(t == 5 ? .2 : .65)); foot = min(foot,1.); alb *= 1.-.72*foot; ao *= 1.-.55*foot; metal *= 1.-.4*foot;
-  if (rib*(1.-near) > .004 && t != 5) {       // ribs thinner than a pixel: average sun glint of a round bar along the car
-    vec3 H = normalize(uSunDir+V); float hl = length(H.xy), nl = saturate(dot(H.xy/hl, uSunDir.xy)); ZoneInfo zi = zoneAt(vWPos.z); if (!(zi.indoorW > 0. && abs(vWPos.x) < zi.indoorW)) add += uSunColor*shadow1(vWPos+vec3(0.,.06,0.))*nl*D_GGX(hl,.11)*.019/max(dot(V,Ng),.18)*rib*(1.-near)*vec3(.50,.44,.36); }
+  N = normalize(mix(N, normalize(vec3(tt*1.05, sqrt(1.02-tt*tt*.96), 0.)+Ng*vec3(1.,0.,0.)*sh), rib*near)); rough = mix(rough, .27, rib*.85); if (t != 5) metal = mix(metal, .42, rib); alb = mix(alb, vec3(.84,.80,.75), rib*(t == 5 ? .2 : .92)); foot = min(foot,1.); alb *= 1.-.62*foot; ao *= 1.-.45*foot; metal *= 1.-.4*foot;
+  ZoneInfo zi = zoneAt(vWPos.z); bool inside = zi.indoorW > 0. && abs(vWPos.x) < zi.indoorW && vWPos.y < zi.indoorH;
+  if (inside) { alb *= 1.-.50*rib; } else if (rib > .01 && t != 5) add += envDiff(vec3(0.,1.,0.), zi)*rib*vec3(.60,.53,.46);      // a round bar always finds some bright piece of sky
+  if (rib*(1.-near) > .004 && t != 5 && !inside) {       // ribs thinner than a pixel: average sun glint of a round bar along the car
+    vec3 H = normalize(uSunDir+V); float hl = length(H.xy), nl = saturate(dot(H.xy/hl, uSunDir.xy)); add += uSunColor*shadow1(vWPos+vec3(0.,.06,0.))*nl*D_GGX(hl,.11)*.019/max(dot(V,Ng),.18)*rib*(1.-near)*vec3(.50,.44,.36); }
   // fine pressed lines low on the shoulder
   if (a > 1.2) { float yy = vOPos.y, f = covP(yy-3.440,.022,0.,.008,py)*step(3.440,yy)*step(yy,3.506), h = covP(yy-3.440,.022,.008,.016,py)*step(3.440,yy)*step(yy,3.506); alb *= 1.-.55*f; ao *= 1.-.4*f; N = normalize(N+vec3(0.,.45*h*saturate(1.8-py/.012),0.)); float r = cov(yy,3.396,3.408,py); alb *= 1.-.85*r; ao *= 1.-.7*r; metal *= 1.-r; }
   // --- slatted grille: bars along the car over a deep well
@@ -173,7 +188,14 @@ void roofSurf(inout Surf s, int t, float seed, vec3 V, vec3 Ng, vec3 dpx, vec3 d
   }
   // soot and shade right beside the hoops
   float en = min(u+.25, 17.45-u); ao *= mix(.45,1.,smoothstep(0.,.05,en)); alb *= mix(.80,1.,smoothstep(.0,.35,en));
-  s.albedo = alb*vCol.rgb; s.metal = metal; s.rough = clamp(rough+(vMat.z-128.)/128.,.06,1.); s.N = N; s.ao = ao*vCol.a; s.coat = coat; s.emissive = add;
+  s.albedo = alb*vCol.rgb; s.metal = metal; s.rough = clamp(rough+(vMat.z-128.)/128.,.06,1.); s.N = N; s.ao = ao*vCol.a; s.coat = coat;
+  // The low sun: shade() gives it a GGX lobe whose tail turns half a roof white. Take that lobe out and put in the one of brushed sheet: narrow across the car, long along it, never brighter than the disk in a dull mirror
+  { vec3 dx = dFdx(N), dy = dFdy(N); float nl = dot(N,uSunDir), near2 = 1.-smoothstep(190.,235.,dist); if (nl > 0. && near2 > 0. && !inside) {
+    float a1 = max(s.rough*s.rough,.003), nv = max(dot(N,V),1e-3); a1 = sqrt(a1*a1+min(.35*(dot(dx,dx)+dot(dy,dy)),.16)); vec3 H = normalize(uSunDir+V), F = F_Sch(mix(vec3(s.f0),s.albedo,s.metal), saturate(dot(V,H)))*(1.-(.04+.96*pow(1.-nv,5.))*coat);
+    float g0 = D_GGX(saturate(dot(N,H)),max(a1,.012))*V_Smith(nv,nl,a1)*nl; if (g0 > .01) {
+      vec2 th = H.xz/max(H.y,.05)-N.xz/max(N.y,.05), sg = vec2(.030,.095)+min(length(dx)+length(dy),.12)*.5; float g1 = SUN_GAIN*exp(-sq(th.x/sg.x)-sq(th.y/sg.y))*(.45+1.1*st)+.012*exp(-dot(th,th)*30.);
+      add += (g1-g0)*F*uSunColor*sunShadow(vWPos, dot(Ng,uSunDir) < 0. ? -Ng : Ng, gl_FragCoord.xy)*near2; } } }
+  s.emissive = add;
 }
 `;
 const SURF = (inst) => /* glsl */`
@@ -203,7 +225,7 @@ const SURF = (inst) => /* glsl */`
     bool head = I.y > .5 && I.y < 1.5; float r = length(vUv*2.-1.); float core = smoothstep(1.,.25,r); vec3 col = vCol.r > .5 ? (head ? vec3(1.,.93,.80)*44.*core : vec3(.55,.53,.47)*.10) : (head ? vec3(.05,.004,.003) : vec3(1.,.035,.025)*(I.y>1.5?10.:20.)*core);
     s.albedo = vCol.r > .5 ? vec3(.34) : vec3(.30,.02,.015); s.rough = .12; s.coat = 1.; s.emissive = col;
   } else if (id == ${TS.WINDOW}) {
-    vec3 c = carInterior(vOPos, -V, I.z, vec2(dpx.z,dpx.y), vec2(dpy.z,dpy.y), dist); s.albedo = vec3(.012); s.rough = .05; s.f0 = .055; s.emissive = c*vCol.rgb*em*vec3(1.,.92,.78);
+    vec3 c = carInterior(vOPos, -V, I.z, vec2(dpx.z,dpx.y), vec2(dpy.z,dpy.y), dist); s.albedo = vec3(.010); s.rough = .05; s.f0 = .055; s.specOcc = .42; s.emissive = c*vCol.rgb*em*vec3(1.,.95,.86);
     s.N = normalize(Ng+vec3(0.,(hash12(vec2(floor(vOPos.z*.34),I.z*99.))-.5)*.02,(hash12(vec2(floor(vOPos.z*.34)+7.,I.z*77.))-.5)*.02));
   } else if (id == ${TS.CAB_GLASS}) {
     vec3 c = cabInterior(vOPos, -V, I.z, dpx.xy, dpy.xy, dist); s.albedo = vec3(.015,.015,.013); s.rough = .06; s.f0 = .05; s.emissive = c*em; s.specOcc = .55;

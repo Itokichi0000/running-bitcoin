@@ -48,7 +48,7 @@ export default function build(ctx) {
   const blink = (t, ph) => { const f = Math.abs(((t * 1.15 + ph) % 1) - .5) * 2, x = clamp((f - .35) / .1, 0, 1); return x * x * (3 - 2 * x); };
   function postUpdate(dt, t) {
     const camZ = camera.position.z - trainFrame.position.z; bN.begin(); bF.begin(); bS.begin(); fx.begin();
-    if (list) for (let i = 0; i < list.length; i++) { const c = list[i]; if (c.taken) continue; const d = camZ + c.s; if (d < 1.1 || d > FAR) continue; const a = time * 3.1 + c.s * .55, near = clamp((d - 1.1) / 2.1, 0, 1), k = (c.k ?? 1) * near * near * (3 - 2 * near);      // missed coins melt away before they can fill the screen
+    if (list) for (let i = 0; i < list.length; i++) { const c = list[i]; if (c.taken) continue; const d = camZ + c.s; if (d < 1.1 || d > FAR) continue; const a = time * 3.1 + c.s * .55, side = Math.abs(c.x - camera.position.x) > 1.7 ? 2.0 : 0, near = clamp((d - 1.1 - side) / (2.1 + side * .3), 0, 1), k = (c.k ?? 1) * near * near * (3 - 2 * near);      // missed coins melt away before they can fill the screen; those in the lanes beside us (never collected from here) already level with the runner
       (d < NEAR ? bN : bF).addRot(c.x, c.y, -c.s, a, 0, k, 0, 0, 0, 0, 0, .3, 0); if (d < 60) bS.addRot(c.x, c.y, -c.s, a, 0, k, 0, 0, 0, 0, 0, 0, 0);
       if (d < 70) { const g = Math.cos(a - .62), h = g * g * g * g; if (h > .95 && d > 3) { const q = (h - .95) * 20; fx.put(3, c.x - .13 * near, c.y + .17 * near, -c.s + .06, .085 + d * .0045, 0, 0, 0, .3, 5 * q, 3.4 * q, 1.4 * q, 0); } } }
     stepBurst(dt); bN.end(); bF.end(); bS.end();

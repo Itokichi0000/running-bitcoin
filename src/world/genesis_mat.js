@@ -23,7 +23,7 @@ export const CANYON = /* glsl */`
     float lit = smoothstep(top-.35, top+.75, p.y); s.albedo *= mix(vec3(.30,.335,.41), vec3(1.), lit); s.f0 *= .4+.6*lit; }`;
 
 export function genesisMaterial(ctx) {
-  return ctx.mats.genesis ||= ctx.mats.make({ name: 'genesis', fragmentPars: CANYON, surf: /* glsl */`
+  return ctx.mats.genesis ||= ctx.mats.make({ name: 'genesis', uniforms: { tFogSky: ctx.pipeline.airUniforms.tFogSky }, fragmentPars: 'uniform sampler2D tFogSky;' + CANYON, surf: /* glsl */`
     int id = int(vMat.x+.5); float em = vMat.y/255.; em = em*em*60.;
     if (id >= ${MURAL}) {
       id -= ${MURAL}; vec2 m = abs(Ng.x) > abs(Ng.z) ? vec2(-vOPos.z*sign(Ng.x), vOPos.y) : vec2(vOPos.x*sign(Ng.z), vOPos.y);
@@ -56,7 +56,9 @@ export function genesisMaterial(ctx) {
         s.N = normalize(s.N - vec3(0., gl*(h.y < .14 ? .0 : .22+.25*h.z), 0.)); }                                                              // left street wall: every pane would mirror the sun; most of them lean towards the dark street, one in seven flashes
       else if (id == 43) s.albedo *= .8;
     }
-    if (abs(Ng.z) < .7) canyon(s, vWPos, Ng); else s.ao *= mix(.5, 1., smoothstep(-7., 13., vWPos.y));` });
+    if (abs(Ng.z) < .7) canyon(s, vWPos, Ng); else s.ao *= mix(.5, 1., smoothstep(-7., 13., vWPos.y));
+    { float D = cameraPosition.z-vWPos.z, k = .56*smoothstep(55., 330., D); if (k > 0.) {                                                       // evening mist between the houses, thickest over the street: seen from the square the quarter comes out of the light instead of standing there as a dark block
+      vec3 mist = textureLod(tFogSky, vec2(atan(-V.x,V.z)/6.2831853+.5, .16), 0.).rgb; k *= mix(1., .72, smoothstep(2., 30., vWPos.y)); if (id == 40 || id == 42 || id == 43 || id == 45) s.emissive *= 1.+1.3*k; s.albedo *= 1.-k; s.f0 *= 1.-k; s.emissive = s.emissive*(1.-.35*k)+mist*.62*k; } }` });
 }
 
 // --- which seed gives which window (same hash as the shader, special.js/windowSurf): lets a facade choose its mix of dark, dressed and lit rooms -----

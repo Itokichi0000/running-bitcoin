@@ -24,8 +24,8 @@ export function capRight(x, S) { let h = 1e3; for (let c = 1080; c <= 1430; c +=
 const NEAR = [[0, 360, 19], [360, 680, 26], [1500, 1800, 48], [1800, 2040, 36]];
 
 export default function build(ctx) {
-  const { world, mats, SURF } = ctx, mat = facadeMaterial(ctx, { fade: FAR }), dens = ctx.quality.density;
-  const stats = { tris: 0 }, chunks = []; const put = (g, s0, s1, name, o = {}) => { const obj = new THREE.Group(); obj.add(g.mesh(mat, { cast: false, name })); stats.tris += g.tris; chunks.push(world.add({ s0, s1, object: obj, far: FAR, behind: 30, name, ...o })); return obj; };
+  const { world, mats, SURF } = ctx, mat = facadeMaterial(ctx, { fade: FAR }), deep = facadeMaterial(ctx, { fade: FAR, deep: 1 }), dens = ctx.quality.density;
+  const stats = { tris: 0 }, chunks = []; const put = (g, s0, s1, name, { deep: dk, ...o } = {}) => { const obj = new THREE.Group(); obj.add(g.mesh(dk ? deep : mat, { cast: false, name })); stats.tris += g.tris; chunks.push(world.add({ s0, s1, object: obj, far: FAR, behind: 30, name, ...o })); return obj; };
   // the city register: spec = { x, S, w, d, h, type, near, ...building options }; group = merged mesh { s0, s1, g, name, o }
   const city = [], groups = []; const group = (s0, s1, name, o) => { const q = { s0, s1, name, o, g: new GeoBuilder(), list: [] }; groups.push(q); return q; }, add = (q, b) => { b.y ??= -7; q.list.push(b); city.push(b); return b; };
   // --- city rows, both sides -------------------------------------------------

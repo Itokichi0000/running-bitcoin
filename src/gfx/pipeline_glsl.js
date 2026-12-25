@@ -25,7 +25,7 @@ vec2 tunSpan(vec3 ro, vec3 rd, float dist){
 float airOut(vec3 ro, vec3 rd, float a, float b){           // transmittance of outside air between a and b
   if (b <= a) return 1.; float k = rd.y*uFog.y, y0 = max(ro.y+rd.y*a, -7.), L = b-a;
   float h = exp(-max(y0,0.)*uFog.y)*(abs(k*L) < 1e-3 ? L : (1.-exp(-clamp(k*L,-6.,40.)))/k);
-  float t = pow(uFog.x*mix(.7,uFog.w,smoothstep(.2,.97,dot(rd,uSunDir)))*max(h,0.), 1.5);      // Mie haze: thicker towards the sun, hardly there in the first 100 m
+  float t = pow(uFog.x*mix(.7,uFog.w,smoothstep(.2,.97,dot(rd,uSunDir)))*max(h,0.), 2.2);      // Mie haze: thicker towards the sun. Steep on purpose: 2 % at 100 m, 8 % at 200 m, 60 % at 700 m, so that near shade stays dark and the distance stays misty
   return exp(-t/(1.+t*.32));                                                                     // never fully opaque: the far shore stays a silhouette against the brighter sky
 }
 // returns in-scattered light, T = transmittance. inside only (sky pixels): the outside part is already in the sky
@@ -34,10 +34,12 @@ vec3 air(vec3 ro, vec3 rd, float dist, bool sky, out float T){
   vec3 hz = skyBlur(normalize(vec3(rd.x, max(rd.y,0.)*.7+.035, rd.z)))*mix(.80,.92,smoothstep(-.1,.85,dot(rd,uSunDir)))+uSunColor*phase(dot(rd,uSunDir))*uPhase;
   if (!sky) { float t = airOut(ro, rd, 0., s.x); c = hz*(1.-t); T = t; }
   if (s.y > s.x) {
-    ZoneInfo z = zoneAt(clamp(ro.z+rd.z*min(mix(s.x,s.y,.5), s.x+45.), uTun.y+28., uTun.x-28.));
-    float t = exp(-pow(uFog.z*(s.y-s.x),1.25)); vec3 ci = envDiff(vec3(0.,1.,0.), z)*.55+envDiff(normalize(vec3(rd.x*.3,.2,rd.z)), z)*.35;
+    ZoneInfo z = zoneAt(clamp(ro.z+rd.z*min(mix(s.x,s.y,.6), s.x+95.), uTun.y+28., uTun.x-28.)); float L = s.y-s.x;
+    float t = exp(-pow(uFog.z*L,1.8)); vec3 ci = envDiff(vec3(0.,1.,0.), z)*.75+envDiff(normalize(vec3(rd.x*.3,.2,rd.z)), z)*.45;
     c += ci*T*(1.-t); T *= t;
-    if (!sky && dist > s.y) { t = airOut(ro, rd, s.y, dist); c += hz*T*(1.-t); T *= t; }
+    // daylight that falls in through the exit and hangs in the dust of the last 100 m: integral of exp(-distance to the portal/35 m) along the ray
+    if (rd.z < -.05) { float e1 = ro.z+rd.z*s.y-uTun.y, e0 = ro.z+rd.z*s.x-uTun.y; t = exp(-uFog.z*.75*35./-rd.z*smoothstep(6.,55.,L)*max(exp(-max(e1,0.)/35.)-exp(-max(e0,0.)/35.),0.)); c += hz*T*(1.-t); T *= t; }
+    if (!sky && dist > s.y) { t = airOut(ro, rd, s.y, dist)*exp(-.55*smoothstep(8.,60.,L)*smoothstep(0.,190.,dist-s.y)); c += hz*T*(1.-t); T *= t; }      // seen out of the dark the air behind the portal is a bright mist
   }
   return c;
 }
@@ -104,7 +106,7 @@ void main(){
     vec2 u1 = mirUV(q+R*D); D = mirDist(clamp(u1,0.,1.), q, R); u1 = mirUV(q+R*D);
     vec2 e = smoothstep(vec2(0.), vec2(.06), min(u1,1.-u1)+.015);
     float spread = a*D/(D+dist)*uMir.z; float lod = clamp(log2(1.+spread*.9), 0., 5.);
-    vec4 s = textureLod(tMir, u1, lod); if (D > 390.) s.rgb = mix(vec3(luma(s.rgb)), s.rgb, .46)*vec3(1.52,1.50,1.56);          // dust and brushing grey the mirrored sky: blue steel, not blue paint
+    vec4 s = textureLod(tMir, u1, lod); if (D > 390.) s.rgb = mix(vec3(luma(s.rgb)), s.rgb, .32)*vec3(1.40,1.25,1.17)*(1.+clamp(1.-s.r/max(s.b,1e-4),0.,1.)*vec3(.46,.28,.04)); else s.rgb = mix(vec3(luma(s.rgb)), s.rgb, .9)*vec3(.97,1.,1.06);          // dust and brushing grey what is mirrored, the sky most: blue steel, not blue paint
     mv = textureLod(tMirV, u1, 0.).xyz; c = s.rgb; conf = m*e.x*e.y;
     float tr; vec3 h = air(q, R, D, D > 390., tr); c = c*tr+h; if (D > 390. && inTun(q)) conf = 0.;      // indoors a ray that finds no geometry is a hole in the model, never the sky: leave it to the probe
   }
@@ -149,7 +151,7 @@ uniform sampler2D tD; out vec4 o;
 void main(){ float d = textureLod(tD,vUv,0.).r; vec3 wp = worldPos(vUv,d), rd = wp-uCam; float dist = length(rd), z = d < 1. ? linZ(d) : 4000.; rd /= dist;
   float L = min(dist, 170.), n = ign(gl_FragCoord.xy+mod(uFrame,32.)*5.588238), s = 0., pt = 0.;
   for (int i=0;i<VOL_STEPS;i++){ float t = (float(i)+n)/float(VOL_STEPS); t = t*(.3+.7*t)*L; vec3 q = uCam+rd*t; float dt = t-pt; pt = t;
-    float den = exp(-max(q.y,0.)*uFog.y*.6); s += shadow1(q)*den*exp(-t*uFog.x*.7)*dt; }
+    float den = exp(-max(q.y,0.)*uFog.y*.6); s += shadow1(q)*den*exp(-t*uFog.x*.7)*smoothstep(8.,120.,t)*dt; }      // the first metres stay clear: a shaft is something you see at a distance
   o = vec4(s, z, 0., 1.); }`;
 export const VOLBLUR = GLSL_COMMON + /* glsl */`uniform sampler2D tA; out vec4 o;
 void main(){ ivec2 p=ivec2(gl_FragCoord.xy), m=textureSize(tA,0)-1; vec2 c=texelFetch(tA,p,0).xy; float s=0.,w=0.;
@@ -161,6 +163,8 @@ void main(){ ivec2 p=ivec2(gl_FragCoord.xy), m=textureSize(tA,0)-1; vec2 c=texel
 export const COMBINE = GLSL_COMMON + GLSL_ENV + CAM + GLSL_AIR + /* glsl */`
 uniform sampler2D tC, tN, tD, tV, tAO, tRf, tVol; uniform mat4 uPrevVP, uVPn; uniform float uShaft;
 layout(location=0) out vec4 o0; layout(location=1) out vec4 o1;
+// packHue rounds to 1/43.4: the exact hue is somewhere in that cell. e = what the shaded pixel itself says about it, taken as far as the cell allows
+vec3 hueOf(float p, vec3 e){ if (p < 0.) p = -1.-p; float r = floor(p/32.); vec2 q = vec2(r, p-r*32.)/43.4; e /= max(e.r+e.g+e.b,1e-5); q = clamp(e.rb, q-.5/43.4, q+.5/43.4); vec3 c = vec3(q.x, max(1.-q.x-q.y,0.), q.y); return c/max(luma(c),.05); }
 void main(){
   ivec2 p = ivec2(gl_FragCoord.xy), sz = textureSize(tD,0); vec4 c = texelFetch(tC,p,0); float d = texelFetch(tD,p,0).r; bool sky = d >= 1.;
   vec3 wp = worldPos(vUv,d), I = wp-uCam; float dist = length(I); I /= dist; vec3 col = c.rgb; float z = sky ? 4000. : linZ(d);
@@ -180,7 +184,8 @@ void main(){
   #ifdef USE_RF
     rf /= w; if (rf.a > .002 && n4.w > .01) {
       ZoneInfo zi = zoneAt(wp.z); vec3 N = octDec(n4.xy), R = reflect(I,N); R = normalize(mix(R,N,sq(n4.z)*.6)); vec3 sp = envSpec(envParallax(wp,R,zi), n4.z, zi);
-      dA = (rf.rgb-sp*rf.a)*n4.w*unpackHue(texelFetch(tV,p,0).w); dA = max(dA, -A*.98); }
+      // Where the probe share is most of the ambient light (metal) it comes out by luminance, not by colour: the stored hue has 5 bits, and (dark mirror) - (bright probe) of two slightly different hues leaves a green or magenta rest
+      vec3 hq = hueOf(texelFetch(tV,p,0).w, A/max(sp,vec3(1e-4))), S = sp*hq*(rf.a*n4.w); float k = min(luma(S)/max(luma(A),1e-5), .98); dA = rf.rgb*n4.w*hq-mix(min(S,A*.98), A*k, smoothstep(.4,.8,k)); }
   #endif
   #ifdef USE_AO
     ao = ao/w; ao = mix(ao, 1., smoothstep(90.,220.,z)); col = c.rgb*(1.-(1.-ao)*.12); col += (A+dA)*ao-A;
@@ -202,7 +207,7 @@ void main(){
 }`;
 
 // ---------------------------------------------------------------------------------------------------------------------
-export const TAA = GLSL_COMMON + /* glsl */`uniform sampler2D tC, tH, tVel; uniform vec2 uRes; uniform float uReset, uAge; out vec4 o;   // uAge: 1/(frames since the last cut), so a new view converges like a plain average
+export const TAA = GLSL_COMMON + /* glsl */`uniform sampler2D tC, tH, tH2, tVel; uniform vec2 uRes, uJit; uniform float uReset, uAge; layout(location=0) out vec4 o; layout(location=1) out vec4 o2;   // o2: motion of the nearest surface in 3x3 (dilated, for the motion blur), its depth, +-(1 + geometric flicker), negative on the hero. uAge: 1/(frames since the last cut), so a new view converges like a plain average
 vec3 Y(vec3 c){ c /= 1.+luma(c); return vec3(dot(c,vec3(.25,.5,.25)), dot(c,vec3(.5,0.,-.5)), dot(c,vec3(-.25,.5,-.25))); }
 vec3 iY(vec3 c){ vec3 r = max(vec3(c.x+c.y-c.z, c.x+c.z, c.x-c.y-c.z),0.); return r/max(1.-luma(r),1e-3); }
 vec3 hist(vec2 uv){ vec2 s = uRes, p = uv*s-.5, f = fract(p), i = floor(p)+.5; vec2 w0 = f*(-.5+f*(1.-.5*f)), w1 = 1.+f*f*(-2.5+1.5*f), w2 = f*(.5+f*(2.-1.5*f)), w3 = f*f*(-.5+.5*f), w12 = w1+w2, a = (i-1.)/s, b = (i+w2/w12)/s, c = (i+2.)/s;
@@ -210,34 +215,40 @@ vec3 hist(vec2 uv){ vec2 s = uRes, p = uv*s-.5, f = fract(p), i = floor(p)+.5; v
   r += vec4(textureLod(tH,vec2(c.x,b.y),0.).rgb,1.)*w3.x*w12.y; r += vec4(textureLod(tH,vec2(b.x,c.y),0.).rgb,1.)*w12.x*w3.y; return max(r.rgb/r.a,0.); }
 // history alpha holds linear depth: a surface that was hidden by something nearer last frame gets no history (no trails behind runner / coins)
 void main(){
-  ivec2 p = ivec2(gl_FragCoord.xy), mx = ivec2(uRes)-1; vec3 cc = vec3(0.), m1 = vec3(0.), m2 = vec3(0.), lo = vec3(1e9), hi = vec3(-1e9); float zm = 1e9; ivec2 bq = p; float z0 = texelFetch(tVel,p,0).z;
-  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ ivec2 q = clamp(p+ivec2(i,j),ivec2(0),mx); vec3 s = Y(texelFetch(tC,q,0).rgb); m1 += s; m2 += s*s; lo = min(lo,s); hi = max(hi,s); if (i==0&&j==0) cc = s; float z = texelFetch(tVel,q,0).z; if (z < zm) { zm = z; bq = q; } }
-  vec4 v4 = texelFetch(tVel,bq,0); vec2 v = v4.xy, hu = vUv-v; if (uReset > .5 || any(lessThan(hu,vec2(0.))) || any(greaterThan(hu,vec2(1.)))) { o = vec4(iY(cc),z0); return; }
+  ivec2 p = ivec2(gl_FragCoord.xy), mx = ivec2(uRes)-1; vec3 cc = vec3(0.), sf = vec3(0.), m1 = vec3(0.), m2 = vec3(0.), lo = vec3(1e9), hi = vec3(-1e9); float zm = 1e9, zx = 0., wc = 0., wf = 0.; ivec2 bq = p, fq = p; float z0 = texelFetch(tVel,p,0).z;
+  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ ivec2 q = clamp(p+ivec2(i,j),ivec2(0),mx); vec3 s = Y(texelFetch(tC,q,0).rgb); m1 += s; m2 += s*s; lo = min(lo,s); hi = max(hi,s); float z = texelFetch(tVel,q,0).z; if (z < zm) { zm = z; bq = q; } if (z > zx) { zx = z; fq = q; }
+    vec2 dj = vec2(i,j)+uJit; float g = dot(dj,dj), a = exp(-2.4*g), b = exp(-.85*g); cc += s*a; wc += a; sf += s*b; wf += b; }                // the jittered samples lie off the pixel centre: weigh them by their true distance (cc: sharp, sf: wide, for pixels without a past)
+  cc /= wc; sf /= wf;
+  vec4 v4 = texelFetch(tVel,bq,0); vec2 v = v4.xy, hu = vUv-v; if (uReset > .5 || any(lessThan(hu,vec2(0.))) || any(greaterThan(hu,vec2(1.)))) { o = vec4(iY(sf),z0); o2 = vec4(v,zm,v4.w<0.?-1.:1.); return; }
   m1 /= 9.; vec3 sg = sqrt(max(m2/9.-m1*m1,0.)); float sp = length(v*uRes);
-  vec3 e = sg*mix(1.6,1.,saturate(sp*.2))+vec3(.0015); lo = max(lo-.0015, m1-e); hi = min(hi+.0015, m1+e); vec3 mid = (lo+hi)*.5, ex = max((hi-lo)*.5,vec3(1e-4));
+  // fire escapes, rails and tubes thinner than a pixel are missed by the jitter in some frames and would be clamped away: where a depth edge kept flickering (in_), the history gets more room.
+  // Only against a wall within ~200 m: over sky and haze a passing cable feeds the same memory and leaves dark contours behind. The memory also ends when something nearer has just left the pixel (h2.x)
+  vec2 h2 = textureLod(tH2,hu,0.).zw; float in_ = max(abs(h2.y)-1.,0.)*smoothstep(.6,.85,h2.x/zm), ext = min(in_*1.6,.22)*(1.-smoothstep(3.,14.,sp))*(1.-smoothstep(160.,260.,zx))*(v4.w<0.?0.:1.);
+  vec3 e = sg*mix(1.6,1.,saturate(sp*.2))+vec3(.0015); lo = max(lo-.0015, m1-e)-ext*vec3(1.,.4,.4); hi = min(hi+.0015, m1+e)+ext*vec3(1.,.4,.4); vec3 mid = (lo+hi)*.5, ex = max((hi-lo)*.5,vec3(1e-4));
   vec3 h = Y(hist(hu)), q = (h-mid)/ex; float k = max(max(abs(q.x),abs(q.y)),abs(q.z)); if (k > 1.) h = mid+(h-mid)/k;                      // clip towards the mean
   vec2 px = 1.5/uRes; float zh = max(max(textureLod(tH,hu+px*vec2(-1,-1),0.).a,textureLod(tH,hu+px*vec2(1,-1),0.).a), max(textureLod(tH,hu+px*vec2(-1,1),0.).a,textureLod(tH,hu+px*vec2(1,1),0.).a));
   // luminance feedback: a sample that disagrees with the history on a slow pixel is most likely a wire or a mullion the jitter hit or missed, so it counts less, not more
-  float df = abs(cc.x-h.x)/max(max(cc.x,h.x),.1), bl = mix(mix(.085, .045, df*df), .17, saturate(sp*.03)); bl = mix(bl, .30, saturate((k-1.)*.12)*saturate(sp*.15)); bl = max(bl, uAge); if (v4.w < 0.) bl = max(bl, .2);          // the hero's cloth moves in ways the motion vectors do not know: short history, crisp print
-  float rj = smoothstep(.12,.25,1.-zh/max(abs(v4.w),.1)); bl = mix(bl, .8, rj); cc = mix(cc, m1, rj*.8);
-  o = vec4(iY(mix(h,cc,bl)),z0); }`;
-export const COPY = /* glsl */`uniform sampler2D tC; out vec4 o; void main(){ o = textureLod(tC,vUv,0.); }`;
+  float df = abs(cc.x-h.x)/max(max(cc.x,h.x),.1), bl = mix(mix(.085, .045, df*df), .17, saturate(sp*.03)); bl = mix(bl, .30, saturate((k-1.)*.12)*saturate(sp*.15)); bl = max(bl, uAge); float de = smoothstep(.02,.08,(zx-zm)/zm), par = 1.-smoothstep(.12,.5,length((v-texelFetch(tVel,fq,0).xy)*uRes));   // par: edge and background move together
+  if (v4.w < 0.) bl = max(bl, mix(.2,.11,de));          // the hero's cloth moves in ways the motion vectors do not know: short history and a crisp print inside, longer history on the outline
+  float rj = smoothstep(.12,.25,1.-zh/max(abs(v4.w),.1)); bl = mix(bl, .8, rj); cc = mix(cc, sf, max(rj, .85*smoothstep(.06,.3,uAge)));
+  o = vec4(iY(mix(h,cc,bl)),z0); o2 = vec4(v, zm, (v4.w<0.?-1.:1.)*(1.+mix(in_, abs(cc.x-h.x)*de*par, .12)*(1.-rj))); }`;
+export const COPY = /* glsl */`uniform sampler2D tC, tH2; layout(location=0) out vec4 o; layout(location=1) out vec4 o2; void main(){ o = textureLod(tC,vUv,0.); o2 = textureLod(tH2,vUv,0.); }`;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Motion blur (McGuire / Guertin): tile max -> neighbour max -> gather along the dominant and the own velocity
 // velocities below are half streak lengths in pixels
 // ---------------------------------------------------------------------------------------------------------------------
-const HB = '#define HEROBLUR .3      // the hero gets a third of his own streak: legs keep their shape, like a panned photo\n';
+const HB = '#define HEROBLUR .3      // the hero gets a third of his own streak: legs keep their shape, like a panned photo\nfloat foc(vec2 u){ return 1.-.40*(1.-smoothstep(.15,.42,abs(u.x-.5)))*(1.-smoothstep(.18,.42,u.y)); }      // the roof right below the runner stays readable, the streaks belong to the sides\n';
 export const MBTILE = HB + /* glsl */`uniform sampler2D tVel; uniform vec2 uK; uniform float uMax; out vec4 o;       // uK: uv -> px half streak
 void main(){ vec2 ts=1./vec2(textureSize(tVel,0)), o0=(floor(gl_FragCoord.xy))*float(TILE); vec2 b=vec2(0.); float m=0.;
-  for(int j=0;j<7;j++)for(int i=0;i<7;i++){ vec4 q=textureLod(tVel,(o0+(vec2(i,j)+.5)*float(TILE)/7.)*ts,0.); vec2 v=q.xy*uK*(q.w<0.?HEROBLUR:1.); float l=dot(v,v); if(l>m){m=l;b=v;} } float l=sqrt(m); if(l>uMax) b*=uMax/l; o=vec4(b,0.,1.); }`;
+  for(int j=0;j<7;j++)for(int i=0;i<7;i++){ vec2 u=(o0+(vec2(i,j)+.5)*float(TILE)/7.)*ts; vec4 q=textureLod(tVel,u,0.); vec2 v=q.xy*uK*foc(u)*(q.w<0.?HEROBLUR:1.); float l=dot(v,v); if(l>m){m=l;b=v;} } float l=sqrt(m); if(l>uMax) b*=uMax/l; o=vec4(b,0.,1.); }`;
 export const MBNEIGH = /* glsl */`uniform sampler2D tA; out vec4 o;
 void main(){ ivec2 p=ivec2(gl_FragCoord.xy), mx=textureSize(tA,0)-1; vec2 b=vec2(0.); float m=0.; for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ vec2 v=texelFetch(tA,clamp(p+ivec2(i,j),ivec2(0),mx),0).xy; float l=dot(v,v); if(l>m){m=l;b=v;} } o=vec4(b,0.,1.); }`;
 export const MB = HB + GLSL_COMMON + /* glsl */`uniform sampler2D tC, tVel, tN; uniform vec2 uRes, uK; uniform float uMax, uFrame; out vec4 o;
 float cone(float d, float l){ return saturate(1.-d/max(l,1e-3)); } float cyl(float d, float l){ return 1.-smoothstep(.95*l,1.05*l+.1,d); }
 vec2 lim(vec2 v){ float l = length(v); return l > uMax ? v*(uMax/l) : v; }
 void main(){
-  float n = ign(gl_FragCoord.xy+mod(uFrame,16.)*3.7), n2 = ign(gl_FragCoord.yx+19.); vec2 px = 1./uRes; vec3 c0 = textureLod(tC,vUv,0.).rgb; vec4 v4 = textureLod(tVel,vUv,0.); vec2 vc = lim(v4.xy*uK*(v4.w<0.?HEROBLUR:1.)); float lc = length(vc);
+  float n = ign(gl_FragCoord.xy+mod(uFrame,16.)*3.7), n2 = ign(gl_FragCoord.yx+19.); vec2 px = 1./uRes; vec3 c0 = textureLod(tC,vUv,0.).rgb; vec4 v4 = textureLod(tVel,vUv,0.); vec2 K = uK*foc(vUv), vc = lim(v4.xy*K*(v4.w<0.?HEROBLUR:1.)); float lc = length(vc);
 #ifdef TILES
   vec2 ts = vec2(textureSize(tN,0)), vn = texelFetch(tN, clamp(ivec2(floor(gl_FragCoord.xy/float(TILE)+(vec2(n,n2)-.5)*.5)),ivec2(0),ivec2(ts)-1), 0).xy; float ln = length(vn);
 #else
@@ -246,7 +257,7 @@ void main(){
   if (ln < .6) { o = vec4(c0,0.); return; }
   vec2 wc = lc > .6 ? vc : vn; float w = 1./(1.+lc*(float(MB_TAPS)/60.+.35)), lo = 1./(1.+luma(c0)*.25); vec3 s = c0*w*lo; float W = w*lo;
   for (int i=0;i<MB_TAPS;i++){ float t = mix(-1.,1.,(float(i)+.5+(n-.5)*.95)/float(MB_TAPS)); bool own = (i&1)==1; vec2 dv = (own?wc:vn)*t, uv = clamp(vUv+dv*px,px*.5,1.-px*.5); float D = length(dv);
-    vec4 q = textureLod(tVel,uv,0.); float lq = min(length(q.xy*uK)*(q.w<0.?HEROBLUR:1.),uMax), sc = .04*min(v4.z,q.z)+.05; float fr = saturate(1.-(q.z-v4.z)/sc), ba = saturate(1.-(v4.z-q.z)/sc);   // q in front / behind
+    vec4 q = textureLod(tVel,uv,0.); float lq = min(length(q.xy*K)*(q.w<0.?HEROBLUR:1.),uMax), sc = .04*min(v4.z,q.z)+.05; float fr = saturate(1.-(q.z-v4.z)/sc), ba = saturate(1.-(v4.z-q.z)/sc);   // q in front / behind
     float g = fr*cone(D,lq)+ba*cone(D,lc)+cyl(D,min(lq,lc))*2.; vec3 cq = textureLod(tC,uv,0.).rgb; g *= 1./(1.+luma(cq)*.25); s += cq*g; W += g; }
   o = vec4(s/W, smoothstep(.55,.15,w*lo/W)); }`;                      // alpha: how much of the pixel is streak; the grade softens the dither there instead of sharpening it
 
@@ -286,12 +297,12 @@ void main(){
   c = c/max(1.-luma(c),1e-3);
   vec4 ae = texelFetch(tE,ivec2(0),0); vec3 b = textureLod(tB,vUv,0.).rgb; c = mix(c, b, uBloom);
   // lens: a tight warm halo around the disk plus a trace of veil. Kept low on purpose: the sky around the sun must keep its colour
-  { vec2 d = (vUv-uSunS.xy)*vec2(uOut.x/uOut.y,1.); float r = length(d); vec3 g = uSunColor*uSunS.z*ae.y; c += g*uVeil*(.0006/(1.+r*r*5.)+.012*exp(-r*r*60.)+.03*exp(-r*r*700.)); }
+  { vec2 d = (vUv-uSunS.xy)*vec2(uOut.x/uOut.y,1.); float r = length(d); vec3 g = uSunColor*uSunS.z*ae.y; c += g*uVeil*(.0003/(1.+r*r*5.)+.012*exp(-r*r*60.)+.03*exp(-r*r*700.)); }
   // local exposure: the wide blur of the bloom pyramid is the base layer; pulls the sky down and opens the canyon shadows
   float ev = uExp*ae.x; c *= ev*clamp(pow((luma(b)*ev+.02)/.2, -uLocal), .6, 1.8); c = mix(c, vec3(luma(c)), uDead*.8)*(1.-uDead*.45);
-  c *= uTint*vec3(exp2(-max(ae.z-.55,0.)*uWB),1.,exp2(-min(ae.w+.75,0.)*uWB));
+  c *= uTint*vec3(exp2(-max(ae.z-.40,0.)*uWB),1.,exp2(-min(ae.w+.52,0.)*uWB));
   // grade: cool shadows / warm highlights in scene-linear, then a photographic sigmoid x^n/(x^n+K) per channel (mid grey .18 stays put, log slope 1.33, long shoulder: highlights go cream before they clip)
-  float l = luma(c); c *= mix(vec3(.83,.97,1.17), vec3(1.03,1.,.96), smoothstep(-.85,1.15,log2(l*5.5556+1e-4)*.3125));
+  float l = luma(c); c *= mix(vec3(.84,.96,1.17), vec3(1.02,.995,1.), smoothstep(-.85,1.15,log2(l*5.5556+1e-4)*.3125));
   c = pow(max(c,0.), vec3(1.62)); c = c/(c+.2832); c = c*c/(c+.0045); l = luma(c); c = mix(vec3(l), c, 1.12*uSat); c = pow(saturate(c*.9996+.0004), vec3(1./2.2));
   c *= 1.-smoothstep(.1,.62,r2)*.3;
   float gr = hash12(gl_FragCoord.xy+fract(uTime*7.31)*vec2(311.,173.))+hash12(gl_FragCoord.xy*1.7+fract(uTime*3.17)*vec2(97.,411.))-1.; c += gr*(.014*(1.-luma(c)*.7)+.003);

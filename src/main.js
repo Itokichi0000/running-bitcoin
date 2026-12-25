@@ -4,13 +4,15 @@ import { CAM, LOOP, ZONES, LANES, TRAIN } from './config.js';
 import { G } from './gfx/uniforms.js';
 import { SURF } from './gfx/surf_ids.js';
 import { createMaterials } from './gfx/materials.js';
-import { pickQuality, AutoScale } from './gfx/quality.js';
+import { pickQuality, refreshPeriod, AutoScale } from './gfx/quality.js';
 import { bakeSurfaces } from './gfx/surfaces.js';
+import { FORMAT } from './gfx/geo.js';
+import { Warm } from './gfx/warm.js';
 import { Sky } from './gfx/sky.js';
 import { Shadows } from './gfx/shadows.js';
 import { Probes, PROBES } from './gfx/probes.js';
 import { Pipeline } from './gfx/pipeline.js';
-import { buildSignAtlas } from './world/signs.js';
+import { buildSignAtlas, bitcoinBadge } from './world/signs.js';
 import { loadFonts } from './world/fonts.js';
 import { World } from './world/index.js';
 import { MODULES } from './modules.js';
@@ -20,17 +22,37 @@ import { mod, DEG } from './util.js';
 const params = new URLSearchParams(location.search);
 const manual = params.has('manual');                 // frame-stepped by tools/shot.mjs
 const canvas = document.getElementById('gl');
+// The page may sit in a frame of another site: a click has to bring the keyboard here, and the site around it must not scroll along
+document.documentElement.lang = /^ja/i.test(navigator.language || '') ? 'ja' : 'en';
+addEventListener('pointerdown', () => { try { window.focus(); if (!document.activeElement || document.activeElement === document.body) canvas.focus({ preventScroll: true }); } catch {} }); canvas.style.outline = 'none';
+addEventListener('wheel', e => e.preventDefault(), { passive: false }); addEventListener('gesturestart', e => e.preventDefault());
+addEventListener('keydown', e => { if (/^(Arrow|Space$|Page|Home$|End$)/.test(e.code) && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest?.('button')) e.preventDefault(); });      // from the first second on, the game itself listens later
 
 // Typical share of the loading time per step (ms on a laptop). The real times of this machine are remembered for the next visit, so the bar tells the truth.
-const COST = { ui: 20, audio: 5, fonts: 60, signs: 420, surfaces: 260, sky: 420, streetkit: 120, trains: 160, props: 60, track: 200, genesis: 380, avenue: 380, tunnel: 380, bridge: 300, midtown: 380, square: 300, skyline: 260, runner: 260, game: 40, probe0: 400, probe: 130, warmup: 700 };
+const COST = { ui: 20, audio: 5, fonts: 60, signs: 420, surfaces: 260, sky: 420, streetkit: 120, trains: 160, props: 60, track: 200, genesis: 380, avenue: 380, tunnel: 380, bridge: 300, midtown: 380, square: 300, skyline: 260, runner: 260, game: 40, textures: 300, shaders: 1500, probe0: 60, probe: 130, upload: 600, tour: 600, warmup: 200 };
+
+// Everything is drawn into half-float targets. EXT_color_buffer_float is the usual way to get them, some phones only have the half-float extension; what counts is whether a framebuffer is complete.
+function halfFloatTargets(gl) {
+  if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) return false; const f = gl.createFramebuffer(); let ok = true; gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+  for (const [i, k] of [[gl.RGBA16F, gl.RGBA], [gl.RG16F, gl.RG]]) { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, i, 4, 4, 0, k, gl.HALF_FLOAT, null); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); ok &&= gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE; gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0); gl.deleteTexture(t); }
+  gl.bindTexture(gl.TEXTURE_2D, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(f); return ok || gl.isContextLost();
+}
+// iOS wants a bitmap for the home screen
+function homeIcon() { try { const c = document.createElement('canvas'), n = c.width = c.height = 180, x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, n); g.addColorStop(0, '#23324f'); g.addColorStop(.62, '#f3a65a'); g.addColorStop(.63, '#1a1412'); x.fillStyle = g; x.fillRect(0, 0, n, n); x.fillStyle = '#8fa0b5'; x.beginPath(); x.moveTo(82, 112); x.lineTo(98, 112); x.lineTo(146, n); x.lineTo(34, n); x.fill(); bitcoinBadge(x, 90, 70, 48); const l = document.createElement('link'); l.rel = 'apple-touch-icon'; l.href = c.toDataURL('image/png'); document.head.append(l); } catch {} }
+// a smaller copy of a canvas texture, the big canvas is given back at once
+function shrink(t, n) { const a = t.image, c = document.createElement('canvas'); c.width = n; c.height = Math.round(a.height * n / a.width); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(a, 0, 0, c.width, c.height); t.image = c; t.needsUpdate = true; a.width = a.height = 1; }
+// two frames later: whatever is in the document has been painted (a hidden tab has no frames: do not wait for one)
+const painted = () => new Promise(r => { if (manual || document.hidden) return r(); requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0))); setTimeout(r, 200); });
 
 async function boot() {
+  await painted();                                     // the loading screen of the page itself comes first
   const attr = { antialias: false, alpha: false, stencil: false, depth: false, powerPreference: 'high-performance', preserveDrawingBuffer: manual }, context = canvas.getContext('webgl2', attr);
-  if (!context || !context.getExtension('EXT_color_buffer_float')) { window.__fatal = 'WebGL 2 missing'; message('nogl'); return; }
+  if (!context || !halfFloatTargets(context)) { window.__fatal = 'WebGL 2 missing'; message('nogl'); return; }
   const renderer = new THREE.WebGLRenderer({ canvas, context, ...attr });
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping; renderer.autoClear = false; renderer.info.autoReset = false; renderer.setClearColor(0, 1);
   renderer.debug.checkShaderErrors = params.has('dev') || manual;
-  const quality = pickQuality(params, renderer.getContext()); G.uTime.value = 0;
+  const quality = await pickQuality(params, context); renderer.resetState(); FORMAT.lean = quality.name === 'low'; G.uTime.value = 0;
+  const dbg = context.getExtension('WEBGL_debug_renderer_info'), soft = /SwiftShader|llvmpipe|Software|Basic Render/i.test(dbg ? context.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : '');
   const scene = new THREE.Scene(), fxScene = new THREE.Scene(); scene.matrixAutoUpdate = fxScene.matrixAutoUpdate = false;
   const camera = new THREE.PerspectiveCamera(CAM.FOV, 16 / 9, CAM.NEAR, CAM.FAR);
   const mats = createMaterials();
@@ -41,27 +63,33 @@ async function boot() {
   ctx.moveTrainFrame = z => { trainVel.set(0, 0, z - trainFrame.position.z); trainFrame.position.z = z; trainFrame.updateMatrix(); trainFrame.matrixWorld.copy(trainFrame.matrix); };
   ctx.hideForProbes = v => { trainFrame.visible = !v; if (ctx.mods.runner?.group) ctx.mods.runner.group.visible = !v; };
   const world = ctx.world = new World(ctx); world.viewDist = quality.view;
-  const sky = ctx.sky = new Sky(renderer, quality.sky); scene.add(sky.dome);
-  const T0 = performance.now(), tm = (window.__timing = {}); let known = {}; try { known = JSON.parse(localStorage.getItem('rb-boot')) || {}; } catch {} const cost = n => Math.min(8000, known[n] ?? COST[n] ?? (n.startsWith('probe') ? COST.probe : 200)); let done = 0, total = 1;
+  const T0 = performance.now(), tm = (window.__timing = {}); let known = {}; try { known = JSON.parse(localStorage.getItem('rb-boot')) || {}; } catch {} const cost = n => Math.min(8000, known[n] ?? COST[n] ?? (n.startsWith('probe') ? COST.probe : 200)); let done = 0, total = 1; const warm = ctx.warm = new Warm(renderer, scene, camera);
   // let the browser paint before a long step (a hidden tab has no frames: do not wait for one)
   const breathe = ms => new Promise(r => { if (manual || ms < 90 || document.hidden) return setTimeout(r, 0); requestAnimationFrame(() => setTimeout(r, 0)); setTimeout(r, 120); });
-  const stage = async (name, fn) => { const ms = cost(name); done += ms; window.__progress?.(Math.min(1, done / total), name, ms); await breathe(ms); const t = performance.now(); try { const r = await fn(); return r; } catch (e) { console.error(`[boot:${name}]`, e); } finally { tm[name] = Math.round(performance.now() - t); } };
+  const stage = async (name, fn, step) => { const ms = cost(name), at = done; done += ms; if (!step) window.__progress?.(Math.min(1, done / total), name, ms); await breathe(ms); const t = performance.now(), part = (i, n) => window.__progress?.(Math.min(1, (at + ms * i / Math.max(n, 1)) / total), name, 120);      // step: the stage reports how far it is by itself
+    try { const r = await fn(part); return r; } catch (e) { console.error(`[boot:${name}]`, e); } finally { tm[name] = Math.round(performance.now() - t); } };
 
   // UI first, so the loading screen is up while the city is built
+  homeIcon();
   const only = params.get('only')?.split(','); const mods = MODULES.filter(m => !only || only.includes(m.id) || m.always);
-  const np = params.has('noprobe') ? 0 : PROBES.length; total = ['fonts', 'signs', 'surfaces', 'sky', 'probe0', 'warmup', ...mods.map(m => m.id), ...Array.from({ length: np }, (_, i) => 'probe' + (i + 1))].reduce((a, n) => a + cost(n), 0);
+  const np = params.has('noprobe') ? 0 : PROBES.length; total = ['fonts', 'signs', 'surfaces', 'sky', 'textures', 'shaders', 'probe0', ...(params.has('warm') || !(manual || soft) ? ['upload', 'tour'] : []), 'warmup', ...mods.map(m => m.id), ...Array.from({ length: np }, (_, i) => 'probe' + (i + 1))].reduce((a, n) => a + cost(n), 0);
   for (const m of mods.filter(m => m.phase === 'ui')) await stage(m.id, async () => { ctx.mods[m.id] = await m.build(ctx); });
-  await stage('fonts', () => loadFonts());
-  await stage('signs', () => buildSignAtlas(renderer, quality.sign));
-  await stage('surfaces', () => bakeSurfaces(renderer, quality.surf));
+  // the shaders that everybody needs go to the driver first: it compiles them on its own threads while the city is built here
+  const sky = ctx.sky = new Sky(renderer, quality.sky); scene.add(sky.dome); const surfaces = bakeSurfaces(renderer, quality.surf); warm.submit([sky.mat, ...surfaces.materials]); warm.submit([new THREE.Mesh(warm.geo, mats.surface), new THREE.Mesh(warm.geo, mats.surface2), sky.dome]);
+  const beatNow = manual ? 0 : refreshPeriod(); await stage('fonts', async () => { await loadFonts(); ctx.period = await beatNow; });      // the page is idle here: the right moment to see how fast the display is
+  await stage('signs', () => { const t = buildSignAtlas(renderer, 4096); if (quality.sign < 4096) shrink(t, quality.sign); });      // the atlas is packed at full size, small cards get a reduced copy
+  await stage('surfaces', () => surfaces.bake());
   await stage('sky', () => sky.bake());
   const shadows = ctx.shadows = new Shadows(renderer, quality.shadow); const pipeline = ctx.pipeline = new Pipeline(renderer, quality);
-  const wm = mods.filter(m => m.phase !== 'ui'); for (const m of wm) await stage(m.id, async () => { ctx.mods[m.id] = await m.build(ctx); });
-  const probes = ctx.probes = new Probes(renderer, { size: quality.env, cube: quality.cube, samples: manual ? 24 : 40 });
+  const wm = mods.filter(m => m.phase !== 'ui'); const passes = o => Object.values(o).filter(m => m?.isMaterial); warm.submit(passes(pipeline));
+  for (const m of wm) await stage(m.id, async () => { ctx.mods[m.id] = await m.build(ctx); warm.submit([...scene.children, ...fxScene.children]); });
+  const probes = ctx.probes = new Probes(renderer, { size: quality.env, cube: quality.cube, samples: manual ? 24 : 40 }); warm.submit([probes.mat]); warm.submit(scene, shadows.mat, o => o.layers.isEnabled(1));
+  await stage('textures', async part => { const T = warm.textures(ctx); for (let i = 0; i < T.length; i++) { renderer.initTexture(T[i]); await warm.fence(); part(i + 1, T.length); } }, true);
+  await stage('shaders', part => warm.ready(part), true);
   // bounce 0: sky-only probe everywhere, then capture the real scene per zone
-  await stage('probe0', () => { const vis = world.root.visible; world.root.visible = false; probes.capture(0, scene, world, null); world.root.visible = vis; for (let i = 1; i < PROBES.length; i++) probes.filter(i); });
+  await stage('probe0', async () => { const vis = world.root.visible; world.root.visible = false; probes.capture(0, scene, world, null); world.root.visible = vis; for (let i = 1; i < PROBES.length; i++) probes.filter(i); await warm.fence(); });      // every step waits for the card, otherwise the bar runs ahead and then stands still
   const want = params.get('probes')?.split(',').map(Number); ctx.hideForProbes?.(true);
-  for (let i = 0; i < np; i++) if (!want || want.includes(i)) await stage('probe' + (i + 1), () => probes.capture(i, scene, world, shadows));
+  for (let i = 0; i < np; i++) if (!want || want.includes(i)) await stage('probe' + (i + 1), () => { probes.capture(i, scene, world, shadows); return warm.fence(); });
   ctx.hideForProbes?.(false); world.shift();
 
   const resize = () => { const w = Math.max(innerWidth, 16), h = Math.max(innerHeight, 16), dpr = Math.min(devicePixelRatio || 1, 2); let s = quality.scale * dpr * (ctx.dynScale ?? 1); const px = w * h * s * s; if (px > quality.maxPixels) s *= Math.sqrt(quality.maxPixels / px);
@@ -87,8 +115,12 @@ async function boot() {
     cam({ x = 0, y = TRAIN.ROOF_Y + CAM.UP, S = 0, yaw = 0, pitch = CAM.PITCH, fov = CAM.FOV, speed = 0 } = {}) { let s = S; camera.fov = fov; camera.rotation.set(pitch * DEG, yaw * DEG, 0, 'YXZ'); camera.position.set(x, y, -s); pipeline.reset = true; world.shift(); ctx.freeCam = dt => { camera.position.z -= speed * dt; camera.position.x = x; }; },
     step(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) frame(dt); renderer.getContext().finish(); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, z: camera.position.z }; },
   };
-  camera.position.set(0, TRAIN.ROOF_Y + CAM.UP, 0); camera.rotation.set(CAM.PITCH * DEG, 0, 0, 'YXZ');
-  await stage('warmup', () => { game?.warm?.(true); frame(1 / 60); frame(1 / 60); game?.warm?.(false); frame(1 / 60); renderer.getContext().finish(); });
+  // one real frame at every kind of place in the city (the station also from inside a light shaft): whatever a module only does when it comes into view is done now
+  const start = () => { camera.fov = CAM.FOV; camera.position.set(0, TRAIN.ROOF_Y + CAM.UP, 0); camera.rotation.set(CAM.PITCH * DEG, 0, 0, 'YXZ'); };
+  const tour = async part => { const P = [60, 300, 430, 620, 690, 740, 817.5, 870, 990, 1075, 1290, 1560, 1700, 1900, 1990]; for (let i = 0; i < P.length; i++) { RB.cam({ S: P[i] }); frame(1 / 60); await warm.fence(); part(i + 1, P.length); } ctx.freeCam = null; start(); pipeline.reset = true; world.shift(); for (const m of mods) if (m.id !== 'game') ctx.mods[m.id]?.seek?.(0); };
+  start();
+  if (params.has('warm') || !(manual || soft)) { await stage('upload', part => warm.draw(ctx, part), true); await stage('tour', tour, true); }      // pointless in a software renderer
+  await stage('warmup', async () => { game?.warm?.(true); for (let i = 0; i < 2; i++) { frame(1 / 60); await warm.fence(); } game?.warm?.(false); frame(1 / 60); probes.prepare(ctx); if (manual) renderer.getContext().finish(); else await warm.fence(); window.__broken = warm.check(); if (!manual) window.__freed = warm.release(ctx); });
   RB.bootMs = Math.round(performance.now() - T0); if (!only) try { localStorage.setItem('rb-boot', JSON.stringify(tm)); } catch {} ctx.mods.ui?.onReady?.(); game?.onReady?.();
   if (manual) return;
 
@@ -97,14 +129,12 @@ async function boot() {
   let lost = false; canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; game?.togglePause?.(true); message('lost'); });
   canvas.addEventListener('webglcontextrestored', () => { let ago = 1e9; try { ago = Date.now() - (+sessionStorage.getItem('rb-lost') || 0); sessionStorage.setItem('rb-lost', Date.now()); } catch { return; } if (ago > 60000) location.reload(); });
 
-  const auto = new AutoScale(ctx); let last = performance.now();
+  const auto = ctx.auto = new AutoScale(ctx, { period: ctx.period }); let last = performance.now();
   // Browsers report frame times with jitter although the picture changes at a steady beat. Use the beat (median of the last frames) and pay the difference back slowly.
-  const buf = new Float32Array(31); let bn = 0, beat = 1 / 60, debt = 0;
-  const steady = dt => { buf[bn++ % 31] = dt; if (bn % 31 === 0) beat = buf.slice().sort()[15]; const n = Math.round(dt / beat); if (bn < 31 || n < 1 || n > 4 || Math.abs(dt - n * beat) > .25 * beat) { debt = 0; return dt; } debt += dt - n * beat; const p = debt * .1; debt -= p; return n * beat + p; };
-  // A display (or battery saver) that is limited to 30 or 40 Hz looks like a slow graphics card. If a smaller picture does not make it any faster, go back to the full one.
-  let full = 0, off = 0; const watch = dt => { if (off) { if (Math.abs(beat - off) < off * .15) return; off = 0; } auto.tick(dt); if (bn % 62 || bn < 62) return; if (ctx.dynScale > .99) full = beat; else if (full > .022 && ctx.dynScale < .56 && beat > full * .94) { off = beat; ctx.dynScale = 1; pipeline.lite = 0; resize(); } };
+  const buf = new Float32Array(31), srt = new Float32Array(31); let bn = 0, beat = 1 / 60, debt = 0;
+  const steady = dt => { buf[bn++ % 31] = dt; if (bn % 31 === 0) { srt.set(buf); beat = srt.sort()[15]; } const n = Math.round(dt / beat); if (bn < 31 || n < 1 || n > 4 || Math.abs(dt - n * beat) > .25 * beat) { debt = 0; return dt; } debt += dt - n * beat; const p = debt * .1; debt -= p; return n * beat + p; };
   const loop = now => {
-    if (lost) return; requestAnimationFrame(loop); let dt = (now - last) / 1000; last = now; if (document.hidden || dt <= 0) return; if (dt > .25) dt = 1 / 60; else watch(dt); if (!sized) { sized = true; resize(); }
+    if (lost) return; requestAnimationFrame(loop); let dt = (now - last) / 1000; last = now; if (document.hidden || dt <= 0) return; if (dt > .25) dt = 1 / 60; else auto.tick(dt); if (!sized) { sized = true; resize(); }
     frame(Math.min(steady(dt), 1 / 12));
   };
   requestAnimationFrame(loop);

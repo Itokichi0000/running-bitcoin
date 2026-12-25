@@ -4,7 +4,8 @@
 //
 // Light: the low sun stands 26 degrees right of the axis (13 high), so whatever stands right and ahead shades the street and the left fronts.
 // Shadows come from a separate invisible massing (GS): masses are capped (`cap`) so that the sun floods the left row and rakes over the plaza.
-// Level: the street lies at Y = -3.8 (cars stay visible beyond the deck edge) and ramps down to -7 between S 632 and 668 for the underpass.
+// Level: the street lies at Y = -2.2 and reaches right up to the deck, which ends at x = 8.1 between S 370 and 638 (track.js, 'av'): taxis and vans
+// roll a few metres beside the runner. It ramps down to -7 between S 632 and 668 for the underpass. The left row keeps its own foot at YL.
 import * as THREE from 'three';
 import { GeoBuilder } from '../gfx/geo.js';
 import { SURF } from '../gfx/surf_ids.js';
@@ -15,7 +16,7 @@ import { leafUV } from './streetkit_trees.js';
 import { facade, building, fireEscape, flagPole, cell, cornice, mold, bayStack, blade } from './avenue_facade.js';
 import { avenueMaterial } from './avenue_light.js';
 
-const Y = -3.8, T = Y + .15, dip = S => -3.2 * smooth(632, 668, S);   // street, top of pavement, ramp to the underpass (road level -7)
+const Y = -2.2, YL = -3.8, T = Y + .15, dip = S => (-7 - Y) * smooth(632, 668, S);   // street, foot of the left row, top of pavement, ramp to the underpass (road level -7)
 const SH = 1024, R = { flag: [8, 8, 240, 156], hotel: [262, 8, 72, 420], hodl: [350, 8, 110, 330], ghost: [474, 8, 330, 220], bill: [474, 244, 400, 190], arch: [8, 446, 800, 56], s0: [8, 520, 400, 62], s1: [8, 598, 400, 62], s2: [8, 676, 400, 62], s3: [8, 754, 400, 62], s4: [424, 520, 400, 62], s5: [424, 598, 400, 62], s6: [424, 676, 400, 62], s7: [424, 754, 400, 62], ledger: [8, 832, 600, 56], under: [8, 904, 600, 60], node: [820, 8, 110, 220], satoshi: [840, 446, 84, 480] };
 registerSign('ave-sheet', SH, SH, c => {
   const box = (k, bg, fn) => { const [x, y, w, h] = R[k]; c.save(); c.beginPath(); c.rect(x - 6, y - 6, w + 12, h + 12); c.clip(); if (bg) { c.fillStyle = bg; c.fillRect(x - 6, y - 6, w + 12, h + 12); } c.translate(x, y); c.textAlign = 'center'; c.textBaseline = 'middle'; fn(w, h); c.restore(); };
@@ -66,7 +67,7 @@ const STYLE = {
   corner: n => ({ bays: 9, cornice: 'big', quoins: true, floors: [blank(), W(4.9, 1.5, 3.2, .8, { arch: 'round', hood: 1, belt: true, depth: .45, m: stone }), ...rep(n, W(3.75, 1.3, 2.3, .8, { hood: 'ped', depth: .3 })), W(3.9, 1.3, 2.3, .8, { hood: 'lintel', depth: .3, belt: true })] }),
   chicago: n => ({ bays: 6, edge: .7, cornice: 'big', pil: [{ from: 1, to: 2 + n, w: .62 }], floors: [blank(), W(4.6, 3.1, 3.2, .7, { n: 3, depth: .45, belt: true }), ...rep(n, W(3.85, 3.1, 2.4, .8, { n: 3, depth: .4 })), W(4, 3.0, 2.8, .6, { n: 3, arch: 'seg', hood: 1, depth: .45, belt: true })] }),
 };
-const spec = (style, n, W_, D, m, o = {}) => { const s = STYLE[style](n); return { ...s, W: W_, D, y: Y, m: { lit: .1, ...M[m], ...o.mo }, bays: Math.max(2, Math.round(s.bays * W_ / 27)), ...o }; };
+const spec = (style, n, W_, D, m, o = {}) => { const s = STYLE[style](n); return { ...s, W: W_, D, y: YL, m: { lit: .1, ...M[m], ...o.mo }, bays: Math.max(2, Math.round(s.bays * W_ / 27)), ...o }; };
 
 export default function build(ctx) {
   const { kit, world, mats, quality } = ctx, K = kit.parts, dens = quality.density, wallMat = avenueMaterial(ctx);
@@ -89,10 +90,10 @@ export default function build(ctx) {
   const signs = off => ({ signs: Array.from({ length: 8 }, (_, i) => ({ uv: uv('s' + (i + off) % 8), asp: 400 / 62, emit: 1.3 })) });
   const shop = (h = 5.2, off = 0, o = {}) => ({ h, shop: true, warm: true, ...signs(off), ...o });
 
-  // ---- ground: avenue x 14..36.6 (three lanes towards the runner, two away, bus lane), pavement to 43, plaza beyond -------------
-  const LANES = [1.4, 4.75, 8.1, 11.45, 14.8, 18.15, 21.9], XR = 36.6, CW = [377.5, 466, 500, 529.6, 612.4], lx = i => 14 + (LANES[i] + LANES[i + 1]) / 2;
+  // ---- ground: avenue x 8.3..36.6 (five lanes towards the runner, two away, bus lane), pavement to 43, plaza beyond. From S 631 on only the lanes from x = 14 (LANE0) go down to the underpass
+  const XL = 8.3, LANES = [.45, 3.75, 7.1, 10.45, 13.8, 17.15, 20.5, 23.85, 27.6], LANE0 = [1.4, 4.75, 8.1, 11.45, 14.8, 18.15, 21.9], XR = 36.6, CW = [377.5, 446, 500, 529.6, 612.4], lx = i => XL + (LANES[i] + LANES[i + 1]) / 2;
   const base = (C, x0 = 28, x1 = 190) => { for (let i = 0; i < 5; i++) for (let k = 0; k < 4; k++) { const a = x0 + (x1 - x0) * i / 5, b = x0 + (x1 - x0) * (i + 1) / 5, p = -C.L * k / 4, q = -C.L * (k + 1) / 4; C.gr.set(SURF.ASPHALT, '#8d877d', { rough: -.12 }).quad([a, Y - .05, p], [b, Y - .05, p], [b, Y - .05, q], [a, Y - .05, q], { uv: [a, C.s0 - p, b, C.s0 - q] }); } C.gr.set(SURF.ASPHALT, '#8a8a88', { rough: -.2 }).quad([-60, Y - .06, 0], [14, Y - .06, 0], [14, Y - .06, -C.L], [-60, Y - .06, -C.L], { uv: [0, 0, 74, C.L] }); };
-  const road = (C, Sa, Sb, x1 = XR, o = {}) => kit.road(C.gr, { x0: 14, x1, z0: C.z(Sa), z1: C.z(Sb), y: Y, lanes: LANES, center: 3, busLane: 5, crosswalks: CW.filter(s => s > Sa && s < Sb).map(C.z), wet: .32, v0: Sa - 360, seed: Sa, ...o });
+  const road = (C, Sa, Sb, x1 = XR, o = {}) => kit.road(C.gr, { x0: XL, x1, z0: C.z(Sa), z1: C.z(Sb), y: Y, lanes: LANES, center: 5, busLane: 7, crosswalks: CW.filter(s => s > Sa && s < Sb).map(C.z), wet: .32, v0: Sa - 360, seed: Sa, ...o });
   const walk = (C, x0, x1, Sa, Sb, o = {}) => kit.sidewalk(C.gr, { x0, x1, z0: C.z(Sa), z1: C.z(Sb), y: Y, kerb: 'x0', seed: Sa, ...o });
   const cross = (C, S0, S1, x0 = XR, x1 = 120, seed = 1, o = {}) => { const w = S1 - S0; kit.road(C.gr, { dir: 'x', x0, x1, z0: C.z(S0), z1: C.z(S1), y: Y, lanes: [.6, w / 2, w - .6], center: 1, wet: .35, crosswalks: [x0 + 3.5], crossDepth: 3.2, stop: 'none', seed, ...o }); };
   const litter = (C, x0, x1, Sa, Sb, n) => { const { gf, r } = C; n *= dens; for (let i = 0; i < n; i++) { const x = r.range(x0, x1), z = C.z(r.range(Sa, Sb)), s = r.range(.35, .9), a = r() * 6.28, c = Math.cos(a) * s, d = Math.sin(a) * s, y = T + .02 + r() * .02; const t = r.range(.7, 1); gf.set(SURF.LEAF, '#fff', { ao: .9, seed: i & 255 }).rgb(t, t * .82, t * .3); const u = leafUV(r.chance(.5) ? 2 : r.int(0, 1)); const V = [[-c + d, -d - c], [c + d, d - c], [c - d, d + c], [-c - d, -d + c]].map(([p, q], k) => gf.v(x + p, y, z + q, 0, 1, 0, u[k === 1 || k === 2 ? 2 : 0], u[k > 1 ? 3 : 1])); gf.tri(V[0], V[2], V[1]).tri(V[0], V[3], V[2]); } };
@@ -101,23 +102,25 @@ export default function build(ctx) {
   const pits = (C, list, s = 1.45) => kit.trees(C.o, { seed: C.s0, list: list.map(([x, S, k = s]) => { const y = T + dip(S); C.gr.set(SURF.BALLAST, '#7a6248', { ao: .8 }).box(x - .75, y - .15, C.z(S) - .75, x + .75, y + .02, C.z(S) + .75, { skip: '-y' }); return [x, y, C.z(S), k]; }) });
 
   // ---- traffic for the whole zone (own chunk, stays alive while any part is visible) ----------------------------------
-  // three lanes come towards the runner; of three going away one stays on the avenue, two leave on the diagonal at the landmark and start again beyond it
+  // five lanes come towards the runner: the two beside the deck are fed from the cross street at S 616-630 (mostly taxis and white vans), three come up from the underpass.
+  // Of three going away one stays on the avenue, two leave on the diagonal at the landmark and start again beyond it
   { const o = new THREE.Group(), z = S => -(S - 360); world.add({ s0: 360, s1: 690, object: o, name: 'avenue-traffic' }); const sig = CW.map(S => kit.signal(o, z(S))); sig[3] = sig[2];
-    const h = z0 => dip(360 - z0), IN = [[380.8, 0], [469.4, 1], [533, 3], [615.8, 4]], all = { y: Y, h, z0: -1, z1: z(686), fade: 4 }, X = { taxi: 4, taxi2: 2, sedan: 3.6, suv: 3, van: 1.7, van2: 1, truck: .7, truck2: .3 };
-    for (const i of [0, 1, 2]) kit.traffic(o, { ...all, x: lx(i), dir: -1, speed: 7.5 + i * .7, gap: 4.6 + i * .5, mix: X, seed: 11 + i, stops: IN.map(([S, k]) => ({ z: z(S), signal: sig[k] })) });
-    const OUT = [[374, 0], [462.5, 1], [496.4, 2], [608.8, 4]], hBus = { bus: 1, tour: 1, taxi: 3, taxi2: 2, sedan: 1 }; kit.traffic(o, { ...all, x: lx(3), dir: 1, speed: 7.2, gap: 4.6, mix: X, seed: 34, stops: OUT.map(([S, k]) => ({ z: z(S), signal: sig[k] })) });
-    for (const [i, S1, mix, gap] of [[4, 514.9, X, 4.8], [5, 512.8, hBus, 9]]) { kit.traffic(o, { y: Y, path: [[lx(i), -1], [lx(i), z(S1)], [lx(i) + 88, z(S1 + 88)]], turn: 9, speed: 7.2, gap, mix, seed: 31 + i, stops: OUT.slice(0, 3).map(([S, k]) => ({ at: S - 361, signal: sig[k] })) }); kit.traffic(o, { ...all, z0: z(581), x: lx(i), dir: 1, speed: 7, gap, mix: X, seed: 43 + i, stops: [{ z: z(608.8), signal: sig[4] }] }); }
-    const Q = (S, d, sg, seed, x0 = 6, at = 44) => kit.traffic(o, { axis: 'x', x0, x1: 118, z: z(S), y: Y, dir: d, speed: 8, gap: 8, mix: 'side', seed, stops: d < 0 ? [{ x: at, signal: sg, invert: true }] : [] }); Q(370.6, 1, sig[0], 61); Q(363.8, -1, sig[0], 62); Q(522.6, 1, sig[2], 63); Q(515.6, -1, sig[2], 64); Q(626.4, 1, sig[4], 65); Q(619.4, -1, sig[4], 66, 6, 43);
+    const h = z0 => dip(360 - z0), IN = [[380.8, 0], [449.4, 1], [533, 3], [632.6, 4]], all = { y: Y, h, z0: -1, z1: z(686), fade: 4 }, X = { taxi: 4, taxi2: 2, sedan: 4.4, suv: 3.4, van: .8, van2: .5, truck: .5, truck2: .3 };
+    for (const i of [0, 1, 2]) kit.traffic(o, { ...all, x: lx(i + 2), dir: -1, speed: 7.5 + i * .7, gap: 15 + i * 5, mix: X, seed: 11 + i, stops: IN.map(([S, k]) => ({ z: z(S), signal: sig[k] })) });
+    for (const [i, S1] of [[0, 621.6], [1, 618.2]]) kit.traffic(o, { y: Y, path: [[118, z(S1)], [lx(i), z(S1)], [lx(i), -1]], turn: 7, fade: 4, speed: 7 + i * .5, gap: 8.5 + i * 3, mix: i ? { van: 2, van2: .6, sedan: 2.2, suv: 2, taxi: 2, truck: .4 } : { taxi: 5, taxi2: 3, sedan: 1, van: .8, suv: .8 }, seed: 91 + i * 4, stops: [{ at: 118 - 44, signal: sig[4], invert: true }, ...IN.slice(0, 3).map(([S, k]) => ({ at: 118 - lx(i) + S1 - S, signal: sig[k] }))] });
+    const OUT = [[374, 0], [442.5, 1], [496.4, 2], [608.8, 4]], hBus = { bus: 1, tour: 1, taxi: 3, taxi2: 2, sedan: 1 }; kit.traffic(o, { ...all, x: lx(5), dir: 1, speed: 7.2, gap: 12, mix: X, seed: 34, stops: OUT.map(([S, k]) => ({ z: z(S), signal: sig[k] })) });
+    for (const [i, S1, mix, gap] of [[6, 514.9, X, 9], [7, 512.8, hBus, 14]]) { kit.traffic(o, { y: Y, path: [[lx(i), -1], [lx(i), z(S1)], [lx(i) + 88, z(S1 + 88)]], turn: 9, speed: 7.2, gap, mix, seed: 29 + i, stops: OUT.slice(0, 3).map(([S, k]) => ({ at: S - 361, signal: sig[k] })) }); kit.traffic(o, { ...all, z0: z(581), x: lx(i), dir: 1, speed: 7, gap, mix: X, seed: 41 + i, stops: [{ z: z(608.8), signal: sig[4] }] }); }
+    const Q = (S, d, sg, seed, x0 = 6, at = 44) => kit.traffic(o, { axis: 'x', x0, x1: 118, z: z(S), y: Y, dir: d, speed: 8, gap: 8, mix: { sedan: 4, suv: 3, taxi: 3 }, seed, stops: d < 0 ? [{ x: at, signal: sg, invert: true }] : [] }); Q(370.6, 1, sig[0], 61); Q(363.8, -1, sig[0], 62); Q(522.6, 1, sig[2], 63); Q(515.6, -1, sig[2], 64); Q(626.4, 1, sig[4], 65);
     kit.steam(o, [[29, Y, z(446), 1.7], [32.2, Y, z(405), 1.4], [28.8, Y, z(474), 2.1], [25.4, Y, z(492), 1.6], [35.4, Y, z(487), 1.5], [28.8, Y, z(520), 2], [22, Y, z(556), 1.6], [28.8, Y, z(594), 1.7], [22, Y, z(606), 1.5], [32, Y, z(622), 1.5], [25, Y, z(388), 1.4], [38, Y, z(456), 1.2]]);
-    [34, 64, 40, 26, 54].forEach((n, i) => kit.people(o, { y: Y, seed: 70 + i, count: n, cross: { x0: 14, x1: [XR, XR, XR, 29.6, XR][i], z: z(CW[i]), depth: 3.8, signal: sig[i] } })); }
+    [34, 80, 40, 26, 60].forEach((n, i) => kit.people(o, { y: Y, seed: 70 + i, count: n, cross: { x0: XL + .6, x1: [XR, XR, XR, 29.6, XR][i], z: z(CW[i]), depth: 3.8, signal: sig[i] } })); }
 
   // ==== A  S 360-436 ==================================================================================================
   chunk(360, 436, C => { const { g, gf, gb, gr, o, r, z } = C; base(C); road(C, 360, 436); walk(C, XR, 43, 374.5, 436); cross(C, 360, 374.5, XR, 120, 5); plazaFloor(C, 43, 100, 424, 436);
-    gr.set(SURF.GRANITE_BLOCK, '#b9ad98').quad([13, -7.2, 0], [120, -7.2, 0], [120, Y, 0], [13, Y, 0]);          // step down to the neighbouring street
+    gr.set(SURF.GRANITE_BLOCK, '#b9ad98').quad([XL, -7.2, 0], [120, -7.2, 0], [120, Y, 0], [XL, Y, 0]);          // step down to the neighbouring street
     left(C, 361, spec('brick', 4, 18, 17, 'red', { tank: true }), -15, (g, gf) => { fireEscape(g, 6.4, 5.2, [.1, 4.6, 8.25, 11.9, 15.5]); flags(g, gf, [3, 15], 1.6, true, r); });
     left(C, 379, spec('chicago', 5, 25, 17, 'lime'), -15.2, (g, gf) => flags(g, gf, [2, 9.4, 16.4, 23], 1.4, true, r));
     left(C, 404, spec('corner', 4, 31.6, 17, 'hotel', { mo: { lit: .1 }, tank: true }), -15, (g, gf) => { fireEscape(g, 17.4, 5.2, [4.4, 8.1, 11.9, 15.6]); flags(g, gf, [4, 27], 1.2, true, r); });
-    right(C, 377, { ...spec('chicago', 2, 45, 24, 'brown', { r: {}, tank: true }), floors: [shop(5.4, 0), ...STYLE.chicago(2).floors.slice(1)] }, 43.4, (b, gf) => flags(b, gf, [6, 16, 28, 39], 3.4, false, r), 14);
+    right(C, 377, { ...spec('chicago', 2, 45, 24, 'brown', { r: {}, tank: true, y: Y }), floors: [shop(5.4, 0), ...STYLE.chicago(2).floors.slice(1)] }, 43.4, (b, gf) => flags(b, gf, [6, 16, 28, 39], 3.4, false, r), 9);
     K.row(g, { x: XR, y: T, z0: z(376), z1: z(436), side: 1, seed: 3, every: 22, clear: [[z(372), z(381)]] }); pits(C, [[39.6, 384], [39.6, 393], [39.6, 402], [39.6, 411], [39.6, 420], [39.6, 429]]);
     K.signal(g, 37.3, T, z(381.2), -1, { arm: 7.5, col: 'r' }); K.signal(g, 37.3, T, z(359), -1, { arm: 7, col: 'g' });
     kit.people(o, { x0: 37.7, x1: 42.6, y: T, z0: z(376), z1: z(436), count: 36, walk: .75, seed: 5 }); litter(C, 37, 43, 376, 436, 60);
@@ -144,19 +147,19 @@ export default function build(ctx) {
     front(6); g.set(L, A.tint).box(-8.5, 0, -6, -8.48, 14.6, 0, { skip: '+x' }).box(8.48, 0, -6, 8.5, 14.6, 0, { skip: '-x' }).box(-8.3, 14.6, -6, 8.3, 20, -5.9); for (const x of [-8.5, 3.7]) g.box(x, 0, -6, x + 4.8, 14.6, -5.98); g.push().rotateY(-Math.PI / 2).translate(-6, 0, 8.5); cornice(g, 0, 6, 15.6, A, 'big', .9); cornice(g, 0, 6, 20, A, 'med', .9); g.pop(); g.set(SURF.GOLD).push().translate(0, 23.4, -3); bitcoin3D(g, 5, .8); g.pop(); g.set(L, A.trim).box(-2.6, 20, -4.6, 2.6, 20.7, -1.4); g.pop();
     // fountain + golden B on a granite drum at the tip of the plaza
     g.push().translate(50.5, T, z(501.5)); g.set(SURF.GRANITE_BLOCK, '#e8ddca', { ao: .95 }).lathe([[6.4, 0], [6.4, .55], [6.6, .6], [6.6, .75], [6.0, .75], [6.0, .3]], 32); g.set(SURF.DARK_GLASS, '#9fd0d8').lathe([[6.0, .52], [2.0, .53]], 32); g.set(SURF.GRANITE_BLOCK, '#d9ccb8', { ao: .9 }).lathe([[2.1, .3], [2.1, 1.0], [1.7, 1.1], [1.55, 3.1], [1.9, 3.3], [1.9, 3.6], [0.01, 3.62]], 20); g.set(SURF.GOLD).push().translate(0, 6.35, 0).rotateY(-.12); bitcoin3D(g, 4.0, .75); g.pop(); g.set(SURF.FABRIC, '#f2f5f4', { emit: .25 }); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; const p = t => [Math.cos(a) * (5.4 - 3 * t), .55 + 2.3 * 4 * t * (1 - t) * .5, Math.sin(a) * (5.4 - 3 * t)]; g.tube([0, .2, .4, .6, .8, 1].map(p), .035, 4); } g.pop();
-    K.row(g, { x: XR, y: T, z0: z(436), z1: z(508), side: 1, seed: 6, every: 22, clear: [[z(462), z(470)], [z(496), z(504)]] }); K.signal(g, 37.3, T, z(462.4), -1, { arm: 7.5, col: 'r' }); K.signal(g, 37.3, T, z(496), -1, { arm: 7.5, col: 'r' });
-    pits(C, [[39.6, 446], [39.6, 457], [39.6, 473], [39.6, 484], [39.6, 495]]);
+    K.row(g, { x: XR, y: T, z0: z(436), z1: z(508), side: 1, seed: 6, every: 22, clear: [[z(442), z(450)], [z(496), z(504)]] }); K.signal(g, 37.3, T, z(442.4), -1, { arm: 7.5, col: 'r' }); K.signal(g, 37.3, T, z(496), -1, { arm: 7.5, col: 'r' });
+    pits(C, [[39.6, 453], [39.6, 459], [39.6, 473], [39.6, 484], [39.6, 495]]);
     kit.trees(o, { seed: 21, list: [[48, 443, 1.3], [50.5, 456, 1.3], [55, 449, 1.35], [49, 473, 1.3], [54, 491, 1.3], [46, 492.5, 1.2], [62, 444, 1.45], [69, 452, 1.6], [75, 441, 1.45], [61, 458, 1.5], [82, 456, 1.55], [89, 446, 1.55], [96, 458, 1.6], [90, 470, 1.55], [66, 468, 1.6], [75, 474, 1.45], [98, 482, 1.55], [64, 484, 1.45], [71, 491, 1.5], [88, 488, 1.6], [97, 497, 1.5], [66, 503, 1.35], [92, 505, 1.5]].map(([x, S, k]) => [x, T, z(S), k * 1.16]) });
     kit.people(o, { x0: 37.7, x1: 42.6, y: T, z0: z(436), z1: z(509), count: 62, walk: .7, seed: 8 }); kit.people(o, { x0: 43.6, x1: 58, y: T, z0: z(438), z1: z(496), count: 74, walk: .3, seed: 9 }); kit.people(o, { x0: 57, x1: 76, y: T, z0: z(494), z1: z(509), count: 34, walk: .4, seed: 10 }); litter(C, 37, 100, 436, 510, 330);
   });
 
   // ==== C  S 512-580 ==== crossing, flatiron landmark, diagonal street ==================================================
-  chunk(512, 580, C => { const { g, gf, gb, gr, o, r, z } = C; base(C); road(C, 512, 580, 29.5, { lanes: LANES.slice(0, 5), busLane: undefined }); cross(C, 512, 526, XR, 120, 9);
+  chunk(512, 580, C => { const { g, gf, gb, gr, o, r, z } = C; base(C); road(C, 512, 580, 29.5, { lanes: LANES.slice(0, 7), busLane: undefined }); cross(C, 512, 526, XR, 120, 9);
     left(C, 512, spec('roman', 4, 23, 18, 'grey', { l: 'plain', r: 'plain' }), -15, (g, gf) => flags(g, gf, [3, 19.5], 1.3, true, r));
     left(C, 535, spec('brick', 5, 30.5, 18, 'brown', { l: 'plain', r: 'plain', tank: true }), -15.2, (g, gf) => { flags(g, gf, [4, 26], 1.4, true, r); fireEscape(g, 11.8, 5.6, [.8, 4.45, 8.1, 11.75, 15.4]); });
     // red brick with green bay windows on a stone base (its near half passes while the corner building behind the mews is in view)
     { const n = 5, h = 3.85, sp = { ...spec('corner', n, 24, 18, 'red', { l: 'plain', r: 'plain', mo: { lit: .24 } }), bays: 8, edge: .5 }; sp.floors = [blank(), W(5.6, 1.55, 3.7, .8, { arch: 'round', hood: 1, belt: true, depth: .45, m: stone }), ...rep(n, W(h, 1.25, 2.3, .85, { hood: 'flat', depth: .3 })), W(1.2, .01, .01, .5, { flat: true, belt: true })]; sp.floors.forEach((f, i) => { if (i > 1) f.omit = [1, 3, 5, 7]; }); const bw = 23 / 8;
-      left(C, 565.6, sp, -15.3, (g, gf) => { const m = { ...sp.m, lit: .3 }; for (const i of [1, 3, 5, 7]) bayStack(g, .5 + bw * (i + .5), 2.95, Array.from({ length: n }, (_, k) => Y + 8.8 + k * h), h, m, r); }); }
+      left(C, 565.6, sp, -15.3, (g, gf) => { const m = { ...sp.m, lit: .3 }; for (const i of [1, 3, 5, 7]) bayStack(g, .5 + bw * (i + .5), 2.95, Array.from({ length: n }, (_, k) => YL + 8.8 + k * h), h, m, r); }); }
     // the landmark: rounded prow towards the runner, one face on the avenue, one on the diagonal
     const n = 14, mF = { wall: L, tint: '#ece7df', trimS: L, trim: '#faf6ee', frame: '#4a4640', cor: '#f0ebe2', gao: .5, lit: .13, blind: .42 }; const FL = [shop(6.2, 3, { awnings: false, n: 8 }), W(4.6, 1.25, 3.2, .7, { arch: 'round', hood: 1, belt: true, depth: .35 }), ...rep(3, W(3.55, 1.4, 2.35, .7, { depth: .34, hood: 'lintel' })), W(3.7, 1.4, 2.35, .7, { depth: .34, belt: true }), ...Array.from({ length: n - 6 }, (_, i) => W(3.5, 1.38, 2.3, .7, { depth: .32, hood: i % 4 === 1 ? 'flat' : 'lintel', belt: i % 4 === 3 })), W(3.8, 1.4, 2.35, .7, { depth: .34, belt: true }), W(4.6, 1.3, 3.2, .7, { arch: 'round', hood: 1, depth: .35 })];
     const side = (x, S, ry, w, bays, shopN, edge = .3) => { gb.push().translate(x, 0, z(S)).rotateY(ry); const t = facade(gb, { W: w, y: Y, bays, edge, m: mF, cornice: 'big', floors: FL.map((f, i) => i ? f : { ...f, n: shopN }) }, r); gb.pop(); return t; };
@@ -177,7 +180,7 @@ export default function build(ctx) {
   });
 
   // ==== D  S 580-672 ==== mews, corner building, last fronts; square and brick corner block on the right; ramp to the underpass ==
-  chunk(580, 672, C => { const { g, gf, gb, gr, o, r, z } = C, X1 = XR; C.ramp(() => { base(C); road(C, 580, 669); });
+  chunk(580, 672, C => { const { g, gf, gb, gr, o, r, z } = C, X1 = XR; C.ramp(() => { base(C); road(C, 580, 631); road(C, 631, 669, XR, { x0: 14, lanes: LANE0, center: 3, busLane: 5 }); });
     left(C, 601, spec('corner', 7, 26, 24, 'hotel', { l: { bays: 7 }, tank: true }), -15, (g, gf) => { flags(g, gf, [4, 22], 1.5, true, r); blade(g, 12.6, 4.4, 14.4, 1.8, uv('hotel'), { emit: 1.3 }); });
     left(C, 627, spec('castiron', 5, 13, 18, 'iron2', { mo: { lit: .2 }, l: 'plain', r: 'plain' }), -15.1, g => fireEscape(g, 4, 4.8, [3.8, 8.1, 12.4, 16.7, 21]));
     left(C, 640, spec('palazzo', 4, 12.5, 18, 'lime', { mo: { lit: .2 }, l: 'plain', r: {} }), -15, (g, gf) => flags(g, gf, [3, 10], 3.2, true, r));
@@ -188,6 +191,7 @@ export default function build(ctx) {
     cb.r = { bays: 13, floors: cb.floors.map((f, i) => i > 2 && i < 5 ? { ...f, omit: [3, 4, 5, 6] } : f) };
     right(C, 632, cb, 41, (b, gf) => { flags(b, gf, [6, 15, 24, 33.4], 4.4, false, r); blade(b, 36.2, 9.6, 21.8, 2.1, uv('satoshi'), { emit: 1.1 });
       b.push().translate(cb.W, 0, 0).rotateY(Math.PI / 2); flagPole(b, gf, 3, 4.6, uv('flag'), r, { L: 3.6 }); const bx = .5 + 51 / 13 * 3; b.set(SURF.SIGN, '#fff').quad([bx + .8, 13.4, .03], [bx + 14.9, 13.4, .03], [bx + 14.9, 21.2, .03], [bx + .8, 21.2, .03], { uv: uv('ghost') }); b.pop(); }, 20);
+    { const n = 7; gb.set(SURF.GRANITE_BLOCK, '#cfc0a6', { ao: .92 }); for (let i = 0; i < n; i++) { const a = 632 + 38 * i / n, b = 632 + 38 * (i + 1) / n; gb.quad([40.96, Y + dip(b) - .1, z(b)], [40.96, Y + dip(a) - .1, z(a)], [40.96, Y + .35, z(a)], [40.96, Y + .35, z(b)], { uv: [a, 0, b, 5] }); } }   // stone base that follows the ramp down
     K.signal(g, 37.3, T, z(609.4), -1, { arm: 8, col: 'r' }); K.kiosk(g, 42, T, z(600), -Math.PI / 2, { w: 4.2 }); for (const [x, S] of [[38, 588], [38, 601], [52, 611]]) K.twinLamp(g, x, T, z(S), 4.8); C.ramp(() => K.row(g, { x: X1, y: T, z0: z(633), z1: z(664), side: 1, seed: 17, every: 16 }));
     pits(C, [[45.5, 606.4, 1.3], [54, 609, 1.4], [39, 594, 1.2], [38.4, 635.6, 1.2], [38.4, 643, 1.2], [38.4, 650.4, 1.2], [38.4, 657.8, 1.2]]); litter(C, 37, 60, 582, 614, 60);
     kit.people(o, { x0: 37, x1: 60, y: T, z0: z(582), z1: z(613), count: 46, walk: .5, seed: 24 }); kit.people(o, { x0: 42, x1: 90, y: T, z0: z(630.8), z1: z(631.9), count: 26, walk: .8, seed: 25 }); kit.people(o, { x0: 36.6, x1: 40.6, y: T - .6, z0: z(637), z1: z(648), count: 10, walk: .8, seed: 26 });
@@ -197,7 +201,7 @@ export default function build(ctx) {
 
   // ==== E  S 669-760 ==== road underpass below the right half of the portal, bluff beyond its wings ==========================
   chunk(669, 760, C => { const { g, gb, gr, o, r, z } = C, st = '#dccfb6', G2 = SURF.GRANITE_BLOCK, V = -7;
-    kit.road(gr, { x0: 14, x1: 40, z0: 0, z1: z(690), y: V, lanes: LANES, center: 4, wet: .4, v0: 309, seed: 9, marks: false }); gr.set(SURF.ASPHALT, '#8a8a88', { rough: -.2 }).quad([-60, V - .02, 0], [14, V - .02, 0], [14, V - .02, z(680)], [-60, V - .02, z(680)], { uv: [0, 0, 74, 11] });
+    kit.road(gr, { x0: 14, x1: 40, z0: 0, z1: z(690), y: V, lanes: LANE0, center: 4, wet: .4, v0: 309, seed: 9, marks: false }); gr.set(SURF.ASPHALT, '#8a8a88', { rough: -.2 }).quad([-60, V - .02, 0], [14, V - .02, 0], [14, V - .02, z(680)], [-60, V - .02, z(680)], { uv: [0, 0, 74, 11] });
     { const yT = -1.72, ze = z(690); g.set(G2, st, { ao: .95 }).box(13.7, V, ze, 14.6, yT, 0, { skip: '-y' }).box(39.6, V, ze, 41, yT, 0, { skip: '-y' }).box(26, V, ze, 27, yT, .1, { skip: '-y' }).box(13.7, yT - .9, ze, 41, yT, 0, {}); g.set(L, '#efe4cf'); mold(g, 13.6, 41.1, [[0, yT - .15], [.15, yT - .1], [.3, yT + .05], [.3, yT + .2], [0, yT + .24]]); g.set(SURF.SIGN, '#fff').quad([21.5, yT - .82, .02], [32.5, yT - .82, .02], [32.5, yT - .12, .02], [21.5, yT - .12, .02], { uv: uv('under') }); g.set(SURF.PLAIN, '#1a1714', { ao: .25 }).box(14.6, V, ze - .1, 39.6, yT, ze); g.set(SURF.LIGHT, '#ffcf90', { emit: 9 }); for (let S = 671; S < 689; S += 4) for (const x of [20.3, 33.3]) g.box(x - 1.4, yT - .98, z(S) - .12, x + 1.4, yT - .92, z(S) + .12); g.set(SURF.ROOF_TAR, '#a39a88').quad([13.7, yT + .01, 0], [41, yT + .01, 0], [41, yT + .01, z(674)], [13.7, yT + .01, z(674)]); }
     // bluff right of the portal: buttressed wall, terrace with trees; the left side only closes the view
     const bluff = (x0, x1, S, y1, bays) => { const w = x1 - x0, bw = w / bays, MW = { wall: G2, tint: st, trimS: L, trim: '#efe4cf' }; g.push().translate(x0, 0, z(S)); g.set(G2, st).quad([0, V, 0], [w, V, 0], [w, y1, 0], [0, y1, 0], { uvo: [0, V], ao: [.75, .75, 1, 1] }); for (let i = 0; i <= bays; i++) g.box(i * bw - .8, V, 0, i * bw + .8, y1 - 1, .7, { skip: '-z-y', aoY: [.7, 1] }); cornice(g, 0, w, y1 + .4, MW, 'med', 1.1); g.set(L, '#efe4cf').box(0, y1 + 1.25, .15, w, y1 + 1.45, .55); for (let x = .3; x < w; x += .7) g.box(x, y1 + .4, .25, x + .22, y1 + 1.25, .45, { skip: '-y+y-z' }); g.pop(); g.set(SURF.BALLAST, '#fff', { ao: .9 }).rgb(.5, .54, .24).quad([x0, y1 + .38, z(S)], [x1, y1 + .38, z(S)], [x1, y1 + .38, z(756)], [x0, y1 + .38, z(756)]); };

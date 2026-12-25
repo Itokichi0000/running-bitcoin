@@ -12,7 +12,7 @@ import { buildWires } from './bridge_wires.js';
 registerSign('br-name', 1152, 112, (c, w, h) => { const t = 'LIGHTNING BRIDGE  ·  21'; let z = 84; c.letterSpacing = '12px'; do c.font = `700 ${z -= 2}px Playfair`; while (c.measureText(t).width > w - 40); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#efe4cd'; c.fillText(t, w / 2 + 8, h / 2 + 6); c.fillStyle = '#262018'; c.fillText(t, w / 2 + 6, h / 2 + 3); c.letterSpacing = '0px'; });
 
 const SK = { skip: '-y-z' }, S0 = 1060, S1 = 1500, TW = [1114, 1410];           // tower front faces: the first one frames the way out of the tunnel, then 290 m of open river
-const CX = [13.7, 15.8], TOPY = 45.6, BLUE = '#559ab4', BLUE2 = '#45829c', ENDS = [1492, 1492];
+const CX = [13.7, 15.8], TOPY = 45.6, BLUE = '#5687ab', BLUE2 = '#456e93', ENDS = [1492, 1492];
 // main cable height at ring position s. The low point lies past mid-span, close to the camera's eye line, and the curve is a little tighter than a
 // parabola there: the cables swoop past the runner. j = cable (0 inner, 1 outer)
 const T0 = TW[0] + TD / 2, T1 = TW[1] + TD / 2, LOW = 1300, YL = 7.2, EPS = .1;

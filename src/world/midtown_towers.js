@@ -8,6 +8,11 @@ import { SURF as S } from '../gfx/surf_ids.js';
 import { rect, aspect } from './midtown_signs.js';
 
 export const STREET = -7, WALK = -6.85, FH = 3.8;       // FH: storey of the curtain-wall shader
+// The window shader picks room, lamp and blinds from the seed alone. Drawn blinds are pale and catch the low sun: with free seeds half a facade turns into bright white
+// tiles. So the seeds are sorted here with the shader's own hash (special.js, windowSurf) and the towers ask for what they want: mostly bare dark glass, a few warm rooms.
+const SEEDS = (() => { const fr = x => x - Math.floor(x), h = (x, y) => { let a = fr(x * .1031), b = fr(y * .1030), c = fr(x * .0973); const d = a * (b + 33.33) + b * (a + 33.33) + c * (c + 33.33); a += d; b += d; c += d; return [fr((a + b) * c), fr((a + c) * b), fr((b + c) * a)]; }, T = { dark: [], half: [], warm: [] };
+  for (let s = 0; s < 256; s++) { const A = h(s + .5, 3.7), B = h(s + .5, 41.3), C = h(s + .5, 77.1), k = B[0], shade = k < .42 ? .3 : k < .58 ? 1 : k < .80 ? .10 + .92 * C[0] * C[0] : k < .90 ? .05 + .60 * C[0] : 0; if (A[1] > .69) { if (A[2] < .6 && shade < .5) T.warm.push(s); } else if (shade < .22) T.dark.push(s); else if (shade < .55 && k > .58) T.half.push(s); } return T; })();
+export const winSeed = (r, warm = .08, half = .12) => { const q = r(); return r.pick(q < warm ? SEEDS.warm : q < warm + half ? SEEDS.half : SEEDS.dark); };
 const NB = { skip: '-z' }, V3 = { skip: '-z-y+y' }, H3 = { skip: '-z-x+x' };
 
 export function frame(g, a, b, fn) { const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz); g.push().translate(a[0], 0, a[1]).rotateY(Math.atan2(-dz, dx)); fn(L); g.pop(); }
@@ -25,6 +30,9 @@ export function roundCorner(P, i, r, n = 8) { const c = P[i], a = P[(i + P.lengt
   const A = [c[0] + ua[0] * t, c[1] + ua[1] * t], B = [c[0] + ub[0] * t, c[1] + ub[1] * t]; let a0 = Math.atan2(A[1] - O[1], A[0] - O[0]), a1 = Math.atan2(B[1] - O[1], B[0] - O[0]); while (a1 - a0 > Math.PI) a1 -= 2 * Math.PI; while (a1 - a0 < -Math.PI) a1 += 2 * Math.PI; const out = []; for (let k = 0; k <= n; k++) { const t2 = a0 + (a1 - a0) * k / n; out.push([O[0] + Math.cos(t2) * r, O[1] + Math.sin(t2) * r]); } return [...P.slice(0, i), ...out, ...P.slice(i + 1)]; }
 
 // ---- skins -----------------------------------------------------------------------------------------------------------
+// The seed of a curtain wall also picks its metal (special.js/curtainWall: hash32(seed+.5, 3.7)): .y < .5 light aluminium, .5-.8 dark bronze, above gold; .z < .5 dark
+// spandrels. Light metal is a wide mirror: walls on the left throw the low sun at the runner as one white sheet, so towers there take dark seeds:
+// 1 6 8 11 23 27 30 48 55 58 62 71 104 122 131 148 149 152 155 158 179 183 195 200 201 203 212 218 221 227 230 241 248
 // glass curtain wall, optional vertical fins and projecting floor ledges. ao < 1 also dims the mirror image (walls that would throw the low sun at the runner)
 export function glass(g, L, y0, y1, o, r, u = 0) {
   const { tint = '#7f97a3', seed = 1, base = y0, z = 0, ao = 1, fin, ledge } = o; g.set(S.CURTAIN_WALL, tint, { seed, ao }); const ym = Math.min(y1, y0 + 14);
@@ -34,23 +42,23 @@ export function glass(g, L, y0, y1, o, r, u = 0) {
 }
 // stone / terracotta piers running the full height, recessed windows and spandrels between them
 export function piers(g, L, y0, y1, o, r, u = 0) {
-  const { bay = 3.3, pier = .85, d = .55, fh = 3.7, n = 2, wall = S.LIMESTONE, tint = '#d8ccb6', trim = tint, sp = [S.TERRACOTTA, '#a88f74'], frame: fr = '#2c2a27', sh = 1.15, crown = 1.4, sub = 1, mull = .16, wao = .72 } = o;
+  const { bay = 3.3, pier = .85, d = .55, fh = 3.7, n = 2, wall = S.LIMESTONE, tint = '#d8ccb6', trim = tint, sp = [S.TERRACOTTA, '#a88f74'], frame: fr = '#2c2a27', sh = 1.15, crown = 1.4, sub = 1, mull = .16, wao = .72, warm, half } = o;
   const nb = Math.max(1, Math.round((L - pier) / bay)), bw = (L - pier) / nb, nf = Math.max(1, Math.round((y1 - y0) / fh)), f = (y1 - y0) / nf, zw = -d, zs = -d * .5;
   for (let i = 0; i <= nb; i++) { const x = i * bw, main = i % sub === 0 || i === nb, z = main ? 0 : -d * .3; g.set(wall, tint, { ao: 1 }).box(x, y0, zw, x + pier, y1 + (main ? crown : crown * .35), z, { skip: '-z-y' }); if (main && crown > 1) g.set(S.LIMESTONE, trim).box(x - .06, y1 + crown, zw, x + pier + .06, y1 + crown + .28, z + .08, NB); }
   g.set(wall, tint, { ao: .9 }).quad([0, y1 - .5, zs], [L, y1 - .5, zs], [L, y1 + .5, zs], [0, y1 + .5, zs]).quad([0, y1 + .5, zs], [L, y1 + .5, zs], [L, y1 + .5, zw - .5], [0, y1 + .5, zw - .5]);
   for (let i = 0; i < nb; i++) { const a = i * bw + pier, b = (i + 1) * bw, w = (b - a) / n;
     for (let k = 0; k < nf; k++) { const y = y0 + k * f, ys = y + sh, yt = y + f; g.set(sp[0], sp[1], { ao: .82 }).quad([a, y - .0, zs], [b, y - .0, zs], [b, ys, zs], [a, ys, zs], { ao: [.75, .75, 1, 1] }); g.ao(.32); if (y > 3) g.quad([a, y, zw], [b, y, zw], [b, y, zs], [a, y, zs]); if (ys < 12) g.set(S.LIMESTONE, trim, { ao: .8 }).quad([a, ys, zs], [b, ys, zs], [b, ys, zw], [a, ys, zw]);
-      for (let j = 0; j < n; j++) g.set(S.OFFICE_WINDOW, fr, { ao: wao, seed: r.int(0, 255) }).quad([a + w * j, ys, zw + .02], [a + w * (j + 1), ys, zw + .02], [a + w * (j + 1), yt, zw + .02], [a + w * j, yt, zw + .02], { uv: [0, 0, 1, 1] }); }
+      for (let j = 0; j < n; j++) g.set(S.OFFICE_WINDOW, fr, { ao: wao, seed: winSeed(r, warm, half) }).quad([a + w * j, ys, zw + .02], [a + w * (j + 1), ys, zw + .02], [a + w * (j + 1), yt, zw + .02], [a + w * j, yt, zw + .02], { uv: [0, 0, 1, 1] }); }
     for (let j = 1; j < n; j++) g.set(sp[0], sp[1], { ao: .8 }).box(a + w * j - mull / 2, y0, zw, a + w * j + mull / 2, y1, zs + .1, V3); }
 }
 // punched stone wall: recessed windows with sills and lintels, belts at given floors
 export function punched(g, L, y0, y1, o, r) {
-  const { bay = 3, ow = 1.5, oh = 2.2, sill = .9, d = .34, fh = 3.6, wall = S.LIMESTONE, tint = '#d2c6b0', trim = '#e6dcc8', frame: fr = '#3a332c', n = 1, belt = 0, hood = true, edge = .5, pil = 0, arch = -1 } = o;
+  const { bay = 3, ow = 1.5, oh = 2.2, sill = .9, d = .34, fh = 3.6, wall = S.LIMESTONE, tint = '#d2c6b0', trim = '#e6dcc8', frame: fr = '#3a332c', n = 1, belt = 0, hood = true, edge = .5, pil = 0, arch = -1, warm, half } = o;
   const nb = Math.max(1, Math.round((L - 2 * edge) / bay)), bw = (L - 2 * edge) / nb, nf = Math.max(1, Math.round((y1 - y0) / fh)), f = (y1 - y0) / nf, W = (ao = 1) => g.set(wall, tint, { ao });
   W(); if (edge) g.quad([0, y0, 0], [edge, y0, 0], [edge, y1, 0], [0, y1, 0], { uvo: [0, y0] }).quad([L - edge, y0, 0], [L, y0, 0], [L, y1, 0], [L - edge, y1, 0], { uvo: [L - edge, y0] });
   for (let k = 0; k < nf; k++) { const y = y0 + k * f, s = y + sill, t = Math.min(s + oh, y + f - .25); W(); g.quad([edge, y, 0], [L - edge, y, 0], [L - edge, s, 0], [edge, s, 0], { uvo: [edge, y] }).quad([edge, t, 0], [L - edge, t, 0], [L - edge, y + f, 0], [edge, y + f, 0], { uvo: [edge, t], ao: [.9, .9, 1, 1] });
     for (let i = 0; i < nb; i++) { const x = edge + i * bw, a = x + (bw - ow) / 2, b = a + ow; W(); g.quad([x, s, 0], [a, s, 0], [a, t, 0], [x, t, 0], { uvo: [x, s] }).quad([b, s, 0], [x + bw, s, 0], [x + bw, t, 0], [b, t, 0], { uvo: [b, s] }); g.ao(.55).quad([a, s, 0], [a, s, -d], [a, t, -d], [a, t, 0], { ao: [1, .6, .6, 1] }).quad([b, s, -d], [b, s, 0], [b, t, 0], [b, t, -d], { ao: [.6, 1, 1, .6] }); if (t > 5) g.ao(.35).quad([a, t, -d], [b, t, -d], [b, t, 0], [a, t, 0]);
-      for (let j = 0; j < n; j++) g.set(n > 1 ? S.OFFICE_WINDOW : S.WINDOW, fr, { ao: .75, seed: r.int(0, 255) }).quad([a + ow * j / n, s, -d + .02], [a + ow * (j + 1) / n, s, -d + .02], [a + ow * (j + 1) / n, t, -d + .02], [a + ow * j / n, t, -d + .02], { uv: [0, 0, 1, 1] }); for (let j = 1; j < n; j++) g.set(S.PAINTED_METAL, fr, { ao: .8 }).box(a + ow * j / n - .06, s, -d, a + ow * j / n + .06, t, -d + .14, V3);
+      for (let j = 0; j < n; j++) g.set(n > 1 ? S.OFFICE_WINDOW : S.WINDOW, fr, { ao: .75, seed: winSeed(r, warm, half) }).quad([a + ow * j / n, s, -d + .02], [a + ow * (j + 1) / n, s, -d + .02], [a + ow * (j + 1) / n, t, -d + .02], [a + ow * j / n, t, -d + .02], { uv: [0, 0, 1, 1] }); for (let j = 1; j < n; j++) g.set(S.PAINTED_METAL, fr, { ao: .8 }).box(a + ow * j / n - .06, s, -d, a + ow * j / n + .06, t, -d + .14, V3);
       g.set(S.LIMESTONE, trim).box(a - .1, s - .16, 0, b + .1, s, .13, NB); if (hood) g.box(a - .14, t, 0, b + .14, t + .26, .07, { skip: y > 8 ? '-z+y' : '-z-y' }); }
     if (belt && k % belt === belt - 1) cornice(g, 0, L, y + f, trim, .28, .4); }
   if (pil) for (let i = 0; i <= nb; i += 1) g.set(S.LIMESTONE, trim).box(edge + i * bw - pil / 2, y0, 0, edge + i * bw + pil / 2, y1, .22, V3);
@@ -62,9 +70,10 @@ export function cornice(g, x0, x1, y, tint = '#ddd2bc', p = .9, h = 1.3, dent = 
 }
 // white concrete frame with big glass panels set back in it
 export function grid(g, L, y0, y1, o, r, u = 0) {
-  const { bw: B = 4.2, fh = 5.7, d = .7, t = .5, surf = S.STUCCO, tint = '#ece6da', glassT = '#8fa7ad', seed = 3, rail } = o; const nb = Math.max(1, Math.round((L - t) / B)), bw = (L - t) / nb, nf = Math.max(1, Math.round((y1 - y0) / fh)), f = (y1 - y0) / nf;
+  const { bw: B = 4.2, fh = 5.7, d = .7, t = .5, surf = S.STUCCO, tint = '#ece6da', glassT = '#8fa7ad', seed = 3, rail, glow = 0 } = o;     // glow: light of the open sky on a white frame that faces away from the sun
+  const nb = Math.max(1, Math.round((L - t) / B)), bw = (L - t) / nb, nf = Math.max(1, Math.round((y1 - y0) / fh)), f = (y1 - y0) / nf;
   g.set(S.CURTAIN_WALL, glassT, { seed, ao: .8 }).quad([0, y0, -d], [L, y0, -d], [L, y1, -d], [0, y1, -d], { uv: [u, 0, u + L, nf * FH * Math.max(1, Math.round(f / FH))] });
-  g.set(surf, tint); for (let i = 0; i <= nb; i++) g.box(i * bw, y0, -d, i * bw + t, y1, 0, V3); for (let k = 0; k <= nf; k++) { const y = y0 + k * f; g.set(surf, tint).box(0, y - t / 2, -d, L, y + t / 2, -.02, { skip: '-z-x+x', }); }
+  g.set(surf, tint, { emit: glow }); for (let i = 0; i <= nb; i++) g.box(i * bw, y0, -d, i * bw + t, y1, 0, V3); for (let k = 0; k <= nf; k++) { const y = y0 + k * f; g.set(surf, tint, { emit: glow }).box(0, y - t / 2, -d, L, y + t / 2, -.02, { skip: '-z-x+x', }); }
   if (rail) { g.set(S.PAINTED_METAL, '#4a4d4c', { rough: -.2 }); for (let k = 0; k < nf; k++) for (const h of [.5, .8, 1.1]) g.box(0, y0 + k * f + t / 2 + h - .03, -.12, L, y0 + k * f + t / 2 + h, -.08, H3); }
 }
 // diagonal bar in the wall plane, square section w, between z0 and z1

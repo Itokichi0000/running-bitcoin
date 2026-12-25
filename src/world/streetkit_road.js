@@ -23,8 +23,10 @@ export function roadMaterial(ctx) {
         else if (vMat.w > .5 && vMat.w < 1.5) { float w = vnoise(q*vec2(3.,1.2))*.5+vnoise(q*vec2(19.,9.))*.35+big*.35; c = mix(asph, vec3(.235,.05,.036)*(.7+.5*mid), smoothstep(.2,.55,w)*.9); }
         // damp streaks along the lanes, a few real puddles in the low spots
         float wn = fbm(q*vec2(.34,.06)+vec2(17.,5.))+.06*(fine-.5); float wet = smoothstep(.75-.13*wetAmt, .80-.12*wetAmt, wn)*step(.01,wetAmt); float damp = smoothstep(.56-.22*wetAmt, .82-.2*wetAmt, wn)*step(.01,wetAmt);
-        c *= 1.-.3*damp; r = max(r, .74); r = mix(mix(r, .62, damp), .1, wet); s.N = normalize(mix(N1, Ng, max(damp*.4, wet*.96)));
-        s.albedo = c; s.rough = clamp(r, .05, 1.); s.f0 = mix(mix(.02,.032,damp),.05,wet); s.ao = max(s.ao, .7)*(id==0 ? 1. : vCol.a); s.metal = 0.;
+        c *= 1.-.3*damp; r = max(r, .74); r = mix(mix(r, .62, damp), .1, wet); float sheen = aveOpen(vWPos)*(1.-.35*seal*(1.-wet));      // HODL AVENUE after a shower: the whole asphalt has a satin film that throws the low sun and the sky back in long streaks
+        float worn = vnoise(vec2(q.x*2.3, q.y*.16)+7.);      // wheel tracks dry first: streaks along the lane instead of one white flood
+        r = mix(r, min(r, .50+.20*mid+.16*worn-.12*damp), sheen*.85); s.N = normalize(mix(N1, Ng, max(max(damp*.4, wet*.96), sheen*.25)));
+        s.albedo = c; s.rough = clamp(r, .05, 1.); s.f0 = mix(mix(mix(.02,.032,damp),.030,sheen),.05,wet); s.ao = max(s.ao, .7)*(id==0 ? 1. : vCol.a); s.metal = 0.;
       } else if (id < 40) { surfLib(s, id, vUv, 1.); vec3 c0 = s.albedo; float st = fbm(q*vec2(.31,.23)); s.albedo = c0*vCol.rgb*(.7+.5*st); s.rough = clamp(s.rough+(vMat.z-128.)/128., .05, 1.);
         if (id == 13) { float sp = smoothstep(.79,.83,vnoise(q*4.3+9.)); s.albedo *= 1.-.45*sp; s.rough = max(s.rough, .66); s.f0 = .028; s.albedo *= 1.-.35*aveOpen(vWPos); } }
       else specialSurf(s, id, V, Ng, vMat.y/255.*vMat.y/255.*60.);

@@ -18,11 +18,12 @@ export function stoneMaterial(ctx) {
       float streak=vnoise(vec2(vUv.x*1.7,vWPos.y*.07+3.))*.6+vnoise(vec2(vUv.x*5.1,vWPos.y*.16))*.4, big=vnoise(vUv*.13+vSeed*40.);
       s.albedo=vCol.rgb*mix(1.,clamp(l,.25,1.5),.8)*tone*(.80+.26*big)*mix(1.,.72,smoothstep(.52,.80,streak)*.8);
       s.albedo*=mix(vec3(.70,.76,.74),vec3(1.),smoothstep(-7.,3.,vWPos.y));
+      { float soot=1.-smoothstep(-2.,25.,vWPos.y+7.*(big-.5)); s.albedo*=mix(vec3(1.),vec3(.44,.42,.41),soot); s.ao*=1.-.45*soot; }               // a century of brake dust and engine smoke: dark at the tracks, clean stone above
       s.rough=clamp(s.rough+(vMat.z-128.)/128.,.3,1.); s.f0=.03; s.emissive=vCol.rgb*em;
     } else if (id<40){ surfLib(s,id,vUv,1.); s.albedo*=vCol.rgb; s.rough=clamp(s.rough+(vMat.z-128.)/128.,.04,1.); s.emissive=vCol.rgb*em; }
     else specialSurf(s,id,V,Ng,em);` });
 }
-const A0 = '#a8aba9', A1 = '#b3b6b4', T1 = '#c5c7c4', T2 = '#babdba';                 // wall, light wall, trim, second trim
+const A0 = '#8d8b86', A1 = '#979590', T1 = '#aeaba3', T2 = '#a19e97';                 // wall, light wall, trim, second trim
 
 export function tower(SURF) {
   const g = new GeoBuilder(), D = -TD, S9 = SURF.GRANITE_BLOCK, S5 = SURF.LIMESTONE;
@@ -69,7 +70,7 @@ export function tower(SURF) {
 export function anchorHouses(SURF, list) {
   const g = new GeoBuilder(), S5 = SURF.LIMESTONE;
   for (const s of [-1, 1]) for (const [z, w, d, h] of list) { const x0 = 13.95, x1 = x0 + w, a = s > 0 ? x0 : -x1, b = s > 0 ? x1 : -x0, c = (a + b) / 2;
-    g.set(SURF.GRANITE_BLOCK, '#878d8e').box(a, -8, z - d, b, h, z, { skip: '-z-y' }); g.set(S5, '#9ba09e'); g.box(a - .14, -.4, z - d, b + .14, .8, z + .14, SK); g.box(a - .16, h - 1.0, z - d - .16, b + .16, h - .74, z + .16, SK); g.box(a - .28, h, z - d - .28, b + .28, h + .4, z + .28, { skip: '-z' }); g.box(a - .5, h + .4, z - d - .5, b + .5, h + .74, z + .5, { skip: '-z' });
+    g.set(SURF.GRANITE_BLOCK, '#9a9c98').box(a, -8, z - d, b, h, z, { skip: '-z-y' }); g.set(S5, '#9ba09e'); g.box(a - .14, -.4, z - d, b + .14, .8, z + .14, SK); g.box(a - .16, h - 1.0, z - d - .16, b + .16, h - .74, z + .16, SK); g.box(a - .28, h, z - d - .28, b + .28, h + .4, z + .28, { skip: '-z' }); g.box(a - .5, h + .4, z - d - .5, b + .5, h + .74, z + .5, { skip: '-z' });
     for (const [p, q] of [[a, a + .7], [b - .7, b]]) for (let y = .8, i = 0; y < h - 1.1; y += .78, i++) if (i % 2) g.set(S5, '#7f8585').box(p - .03, y, z - .8, q + .03, y + .74, z + .06, SK);      // quoins
     const yt = h + .74, k = .55, A = [a - k, yt, z + k], B = [b + k, yt, z + k], C = [b + k, yt, z - d - k], E = [a - k, yt, z - d - k], rh = w * .62, r0 = [c, yt + rh, z - w * .5 - k * .3], r1 = [c, yt + rh, z - d + w * .5]; g.set(SURF.COPPER_PATINA, '#a9d6d6');
     const face = (...p) => { const e1 = p[1].map((v, i) => v - p[0][i]), e2 = p[2].map((v, i) => v - p[0][i]), N = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]], L = Math.hypot(...e1), U = e1.map(v => v / L); const id = p.map(q => { const r = q.map((v, i) => v - p[0][i]), u = r[0] * U[0] + r[1] * U[1] + r[2] * U[2]; return g.v(...q, ...N, u, Math.sqrt(Math.max(0, r[0] ** 2 + r[1] ** 2 + r[2] ** 2 - u * u))); }); g.tri(id[0], id[1], id[2]); if (id[3] !== undefined) g.tri(id[0], id[2], id[3]); };

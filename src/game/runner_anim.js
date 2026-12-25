@@ -84,12 +84,35 @@ function footPath(ph, f, amp) {
 }
 
 // ---------------------------------------------------------------- keyframed states (right leg leads; mirrored when needed)
-const JUMP = new Track([ // t = 0 take-off .5 apex 1 landing (derived from vy). Arms spread like wings, forearms hanging; lead knee up, trailing leg stretched, sole to the camera
-  { t: 0, y: .955, pit: 12, yaw: 6, rol: -2, sx: 6, sy: -16, sz: 0, hp: 2, RF: -48, RA: 26, RT: 8, RE: 82, RP: 0, RC: 62, LF: 46, LA: 28, LT: 20, LE: 96, LC: 62, rF: 74, rA: 3, rK: 92, rP: 12, lF: -24, lA: 3, lK: 14, lP: 46, lB: 22 },
-  { t: .16, pit: 13, sy: -10, RF: -20, RA: 54, RT: 4, RE: 58, RC: 34, RS: .4, LF: 22, LA: 58, LT: -10, LE: 78, LC: 40, LS: .3, rF: 78, rA: 7, rK: 84, rP: 18, lF: -31, lA: 4, lK: 24, lP: 48, lB: 6 },
-  { t: .42, pit: 14, sx: 10, sy: -5, sz: 2, hp: 4, RF: -6, RA: 66, RT: 22, RE: 34, RP: 10, RC: 20, RS: .9, LF: 14, LA: 74, LT: -8, LE: 50, LP: 10, LC: 24, LS: .7, rF: 64, rA: 8, rK: 78, rP: 22, lF: -27, lA: 6, lK: 50, lP: 44, lB: 0 },
-  { t: .66, pit: 13, sx: 12, sy: 0, sz: 1, hp: 8, RF: 0, RA: 72, RT: 18, RE: 30, RC: 18, LF: 8, LA: 74, LT: 14, LE: 34, LC: 18, rF: 52, rA: 8, rK: 58, rP: 16, lF: -4, lA: 6, lK: 66, lP: 30 },
-  { t: 1, pit: 14, sx: 14, sy: 3, sz: 0, hp: 10, RF: -8, RA: 56, RT: 8, RE: 48, RC: 30, RS: .5, LF: 8, LA: 56, LT: 6, LE: 54, LC: 30, LS: .5, rF: 34, rA: 6, rK: 24, rP: 4, rB: 0, lF: 12, lA: 7, lK: 74, lP: 20 }]);
+// Four different jumps, one is drawn per take-off (never the same twice in a row) and mirrored by the leg that is free. t = 0 take-off .5 apex 1 landing, derived from vy.
+// Common to all: the lead knee drives up, the push-off leg stays behind and shows its sole, the arms do two different things, elbows bent, shoulders tilted.
+const OFF_ = { t: 0, y: .955, pit: 13, yaw: 7, rol: -3, sx: 6, sy: -16, sz: 0, hp: 2, RF: -48, RA: 24, RT: 8, RE: 80, RP: 0, RC: 62, LF: 56, LA: 26, LT: 6, LE: 100, LC: 62, rF: 74, rA: 3, rK: 92, rP: 12, lF: -25, lA: 3, lK: 13, lP: 46, lB: 24 };
+const JUMPS = [
+  // reach: one fist up beside the head, the other arm out low, long trailing leg
+  new Track([OFF_,
+    { t: .17, pit: 13, yaw: 7, rol: 3, sy: -8, RF: -26, RA: 52, RT: 34, RE: 58, RC: 38, RS: .3, LF: 38, LA: 58, LT: -44, LE: 102, LC: 56, rF: 80, rA: 14, rK: 84, rP: 18, lF: -30, lA: 4, lK: 26, lP: 50, lB: 6 },
+    { t: .45, pit: 12, yaw: 5, rol: 10, sx: 9, sy: -3, sz: -4, hp: 4, hr: -5, RF: -16, RA: 58, RT: 58, RE: 42, RP: 14, RC: 24, RS: .7, LF: 10, LA: 74, LT: -66, LE: 98, LC: 46, LS: .2, rF: 66, rA: 20, rK: 74, rP: 20, lF: -22, lA: 5, lK: 46, lP: 48, lB: 0 },
+    { t: .72, pit: 13, yaw: 1, rol: 6, sx: 12, sy: 2, sz: -2, hp: 8, hr: -2, RF: -12, RA: 66, RT: 44, RE: 36, RC: 20, LF: 4, LA: 76, LT: -40, LE: 78, LC: 36, rF: 50, rA: 16, rK: 50, rP: 12, lF: -4, lA: 6, lK: 66, lP: 32 },
+    { t: 1, pit: 15, yaw: 0, rol: 1, sx: 15, sy: 4, sz: 0, hp: 10, hr: 0, RF: -14, RA: 52, RT: 18, RE: 54, RC: 30, RS: .5, LF: 12, LA: 60, LT: -16, LE: 66, LC: 30, LS: .5, rF: 34, rA: 7, rK: 24, rP: 4, rB: 0, lF: 13, lA: 7, lK: 76, lP: 20 }]),
+  // hurdle: the arm opposite the knee reaches over the obstacle, the other elbow is high with a hanging hand, heel kicked up
+  new Track([OFF_,
+    { t: .17, pit: 17, yaw: 3, rol: -4, sy: -12, RF: -34, RA: 50, RT: 40, RE: 74, RC: 40, LF: 74, LA: 42, LT: -14, LE: 70, LC: 36, LS: .4, rF: 88, rA: 15, rK: 94, rP: 8, lF: -28, lA: 5, lK: 40, lP: 48, lB: 4 },
+    { t: .45, pit: 18, yaw: -5, rol: -10, sx: 14, sy: -10, sz: 5, hp: 2, hr: 5, RF: -18, RA: 80, RT: 74, RE: 66, RP: 6, RW: 26, RC: 26, RS: .6, LF: 46, LA: 80, LT: -8, LE: 44, LC: 22, LS: .9, rF: 82, rA: 22, rK: 92, rP: 6, lF: -14, lA: 8, lK: 72, lP: 42, lB: 0 },
+    { t: .72, pit: 14, yaw: -3, rol: -5, sx: 14, sy: 0, sz: 2, hp: 7, hr: 2, RF: -10, RA: 70, RT: 52, RE: 50, RW: 10, LF: 22, LA: 78, LT: 6, LE: 40, LC: 20, rF: 58, rA: 16, rK: 52, rP: 4, lF: 2, lA: 7, lK: 82, lP: 30 },
+    { t: 1, pit: 15, yaw: 0, rol: -1, sx: 15, sy: 5, sz: 0, hp: 10, hr: 0, RF: -16, RA: 54, RT: 20, RE: 56, RW: 0, RC: 30, RS: .5, LF: 16, LA: 56, LT: 4, LE: 58, LC: 30, LS: .5, rF: 35, rA: 7, rK: 24, rP: 2, rB: 0, lF: 14, lA: 7, lK: 80, lP: 20 }]),
+  // tuck: both knees bent and apart, both elbows high, forearms hanging, one hand well above the other
+  new Track([OFF_,
+    { t: .17, pit: 10, yaw: 6, rol: 4, sy: -6, RF: -24, RA: 56, RT: 34, RE: 68, RC: 40, RS: .3, LF: 26, LA: 58, LT: 8, LE: 82, LC: 44, rF: 78, rA: 15, rK: 88, rP: 22, lF: -18, lA: 7, lK: 44, lP: 46, lB: 4 },
+    { t: .45, pit: 9, yaw: 4, rol: 7, sx: 12, sy: 4, sz: -3, hp: 6, hr: -4, RF: -14, RA: 60, RT: 62, RE: 52, RP: 10, RC: 24, RS: .8, LF: 2, LA: 82, LT: 34, LE: 62, LP: 10, LC: 26, LS: .7, rF: 54, rA: 21, rK: 78, rP: 26, lF: 10, lA: 12, lK: 74, lP: 38, lB: 0 },
+    { t: .72, pit: 12, yaw: 1, rol: 4, sx: 14, sy: 5, sz: -1, hp: 9, hr: -2, RF: -10, RA: 70, RT: 44, RE: 44, LF: 0, LA: 80, LT: 24, LE: 48, LC: 22, rF: 45, rA: 16, rK: 54, rP: 16, lF: 12, lA: 9, lK: 70, lP: 28 },
+    { t: 1, pit: 15, yaw: 0, rol: 1, sx: 15, sy: 4, sz: 0, hp: 10, hr: 0, RF: -14, RA: 56, RT: 14, RE: 54, RC: 30, RS: .5, LF: 8, LA: 60, LT: 8, LE: 58, LC: 30, LS: .5, rF: 34, rA: 8, rK: 26, rP: 4, rB: 0, lF: 14, lA: 8, lK: 74, lP: 20 }]),
+  // leap: long split, one arm thrown up and forward, the other swept back
+  new Track([OFF_,
+    { t: .17, pit: 15, yaw: 10, rol: -5, sy: -18, RF: -52, RA: 40, RT: 14, RE: 46, RC: 34, RS: .4, LF: 92, LA: 34, LT: -10, LE: 76, LC: 40, rF: 82, rA: 11, rK: 76, rP: 10, lF: -36, lA: 4, lK: 18, lP: 52, lB: 6 },
+    { t: .45, pit: 15, yaw: 9, rol: -9, sx: 8, sy: -14, sz: 5, hp: 0, hr: 6, RF: -44, RA: 56, RT: 30, RE: 38, RP: 16, RC: 22, RS: .8, LF: 60, LA: 88, LT: -46, LE: 66, LC: 28, LS: .7, rF: 72, rA: 17, rK: 62, rP: 14, lF: -32, lA: 6, lK: 40, lP: 52, lB: 0 },
+    { t: .72, pit: 14, yaw: 4, rol: -5, sx: 12, sy: -4, sz: 2, hp: 6, hr: 2, RF: -26, RA: 64, RT: 30, RE: 36, LF: 26, LA: 80, LT: -30, LE: 58, LC: 24, rF: 54, rA: 13, rK: 44, rP: 8, lF: -10, lA: 6, lK: 64, lP: 36 },
+    { t: 1, pit: 15, yaw: 0, rol: -1, sx: 15, sy: 3, sz: 0, hp: 10, hr: 0, RF: -18, RA: 52, RT: 16, RE: 52, RC: 30, RS: .5, LF: 14, LA: 58, LT: -10, LE: 62, LC: 30, LS: .5, rF: 35, rA: 6, rK: 24, rP: 4, rB: 0, lF: 12, lA: 7, lK: 76, lP: 20 }])];
+const ORDER = [0, 3, 1, 2, 0, 1, 3, 2, 1, 0, 2, 3];                      // which jump comes next: every one appears, none twice in a row
 const SLIDE = new Track([ // sitting slide: right leg folded flat, left leg ahead with the knee up, back upright, right hand trailing on the roof, left arm thrown up
   { t: 0, y: .62, x: .02, z: .06, pit: 2, yaw: 2, rol: 1, sx: 18, sy: -4, sz: 2, hp: 0, RF: -18, RA: 50, RT: -8, RE: 40, RC: 24, RS: .5, LF: 30, LA: 64, LT: -40, LE: 70, LC: 24, LS: .5, rF: 62, rA: 24, rT: -30, rK: 104, rP: 24, lF: 78, lA: 10, lK: 66, lP: 4 },
   { t: .13, y: .225, x: .02, z: .10, pit: -10, yaw: 5, rol: 5, sx: 17, sy: -6, sz: 4, hp: -2, hr: -3, RF: -14, RA: 46, RT: -14, RE: 18, RP: 10, RW: -30, RC: 16, RS: .9, LF: 20, LA: 84, LT: -80, LE: 84, LC: 18, LS: .8, rF: 80, rA: 48, rT: -70, rK: 112, rP: 30, lF: 96, lA: 30, lT: -14, lK: 78, lP: 2 },
@@ -128,24 +151,26 @@ export function modeWeights(m, reg, seed, x) {                       // same sel
   if (reg > 1) return [0, 0, 0, 0]; if (reg === 1) return x > 0 ? m.LR : m.LL; const A = x > 0 ? m.AR : m.AL; return seed === 128 ? [A[0], A[1], A[2], 0] : [m.T[0], m.T[1], A[2], m.T[3]];
 }
 
+//                flex abd twist elbow hz pron wrist curl spread
+const LANDHI = [4, 66, -38, 96, 0, 6, 0, 38, .3], LANDLO = [-14, 44, 26, 42, 0, 12, -6, 24, .7];
 export class Animator {
   constructor() {
     this.modes = new Modes(); this.tgt = new Pose(); this.out = new Pose(); this.off = new Float64Array(NJ * 4); this.offP = new Float64Array(3); this.v = new Float64Array(NP); this.sway = [0, 0, 0]; this.sv = [0, 0, 0]; this.pv = [0, 0, 0]; this.pp = [0, 0, 0]; this.clock = 0; this.wind = 0; this.twist = 0;
-    this.state = ''; this.phase = .3; this.bt = 1; this.bd = .1; this.lead = 1; this.vy0 = 0; this.squash = 0; this.sqT = 0; this.fallV = 11; this.sside = 1; this.lean = 0; this.side = 0; this.snap = true; this.hood = 0; this.hoodV = 0; this.amp = 1; this.pw = new Float64Array(3);
+    this.state = ''; this.phase = .3; this.bt = 1; this.bd = .1; this.lead = 1; this.vy0 = 0; this.squash = 0; this.sqT = 0; this.fallV = 11; this.sside = 1; this.lean = 0; this.side = 0; this.snap = true; this.hood = 0; this.hoodV = 0; this.amp = 1; this.jump = 0; this.jumps = 0; this.deep = 0; this.sqA = 0; this.pw = new Float64Array(3);
   }
   // cycle phase of the right leg; contact events could be read from here (footfalls at phase 0 and .5)
   update(dt, st, fr) {
     let s = st.state; if (s === 'run' && st.speed < .6 && !st.frozen) s = 'idle';
     if (s !== this.state) { const from = this.state, air = from === 'jump' || from === 'fall';
-      if (s === 'jump') { const p = this.phase % 1; this.lead = p > .5 || p < .02 ? 1 : -1; this.vy0 = st.vy || 0; }          // the leg that is swinging forward leads
+      if (s === 'jump') { const p = this.phase % 1; this.lead = p > .5 || p < .02 ? 1 : -1; this.vy0 = st.vy || 0; this.jump = st.jump ?? ORDER[this.jumps++ % ORDER.length]; }          // the leg that is swinging forward leads
       if (s === 'slide') { const p = this.phase % 1; this.sside = air ? this.lead : p > .5 || p < .02 ? 1 : -1; if (this.snap) this.sside = 1; }      // either side, whichever leg is free; +1 = right hand down
-      if ((s === 'run' || s === 'land') && (air || from === 'slide' || from === 'hit')) { if (air) { this.phase = this.lead > 0 ? 0 : .5; this.squash = .45 + .55 * sat((this.fallV - 4) / 7); this.sqT = 0; } else if (from === 'slide') { this.phase = this.sside < 0 ? 0 : .5; this.squash = .7; } else this.phase = .62; }
+      if ((s === 'run' || s === 'land') && (air || from === 'slide' || from === 'hit')) { if (air) { this.phase = this.lead > 0 ? 0 : .5; this.squash = .45 + .55 * sat((this.fallV - 4) / 7); this.deep = sat((this.fallV - 5) / 5); this.sqT = 0; this.sqA = .10; } else if (from === 'slide') { this.phase = this.sside < 0 ? 0 : .5; this.squash = .7; this.deep = 0; this.sqT = this.sqA = 0; } else this.phase = .62; }
       this.bt = 0; this.bd = BL[s] ?? .15; if (from === 'slide') this.bd = .24; if (from === 'land' && s === 'run') this.bd = .0001; if (from === 'idle') this.bd = .3; this.state = s; this.fresh = true; }
     this.clock += dt; if (s === 'jump' || s === 'fall') this.fallV = -(st.vy || 0); const f = Math.min(1, dt * 14), lag = st.frozen ? 1 : f; this.lean += ((st.lean || 0) - this.lean) * lag; this.side += ((st.side || 0) - this.side) * Math.min(1, dt * 10);
     const v = this.v, p = this.tgt, T = st.phaseT || 0; const windT = s === 'idle' ? .30 : s === 'dead' ? .25 : s === 'fall' ? 1.5 : Math.min(1.5, .3 + (st.speed || 0) / 20); this.wind += (windT - this.wind) * Math.min(1, dt * 6);
     if (s === 'run' || s === 'land') this.run(dt, st, v, p);
-    else if (s === 'jump') { const w = st.w !== undefined ? st.w : this.vy0 > .5 ? Math.min(1.15, (1 - st.vy / this.vy0) * .5) : T / .8; JUMP.sample(w, v); if (this.lead < 0) mirrorParams(v); v[5] += this.lean * 10; v[13] += 3 * sin(T * 21); v[22] += 3 * sin(T * 19 + 1); apply(v, p); this.phase = this.lead > 0 ? .93 : .43; }
-    else if (s === 'fall') { JUMP.sample(.72 + .1 * sin(T * 5), v); if (this.lead < 0) mirrorParams(v); const a = T * 11, g = ss(0, .25, T); v[12] += g * (28 * sin(a)); v[13] += g * (14 + 20 * cos(a)); v[15] += g * 10 * sin(a); v[21] += g * (28 * sin(a + 2)); v[22] += g * (14 + 20 * cos(a + 2)); v[30] += g * 22 * sin(a * .7); v[33] += g * 16 * cos(a * .7); v[36] -= g * 22 * sin(a * .7); v[39] -= g * 14 * cos(a * .7); v[9] += g * 10; v[5] += this.lean * 10; apply(v, p); }
+    else if (s === 'jump') { const w = st.w !== undefined ? st.w : this.vy0 > .5 ? Math.min(1.15, (1 - st.vy / this.vy0) * .5) : T / .8; JUMPS[this.jump].sample(w, v); if (this.lead < 0) mirrorParams(v); v[5] += this.lean * 10; v[13] += 3 * sin(T * 21); v[22] += 3 * sin(T * 19 + 1); apply(v, p); this.phase = this.lead > 0 ? .93 : .43; }
+    else if (s === 'fall') { JUMPS[this.jump].sample(.72 + .1 * sin(T * 5), v); if (this.lead < 0) mirrorParams(v); const a = T * 11, g = ss(0, .25, T); v[12] += g * (28 * sin(a)); v[13] += g * (14 + 20 * cos(a)); v[15] += g * 10 * sin(a); v[21] += g * (28 * sin(a + 2)); v[22] += g * (14 + 20 * cos(a + 2)); v[30] += g * 22 * sin(a * .7); v[33] += g * 16 * cos(a * .7); v[36] -= g * 22 * sin(a * .7); v[39] -= g * 14 * cos(a * .7); v[9] += g * 10; v[5] += this.lean * 10; apply(v, p); }
     else if (s === 'slide') { SLIDE.sample(Math.min(T, 1), v); if (this.sside < 0) mirrorParams(v); const j = ss(.1, .3, T); v[0] += .0035 * j * sin(this.clock * 57); v[5] += this.lean * 9 + j * .8 * sin(this.clock * 31); v[12] += j * 2 * sin(this.clock * 41); v[22] += j * 5 * sin(this.clock * 8.3); v[21] += j * 6 * sin(this.clock * 6.1 + 1); apply(v, p); }
     else if (s === 'hit') { HIT.sample(T, v); v[5] += this.lean * 8; apply(v, p); }
     else if (s === 'dead') { DEAD.sample(T, v); const br = sin(this.clock * 3.1); v[6] += br * 1.5 * ss(.8, 1.5, T); apply(v, p); }
@@ -158,16 +183,17 @@ export class Animator {
     this.secondary(dt, st, o); fr.compute(o); this.modes.update(o, fr);
   }
   run(dt, st, v, p) {
-    const sp = Math.max(st.speed || 0, .5), rate = .5 * cadence(sp), amp = sat((sp - 1) / 9); this.amp = amp; if (st.frozen) this.phase = st.phaseT % 1; else this.phase = (this.phase + rate * dt) % 1;      // cycles per second = steps / 2
-    const f = Math.min(.36, STANCE * (.25 + .75 * amp) * rate / sp), ph = this.phase; this.sqT += dt; if (this.sqT > .09) this.squash *= Math.exp(-dt * 7); if (this.squash < .004) this.squash = 0; const sq = this.squash, lean = this.lean;
+    const sp = Math.max(st.speed || 0, .5), rate = .5 * cadence(sp) * (1 - .35 * this.squash), amp = sat((sp - 1) / 9); this.amp = amp; if (st.frozen) this.phase = st.phaseT % 1; else this.phase = (this.phase + rate * dt) % 1;      // cycles per second = steps / 2
+    const f = Math.min(.36, STANCE * (.25 + .75 * amp) * rate / sp), ph = this.phase; this.sqT += dt; if (this.sqT > (this.sqA ? .11 : .09)) this.squash *= Math.exp(-dt * 7); if (this.squash < .004) this.squash = 0; const sq = this.squash * (this.sqA ? ss(0, this.sqA, this.sqT) : 1), dp = sq * this.deep, lean = this.lean;      // dp: the deep crouch after a jump (a slide ends higher). He sinks into it: were the first target the full crouch, the cross-fade would throw the standing foot out sideways
     const g = f => { f -= Math.floor(f); return f; }, can = q => (q < f ? q / f * F0 : F0 + (q - f) / (1 - f) * (1 - F0)), c0 = can(g(ph * 2) * .5);                                     // canonical phase within a step
     const sw = cos(TAU * (ph - .69)), sw2 = sin(TAU * (ph - .69)), drop = cos(TAU * (ph - .05)), A = .35 + .65 * amp;                  // sw = +1: right knee fully forward
-    v.fill(0); v[0] = RUN_Y + (1 - amp) * .025 - BOB * (.4 + .6 * amp) * cos(TAU * (2 * c0 - F0)) - sq * .235; v[1] = lean * .05 - .012 * drop; v[2] = .015 + sq * .07; v[3] = 7 + 5 * amp + sq * 19; v[4] = 10 * sw * A - lean * 16; v[5] = -4.5 * drop * A + lean * 15;
-    v[6] = 5 + 4 * amp + 2.5 * cos(TAU * 2 * (ph - .12)) + sq * 16; v[7] = -23 * sw * A + lean * 6; v[8] = 4.5 * drop * A - lean * 5; v[9] = 3 + sq * 8 + 1.5 * cos(TAU * 2 * (ph - .2)); v[10] = 2.5 * sw - lean * 7; v[11] = lean * 4;
+    v.fill(0); v[0] = RUN_Y + (1 - amp) * .025 - BOB * (.4 + .6 * amp) * cos(TAU * (2 * c0 - F0)) - sq * .215 - dp * .235; v[1] = lean * .05 - .012 * drop; v[2] = .015 + sq * .07; v[3] = 7 + 5 * amp + sq * 15; v[4] = 10 * sw * A - lean * 16; v[5] = -4.5 * drop * A + lean * 18 + dp * this.lead * 6;
+    v[6] = 5 + 4 * amp + 2.5 * cos(TAU * 2 * (ph - .12)) + sq * 14; v[7] = -23 * sw * A + lean * 6; v[8] = 4.5 * drop * A - lean * 5; v[9] = 3 + sq * 8 + 1.5 * cos(TAU * 2 * (ph - .2)); v[10] = 2.5 * sw - lean * 7; v[11] = lean * 4;
     for (const s of [1, -1]) { const o = s > 0 ? 12 : 21, c = -s * sw, d = -s * sw2, bk = sat(-c * .5 + .5);                             // c = +1: this arm fully forward
-      v[o] = (-13 + 41 * c * A) - sq * 20; v[o + 1] = 14 + 14 * bk + 3 * s * lean * 4 + sq * 34 + 2 * d; v[o + 2] = 12 + 13 * c; v[o + 3] = (90 + 17 * c - 13 * d - 8 * Math.abs(c)) * (.55 + .45 * amp) * (1 - .38 * sq); v[o + 4] = 0; v[o + 5] = 8 + 8 * c; v[o + 6] = 5 + 9 * d; v[o + 7] = 82 - 6 * c; v[o + 8] = .05; }
+      v[o] = (-13 + 41 * c * A) - sq * 20; v[o + 1] = 14 + 14 * bk + 3 * s * lean * 4 + sq * 34 + 2 * d; v[o + 2] = 12 + 13 * c; v[o + 3] = (90 + 17 * c - 13 * d - 8 * Math.abs(c)) * (.55 + .45 * amp) * (1 - .38 * sq); v[o + 4] = 0; v[o + 5] = 8 + 8 * c; v[o + 6] = 5 + 9 * d; v[o + 7] = 82 - 6 * c; v[o + 8] = .05;
+      if (dp > .01) { const hi = s === -this.lead, k = dp * dp * (3 - 2 * dp), to = hi ? LANDHI : LANDLO; for (let i = 0; i < 9; i++) v[o + i] += (to[i] - v[o + i]) * k; } }      // one arm up for balance, the other low and wide
     apply(v, p, false);
-    for (const s of [1, -1]) { const q = g(s > 0 ? ph : ph + .5); const t = footPath(q, f, amp), st = q < f; const x = s * (.092 - .028 * amp) + v[1] * .4 - lean * .10 + s * lean * .02; legIK(p, s, x + (st ? 0 : s * .012 * sin(Math.PI * (q - f) / (1 - f))), Math.max(t[0] - sq * .05 * (st ? 0 : 1), LEG.ANKLE_Y - .004), t[1] + v[2] * 0, t[2], -.05 + lean * s * .12, t[3], .06 + Math.max(0, s * lean) * .1); }
+    for (const s of [1, -1]) { const q = g(s > 0 ? ph : ph + .5); const t = footPath(q, f, amp), st = q < f; const x = s * (.096 + .004 * amp + dp * .035) + v[1] * .4 - lean * .10 + s * lean * .02; legIK(p, s, x + (st ? 0 : s * .030 * sin(Math.PI * (q - f) / (1 - f))), Math.max(t[0] - sq * .05 * (st ? 0 : 1), LEG.ANKLE_Y - .004), t[1] + v[2] * 0, t[2], -.05 + lean * s * .12, t[3], .10 + Math.max(0, s * lean) * .1 + dp * dp * .72); }
   }
   idle(st, v, p) {
     const t = this.clock, br = sin(t * 1.75), sl = sin(t * .43), look = ss(1.2, 2.0, t % 9) * (1 - ss(4.4, 5.4, t % 9)); v.set(IDLE); v[1] = -.030 + .008 * sl; v[0] = HIP_Y - .012 + .002 * br; v[4] = -5 - look * 7; v[5] = -3.2 + .6 * sl; v[6] = 2 + 1.1 * br; v[7] = 2 - look * 17; v[8] = 3.4 - .7 * sl; v[9] = 3 - 2 * look; v[10] = -3 - 58 * look + 4 * sin(t * .31); v[11] = -3 * look;

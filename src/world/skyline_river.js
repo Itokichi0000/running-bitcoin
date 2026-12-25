@@ -11,8 +11,8 @@ import { registerSign, signUV, signAspect } from './signs.js';
 
 const W = DECK.WATER_Y, Y0 = -7;
 const txt = (c, s, font, x, y, col, max) => { c.font = font; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = col; const w = c.measureText(s).width; c.save(); c.translate(x, y); if (max && w > max) c.scale(max / w, 1); c.fillText(s, 0, 0); c.restore(); };
-registerSign('sky-nakamoto', 512, 128, (c, w, h) => { txt(c, 'NAKAMOTO', '118px Alfa', w / 2, 48, '#ffe3ac', 500); txt(c, 'WORKS  EST. 2009', '800 34px Inter', w / 2, 110, '#fff', 420); });
-registerSign('sky-hashrate', 512, 132, (c, w, h) => { txt(c, 'HASHRATE', '900 100px Inter', w / 2, 46, '#ff6a5c', 505); txt(c, 'POWER & LIGHT CO.', '800 30px Inter', w / 2, 112, '#fff4ea', 400); });
+registerSign('sky-seawall', 640, 150, (c, w, h) => { c.strokeStyle = '#7ff0ff'; c.lineWidth = 9; c.beginPath(); c.arc(76, 75, 56, 0, 7); c.stroke(); c.save(); c.beginPath(); c.arc(76, 75, 50, 0, 7); c.clip(); c.lineWidth = 8; for (const y of [62, 84, 106]) { c.beginPath(); for (let x = 20; x <= 132; x += 4) c.lineTo(x, y + 7 * Math.sin((x + y) * .11)); c.stroke(); } c.restore(); txt(c, 'Deep Cold', '112px Lobster', 392, 62, '#d9fbff', 470); txt(c, 'ICE AND KEYS, WELL KEPT', '500 32px Oswald', 392, 130, '#7ff0ff', 450); });
+registerSign('sky-tea', 480, 190, (c, w, h) => { txt(c, '\u2042', '40px Inter', w / 2, 22, '#ffc46a', 200); txt(c, 'TEN MINUTE', '600 78px Oswald', w / 2, 74, '#ffd79a', 460); txt(c, 'TEA HOUSE', '600 78px Oswald', w / 2, 152, '#ffd79a', 460); });
 registerSign('sky-pier', 384, 72, (c, w, h) => { c.fillStyle = '#21404a'; c.fillRect(0, 0, w, h); txt(c, 'PIER 21 · SOUND MONEY', '600 44px Oswald', w / 2, h / 2 + 2, '#f3ead6', 360); });
 registerSign('sky-ferry', 256, 48, (c, w, h) => { txt(c, 'SATOSHI  FERRY', '800 36px Inter', w / 2, h / 2 + 2, '#16334a', 240); });
 
@@ -49,13 +49,13 @@ export function buildRiver(ctx, mat, put, { group, add, capRight }) {
 
   // --- downtown on the left, in three draw calls -----------------------------------------------------
   const shoreX = S => { for (let i = 0; i < LEFT.length - 1; i++) if (LEFT[i][1] <= S && LEFT[i + 1][1] >= S && LEFT[i + 1][0] > LEFT[i][0] && LEFT[i][0] < -20) { const k = (S - LEFT[i][1]) / (LEFT[i + 1][1] - LEFT[i][1]); return LEFT[i][0] + (LEFT[i + 1][0] - LEFT[i][0]) * k; } return S > 1482 ? -66 : -196; };
-  const secs = [[1100, 1240], [1240, 1380], [1380, 1560]].map(([a, b]) => group(a, b, 'downtown', { behind: 60, far: 1000 })), sec = S => secs[S < 1240 ? 0 : S < 1380 ? 1 : 2];
+  const secs = [[1100, 1240], [1240, 1380], [1380, 1560]].map(([a, b]) => group(a, b, 'downtown', { behind: 60, far: 1000, deep: 1 })), sec = S => secs[S < 1240 ? 0 : S < 1380 ? 1 : 2];
   const q = makeRng(5000), BR = [...BRICKS, '#9a8468'];
   // brick waterfront: long low blocks shoulder to shoulder, a gap for a street here and there
   for (let S = 1112; S < 1424; ) { const d = q.range(22, 36), w = q.range(26, 36); add(sec(S), { type: 'loft', x: shoreX(S + d / 2) - 20 - w / 2, S: S + d / 2, w, d, h: q.range(17, 29), near: true, tint: q.pick(BR) }); S += d + (q.chance(.3) ? 11 : 3.5); }
   // second line: mid-rise slabs and terraces, uneven roofline
   for (let S = 1120, i = 2; S < 1556; S += q.range(36, 54), i++) { if (q.chance(.12)) continue; const w = q.range(24, 32); add(sec(S), { type: ['bands', 'prewar', 'slab', 'grid', 'loft', 'bands', 'deco'][i % 7], x: S > 1420 ? -196 - q.range(0, 16) : Math.min(-104, shoreX(S + 14) - 66 - q.range(0, 16)), S: S + 14, w, d: q.range(24, 32), h: 30 + 34 * Math.pow(q(), 1.2), near: true }); }
-  add(sec(1540), { type: 'loft', x: -144, S: 1545, w: 42, d: 30, h: 33, near: true, tint: '#7d4e3e', seed: 60, fix: 1 });      // carries the roof sign, open to the water
+  add(sec(1540), { type: 'loft', x: -144, S: 1545, w: 42, d: 30, h: 33, near: true, tint: '#7d4e3e', seed: 60, fix: 1 }); add(sec(1540), { type: 'loft', x: -92, S: 1548, w: 34, d: 25, h: 26, near: true, tint: '#6b5a52', seed: 21, fix: 1 });      // the second one carries the roof sign
   // towers, placed by hand: from the first bridge tower their crowns step up inside the frame with sky between them, later they pass overhead
   for (const [x, S, w, d, h, type, o] of TOWERS) add(sec(S), { type, x, S, w, d, h, fix: 1, ...o });
 
@@ -72,7 +72,8 @@ export function buildRiver(ctx, mat, put, { group, add, capRight }) {
 
   // --- rooftop letter signs ---------------------------------------------------------------------------
   { const g = new GeoBuilder(), fr = new GeoBuilder(); const sign = (name, x, y, zz, w, emit, ry = 0) => { const h = w / signAspect(name); g.push().translate(x, y, zz).rotateY(ry); g.set(SURF.SIGN, '#fff', { emit }).quad([-w / 2, 0, 0], [w / 2, 0, 0], [w / 2, h, 0], [-w / 2, h, 0], { uv: signUV(name) }); g.pop(); fr.push().translate(x, y, zz).rotateY(ry); fr.set(F.METAL, '#4b443d'); for (let k = -4; k <= 4; k++) { fr.box(k * w / 8.6 - .12, -2.4, -.7, k * w / 8.6 + .12, h, -.5, { skip: '-y' }); fr.cyl([k * w / 8.6, h * .8, -.6], [k * w / 8.6, -2.2, -4], .09, .09, 4, { caps: false }); } for (const yy of [-.2, h * .33, h * .66, h]) fr.box(-w / 2, yy - .1, -.72, w / 2, yy + .1, -.5); fr.pop(); return h; };
-    sign('sky-nakamoto', -141, 29, z(1531), 38, 2.5, .2); sign('sky-hashrate', 86, 23.4, z(1495), 36, 2.4, -.04);
+    sign('sky-seawall', -92, 21.6, z(1535.2), 30, 2.4);
+    { const x = 87, y = 4.6, zz = z(1493.7); fr.set(F.PLAIN, '#1d2624').box(x - 14.6, y, zz - .3, x + 14.6, y + 11.6, zz, { skip: '-z' }); g.set(SURF.SIGN, '#fff', { emit: 1.1 }).quad([x - 13.6, y + .4, zz + .05], [x + 13.6, y + .4, zz + .05], [x + 13.6, y + 11.17, zz + .05], [x - 13.6, y + 11.17, zz + .05], { uv: signUV('sky-tea') }); }      // painted wall of the tea warehouse
     g.set(SURF.SIGN, '#fff', { emit: .9 }).quad([-51.7, W + 7.4, z(1330)], [-51.7, W + 7.4, z(1346)], [-51.7, W + 10.4, z(1346)], [-51.7, W + 10.4, z(1330)], { uv: signUV('sky-pier') });
     put(fr, S0, 1500, 'river-frames', chunkO); const o = new THREE.Group(); o.add(g.mesh(mats.surface2, { cast: false, name: 'river-signs' })); world.add({ s0: S0, s1: 1500, object: o, name: 'river-signs', ...chunkO }); }
 

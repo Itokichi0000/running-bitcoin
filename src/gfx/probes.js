@@ -14,7 +14,7 @@ const BLEND = { default: 50, tunnelA: 24, hall: 10, tunnelB: 10, bridge: 24 }; /
 
 // set the intensity of the sky dome's sun disc, returns the previous one
 export function sunDisk(scene, v) {
-  const u = scene.getObjectByName('sky')?.material.uniforms.uDisk; if (!u) return 0;
+  const sky = scene.userData.sky ||= scene.getObjectByName('sky'), u = sky?.material.uniforms.uDisk; if (!u) return 0;      // called several times per frame: no search through the whole city
   const vec = typeof u.value === 'object', old = vec ? u.value.x : u.value; if (vec) u.value.x = v; else u.value = v; return old;
 }
 
@@ -28,7 +28,7 @@ export class Probes {
     this.cubeCam.children.forEach(c => { c.layers.enable(2); });
     this.mat = fsMaterial(GLSL_COMMON + /* glsl */`
       uniform samplerCube uCube; uniform float uRough, uSize, uCubeSize; uniform int uIrr; out vec4 o; const int N = ${samples};
-      vec3 smp(vec3 d, float l){ return min(textureLod(uCube, d, l).rgb, vec3(24.)); }
+      vec3 smp(vec3 d, float l){ vec3 c = textureLod(uCube, d, l).rgb; return c.r+c.g+c.b < 1e6 ? min(c, vec3(24.)) : vec3(0.); }
       void main(){ vec2 px = gl_FragCoord.xy; vec2 uv = (px-1.)/(uSize-2.);
         if (uv.x<0.){ uv.x=-uv.x; uv.y=1.-uv.y; } if (uv.x>1.){ uv.x=2.-uv.x; uv.y=1.-uv.y; } if (uv.y<0.){ uv.y=-uv.y; uv.x=1.-uv.x; } if (uv.y>1.){ uv.y=2.-uv.y; uv.x=1.-uv.x; }
         vec3 n = octDec(uv*2.-1.); if (uIrr==0 && uRough<.02){ o=vec4(smp(n,0.),1.); return; }
@@ -67,8 +67,8 @@ export class Probes {
   // ctx.setTimeOfDay('golden' | 'dusk' | 'night', cb) -> true if the preset exists. Installed at boot, needs no other call:
   //   ~40 frames  the new sky is baked in strips, nothing changes on screen
   //   1 frame     swap: sky, sun, shadows, lit windows (uNight), fog colour, exposure targets -> hide it, e.g. call it at the start of the tunnel
-  //   ~95 frames  probes: open sky everywhere first, then one real capture after the other, the ones ahead of the camera first
-  // then cb(name). At most one 128 px cube face or a handful of filter quads per frame. Modules may expose onTimeOfDay(name, ctx).
+  //   ~120 frames probes: open sky everywhere first, then one real capture after the other, the ones ahead of the camera first
+  // then cb(name). At most one shadow cascade, one 128 px cube face or a handful of filter quads per frame. Modules may expose onTimeOfDay(name, ctx).
   _install(ctx) {
     if (ctx.setTimeOfDay || !ctx.pipeline) return; ctx.timeOfDay = ctx.sky.preset;
     ctx.setTimeOfDay = (name, cb) => {
@@ -79,6 +79,8 @@ export class Probes {
     };
     ctx.pipeline.setDay(ctx.sky.presets[ctx.timeOfDay]); ctx.pipeline.after = () => this.tick(ctx);
   }
+  // allocate at boot what the first change of the day would otherwise allocate during play
+  prepare(ctx) { const r = this.renderer; this.sh ||= new Shadows(r, 640, false); const s = ctx.sky; s.next ||= s._targets(); r.initRenderTarget(s.next.pano); r.initRenderTarget(s.next.front); }
   // probes.recapture(['bridge', 'midtown'], ctx): ids or indices, default = all of them, nearest ahead first. Runs through tick().
   recapture(list, ctx) {
     const S = ctx ? -ctx.camera.position.z : 0, ahead = i => (((PROBES[i].S - S) % LOOP) + LOOP) % LOOP;
@@ -90,13 +92,13 @@ export class Probes {
   tick(ctx) {
     const Q = this.queue; if (!Q?.length) return; const { scene, world } = ctx, j = Q[0], r = this.renderer, cam = this.cubeCam, ph = this.phase++, next = () => { Q.shift(); this.phase = 0; if (!Q.length) { const d = this.done; this.done = null; d?.(ctx.timeOfDay); } };
     if (j.fill) { this.filter(j.k); next(); return; }
-    if (!j.sky && ph > 6) { const l = (ph - 7) * 2; this.filter(j.k, l, Math.min(ENV_LEVELS, l + 1)); if (l + 1 >= ENV_LEVELS) next(); return; }
+    if (!j.sky && ph > 9) { const l = (ph - 10) * 2; this.filter(j.k, l, Math.min(ENV_LEVELS, l + 1)); if (l + 1 >= ENV_LEVELS) next(); return; }
     // the scene is rendered as at boot: chunks around the probe, no trains and no runner, private shadow atlas, no sun disk
     const P = j.sky ? PROBES[0] : PROBES[j.k], ac = r.autoClear, e = G.uEnvInt.value, disk = sunDisk(scene, 0), root = world.root.visible, tf = ctx.trainFrame.visible, rg = ctx.mods.runner?.group, rv = rg?.visible; if (j.sky) world.root.visible = false; ctx.hideForProbes?.(true);
     cam.position.set(0, P.y, world.focus(P.S)); if (cam.coordinateSystem !== r.coordinateSystem) { cam.coordinateSystem = r.coordinateSystem; cam.updateCoordinateSystem(); } cam.updateMatrixWorld(true);
     this.sh ||= new Shadows(r, 640, false); this.sh.bind(); G.uEnvInt.value = e * (P.indoor || j.sky ? 1 : .75);
     const face = i => { this.cubeRT.texture.generateMipmaps = i === 5; r.setRenderTarget(this.cubeRT, i); r.render(scene, cam.children[i]); }; r.autoClear = true;
-    if (j.sky) for (let i = 0; i < 6; i++) face(i); else if (ph === 0) this.sh.render(scene, cam, true, true); else face(ph - 1);
+    if (j.sky) for (let i = 0; i < 6; i++) face(i); else if (ph < 4) this.sh.render(scene, cam, true, true, ph); else face(ph - 4);
     this.cubeRT.texture.generateMipmaps = true; r.setRenderTarget(null); r.autoClear = ac; G.uEnvInt.value = e; ctx.shadows.bind(); sunDisk(scene, disk); ctx.hideForProbes?.(false); ctx.trainFrame.visible = tf; if (rg) rg.visible = rv; world.root.visible = root; world.shift(); if (j.sky) next();
   }
 }

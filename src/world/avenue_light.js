@@ -16,7 +16,9 @@ export function avenueMaterial(ctx) {
     fragmentPars: 'uniform vec4 uBounce;' + OPEN_GLSL,
     surf: /* glsl */`
       int id = int(vMat.x+.5); float em = vMat.y/255.; em = em*em*60.;
-      if (id < 40) { surfLib(s, id, vUv, 1.); s.albedo = min(s.albedo*vCol.rgb, .9); if (id != 27) s.albedo.b *= 1.+.12*smoothstep(.3,.6,s.albedo.b/max(s.albedo.r,.01));   // stone and paint a little cooler: the sun is already very yellow
+      if (id < 40) { surfLib(s, id, vUv, 1.); s.albedo = min(s.albedo*vCol.rgb, .9);
+        if (id == 3 || id == 5 || id == 8 || id == 9) { float l = luma(s.albedo); s.albedo = mix(s.albedo, l*vec3(1.05,1.,.93), (id == 3 ? .52 : .66)*smoothstep(-.07,-.01,(s.albedo.r-s.albedo.g)/max(l,.01))); }   // the honey of the library stone would turn mustard under this sun: cream and pale grey instead; greens stay
+        if (id != 27) s.albedo.b *= 1.+.12*smoothstep(.3,.6,s.albedo.b/max(s.albedo.r,.01));   // stone and paint a little cooler: the sun is already very yellow
         s.rough = clamp(s.rough+(vMat.z-128.)/128., .04, 1.); s.emissive = vCol.rgb*em; }
       else { specialSurf(s, id, V, Ng, em); if (id == 40 || id == 50) s.emissive *= vMat.z/128.; if (id == 42) s.emissive *= 2.6; }   // windows: roughness byte = lamp level; shops glow against the shaded street
       vec3 sc = uSunColor/PI, N = s.N; float hi = smoothstep(-6., 16., vWPos.y), facing = max(-N.x, 0.), open = .06+.94*aveOpen(vWPos)+.24*smoothstep(650.,668.,mod(-vWPos.z,uLoop));

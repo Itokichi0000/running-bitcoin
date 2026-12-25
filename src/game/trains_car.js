@@ -45,9 +45,10 @@ export function softBox(g, x, y0, z, lx, h, lz, rc = .05, rt = .04, seg = 2, cs 
   link(row(y0, 0, 0, .5)); if (h > rt) link(row(y0 + h - rt, 0, 0, 1)); for (let k = 1; k <= seg; k++) { const a = k / seg * Math.PI / 2; link(row(y0 + h - rt + rt * Math.sin(a), rt * (1 - Math.cos(a)), Math.sin(a) ** 2, 1)); }
   const t = row(y0 + h, rt, 1, 1); for (let i = 1; i < n - 1; i++) g.tri(t[0], t[i], t[i + 1]);
 }
-// Framed pane in the local xy plane, facing +z: gasket ring (surface state cb) + glass fan recessed by `rec`
+// Framed pane in the local xy plane, facing +z: gasket ring (surface state cb) + glass fan recessed by `rec`. The lip reaches to the edge of the wall opening and drops straight from there: a slanted
+// drop would dive below the wall before the opening begins, and the sliver of steel that shows in between breaks up into dots
 function pane(g, cx, cy, w, h, rc, rec, lip, frame, glass, seg = 3, m = .035) {
-  const A = rrect(w + m * 2, h + m * 2, rc + m, seg), B = rrect(w + m * .7, h + m * .7, rc + m * .4, seg), C = rrect(w, h, rc, seg), n = A.length; frame(g);
+  const A = rrect(w + m * 2, h + m * 2, rc + m, seg), B = rrect(w + .003, h + .003, rc + .0015, seg), C = rrect(w, h, rc, seg), n = A.length; frame(g);
   const row = (O, z, k, ao) => O.map(p => g.v(cx + p[0], cy + p[1], z, p[2] * k, p[3] * k, 1, p[0], p[1], ao)); const a0 = row(A, 0, .9, .8), a = row(A, lip, .5, 1), b = row(B, lip, -.25, 1), c = row(C, -rec, -.9, .55);
   const lk = (p, q) => { for (let i = 0; i < n; i++) { const j = (i + 1) % n; g.tri(p[i], p[j], q[j]).tri(p[i], q[j], q[i]); } }; lk(a0, a); lk(a, b); lk(b, c);
   glass(g); const e = C.map(p => g.v(cx + p[0], cy + p[1], -rec, 0, 0, 1, p[0], p[1])); for (let i = 1; i < n - 1; i++) g.tri(e[0], e[i], e[i + 1]);
@@ -66,19 +67,19 @@ function roof(g, lod) {
     if (!lod) { g.set(TS.STEEL, '#fffdf6', { rough: .16, seed: 12 }); const c = shoulder(.05, s), P = []; for (let i = 0; i <= 3; i++) { const t = (s > 0 ? 0 : Math.PI) + (Math.PI / 2 - i / 3 * Math.PI); P.push([c[0] + Math.cos(t) * .017, c[1] + Math.sin(t) * .017, Math.cos(t), Math.sin(t), i % 3 ? 1 : .5]); } skin(g, P, 0, -L); }
   }
 }
-// One pair of roof-edge air-conditioning housings, 2.6 m long, centred on z = 0 (instances stretch them): enamelled box with bevelled ends, louvres, light strip
+// One pair of roof-edge air-conditioning housings, 2.6 m long, centred on z = 0 (instances stretch them): low dark box with bevelled ends, slats, bright folded edges, light strip
 export function housing(lod) {
-  const g = new GeoBuilder(), l = 1.3, w = .165, h = .145, b = .038;
+  const g = new GeoBuilder(), l = 1.3, w = .118, h = .084, b = .024;
   for (const s of [-1, 1]) onShoulder(g, s, 1.27, () => {
     g.set(SURF.RUBBER, '#101113', { ao: .5 }); g.box(-w + .02, -.05, -l + .06, w - .02, .03, l - .06, { skip: '-y' });
-    const E = [[-w, .022], [-w, h - b], [-w + b, h], [w - b, h], [w, h - b], [w, .022]], row = (z, k, dz) => E.map(([x, y]) => [x * k, .022 + (y - .022) * (k < 1 ? .62 : 1), z + dz]); g.set(TS.PAINT, '#a9a69c', { rough: -.02, seed: 21 });
+    const E = [[-w, .022], [-w, h - b], [-w + b, h], [w - b, h], [w, h - b], [w, .022]], row = (z, k, dz) => E.map(([x, y]) => [x * k, .022 + (y - .022) * (k < 1 ? .62 : 1), z + dz]); g.set(TS.PAINT, '#4a4c50', { rough: -.06, seed: 21 });
     const bend = lod ? 0 : .11, A = E.map(p => [...p, l - bend]), B = E.map(p => [...p, -l + bend]); for (let i = 0; i < 5; i++) g.quad(A[i], A[i + 1], B[i + 1], B[i], { ao: i === 0 || i === 4 ? (i ? [1, .55, .55, 1] : [.55, 1, 1, .55]) : undefined }); // skin
     if (lod) { for (const [P, d] of [[A, 1], [B, -1]]) { const id = P.map(p => g.v(p[0], p[1], p[2], 0, .2, d, p[0], p[1])); for (let i = 1; i < 5; i++) d > 0 ? g.tri(id[0], id[i + 1], id[i]) : g.tri(id[0], id[i], id[i + 1]); } }
     else { for (const d of [1, -1]) { const P = d > 0 ? A : B, Q = row(d * l, .84, 0); for (let i = 0; i < 5; i++) d > 0 ? g.quad(Q[i], Q[i + 1], P[i + 1], P[i]) : g.quad(P[i], P[i + 1], Q[i + 1], Q[i]); const id = Q.map(p => g.v(p[0], p[1], p[2], 0, 0, d, p[0], p[1], .8)); for (let i = 1; i < 5; i++) d > 0 ? g.tri(id[0], id[i + 1], id[i]) : g.tri(id[0], id[i], id[i + 1]); }
-      g.set(TS.STEEL, '#b9b9b6', { rough: .1 }); for (const z of [-.42, .42]) g.box(-w - .004, .03, z - .012, w + .004, h + .004, z + .012, { skip: '-y' }); g.set(SURF.RUBBER, '#26282b'); for (const z of [-1.08, 1.08]) for (const x of [-.09, .09]) g.box(x - .016, h, z - .016, x + .016, h + .008, z + .016, { skip: '-y' }); }
+      g.set(TS.STEEL, '#c4c6cc', { rough: .02 }); for (const x of [-w + b * .5, w - b * .5]) g.box(x - .007, h - b * .5, -l + bend, x + .007, h + .006, l - bend, { skip: '-y' }); g.set(TS.STEEL, '#8c8e92', { rough: .1 }); for (const z of [-.42, .42]) g.box(-w - .003, .03, z - .010, w + .003, h + .003, z + .010, { skip: '-y' }); g.set(SURF.RUBBER, '#26282b'); for (const z of [-1.08, 1.08]) for (const x of [-.06, .06]) g.box(x - .012, h, z - .012, x + .012, h + .006, z + .012, { skip: '-y' }); }
     // louvre panel on top and on the outer face
-    g.set(TS.VENT, '#8d8f92'); const y = h + .002; for (const [a, c] of lod ? [[-1.02, 1.02]] : [[-1.0, -.46], [-.38, .38], [.46, 1.0]]) { g.quad([-w + b + .012, y, c], [w - b - .012, y, c], [w - b - .012, y, a], [-w + b + .012, y, a], { uv: [0, 0, 2 * (w - b) - .024, c - a] }); if (!lod) { const x = s * (w + .002), y0 = .05, y1 = h - b - .01, z0 = s > 0 ? a : c, z1 = s > 0 ? c : a; g.quad([x, y0, z0], [x, y1, z0], [x, y1, z1], [x, y0, z1], { uv: [0, 0, y1 - y0, c - a] }); } }
-    g.set(SURF.LIGHT, '#fff0d6', { emit: 1.7 }); const x = s * (w + .004); s > 0 ? g.quad([x, .024, l - .16], [x, .024, -l + .16], [x, .040, -l + .16], [x, .040, l - .16]) : g.quad([x, .024, -l + .16], [x, .024, l - .16], [x, .040, l - .16], [x, .040, -l + .16]);
+    g.set(TS.VENT, '#74777c'); const y = h + .002; for (const [a, c] of lod ? [[-1.02, 1.02]] : [[-1.0, -.46], [-.38, .38], [.46, 1.0]]) { g.quad([-w + b + .012, y, c], [w - b - .012, y, c], [w - b - .012, y, a], [-w + b + .012, y, a], { uv: [0, 0, 2 * (w - b) - .024, c - a] }); if (!lod) { const x = s * (w + .002), y0 = .036, y1 = h - b - .004, z0 = s > 0 ? a : c, z1 = s > 0 ? c : a; g.quad([x, y0, z0], [x, y1, z0], [x, y1, z1], [x, y0, z1], { uv: [0, 0, y1 - y0, c - a] }); } }
+    g.set(SURF.LIGHT, '#ffe9c4', { emit: .8 }); const x = s * (w + .004); s > 0 ? g.quad([x, .024, l - .16], [x, .024, -l + .16], [x, .034, -l + .16], [x, .034, l - .16]) : g.quad([x, .024, -l + .16], [x, .024, l - .16], [x, .034, l - .16], [x, .034, -l + .16]);
   }); return g.geometry();
 }
 

@@ -149,13 +149,15 @@ vec3 shade(Surf s, vec3 wp, vec3 V, vec2 fragCoord, out float ambRatio, out floa
   if (sun > 0. && (NoL > 0. || s.trans > 0.)) { sun *= sunShadow(wp, dot(s.Ng,L) < 0. ? -s.Ng : s.Ng, fragCoord);
     float far = smoothstep(300., 420., length(wp.xz-cameraPosition.xz));            // beyond the last cascade: analytic street-canyon shadow
     if (far > 0. && zi.occH > 1. && abs(wp.x) < 15.) sun *= mix(1., smoothstep(zi.occH*.7, zi.occH*1.25, wp.y+L.y*(15.-wp.x*sign(L.x))/max(abs(L.x),.05)), far); }
+  // low sun, long way through the haze: a kilometre out the lit side of a tower is only a shade lighter than the mist, and its glancing highlight is gone (no white outlines on the far city)
+  float md = length(wp-cameraPosition); sun *= mix(1., .30, smoothstep(320., 900., md));
   vec3 F0 = mix(vec3(s.f0), s.albedo, s.metal);
   vec3 dif = s.albedo*(1.-s.metal);
   float a = max(s.rough*s.rough, .003);
   { vec3 dx = dFdx(N), dy = dFdy(N); a = sqrt(a*a+min(.35*(dot(dx,dx)+dot(dy,dy)), .16)); }      // specular anti-aliasing: normals that vary inside the pixel widen the sun highlight (direct light only, reflections stay sharp)
   vec3 H = normalize(L+V); float NoH = saturate(dot(N,H)), VoH = saturate(dot(V,H));
   vec3 F = F_Sch(F0, VoH);
-  vec3 spec = D_GGX(NoH, max(a,.012))*V_Smith(NoV, NoL, a)*F;
+  vec3 spec = D_GGX(NoH, max(a,.012))*V_Smith(NoV, NoL, a)*F*(1.-.9*smoothstep(240., 700., md));
   vec3 direct = (dif/PI*(1.-F) + spec)*NoL*uSunColor*sun;
   if (s.trans > 0.) direct += s.transCol*s.trans*saturate(-NoLr*.8+.2)*uSunColor*sun/PI*(1.+3.*pow(saturate(dot(-V,L)),6.));
   if (s.coat > 0.) { float cs = D_GGX(NoH,.012)*V_Smith(NoV,NoL,.01)*(.04+.96*pow(1.-VoH,5.)); direct += cs*s.coat*NoL*uSunColor*sun; }

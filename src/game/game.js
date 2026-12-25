@@ -30,7 +30,7 @@ export default function build(ctx) {
   try { g.best = +localStorage.getItem('rb-best') || 0; } catch {}
   const st = { state: 'idle', phaseT: 0, speed: 0, vy: 0, vel: runVel, lean: 0, side: 0, time: 0 };
   const cam = new ChaseCam(), view = { dt: 0, aspect: 16 / 9, calm: calm.matches, vx: 0, low: 0, clear: 9, under: false, phase: 0 };
-  let slowmo = 1, flash = 0, fade = 1, foot = 0, slideFx = 0, dead = 0, cityLap = 0, inTunnel = false, hint = null, rolled = 0, thaw = 7, danger = false;
+  let slowmo = 1, flash = 0, fade = 1, foot = 0, slideFx = 0, heel = false, dead = 0, cityLap = 0, inTunnel = false, hint = null, rolled = 0, thaw = 7, danger = false;
 
   // --- pickups (lightning = magnet + speed, cold wallet = shield) ----------------------------------------------------
   const pickGeo = { bolt: (() => { const b = new GeoBuilder(); const p = [[.06, .52], [-.3, -.06], [-.04, -.06], [-.14, -.52], [.3, .1], [.04, .1], [.2, .52]]; b.set(SURF.LIGHT, '#ffb02e', { emit: 9 }); b.shape(p, [], .06, 1).shape(p, [], -.06, -1); b.extrudeZ(p.slice().reverse().map(q => q).reverse(), .06, -.06, { closed: true, flat: true }); b.set(SURF.GOLD, '#ffcf70', { emit: .4 }); ring(b, .68, .035); return b.geometry(); })(),
@@ -122,8 +122,8 @@ export default function build(ctx) {
     const R = mods.runner; st.state = g.state === 'title' ? 'idle' : P.state; st.phaseT = g.state === 'title' ? g.time : P.stT; st.speed = g.state === 'title' ? 0 : P.speed; st.vy = P.vy; st.lean = damp(st.lean, clamp(runVel.x / 14, -1, 1), 14, dt); st.side = P.laneT < 1 ? P.side : 0; st.inv = P.inv; st.onBed = P.onBed;
     if (R) { R.group.position.set(x, y, rz); R.group.visible = !(P.inv > 0 && P.inv < T.INVULN - .6 && !P.dead && Math.floor(P.inv * 11) % 2 === 0); R.update(dt, st); }
     // footsteps: heard when the drawn foot comes down (anim.phase 0 = right, .5 = left; a little early, because sound cards are late)
-    if (R?.anim) { const f = Math.floor((R.anim.phase + .045) * 2) % 2; if (f !== foot) { foot = f; if (g.state === 'play' && P.grounded && (P.state === 'run' || P.state === 'land') && P.stT > .1 && dt > 0) { A()?.sfx?.('step', P.onBed ? 1 : 0, f ? -1 : 1); if (P.onBed) mods.props?.dust?.(worldPos(), .2); } } }
-    if (P.slideT > 0 && P.grounded) { slideFx -= dt; if (slideFx <= 0) { slideFx = .03; mods.props?.dust?.(worldPos(), .35, true); } }
+    if (R?.anim) { const f = Math.floor((R.anim.phase + .045) * 2) % 2; if (f !== foot) { foot = f; if (g.state === 'play' && P.grounded && (P.state === 'run' || P.state === 'land') && P.stT > .1 && dt > 0) { A()?.sfx?.('step', P.onBed ? 1 : 0, f ? -1 : 1); const c = R.feet?.[f]; mods.props?.dust?.(c || worldPos(), P.onBed ? .2 : .04); } } }
+    if (P.slideT > 0 && P.grounded) { slideFx -= dt; if (slideFx <= 0 && P.stT > .1) { slideFx = .055; const c = R?.touch, f = mods.props; if (c && f?.sparks) { heel = !heel; f.sparks(heel ? c.heel : c.hand, heel ? .22 : .14, heel ? -c.side : c.side); if (heel) f.dust(c.heel, .12); } } }      // a few sparks, at the heel and at the hand that touch the roof
     for (let i = falling.length - 1; i >= 0; i--) { const o = falling[i]; o.fall += dt; if (o.obj) { o.obj.rotation.x = -Math.min(1.45, o.fall * o.fall * 18); o.obj.position.z = -o.s - Math.min(1.6, o.fall * 5); o.obj.updateMatrix(); } if (!o.obj || o.fall > .6) falling.splice(i, 1); }
     mods.props?.coins?.(level.coins, g.time);
     // screen

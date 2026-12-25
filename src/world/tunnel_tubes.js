@@ -11,15 +11,15 @@ export const wallX = y => profX(W, SPRING, CROWN, y);
 function run(g, y, off, r, L, seg = 6) { for (const s of [-1, 1]) { const x = s * (wallX(y) - off); g.cyl([x, y, 0], [x, y, -L], r, r, seg, { caps: false }); } }
 
 // one module = 6 m bay: arched rib, pair of columns with a cross beam and three battens, wall lamp in the middle of the bay.
-// cols = false: the first bay behind the portal, clear span under a tie beam only
-export function tubeA(SURF, L = 60, cols = true) {
+// until: columns (every second rib) and cross beams stand in z < until; behind that the vault is clear, so that the station hall shows in the mouth of the tube
+export function tubeA(SURF, L = 60, until = 60) {
   const g = new GeoBuilder(), rng = makeRng(680), G1 = '#25352e', G2 = '#1f2d27', smooth = { rough: -.24 };
   // brick lining: courses run along the tunnel, sooty towards the crown
-  g.set(SURF.BRICK_TAN, '#83786a'); vault(g, tunnelProfile(W, SPRING, CROWN, -.35, 40, 0, (x, y) => y < 0 ? .5 : 1 - .45 * Math.max(0, (y - 5) / 8)), 0, -L, { segs: 1 });
+  g.set(SURF.BRICK_BROWN, '#86897a'); vault(g, tunnelProfile(W, SPRING, CROWN, -.35, 40, 0, (x, y) => y < 0 ? .5 : 1 - .45 * Math.max(0, (y - 5) / 8)), 0, -L, { segs: 1 });
   for (const s of [-1, 1]) { g.set(SURF.CONCRETE, '#7d7366'); g.box(s * (W - .12), .9, -L, s * W, 1.75, 0, { skip: '-y-z' }); }   // plinth course
   const o0 = tunnelProfile(W, SPRING, CROWN, -.35, 34, .02), o1 = tunnelProfile(W, SPRING, CROWN, -.35, 34, .34), o2 = tunnelProfile(W, SPRING, CROWN, -.35, 34, .40), out = o1.map(p => [p[0], p[1], -p[2], -p[3]]);
   for (let z = 0; z < L; z += 6) {
-    const Z = -z;
+    const Z = -z, beamed = z < until, cols = beamed && z % 12 === 0 && L > 6;
     // arched rib: a deep, smooth I section on the brick
     g.set(SURF.PLAIN, G2, { ao: .85, ...smooth }); band(g, o0, o1, Z + .09, 1, .5, 1); g.set(SURF.PLAIN, G1, smooth); vault(g, o2, Z + .25, Z - .25); band(g, o1, o2, Z + .25, 1); g.set(SURF.PLAIN, G2, { ao: .7, ...smooth }); vault(g, out, Z + .25, Z + .07);
     for (const s of [-1, 1]) {
@@ -31,17 +31,19 @@ export function tubeA(SURF, L = 60, cols = true) {
         for (let i = 0; i < 8; i++) { const [ax, az] = pr[(i + 1) % 8], [bx, bz] = pr[i]; if (Math.max(az, bz) < .1) continue; g.quad([X + ax, .42, Z + az], [X + bx, .42, Z + bz], [X + bx, 9.35, Z + bz], [X + ax, 9.35, Z + az], { ao: [.6, .6, 1, 1] }); }
         g.set(SURF.PLAIN, G2, smooth); g.box(X - .4, .42, Z - .42, X + .4, .5, Z + .42, SK); g.box(X - .33, .5, Z - .33, X + .33, 1.2, Z + .33, { skip: '-y-z' }); g.box(X - .36, 9.12, Z - .36, X + .36, 9.36, Z + .36, { skip: '-z' });
         // knee braces to the cross beam and out to the wall
-        g.set(SURF.PLAIN, G1, smooth); beam(g, [X - s * .1, 7.3, Z], [X - s * 2.1, 9.45, Z], .24, .2); beam(g, [X + s * .1, 7.5, Z], [X + s * 1.9, 9.45, Z], .22, .18);
+        g.set(SURF.PLAIN, G1, smooth); beam(g, [X - s * .1, 8.2, Z], [X - s * 1.3, 9.45, Z], .22, .18); beam(g, [X + s * .1, 8.2, Z], [X + s * 1.3, 9.45, Z], .22, .18);
         // small signal lamp on every second column
-        if (z % 12 === 0) { const y = 5.15, k = (z / 12 + (s > 0 ? 1 : 0)) % 4 === 1; g.set(SURF.PAINTED_METAL, '#171c1a').box(X - .13, y - .24, Z + .27, X + .13, y + .24, Z + .40, SK); g.set(SURF.LIGHT, k ? '#ff3422' : '#34ffa0', { emit: k ? 12 : 15 }).box(X - .055, y - .01, Z + .40, X + .055, y + .10, Z + .42, SK); }
+        if (z % 24 === 12) { const y = 5.15, k = (z / 12 + (s > 0 ? 1 : 0)) % 4 === 1; g.set(SURF.PAINTED_METAL, '#171c1a').box(X - .13, y - .24, Z + .27, X + .13, y + .24, Z + .40, SK); g.set(SURF.LIGHT, k ? '#ff3422' : '#34ffa0', { emit: k ? 12 : 15 }).box(X - .055, y - .01, Z + .40, X + .055, y + .10, Z + .42, SK); }
       }
+      if (!beamed) continue;
       g.set(SURF.PLAIN, G1, smooth).box(X, 9.4, Z - .13, s * (wallX(9.6) - .2), 9.75, Z + .13, { skip: '-z' });
-      if (z === 0) { g.set(SURF.PLAIN, G2, smooth); const a = X - .17, b = X + .17; g.quad([b, 9.3, -L], [a, 9.3, -L], [a, 9.3, 0], [b, 9.3, 0]); quadX(g, a, 9.3, 9.95, 0, -L, -1); quadX(g, b, 9.3, 9.95, 0, -L, 1); }   // longitudinal girder
+      if (z === 0) { g.set(SURF.PLAIN, G2, smooth); const a = X - .17, b = X + .17, e = -Math.min(L, until); g.quad([b, 9.3, e], [a, 9.3, e], [a, 9.3, 0], [b, 9.3, 0]); quadX(g, a, 9.3, 9.95, 0, e, -1); quadX(g, b, 9.3, 9.95, 0, e, 1); }   // longitudinal girder
     }
     // cross beam with stiffeners and three fluorescent battens under it
-    g.set(SURF.PLAIN, G2, smooth); g.box(-6.95, 9.42, Z - .06, 6.95, 9.98, Z + .06, { skip: '-z+y', aoY: [.8, 1] }); g.tint(G1); g.box(-6.95, 9.36, Z - .2, 6.95, 9.43, Z + .2, { skip: '-z' }); g.box(-6.95, 9.97, Z - .2, 6.95, 10.04, Z + .2, { skip: '-z' });
+    if (beamed) { g.set(SURF.PLAIN, G2, smooth); g.box(-6.95, 9.42, Z - .06, 6.95, 9.98, Z + .06, { skip: '-z+y', aoY: [.8, 1] }); g.tint(G1); g.box(-6.95, 9.36, Z - .2, 6.95, 9.43, Z + .2, { skip: '-z' }); g.box(-6.95, 9.97, Z - .2, 6.95, 10.04, Z + .2, { skip: '-z' });
     for (let x = -4.8; x <= 4.9; x += 1.6) g.box(x - .03, 9.43, Z + .06, x + .03, 9.97, Z + .19, SK);
     for (const x of [-3.7, 0, 3.7]) { g.set(SURF.PAINTED_METAL, '#b9b9b0', { ao: .9 }).box(x - 1.32, 9.25, Z - .1, x + 1.32, 9.34, Z + .1, { skip: '-z' }); g.set(SURF.LIGHT, '#fff0d8', { emit: 11 }).box(x - 1.27, 9.20, Z - .04, x + 1.27, 9.25, Z + .04, { skip: '-z+y' }); }
+    }
     // ---- wall bay, centre at z+3 ----
     const C = Z - 3;
     for (const s of [-1, 1]) {
@@ -68,7 +70,7 @@ export function tubeA(SURF, L = 60, cols = true) {
 export function tubeB(SURF, L = 60) {
   const g = new GeoBuilder(), full = tunnelProfile(W, SPRING, CROWN, -.35, 44), up = full.filter(p => p[1] >= 5.0);
   // brushed lining above the walls: 2.5 m sheets, slightly pillowed (LINING), between dark rolled ribs
-  g.set(IN.LINING, '#c0beba'); vault(g, up, 0, -L, { segs: 1, swap: false });
+  g.set(IN.LINING, '#b4b7ba'); vault(g, up, 0, -L, { segs: 1, swap: false });
   for (let z = 0; z < L; z += 2.5) { const major = z % 10 === 0, h = major ? .26 : .13, w = major ? .30 : .15; const cut = (o, y) => tunnelProfile(W, SPRING, CROWN, -.35, 44, o).filter(q => q[1] > y), p = cut(h, 4.95), b0 = cut(0, 4.95), n = Math.min(p.length, b0.length);
     g.set(SURF.STEEL_BRUSHED, major ? '#6d6f70' : '#5d5f61', { rough: .1 }); vault(g, p, -z + w / 2, -z - w / 2, { swap: false }); g.ao(.7); band(g, b0.slice(0, n), p.slice(0, n), -z + w / 2, 1, .4, 1); }
   for (const s of [-1, 1]) {
@@ -87,7 +89,7 @@ export function tubeB(SURF, L = 60) {
   }
   // light rings every 20 m: slim opal tube in a shallow channel, following the vault
   for (let z = 10; z < L; z += 20) { const cut = o => tunnelProfile(W, SPRING, CROWN, -.35, 44, o).filter(p => p[1] > 5.3), a = cut(.06), b = cut(.36), c = cut(.42), n = Math.min(a.length, b.length, c.length);
-    g.set(SURF.STEEL_BRUSHED, '#9a9c9d', { rough: .1 }); band(g, a.slice(0, n), b.slice(0, n), -z + .17, 1, .6, 1); vault(g, b, -z + .17, -z - .17, { swap: false }); g.set(SURF.LIGHT, '#fff3e4', { emit: 4 }); vault(g, c, -z + .024, -z - .024); band(g, b.slice(0, n), c.slice(0, n), -z + .024, 1); }
+    g.set(SURF.STEEL_BRUSHED, '#9a9c9d', { rough: .1 }); band(g, a.slice(0, n), b.slice(0, n), -z + .17, 1, .6, 1); vault(g, b, -z + .17, -z - .17, { swap: false }); g.set(SURF.LIGHT, '#fff6ea', { emit: 9 }); vault(g, c, -z + .045, -z - .045); band(g, b.slice(0, n), c.slice(0, n), -z + .045, 1); }
   // hanging battens along the tunnel at the shoulders
   for (let z = 1; z < L; z += 10) for (const s of [-1, 1]) { const y = 10.6, x = s * (wallX(y) - .5); g.set(SURF.PAINTED_METAL, '#a9adae').box(x - .1, y, -z - 2.6, x + .1, y + .07, -z, { skip: '-z' }); g.set(SURF.LIGHT, '#fff6ea', { emit: 17 }).box(x - .06, y - .05, -z - 2.55, x + .06, y, -z - .05, { skip: '-z+y' }); g.set(SURF.STEEL_BRUSHED, '#888'); for (const d of [.3, 2.3]) beam(g, [x, y + .05, -z - d], [x + s * .1, y + .7, -z - d], .03, .03); }
   g.set(SURF.PAINTED_METAL, '#b3211a', { rough: -.2 }); run(g, 6.5, .32, .13, L, 8); g.set(SURF.PAINTED_METAL, '#a3a5a3', { rough: -.2 }); run(g, 7.2, .3, .06, L); run(g, 7.6, .32, .08, L, 7); g.set(SURF.PAINTED_METAL, '#bdbdb8', { rough: -.2 }); run(g, 8.6, .3, .12, L, 8);
@@ -96,11 +98,11 @@ export function tubeB(SURF, L = 60) {
 
 // the same tube from more than 70 m away: thin tubes would break up into sparkling dots, so the lamps are drawn wide and dim
 export function tubeBFar(SURF, L = 60) {
-  const g = new GeoBuilder(), up = tunnelProfile(W, SPRING, CROWN, -.35, 30).filter(p => p[1] >= 5.0); g.set(IN.LINING, '#c0beba'); vault(g, up, 0, -L, { segs: 1, swap: false });
+  const g = new GeoBuilder(), up = tunnelProfile(W, SPRING, CROWN, -.35, 30).filter(p => p[1] >= 5.0); g.set(IN.LINING, '#b0b3b6'); vault(g, up, 0, -L, { segs: 1, swap: false });
   const cut = (o, y) => tunnelProfile(W, SPRING, CROWN, -.35, 30, o).filter(q => q[1] > y);
   for (let z = 0; z < L; z += 5) { const a = cut(0, 4.95), b = cut(z % 10 ? .18 : .28, 4.95), n = Math.min(a.length, b.length); g.set(SURF.STEEL_BRUSHED, '#66686a', { rough: .2, ao: .8 }); vault(g, b, -z + .3, -z - .3, { swap: false }); band(g, a.slice(0, n), b.slice(0, n), -z + .3, 1); }
   for (const s of [-1, 1]) { const x = s * (W - .02); g.set(SURF.STUCCO, '#7f8069'); quadX(g, x, 3.55, 4.95, 0, -L, -s); g.set(SURF.STUCCO, '#4f655a', { ao: .95 }); quadX(g, x, 1.35, 3.55, 0, -L, -s); g.set(SURF.PAINTED_METAL, '#2c4038'); quadX(g, x, -.35, 1.35, 0, -L, -s, { ao: [.6, .6, 1, 1] });
     g.set(SURF.LIGHT, '#fff3e0', { emit: 3 }); quadX(g, s * (wallX(5.4) - .35), 5.32, 5.6, 0, -L, -s); g.set(SURF.PAINTED_METAL, '#8f1c16', { rough: 0 }); quadX(g, s * (wallX(6.5) - .3), 6.34, 6.66, 0, -L, -s); }
-  for (let z = 10; z < L; z += 20) { const a = cut(.06, 5.3), c = cut(.42, 5.3), n = Math.min(a.length, c.length); g.set(SURF.LIGHT, '#fff3e4', { emit: 1.5 }); vault(g, c, -z + .22, -z - .22); band(g, a.slice(0, n), c.slice(0, n), -z + .22, 1); }
+  for (let z = 10; z < L; z += 20) { const a = cut(.06, 5.3), c = cut(.42, 5.3), n = Math.min(a.length, c.length); g.set(SURF.LIGHT, '#fff6ea', { emit: 2.6 }); vault(g, c, -z + .22, -z - .22); band(g, a.slice(0, n), c.slice(0, n), -z + .22, 1); }
   return g;
 }

@@ -8,7 +8,7 @@ import { SUN_AZIMUTH, SUN_ELEVATION } from '../config.js';
 export const F = { STONE: 0, GLASS: 1, BANDS: 2, LOFT: 3, RIBS: 4, PLAIN: 5, EMIT: 6, METAL: 7, COPPER: 8, GROUND: 9, ARCADE: 10, GRID: 11 };
 
 const PARS = GLSL_SKY + /* glsl */`
-uniform float uFade; uniform sampler2D tFogSky;
+uniform float uFade, uDeep; uniform sampler2D tFogSky;
 // fraction of the footprint [x-w/2, x+w/2] covered by the periodic pulse [a,b] (period 1)
 float pulse(float x, float a, float b, float w){ w=max(w,1e-4); vec2 e=vec2(x+w*.5,x-w*.5), i=floor(e); vec2 I=i*(b-a)+clamp(e-i-a,0.,b-a); return (I.x-I.y)/w; }
 vec3 hazeSky(vec3 d){ return textureLod(tFogSky, vec2(atan(d.x,-d.z)/6.2831853+.5, saturate((asin(clamp(d.y,-1.,1.))+.1745)/1.2217)), 0.).rgb; }
@@ -46,7 +46,7 @@ const SURF_GLSL_F = /* glsl */`
     if(st==3){ vec2 q=(f-wr.xz)/(wr.yw-wr.xz)*vec2(4.,5.); float mu=1.-pulse(q.x,.09,.91,fw.x*6.)*pulse(q.y,.08,.92,fw.y*8.); win*=1.-mu*.85*near; wall=mix(wall,vec3(.05,.055,.055),mu*near*step(.01,wx*wy)); }
     float bl=step(1.-h*.7,(f.y-wr.z)/(wr.w-wr.z))*step(.5,hash12(ci*1.7+sd*77.))*near*(st==1?.12:.6);           // blinds
     // lights: single rooms in old houses, runs of a floor in offices. By day only a few
-    vec2 li=vec2(floor(ci.x/grp),ci.y); float hl=hash12(li+sd*271.+.5), hv=hash12(li*3.1+sd*91.); float p=mix(st==3?.06+.09*h2:.03+.07*h2,.14+.27*h2*h2,uNight);
+    vec2 li=vec2(floor(ci.x/grp),ci.y); float hl=hash12(li+sd*271.+.5), hv=hash12(li*3.1+sd*91.); float p=mix((st==3?.06+.09*h2:.03+.07*h2)*(1.+.9*uDeep),.14+.27*h2*h2,uNight);
     float on=mix(step(1.-p,hl), p*1.05, far); vec3 lc=mix(vec3(1.,.50,.19),vec3(1.,.74,.44),hv); lc=mix(lc,vec3(.80,.92,1.),step(.94,hv)*.6);
     float room=mix(.42+.58*smoothstep(0.,.75,(f.y-wr.z))+.25*sin(f.x*9.+h*40.)*near,.85,far);
     s.emissive=lc*on*win*room*mix(.62,1.9,uNight)*(.2+1.2*hv*hv*hv)*rec+vec3(1.,.72,.50)*win*rec*mix(sq(sq(h))*.10,.018,far)*(st==1?.4:1.);   // plus the dim mosaic of ordinary rooms
@@ -66,6 +66,7 @@ const SURF_GLSL_F = /* glsl */`
     s.albedo*=(.72+.35*hs)*(.75+.4*n)*mix(.55,1.,jo)*(1.+.12*ring)*mix(1.,.28,ar)*mix(1.,.38,wet); s.albedo=mix(s.albedo,s.albedo*vec3(.7,.85,.6),wet*.6); s.ao*=mix(1.,.45,ar); s.rough=mix(.9,.4,wet);
     float lamp=ar*step(.72,hash12(vec2(floor(vUv.x/9.),7.))); float ld=length((q-vec2(0.,6.))*vec2(1.,.8)); lamp*=exp(-ld*ld*.16)*.22+smoothstep(.42,.22,ld)*3.; s.emissive=vec3(1.,.55,.22)*lamp*mix(.7,1.6,uNight);
   } else { s.albedo*=.72+.4*vnoise(vUv*vec2(.8,.12)+sd*50.)+.1*(vnoise(vUv*2.3)-.5); s.emissive=tint*em; }
+  { float back=uDeep*smoothstep(.10,-.25,dot(Ng,uSunDir))*(st==6?0.:1.); s.albedo*=1.-.42*back; s.ao*=1.-.40*back; }                          // uDeep: faces turned away from the low sun stay dark, so that sunlit edges and lamps carry the drawing
   #ifdef BACKDROP
   if(st!=6||em<.01){ float hz=vMat.z/255.; hz=saturate(hz+.42*exp(-max(vWPos.y+7.,0.)/38.)); s.albedo*=1.-hz; s.f0*=1.-hz; s.ao*=1.-hz*.8; s.emissive=mix(s.emissive, hazeSky(normalize(vec3(-V.x,.03,-V.z)))*.92, hz); }   // stacked layers of haze, thickest in the streets
   #else
@@ -74,8 +75,8 @@ const SURF_GLSL_F = /* glsl */`
   float k=smoothstep(uFade*.72,uFade,dist);                                     // dissolve into the sky at the end of the view distance
   if(k>0.){ s.albedo*=1.-k; s.f0*=1.-k; s.ao*=1.-k; s.emissive=mix(s.emissive, skyColor(normalize(vec3(-V.x,max(-V.y,.0)+.01,-V.z))), k); }
 `;
-export function facadeMaterial(ctx, { fade = 1000, backdrop = false } = {}) {
-  return ctx.mats.make({ name: backdrop ? 'backdrop' : 'facade', defines: backdrop ? { BACKDROP: 1 } : {}, uniforms: { uSkyTex: ctx.G.uSkyTex, tFogSky: ctx.pipeline.airUniforms.tFogSky, uFade: { value: fade } }, fragmentPars: PARS, surf: SURF_GLSL_F,
+export function facadeMaterial(ctx, { fade = 1000, backdrop = false, deep = 0 } = {}) {
+  return ctx.mats.make({ name: backdrop ? 'backdrop' : 'facade', defines: backdrop ? { BACKDROP: 1 } : {}, uniforms: { uSkyTex: ctx.G.uSkyTex, tFogSky: ctx.pipeline.airUniforms.tFogSky, uFade: { value: fade }, uDeep: { value: deep } }, fragmentPars: PARS, surf: SURF_GLSL_F,
     vertexDeform: backdrop ? 'p.z += cameraPosition.z;' : '' });      // the backdrop travels with the camera (never reached)
 }
 

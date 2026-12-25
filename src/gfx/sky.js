@@ -18,23 +18,23 @@ import { SUN_AZIMUTH, SUN_ELEVATION } from '../config.js';
 import { DEG, makeRng } from '../util.js';
 
 const FRONT = { az: 58, el0: -2, el1: 33 };           // degrees covered by the inset
-const NC = 12, NB = 11;                               // clusters x blobs
+const NC = 13, NB = 11;                               // clusters x blobs
 
 // --- presets -----------------------------------------------------------------
 // All colours are linear HDR radiance. sun: irradiance on surfaces; cloudSun: radiance scale of lit cloud.
 export const PRESETS = {
   golden: {
-    az: SUN_AZIMUTH, el: SUN_ELEVATION, sun: [9.3, 6.6, 4.1], night: 0, env: 1.15, nd: 1, disk: 9, diskR: .0085, skyK: [17, .14, 13, .72],
-    zen: [.023, .060, .124], mid: [.036, .104, .196], horS: [1.00, .68, .50], horA: [.34, .30, .28], glow: [1, .60, .36], glowK: [6, .36, .02], veil: [.50, .45, .47, .68],
-    cloudSun: [2.0, 1.20, .62], ambT: [.090, .114, .162], ambB: [.092, .088, .100], cirrusS: [2.0, 1.22, .64], cirrusA: [.62, .53, .48], cirrus: 1, haze: [.50, .37, .285], hazeS: [1.02, .69, .50], stars: 0, city: [0, 0, 0],
+    az: SUN_AZIMUTH, el: SUN_ELEVATION, sun: [9.0, 6.75, 4.6], night: 0, env: 1.15, nd: 1, disk: 9, diskR: .0085, skyK: [17, .14, 13, .72],
+    zen: [.023, .060, .124], mid: [.036, .104, .196], horS: [1.24, .79, .54], horA: [.37, .30, .285], glow: [1, .58, .33], glowK: [6, .40, .035], veil: [.42, .42, .50, .30],
+    cloudSun: [2.0, 1.20, .62], ambT: [.090, .114, .162], ambB: [.092, .088, .100], cirrusS: [1.85, 1.10, .60], cirrusA: [.60, .52, .48], cirrus: 1, haze: [.53, .375, .29], hazeS: [1.30, .83, .56], stars: 0, city: [0, 0, 0],
   },
   dusk: {
-    az: 27, el: 5.5, sun: [6.2, 2.25, .92], night: .72, env: 1.05, nd: .8, disk: 5, diskR: .0090,
+    az: 27, el: 5.5, sun: [6.2, 2.25, .92], night: .72, env: 1.05, nd: .8, disk: 5, diskR: .0090, skyK: [6, .06, 6, .74],
     zen: [.022, .036, .125], mid: [.115, .10, .27], horS: [1.35, .47, .21], horA: [.26, .16, .29], glow: [1, .36, .13], glowK: [6, 1.5, .7],
     cloudSun: [2.6, .95, .42], ambT: [.10, .10, .22], ambB: [.20, .11, .14], cirrusS: [1.7, .62, .30], cirrusA: [.42, .20, .30], cirrus: 1.1, haze: [.62, .28, .26], stars: .25, city: [.10, .045, .02],
   },
   night: {
-    az: -24, el: 34, sun: [.34, .44, .72], night: 1, env: 1.15, nd: 1, disk: 7, diskR: .0078,
+    az: -36, el: 31, sun: [.31, .40, .66], night: 1, env: 1.15, nd: 1, disk: 7, diskR: .0078, look: { local: .40, aeMax: 3.1, bloom: .06 },
     zen: [.0026, .0055, .0165], mid: [.0065, .0125, .034], horS: [.040, .034, .050], horA: [.046, .032, .036], glow: [.5, .7, 1], glowK: [.35, .10, .035],
     cloudSun: [.075, .095, .15], ambT: [.0075, .011, .024], ambB: [.105, .056, .026], cirrusS: [.05, .06, .09], cirrusA: [.022, .026, .042], cirrus: .7, haze: [.070, .043, .030], stars: 1, city: [.16, .078, .030],
   },
@@ -43,9 +43,10 @@ export const PRESETS = {
 // --- cloud layout ------------------------------------------------------------
 // az (deg, + = right), D distance km, base/top km, w half width km, tower 0..1 (narrow top), n noise scale
 const CLOUDS = [
-  { az: -8.6, D: 9.0, base: .16, top: 3.7, w: 1.7, t: .5, seed: 12 },   // hero: left of the vanishing point
-  { az: -20, D: 11.5, base: .35, top: 3.9, w: 1.7, t: .6, seed: 4 },  // the big one behind it
-  { az: 5.5, D: 15, base: .15, top: 1.5, w: 1.7, t: .15, seed: 23 },
+  { az: -12.5, D: 9.0, base: .16, top: 3.45, w: 1.7, t: .5, seed: 12 },  // hero: left of the vanishing point; its right edge ends at -4 deg, so that the axis itself looks into the blue
+  { az: -23, D: 11.5, base: .35, top: 3.9, w: 1.7, t: .6, seed: 4 },  // the big one behind it
+  { az: -3.6, D: 10.5, base: .15, top: 1.5, w: .95, t: .3, seed: 19 },  // its shoulder, comes down to the right
+  { az: 6.5, D: 16, base: .12, top: 1.05, w: 1.8, t: .1, seed: 23 },    // low bank on the axis: the towers stand in front of blue, not in front of white
   { az: 15, D: 19, base: .1, top: 1.75, w: 2.4, t: .2, seed: 31 },
   { az: 28, D: 13, base: .1, top: 1.42, w: 2.2, t: .2, seed: 47 },     // bank under the sun, back-lit
   { az: 43, D: 12, base: .1, top: 2.15, w: 2.2, t: .45, seed: 58 },
@@ -110,9 +111,9 @@ float cloudSD(vec3 p, int c, int lod){
   vec3 q=p+uPar[c].z; float base=uPar[c].x;
   if (lod==0) return max(d-.17*w, base-p.y-.1);
   if (d>.55*w) return d-.17*w;
-  vec4 n=texture(uN3, q*(.40/w)); d-=(n.r-.30)*.92*w; 
+  vec4 n=textureLod(uN3, q*(.40/w), 0.); d-=(n.r-.30)*.92*w; 
   float hgt=saturate((p.y-base)/(.5*w));
-  if (lod>1){ vec4 m=texture(uN3, q*(.95/w)+.31); d-=(m.g-.36)*.27*w*(.35+.65*hgt); float e=texture(uN3, q*(3.1/w)+.7).g; d-=(e-.4)*.075*w*(.3+.7*hgt); }
+  if (lod>1){ vec4 m=textureLod(uN3, q*(.95/w)+.31, 0.); d-=(m.g-.36)*.22*w*(.35+.65*hgt); float e=textureLod(uN3, q*(3.1/w)+.7, 0.).g; d-=(e-.4)*.035*w*(.3+.7*hgt); }
   return max(d, (base-p.y+(n.b-.5)*.25*w)*.9);
 }
 // one cumulus cluster, front to back
@@ -129,24 +130,25 @@ void cloud(int c, vec3 d, float mu, vec3 air, inout vec3 L, inout float T, float
     float up=cloudSD(p+vec3(0,.16*w,0)-d*.05*w,c,1), up2=cloudSD(p+vec3(0,.05*w,0)-d*.012*w,c,2); float open=exp(-max(-up,0.)*4.2/w)*(.62+.55*smoothstep(-.9,.9,(up2-sd)/(.05*w)));
     vec3 sun=vec3(0); float a=1., ex=1.; for(int k=0;k<4;k++){ sun+=a*ph[k]*exp(-tau*ex); a*=mix(.34,.52,smoothstep(.80,.99,mu)); ex*=.36; }
     sun*=uCloudSun*.62*(1.-.55*exp(-den*w*.9*max(-sd,0.)/w*8.-tau*2.)*(1.-saturate(mu)));
-    float h=saturate((p.y-uPar[c].x)/(1.9*w)); sun*=smoothstep(.02,.30,(p.y-uPar[c].x)/w); vec3 amb=(uAmbT*(.25+.75*h)*open+uAmbB*(.30+.35*(1.-h))*mix(.45,1.1,open));
+    float h=saturate((p.y-uPar[c].x)/(1.9*w)); sun*=smoothstep(.02,.30,(p.y-uPar[c].x)/w)*mix(.58,1.,smoothstep(.84,.975,mu));   // away from the sun the lit edge is cream, only the bank under the sun burns out
+     vec3 amb=(uAmbT*(.25+.75*h)*open+uAmbB*(.30+.35*(1.-h))*mix(.45,1.1,open));
     float dT=exp(-den*st); acc+=(sun+amb)*Tc*(1.-dT); wd+=t*Tc*(1.-dT); ws+=Tc*(1.-dT); Tc*=dT; t+=st;
   }
-  if(ws>0.){ float dist=wd/ws, sn=pow(dot(normalize(d.xz),normalize(uSunDir.xz))*.5+.5,7.), f=1.-exp(-dist*.013*(1.+7.*exp(-d.y*26.))*(1.+.35*sn)); acc=mix(acc, mix(mix(uHaze,uHazeS,sn),air,.35)*ws, f); L+=T*acc; T*=Tc; }
+  if(ws>0.){ float dist=wd/ws, sn=pow(dot(normalize(d.xz),normalize(uSunDir.xz))*.5+.5,7.), f=1.-exp(-dist*.013*(1.+7.*exp(-d.y*26.))*(1.+1.5*sn)); acc=mix(acc, mix(mix(uHaze,uHazeS,sn),air,.35)*ws, f); L+=T*acc; T*=Tc; }
 }
 float seg(vec2 p, vec2 a, vec2 b, out float h){ vec2 pa=p-a, ba=b-a; h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.); return length(pa-ba*h); }
 vec3 highClouds(vec3 d, vec3 c, float mu){
   float y=max(d.y,0.); if(y<.004) return c; vec2 h=normalize(d.xz+1e-5); float sa=dot(h,normalize(uSunDir.xz))*.5+.5; vec3 lit=mix(uCirA,uCirS,pow(saturate(mu*.5+.5),5.))*(1.+1.1*exp(-acos(clamp(mu,-1.,1.))*4.5));
-  // cirrus: strands on a high plane, combed along one wind direction
-  vec2 p=d.xz/(y+.085); const mat2 R=mat2(.87,-.49,.49,.87); vec2 q=R*p;
-  q+=(vec2(fbm(q*.45+3.),fbm(q*.45+17.))-.5)*vec2(1.1,.7);
-  float ks=uSkyK.y*(1.12-1.5*smoothstep(.955,.992,sa));       // streaks gather around the sun, the blue left of it stays open
-  float band=smoothstep(.44+ks,.72+ks,fbm(q*vec2(.30,.80)+5.)), st=fbm(q*vec2(.85,5.2)+11.), fine=fbm(q*vec2(2.6,21.)+vec2(st*2.,0.));
-  float a=band*smoothstep(.40,.74,st*.70+fine*.40)*(.35+.9*fine);
-  float pf=fbm(q*vec2(1.5,3.4)+31.)*.74+fbm(q*vec2(5.,13.)+9.)*.30, puff=smoothstep(.53,.74,pf)*smoothstep(.40+ks,.60+ks,fbm(q*vec2(.38,.6)+41.));      // altocumulus flecks
+  // cirrus: feathered brush strokes on a high plane, combed along one wind direction that meets the horizon just left of the axis, so they fan out and rise towards the sun
+  vec2 p=d.xz/(y+.085), q=vec2(dot(p,vec2(-.139,-.990)), dot(p,vec2(.990,-.139)));
+  q+=(vec2(fbm(q*vec2(.45,.8)+3.),fbm(q*vec2(.45,.8)+17.))-.5)*vec2(.9,.55);
+  float gate=smoothstep(.895,.985,sa), ks=uSkyK.y+mix(.12,-.155,gate);                                    // few streaks, all of them on the sun side: the blue left of it stays clean
+  float band=smoothstep(.44+ks,.66+ks,fbm(q*vec2(.55,1.5)+vec2(5.,2.3))), st=fbm(q*vec2(1.1,5.2)+11.), fine=fbm(q*vec2(3.2,24.)+vec2(st*2.5,0.));
+  float a=band*smoothstep(.34,.78,st*.68+fine*.42)*(.55+.75*fine);
+  float pf=fbm(q*vec2(1.3,3.0)+31.)*.72+fbm(q*vec2(4.4,11.)+9.)*.32, puff=smoothstep(.55,.80,pf)*smoothstep(.46+ks,.66+ks,fbm(q*vec2(.5,.9)+41.));      // a few altocumulus flecks
   float veil=smoothstep(.35,.8,fbm(q*vec2(.5,1.3)+77.))*.05*sa;
-  a=max(max(a,puff*.95),veil)*uCirrus*smoothstep(.012,.10,y)*mix(.7,1.,sa);
-  c=mix(c, lit*(.66+.5*smoothstep(.4,.8,pf)), saturate(a*a*1.9)*.92);
+  a=max(max(a,puff*.8),veil)*uCirrus*smoothstep(.02,.12,y);
+  c=mix(c, lit*(.74+.42*smoothstep(.35,.8,fine*.5+pf*.5)), saturate(a*1.15)*.80);
   // contrails (azimuth / elevation in degrees)
   vec2 e=vec2(atan(d.x,-d.z),asin(d.y))*57.29578; float hh;
   for(int i=0;i<3;i++){ vec2 A=i==0?vec2(-1.,7.6):i==1?vec2(37.,25.):vec2(-40.,21.), B2=i==0?vec2(12.5,16.8):i==1?vec2(49.,17.):vec2(-27.,29.); 

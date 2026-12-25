@@ -5,7 +5,7 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { TRAIN, CAR_PITCH, DECK, LOOP } from '../config.js';
-import { makeRng, mod, damp, clamp } from '../util.js';
+import { makeRng, mod, clamp } from '../util.js';
 import { LINES, trainMaterials, Batch } from './trains_mat.js';
 import { body, cab, cabFar, bellows, housing, proxy } from './trains_car.js';
 
@@ -47,26 +47,34 @@ export default function build(ctx) {
   const length = n => n * CAR_PITCH - TRAIN.CAR_GAP;
 
   // --- outer decorative trains ------------------------------------------------------------
-  // d = distance of the near end ahead of the camera. Both trains of a side share a track, so they share a speed.
-  const RING = VIEW + 420, mk = (x, dir, specs) => ({ x, dir, v: dir > 0 ? 26 : -14, trains: specs.map(([d, cars, line, seed]) => { const t = setup(blank(), { cars, line, seed, kind: dir > 0 ? 'tail' : 'head' }); t.d = d; t.cars = cars; return t; }) });
-  const outer = [mk(-DECK.OUTER_X, 1, [[-70, 14, 0, 3], [RING / 2 - 40, 12, 3, 4]]), mk(DECK.OUTER_X, -1, [[46, 11, 1, 5], [RING / 2 + 90, 13, 4, 6]])];
-  const START = outer.map(o => o.trains.map(t => t.d)); let prevCam = null, camV = 23, time = 0;
-  const reset = () => { outer.forEach((o, i) => { o.trains.forEach((t, j) => { t.d = START[i][j]; }); o.v = o.dir > 0 ? 26 : -14; }); prevCam = null; };
+  // They run to a timetable: d (near end ahead of the camera, m) as a function of our own place S, one list of [S, d] per train and lap, S counted on past
+  // LOOP where the lap line lies inside. So every place always has the same picture: nothing on the left while the first cross street is in view (S 0-150),
+  // a train beside us along the avenue and through the station, nothing on the right along HODL AVENUE (no track there, S 370-638: the one train that comes from
+  // that side waits in front of the buffer stop at S 365 until we are near). Same direction: d falls by less than 1 m per metre, they are slower than we are. Oncoming: about 1.57.
+  // A train also needs a life of its own while we stand still: t.off is the way it has run ahead of the timetable; it is given back slowly, or at once while nobody sees it.
+  const mk = (x, dir, specs) => ({ x, dir, v: dir > 0 ? 20 : -14, trains: specs.map(([cars, line, seed, keys, minW]) => { const t = setup(blank(), { cars, line, seed, kind: dir > 0 ? 'tail' : 'head' }); t.keys = keys; t.minW = minW ?? -1e9; t.d = 1e4; t.off = 0; t.pd = null; t.v = 0; return t; }) });
+  const outer = [
+    mk(-DECK.OUTER_X, 1, [[14, 0, 3, [[1400, 765], [1700, 530], [2040, 290], [2100, 250], [2330, 95], [2470, 2], [2600, -40], [2970, -45], [3290, -215], [3415, -296]]], [7, 3, 4, [[0, 800], [600, 560], [1200, 330], [1470, 150], [1640, 45], [1810, -50], [1985, -152]]]]),
+    mk(DECK.OUTER_X, -1, [[9, 1, 5, [[1470, 765], [1860, 375], [2085, 0], [2215, -205]]], [10, 2, 8, [[250, 842], [790, 0], [920, -204]], 645], [9, 4, 6, [[800, 772], [1295, 0], [1420, -192]], 645], [10, 5, 9, [[1205, 772], [1700, 0], [1830, -204]], 645]])];
+  const key = (K, S) => { if (S <= K[0][0]) return K[0][1]; for (let i = 1; i < K.length; i++) if (S < K[i][0]) { const a = K[i - 1], b = K[i]; return a[1] + (b[1] - a[1]) * (S - a[0]) / (b[0] - a[0]); } return K[K.length - 1][1]; };
+  function due(t, S) { const K = t.keys; if (S < K[0][0]) S += LOOP; if (S > K[K.length - 1][0]) return 1e4; let s = 0; for (let i = -3; i < 4; i++) s += key(K, S + i * 9); return s / 7; }      // smoothed over 60 m: no jerks at the corners of the timetable
+  let prevCam = null; const reset = () => { for (const o of outer) for (const t of o.trains) { t.off = 0; t.pd = null; } prevCam = null; };
   function stepOuter(dt) {
-    const cz = camera.position.z; let disp = prevCam === null ? 0 : prevCam - cz; if (Math.abs(disp) > 6) disp = 0; prevCam = cz; if (dt > 0) camV = damp(camV, clamp(disp / dt, 0, 60), 1.5, dt); time += dt;
-    for (const o of outer) {
-      if (o.dir > 0) { // same direction as us: creeps forward past the runner; hurries while there is a gap beside us
-        let beside = false; for (const t of o.trains) if (t.d < 34 && t.d + length(t.cars) > 60) beside = true; const rel = beside ? 2.6 + 1.6 * Math.sin(time * .21) : 14; o.v = damp(o.v, Math.max(15, camV + rel), .8, dt); }
-      else o.v = damp(o.v, -(13.5 + 2 * Math.sin(time * .13)), .6, dt);
-      for (const t of o.trains) { t.d += o.v * dt - disp; const lo = -length(t.cars) - 30; if (t.d < lo) t.d += RING; else if (t.d > lo + RING) t.d -= RING; }
-    }
+    const cz = camera.position.z, S = mod(-cz, LOOP); let disp = prevCam === null ? 0 : prevCam - cz; if (Math.abs(disp) > 6) disp = 0; prevCam = cz;
+    for (const o of outer) { let near = 1e9; for (const t of o.trains) {
+      const L = length(t.cars) + 20, q = due(t, S), was = t.pq ?? q, vs = dt > 0 && q < 5e3 && was < 5e3 && Math.abs(q - was) < 30 ? (disp + q - was) / dt : o.v, seen = t.d < VIEW + 20 && t.d > -L; t.pq = q;
+      if (!seen && (q > VIEW + 20 || q < -L)) t.off = 0;                                                                   // neither here nor there: back to the timetable
+      else if (o.dir > 0 && vs < 7 && t.d < 170) t.off += (7 - vs) * dt; else if (o.dir < 0 && vs > -11 && t.d < 270) t.off -= (vs + 11) * dt; else t.off -= clamp(t.off, -3 * dt, 3 * dt);
+      const d = q > 5e3 && seen && t.pd !== null ? t.d + t.v * dt - disp : Math.max(q + t.off, t.minW > 0 && q < 5e3 ? t.minW - S : -1e9); t.v = t.pd === null || Math.abs(d - t.pd) > 6 || !(dt > 0) ? (o.dir > 0 ? 18 : -14) : (disp + d - t.pd) / dt; t.d = t.pd = d;
+      const c = Math.abs(d); if (c < near) { near = c; o.v = t.v; }                                                          // o.v: speed of the one next to us (sound)
+    } }
   }
 
   let lastT = -1;
   function postUpdate(dt) {
     stepOuter(dt); for (const b of all) b.begin(); lamps.n = 0; const fz = trainFrame.position.z, camZ = camera.position.z - fz, fv = ctx.trainVel.z / Math.max(dt, 1e-4), idt = 1 / Math.max(dt, 1e-4);
     for (const h of active) { if (!h.parent || !h.visible) continue; const t = h.userData.train, p = h.position; let vx = 0, vy = 0, vz = 0; if (!t.fresh) { vx = (p.x - t.px) * idt; vy = (p.y - t.py) * idt; vz = (p.z - t.pz) * idt; if (Math.abs(vx) + Math.abs(vy) + Math.abs(vz) > 90) vx = vy = vz = 0; } t.fresh = false; t.px = p.x; t.py = p.y; t.pz = p.z; emit(t, p.x, p.y, p.z, vx, vy, vz, camZ); }
-    for (const o of outer) for (const t of o.trains) emit(t, o.x, 0, camZ - t.d, 0, 0, -o.v - fv, camZ);
+    for (const o of outer) for (const t of o.trains) if (t.d < VIEW) emit(t, o.x, 0, camZ - t.d, 0, 0, -t.v - fv, camZ);
     for (const b of all) b.end();
   }
   return { acquire, release, length, lines: LINES, lamps, active, outer, postUpdate, shift(dz) { if (prevCam !== null) prevCam += dz; }, seek() { reset(); for (let i = active.length - 1; i >= 0; i--) if (!active[i].userData.train.fresh) release(active[i]); }, setLod: (a, b) => { LOD0 = a; LOD1 = b; }, stats: () => all.map(b => [b.mesh.name, b.n, b.mesh.geometry.index.count / 3 | 0]) };

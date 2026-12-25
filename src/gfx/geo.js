@@ -21,13 +21,16 @@ class Buf { // growable typed array
   done() { return this.a.slice(0, this.n); }
 }
 
+// lean: normals in 8 bits instead of 16 (half a degree, a third of a MB less per 80,000 vertices): set by main.js for phones before anything is built
+export const FORMAT = { lean: false };
+const up = function () { this.up = true; };                                                    // on the card: warm.release() may give the copy in main memory back
 export const emitCode = e => Math.round(Math.min(1, Math.sqrt(Math.max(0, e) / 60)) * 255); // radiance multiplier -> code (0..60)
 
 export class GeoBuilder {
   constructor() {
     this.P = new Buf(Float32Array, 3072); this.N = new Buf(Int16Array, 4096); this.U = new Buf(Float32Array, 2048);
     this.C = new Buf(Uint8Array, 4096); this.M = new Buf(Uint8Array, 4096); this.I = new Buf(Uint32Array, 4096);
-    this.m = new THREE.Matrix4(); this.nm = new THREE.Matrix3(); this.stack = []; this.flip = false;
+    this.m = new THREE.Matrix4(); this.nm = new THREE.Matrix3(); this.stack = []; this.flip = this.stale = false;
     this._surf = 0; this._rgb = [255, 255, 255]; this._ao = 255; this._em = 0; this._ro = 128; this._seed = 0;
   }
   get verts() { return this.P.n / 3; }
@@ -42,7 +45,9 @@ export class GeoBuilder {
   seed(s) { this._seed = ((s % 256) + 256) % 256 | 0; return this; }
   set(id, tint = '#fff', { ao = 1, emit = 0, rough = 0, seed } = {}) { this.surf(id).tint(tint).ao(ao).emit(emit).rough(rough); if (seed !== undefined) this.seed(seed); return this; }
   // --- transforms ----------------------------------------------------------
-  _upd() { this.nm.getNormalMatrix(this.m); this.flip = this.m.determinant() < 0; return this; }
+  // the normal matrix is only worked out when a vertex follows: most changes of the stack are followed by another one
+  _upd() { this.stale = true; return this; }
+  _nm() { this.stale = false; this.nm.getNormalMatrix(this.m); this.flip = this.m.determinant() < 0; }
   push() { this.stack.push(this.m.clone()); return this; }
   pop() { this.m = this.stack.pop(); return this._upd(); }
   mul(mat) { this.m.multiply(mat); return this._upd(); }
@@ -54,17 +59,17 @@ export class GeoBuilder {
   scale(x, y = x, z = x) { return this.mul(_m.makeScale(x, y, z)); }
   // --- primitives ------------------------------------------------------------
   // raw vertex; returns index. aoMul multiplies the sticky ao.
+  // Called three million times while the city is built: plain arithmetic, no objects.
   v(x, y, z, nx, ny, nz, u, v, aoMul = 1) {
-    _v.set(x, y, z).applyMatrix4(this.m); _n.set(nx, ny, nz).applyMatrix3(this.nm).normalize();
-    const { P, N, U, C, M } = this; P.need(3); N.need(4); U.need(2); C.need(4); M.need(4);
-    P.a[P.n++] = _v.x; P.a[P.n++] = _v.y; P.a[P.n++] = _v.z;
-    N.a[N.n++] = _n.x * 32767; N.a[N.n++] = _n.y * 32767; N.a[N.n++] = _n.z * 32767; N.a[N.n++] = 0;
-    U.a[U.n++] = u; U.a[U.n++] = v;
-    C.a[C.n++] = this._rgb[0]; C.a[C.n++] = this._rgb[1]; C.a[C.n++] = this._rgb[2]; C.a[C.n++] = this._ao * aoMul;
-    M.a[M.n++] = this._surf; M.a[M.n++] = this._em; M.a[M.n++] = this._ro; M.a[M.n++] = this._seed;
-    return P.n / 3 - 1;
+    if (this.stale) this._nm(); const { P, N, U, C, M } = this, i = P.n / 3, p = i * 3, q = i * 4; if (p + 3 > P.a.length) P.need(3); if (q + 4 > N.a.length) N.need(4); if (i * 2 + 2 > U.a.length) U.need(2); if (q + 4 > C.a.length) C.need(4); if (q + 4 > M.a.length) M.need(4);
+    const e = this.m.elements, n = this.nm.elements, pa = P.a, na = N.a, ua = U.a, ca = C.a, ma = M.a, rgb = this._rgb;
+    pa[p] = e[0] * x + e[4] * y + e[8] * z + e[12]; pa[p + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; pa[p + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+    const a = n[0] * nx + n[3] * ny + n[6] * nz, b = n[1] * nx + n[4] * ny + n[7] * nz, c = n[2] * nx + n[5] * ny + n[8] * nz, l = 32767 / (Math.sqrt(a * a + b * b + c * c) || 1);
+    na[q] = a * l; na[q + 1] = b * l; na[q + 2] = c * l; na[q + 3] = 0; ua[i * 2] = u; ua[i * 2 + 1] = v;
+    ca[q] = rgb[0]; ca[q + 1] = rgb[1]; ca[q + 2] = rgb[2]; ca[q + 3] = this._ao * aoMul; ma[q] = this._surf; ma[q + 1] = this._em; ma[q + 2] = this._ro; ma[q + 3] = this._seed;
+    P.n = p + 3; N.n = C.n = M.n = q + 4; U.n = i * 2 + 2; return i;
   }
-  tri(a, b, c) { const I = this.I; I.need(3); if (this.flip) { I.a[I.n++] = a; I.a[I.n++] = c; I.a[I.n++] = b; } else { I.a[I.n++] = a; I.a[I.n++] = b; I.a[I.n++] = c; } return this; }
+  tri(a, b, c) { if (this.stale) this._nm(); const I = this.I, k = I.n; if (k + 3 > I.a.length) I.need(3); const o = I.a; o[k] = a; if (this.flip) { o[k + 1] = c; o[k + 2] = b; } else { o[k + 1] = b; o[k + 2] = c; } I.n = k + 3; return this; }
   // Quad from 4 points [x,y,z], CCW from the front; a=bottom-left b=bottom-right c=top-right d=top-left.
   // opt.uv [u0,v0,u1,v1] — default: metres. opt.uvo [u,v] offset for metre uvs. opt.ao [a,b,c,d] per-corner multipliers
   quad(a, b, c, d, opt = {}) {
@@ -175,25 +180,26 @@ export class GeoBuilder {
   }
   // Append another GeoBuilder (keeps ITS surface attributes) transformed by the current matrix (and optional extra matrix)
   append(o, matrix, opt = {}) {
-    if (matrix) this.push().mul(matrix); const base = this.verts, e = this.m.elements, nv = o.verts; const { P, N, U, C, M, I } = this;
+    if (matrix) this.push().mul(matrix); if (this.stale) this._nm(); const base = this.verts, e = this.m.elements, nv = o.verts; const { P, N, U, C, M, I } = this;
     P.need(nv * 3); N.need(nv * 4); U.need(nv * 2); C.need(nv * 4); M.need(nv * 4); I.need(o.I.n);
     const nm = this.nm.elements, op = o.P.a, on = o.N.a;
-    for (let i = 0; i < nv; i++) { const x = op[i * 3], y = op[i * 3 + 1], z = op[i * 3 + 2];
-      P.a[P.n++] = e[0] * x + e[4] * y + e[8] * z + e[12]; P.a[P.n++] = e[1] * x + e[5] * y + e[9] * z + e[13]; P.a[P.n++] = e[2] * x + e[6] * y + e[10] * z + e[14];
-      const a = on[i * 4], b = on[i * 4 + 1], c = on[i * 4 + 2]; let nx = nm[0] * a + nm[3] * b + nm[6] * c, ny = nm[1] * a + nm[4] * b + nm[7] * c, nz = nm[2] * a + nm[5] * b + nm[8] * c; const l = 32767 / (Math.hypot(nx, ny, nz) || 1);
-      N.a[N.n++] = nx * l; N.a[N.n++] = ny * l; N.a[N.n++] = nz * l; N.a[N.n++] = 0; }
+    const pa = P.a, na = N.a, e0 = e[0], e1 = e[1], e2 = e[2], e4 = e[4], e5 = e[5], e6 = e[6], e8 = e[8], e9 = e[9], e10 = e[10], e12 = e[12], e13 = e[13], e14 = e[14], n0 = nm[0], n1 = nm[1], n2 = nm[2], n3 = nm[3], n4 = nm[4], n5 = nm[5], n6 = nm[6], n7 = nm[7], n8 = nm[8];
+    for (let i = 0, p = P.n, q = N.n, j = 0, k = 0; i < nv; i++, p += 3, q += 4, j += 3, k += 4) { const x = op[j], y = op[j + 1], z = op[j + 2], a = on[k], b = on[k + 1], c = on[k + 2];
+      pa[p] = e0 * x + e4 * y + e8 * z + e12; pa[p + 1] = e1 * x + e5 * y + e9 * z + e13; pa[p + 2] = e2 * x + e6 * y + e10 * z + e14;
+      const nx = n0 * a + n3 * b + n6 * c, ny = n1 * a + n4 * b + n7 * c, nz = n2 * a + n5 * b + n8 * c, l = 32767 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1); na[q] = nx * l; na[q + 1] = ny * l; na[q + 2] = nz * l; na[q + 3] = 0; }
+    P.n += nv * 3; N.n += nv * 4;
     U.a.set(o.U.a.subarray(0, o.U.n), U.n); U.n += o.U.n; C.a.set(o.C.a.subarray(0, o.C.n), C.n);
     if (opt.tint) { _col.set(opt.tint); const h = _col.getHex(THREE.SRGBColorSpace), r = (h >> 16 & 255) / 255, g = (h >> 8 & 255) / 255, b = (h & 255) / 255; for (let i = C.n; i < C.n + o.C.n; i += 4) { C.a[i] *= r; C.a[i + 1] *= g; C.a[i + 2] *= b; } }
     C.n += o.C.n; M.a.set(o.M.a.subarray(0, o.M.n), M.n); if (opt.seed !== undefined) for (let i = M.n + 3; i < M.n + o.M.n; i += 4) M.a[i] = (M.a[i] + opt.seed * 37) & 255; M.n += o.M.n;
-    const oi = o.I.a, f = this.flip; for (let i = 0; i < o.I.n; i += 3) { I.a[I.n++] = base + oi[i]; I.a[I.n++] = base + oi[i + (f ? 2 : 1)]; I.a[I.n++] = base + oi[i + (f ? 1 : 2)]; }
+    const oi = o.I.a, ia = I.a, f1 = this.flip ? 2 : 1, f2 = 3 - f1; for (let i = 0, k = I.n; i < o.I.n; i += 3, k += 3) { ia[k] = base + oi[i]; ia[k + 1] = base + oi[i + f1]; ia[k + 2] = base + oi[i + f2]; } I.n += o.I.n;
     if (matrix) this.pop(); return this;
   }
   // --- output --------------------------------------------------------------
   geometry() {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(this.P.done(), 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.N.done(), 4, true));
+    g.setAttribute('position', new THREE.BufferAttribute(this.P.done(), 3)); g.setAttribute('normal', new THREE.BufferAttribute(FORMAT.lean ? Int8Array.from(this.N.done(), n => Math.round(n / 258)) : this.N.done(), 4, true));
     g.setAttribute('uv', new THREE.BufferAttribute(this.U.done(), 2)); g.setAttribute('aCol', new THREE.BufferAttribute(this.C.done(), 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(this.M.done(), 4, false));
-    const ix = this.I.done(); g.setIndex(new THREE.BufferAttribute(this.verts < 65536 ? new Uint16Array(ix) : ix, 1));
+    const ix = this.I.done(); g.setIndex(new THREE.BufferAttribute(this.verts < 65536 ? new Uint16Array(ix) : ix, 1)); for (const a of [g.index, ...Object.values(g.attributes)]) { a.fixed = true; a.onUpload(up); }
     // bounding volumes computed manually (normal is vec4)
     g.computeBoundingBox(); g.computeBoundingSphere(); return g;
   }

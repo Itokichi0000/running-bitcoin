@@ -37,8 +37,10 @@ const VDEF = /* glsl */`
 const FPARS = /* glsl */`
 in vec4 vL; in vec3 vAx, vAy, vAz; uniform sampler2D uPrint; uniform float uWind; uniform vec4 uSway;
 float ridge(float n){ n = 1.-abs(n*2.-1.); return n*n; }
-// cloth relief (metres): the crumple between the big folds; heavy fleece has no fine wrinkles
-float hoodieH(vec3 q){ return vnoise3(q*vec3(19.,15.,19.)+3.)*.0030 + vnoise3(q*vec3(43.,34.,43.) + vec3(0., uSway.w*6., 0.))*(.0007 + .0010*uWind); }
+// cloth relief (metres): the crumple between the big folds, creases that run out of the armpit, gathers above the ribbed hem; heavy fleece has no fine wrinkles
+float hoodieH(vec3 q){ float ax = abs(q.x)-.200, ay = q.y-1.335, r2 = ax*ax+ay*ay, w = vnoise3(q*13.+1.)*2.6; float pit = (.5+.5*sin(atan(ay,ax)*8.5+w*1.7))*exp(-sq((sqrt(r2)-.075)/.050))*smoothstep(1.43,1.36,q.y);
+  float hem = (.5+.5*sin(atan(q.z,q.x)*21.+w*3.))*exp(-sq((q.y-.945)/.026))*step(abs(q.x),.23);
+  return vnoise3(q*vec3(10.,6.5,10.)+3.)*.0070 + ridge(vnoise3(q*vec3(15.,10.,15.)+8.))*.0014 + vnoise3(q*vec3(37.,29.,37.) + vec3(0., uSway.w*6., 0.))*(.0004 + .0008*uWind) + pit*.0040 + hem*.0020; }
 float jeansH(vec3 q){ vec3 c = q*vec3(30.,22.,30.) + vec3(vnoise3(q*11.)*2.); return ridge(vnoise3(c))*.0016 + vnoise3(q*vec3(75.,50.,75.)+5.)*.0006; }
 // analytic ambient occlusion between the limbs (they move, so it cannot be baked): capsules 0 head 1 trunk | 2 3 right arm 4 5 left arm | 6 7 right leg 8 9 left leg
 uniform vec4 uCapA[10], uCapB[10]; uniform float uGround, uFill;
@@ -59,31 +61,40 @@ float line(float d, float w){ float f = fwidth(d)*.75; return 1.-smoothstep(w-f,
 const SURF = /* glsl */`
   int reg = int(vMat.x+.5); vec3 q = vOPos; float px = length(fwidth(q));            // px: metres per pixel
   if (reg == 0) {
-    vec3 base = vec3(.84,.272,.045);
+    vec3 base = vec3(.645,.186,.047);
     float kind = vSeed; float fold = vL.w*.01;
     float ang = atan(vL.z, vL.y); bool sleeve = kind > .4 && kind < .6;
     float rib = 1.-smoothstep(.049, .052, vL.x);
-    vec3 g = GRAD(hoodieH, q, .004)*(1.-rib);
-    s.N = bumpN(s.N, g);
+    float h0 = hoodieH(q); vec3 g = (vec3(hoodieH(q+vec3(.004,0,0)), hoodieH(q+vec3(0,.004,0)), hoodieH(q+vec3(0,0,.004)))-h0)/.004*(1.-rib);
+    s.N = bumpN(s.N, g*1.15);
     float per = sleeve ? 44. : 172., rp = ang*per/6.28318*2.;                      // ribbing
     float rfade = 1.-smoothstep(.25, .9, fwidth(rp)); float rv = cos(rp*3.14159);
     vec3 tang = normalize(cross(s.N, vAy)); s.N = normalize(s.N + tang*sin(rp*3.14159)*.45*rib*rfade);
-    float heather = vnoise3(q*vec3(420.,300.,420.)), blot = vnoise3(q*7.);
-    vec3 c = base*(.96+.06*blot)*(.95+.10*heather);
-    c *= mix(1., .80+.20*rv, rib*rfade); c *= mix(1., .90, rib);
-    c = mix(c, c*1.10+.012, smoothstep(.001,.007,fold)*.6); s.ao *= 1.+clamp(fold*64., -.52, .06);      // brushed ridges, dark valleys
-    // seams
-    float sm = line(vL.x-.0525, .0016);
-    float arm = kind < .3 || sleeve ? line(vUv.x, .0011)*step(fwidth(vUv.x), .03) : 0.; float armS = line(abs(vUv.x)-.006, .0006)*step(fwidth(vUv.x), .03);
-    float side = kind < .3 ? line(q.z-.004, .0013)*smoothstep(.10,.13,abs(q.x))*step(q.y, 1.28) : 0.;
-    float hs = kind > .8 ? line(q.x, .0012) : 0.;
-    float sew = max(max(sm, arm), max(side, hs)); c *= 1.-.30*sew; c *= 1.-.12*armS*(kind<.3||sleeve?1.:0.); s.ao *= 1.-.3*sew;
-    // chest print
-    s.rough = .95; s.sheen = .60;
+    // brushed pile: tufts of a few millimetres that lie in all directions, bleached a little on the high spots
+    float tf = 1.-smoothstep(.0016, .0060, px); vec3 tq = q*vec3(190.,150.,190.); float heather = vnoise3(q*vec3(420.,300.,420.)), blot = vnoise3(q*7.), tuft = vnoise3(tq)*.55+vnoise3(q*vec3(84.,66.,84.)+31.)*.45;
+    s.N = normalize(s.N + (vec3(tuft, vnoise3(tq+19.), vnoise3(tq+41.))-.5)*(.16+.44*tf)*(1.-.6*rib));
+    vec3 c = base*(.93+.12*blot)*(.94+.12*heather)*(1.+(tuft-.5)*(.16+.30*tf));
+    c *= mix(1., .80+.20*rv, rib*rfade); c *= mix(1., .86, rib);
+    float relief = clamp((h0-.0046)*150., -.42, .35)*(1.-rib); c = mix(c, c*1.10+.010, smoothstep(.001,.007,fold)*.6); c *= 1.+.10*relief;
+    s.ao *= 1.+clamp(fold*84., -.62, .08); s.ao *= 1.+min(relief*.60, .05);          // brushed ridges, dark valleys
+    // seams: a soft valley where the cloth is pulled in, a line of thread on both sides of it, puckered cloth beside it
+    float sm = line(vL.x-.0525, .0018), us = vUv.x, near = step(fwidth(us), .03); bool body = kind < .3 || sleeve;
+    float armV = body ? exp(-sq(us/.0060))*near : 0., armS = body ? line(abs(us)-.0085, .0008)*near : 0.;
+    float side = kind < .3 ? exp(-sq((q.z-.004)/.0045))*smoothstep(.10,.13,abs(q.x))*step(q.y, 1.28) : 0.;
+    float hs = kind > .8 ? exp(-sq(q.x/.0050))*.8 : 0.; float pk = 0.;
+    if (kind < .3 && q.z < -.04 && q.y > .93 && q.y < 1.13) { float pe = abs(q.x)-(.153-smoothstep(.99,1.10,q.y)*.035); pk = max(exp(-sq(pe/.0050))*smoothstep(1.120,1.105,q.y), exp(-sq((q.y-1.118)/.0045))*step(pe,.0)); }     // edge of the kangaroo pocket
+    float sew = max(max(sm, armV), max(max(side, hs), pk)); c *= 1.-.20*sew; c *= 1.-.14*armS; s.ao *= 1.-.34*sew;
+    if (q.z < -.05 && q.y > 1.25 && q.y < 1.49) { float t = (1.482-q.y)/.21, d = abs(abs(q.x)-(.033+.012*sin(t*3.))); s.ao *= 1.-.5*smoothstep(.0105,.0030,d); }      // contact shadow of the draw cords
+    s.rough = .97; s.sheen = .85;
+    // back print: screen ink that has been washed often: cracked across the folds, rubbed thin on their crests, the pile shows through
     if (kind < .3 && q.z > .03) { vec2 u = vec2(q.x, q.y-PRINT_Y)/PRINT_S+.5; if (all(greaterThan(u,vec2(0.)))&&all(lessThan(u,vec2(1.)))) {
-      float a = texture(uPrint, u, -.4).r; float aw = max(fwidth(a), .08); a = mix(smoothstep(.5-aw*.6, .5+aw*.6, a), a, smoothstep(.7, 1.6, px*512./PRINT_S)); /* re-sharpen only when magnified: far away the mip is the coverage */ float cr = smoothstep(.80,.93, vnoise3(q*vec3(170.,120.,170.)))*.25 + (1.-smoothstep(-.35,.0,vL.w))*.10;
-      vec3 ink = vec3(1.,.90,.76)*(.95+.06*heather)*(1.+clamp(fold*20.,-.2,.03)); c = mix(c, ink, a*(1.-cr)); s.rough = mix(s.rough, .62, a); s.sheen *= 1.-.7*a; } }
-    if (kind < .7) s.ao *= mix(.74, 1., smoothstep(-.25,.45,normalize(vN).y)); s.albedo = c*vCol.rgb; s.f0 = .035; s.trans = .06; s.transCol = base; s.specOcc = .55; s.N = normalize(s.N + uSunDir*.13);
+      u += (vec2(vnoise3(q*150.), vnoise3(q*150.+7.))-.5)*.006; float a = texture(uPrint, u, -.4).r; float aw = max(fwidth(a), .08); a = mix(smoothstep(.5-aw*.6, .5+aw*.6, a), a, smoothstep(.7, 1.6, px*512./PRINT_S)); /* re-sharpen only when magnified: far away the mip is the coverage */
+      float crack = smoothstep(.86,.97, ridge(vnoise3(q*vec3(38.,66.,38.)+11.)))*(.08+.92*tf)*.62, thin = smoothstep(.50,.80,vnoise3(q*vec3(24.,19.,24.)+5.))*.20, wear = clamp(crack + thin*(.6+.8*tuft) + smoothstep(.0015,.0075,fold)*.18 + .05, 0., .75);
+      vec3 ink = vec3(.745,.695,.62)*(.93+.09*heather)*(1.+clamp(fold*34.,-.30,.03))*(1.+.10*relief); c = mix(c, ink, a*(1.-wear)); s.rough = mix(s.rough, .84, a); s.sheen *= 1.-.6*a; } }
+    // fibres stand off the outline: seen edge-on the pile catches the light in tufts, and the very last pixel of cloth is ragged
+    { float nv = dot(Ng, V), fz = vnoise3(q*vec3(520.,380.,520.)); if (nv < .17 && rib < .5 && fz > .30+nv*3.4) discard; s.sheen *= .55+.9*fz;
+      s.emissive += vec3(.62,.44,.34)*pow(1.-saturate(nv), 3.5)*(.5+fz)*envDiff(s.N, zoneAt(vWPos.z))*s.ao*.16; }      // stray fibres scatter without taking on the dye: a pale halo
+    if (kind < .7) s.ao *= mix(.74, 1., smoothstep(-.25,.45,normalize(vN).y)); s.albedo = c*vCol.rgb; s.f0 = .028; s.trans = .06; s.transCol = base; s.specOcc = .22; s.N = normalize(s.N + uSunDir*.16);
   } else if (reg == 1) {
     float along = vL.x, th = atan(vL.z, vL.y);                                       // 0 = front of the leg
     vec3 g = GRAD(jeansH, q, .0035); s.N = bumpN(s.N, g);

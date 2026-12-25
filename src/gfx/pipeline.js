@@ -29,7 +29,7 @@ export class Pipeline {
    
     this.pp = { exposure: 1, blur: 1, flash: 0, tint: new THREE.Color(1, 1, 1), sat: 1, dead: 0, focus: 0 };
     // look: shared knobs, live-tweakable from the console (RB.ctx.pipeline.look)
-    this.look = { fog: .0015, fogSun: 1.05, phase: .03, fogH: 1 / 70, dust: .0046, shaft: .0002, shutter: 1 / 84, bloom: .055, sharp: .55, veil: 1, local: .28, wb: .5, exposure: 1, key: .22, aeMin: .62, aeMax: 2.1, aeK: .65 };
+    this.look = { fog: .0016, fogSun: 1.25, phase: .03, fogH: 1 / 70, dust: .0060, shaft: .00016, shutter: 1 / 84, bloom: .045, sharp: .6, veil: 1, local: .34, wb: .5, exposure: 1, key: .22, aeMin: .62, aeMax: 2.5, aeK: .65 };
     const q = quality, u = this.u = {
       uCam: T(new THREE.Vector3()), uInvVP: T(new THREE.Matrix4()), uVPj: T(new THREE.Matrix4()), uVPn: G.uVP, uPrevVP: G.uPrevVP, uV3: T(new THREE.Matrix3()), uPj: T(new THREE.Vector4()), uZp: T(new THREE.Vector2()), uProjPx: T(1),
       uRes: G.uRes, uFrame: G.uFrame, uTime: G.uTime, uDt: G.uDt, uReset: T(1), uSunDir: G.uSunDir, uSunColor: G.uSunColor, uShadowMap: G.uShadowMap, uShadowM: G.uShadowM, uShadowTexel: G.uShadowTexel, uShadowOn: G.uShadowOn,
@@ -39,7 +39,7 @@ export class Pipeline {
     this.airUniforms = { uCam: u.uCam, uSunDir: G.uSunDir, uSunColor: G.uSunColor, tFogSky: u.tFogSky, uTun: u.uTun, uFog: u.uFog, uPhase: u.uPhase, uEnvTex: G.uEnvTex, uEnvInt: G.uEnvInt, uZoneLUT: G.uZoneLUT, uLoop: G.uLoop };
     const M = (frag, own = {}, defines = {}, extra = {}) => fsMaterial(frag, { ...u, ...own }, { defines, ...extra }); const D = {};
     if (q.ao) D.USE_AO = 1; if (q.ssr || q.mirror) D.USE_RF = 1; if (q.vol) D.USE_VOL = 1;
-    this.mFog = M(SH.FOGSKY); this.mCombine = M(SH.COMBINE, {}, D); this.mTAA = M(SH.TAA, { tC: T(), tH: T(), tVel: T(), uAge: T(1) }); this.mCopy = M(SH.COPY, { tC: T() });
+    this.mFog = M(SH.FOGSKY); this.mCombine = M(SH.COMBINE, {}, D); this.mTAA = M(SH.TAA, { tC: T(), tH: T(), tH2: T(), tVel: T(), uAge: T(1), uJit: T(new THREE.Vector2()) }); this.mCopy = M(SH.COPY, { tC: T(), tH2: T() });
     if (q.ao) { this.mAO = M(SH.AO, {}, { AO_SLICES: q.ao | 0 }); this.mAOB = M(SH.AOBLUR, { tA: T(), uDir: T(new THREE.Vector2()) }); }
     if (D.USE_RF) { this.mRf = M(SH.REFLECT, {}, { SSR_STEPS: q.ssr | 0 }); this.mRfT = M(SH.REFLECT_T, { tR: T(), tR1: T(), tH: T() }); }
     if (q.vol) { this.mVol = M(SH.VOL, {}, { VOL_STEPS: q.vol | 0 }); this.mVolB = M(SH.VOLBLUR, { tA: T() }); }
@@ -64,7 +64,7 @@ export class Pipeline {
     this.hdr = rt(w, h, { count: 2 }); Object.assign(this.hdr.textures[1], NEAR);
     // second framebuffer over the SAME colour texture, plus the scene depth: used to blend transparents after the combine pass
     this.hdrFx = rt(w, h, { depthTexture: depth, depthBuffer: true }); this.hdrFx.texture = this.hdr.textures[0];
-    this.h0 = rt(w, h); this.h1 = rt(w, h); const hw = Math.ceil(w / 2), hh = Math.ceil(h / 2), all = [this.gb, this.hdr, this.hdrFx, this.h0, this.h1];
+    this.h0 = rt(w, h, { count: 2 }); this.h1 = rt(w, h, { count: 2 }); Object.assign(this.h0.textures[1], NEAR); Object.assign(this.h1.textures[1], NEAR); const hw = Math.ceil(w / 2), hh = Math.ceil(h / 2), all = [this.gb, this.hdr, this.hdrFx, this.h0, this.h1];
     if (q.ao) { this.ao0 = rt(hw, hh, RG); this.ao1 = rt(hw, hh, RG); all.push(this.ao0, this.ao1); }
     if (q.ssr || q.mirror) { this.rf = rt(hw, hh, { count: 2, ...NEAR }); this.rh0 = rt(hw, hh); this.rh1 = rt(hw, hh); all.push(this.rf, this.rh0, this.rh1); }
     if (q.vol) { const vw = Math.ceil(w / 4), vh = Math.ceil(h / 4); this.vol0 = rt(vw, vh, RG); this.vol1 = rt(vw, vh, RG); all.push(this.vol0, this.vol1); }
@@ -73,7 +73,7 @@ export class Pipeline {
     if (q.mirror) { const mw = Math.round(w * q.mirror), mh = Math.round(h * q.mirror), md = new THREE.DepthTexture(mw, mh, THREE.FloatType); Object.assign(md, NEAR);
       this.mir = new THREE.WebGLRenderTarget(mw, mh, { count: 3, type: HALF, ...NEAR, depthTexture: md, generateMipmaps: false }); const t = this.mir.textures; t[0].minFilter = THREE.LinearMipmapLinearFilter; t[0].magFilter = THREE.LinearFilter; t[0].generateMipmaps = true; t[1].type = THREE.UnsignedByteType; all.push(this.mir); }
     for (const t of all) r.initRenderTarget(t);
-    if (had) { this.mCopy.uniforms.tC.value = old.texture; fsPass(r, this.mCopy, this.h0); } else this.reset = true; old?.dispose(); this.resetRf = true; r.setRenderTarget(null);
+    if (had) { this.mCopy.uniforms.tC.value = old.texture; this.mCopy.uniforms.tH2.value = old.textures[1]; fsPass(r, this.mCopy, this.h0); } else this.reset = true; old?.dispose(); this.resetRf = true; r.setRenderTarget(null);
   }
 
   // --- planar mirror ---------------------------------------------------------------------------------------------------
@@ -127,12 +127,12 @@ export class Pipeline {
     fsPass(r, this.mCombine, this.hdr);
     if (fxScene.children.length) { r.setRenderTarget(this.hdrFx); r.render(fxScene, camera); }
 
-    const t = this.mTAA.uniforms, vel = this.hdr.textures[1]; t.tC.value = this.hdr.textures[0]; t.tH.value = this.h0.texture; t.tVel.value = vel; this.age = V ? 1 : this.age + 1; t.uAge.value = 1 / this.age; fsPass(r, this.mTAA, this.h1); [this.h0, this.h1] = [this.h1, this.h0];
-    let src = this.h0.texture;
+    const t = this.mTAA.uniforms, vel = this.hdr.textures[1]; t.tC.value = this.hdr.textures[0]; t.tH.value = this.h0.texture; t.tH2.value = this.h0.textures[1]; t.uJit.value.set(jx, jy); t.tVel.value = vel; this.age = V ? 1 : this.age + 1; t.uAge.value = 1 / this.age; fsPass(r, this.mTAA, this.h1); [this.h0, this.h1] = [this.h1, this.h0];
+    let src = this.h0.texture; const vd = this.h0.textures[1];      // dilated motion: a pixel that the anti-aliasing mixed from runner and roof counts as runner, otherwise the roof's streaks carry orange dots away from his outline
     if (q.blur && pp.blur > .01 && !V && this.lite < 2) {
       const sc = Math.min(K.shutter / Math.max(G.uDt.value, 1 / 240), 1.6) * .5 * pp.blur; this.uK.value.set(w * sc, h * sc); const m = this.mMB.uniforms; m.uMax.value = Math.min(TILE, h * .045);
-      if (this.tiles) { this.mTile.uniforms.tVel.value = vel; fsPass(r, this.mTile, this.tl0); this.mNb.uniforms.tA.value = this.tl0.texture; fsPass(r, this.mNb, this.tl1); m.tN.value = this.tl1.texture; }
-      m.tC.value = src; m.tVel.value = vel; fsPass(r, this.mMB, this.mb); src = this.mb.texture;
+      if (this.tiles) { this.mTile.uniforms.tVel.value = vd; fsPass(r, this.mTile, this.tl0); this.mNb.uniforms.tA.value = this.tl0.texture; fsPass(r, this.mNb, this.tl1); m.tN.value = this.tl1.texture; }
+      m.tC.value = src; m.tVel.value = vd; fsPass(r, this.mMB, this.mb); src = this.mb.texture;
     }
     // bloom pyramid; its smallest level (before the way up) meters the exposure
     const B = this.bl, n = B.length, d = this.mDown.uniforms; for (let i = 0; i < n; i++) { d.tC.value = i ? B[i - 1].texture : src; d.uFirst.value = i ? 0 : 1; fsPass(r, this.mDown, B[i]); }

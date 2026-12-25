@@ -9,6 +9,8 @@ const HALF_X = [7.5, 20, 46, 95];
 const Y_LO = [-7.5, -8, -9, -10], Y_HI = [6.5, 12, 26, 26];    // receivers inside this height range get the cascade
 const EVERY = [1, 1, 2, 6], PHASE = [0, 0, 0, 3];              // update interval in frames (2 and 3 never fall on the same frame)
 const RANGE = 1100;                                            // depth range along the light
+// one depth material serves plain, instanced and skinned meshes. Every change between them makes three.js look the program up again (and allocate): keep each kind together
+const kind = o => o.isInstancedMesh ? 1 : o.isSkinnedMesh ? 2 : 0, BY_KIND = (a, b) => kind(a.object) - kind(b.object) || a.id - b.id;
 const _p = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _c = new THREE.Vector3(), _m = new THREE.Matrix4(), _b = new THREE.Matrix4();
 
 export class Shadows {
@@ -23,13 +25,13 @@ export class Shadows {
     this.cams = SPLIT.map(() => { const c = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); c.layers.set(1); c.matrixAutoUpdate = c.matrixWorldAutoUpdate = false; return c; });
   }
   bind() { G.uShadowMap.value = this.depth; G.uShadowM.value = this.M; G.uShadowTexel.value = this.texel; }
-  // force: update every cascade now (camera cut); centered: symmetric cascades around `camera.position` (probe capture)
-  render(scene, camera, force = false, centered = false) {
+  // force: update every cascade now (camera cut); centered: symmetric cascades around `camera.position` (probe capture); only: just this cascade (work spread over frames)
+  render(scene, camera, force = false, centered = false, only = -1) {
     const { renderer, size } = this, L = G.uSunDir.value, f = this.frame++, camZ = camera.position.z;
     _r.set(0, 1, 0).cross(L).normalize(); _u.copy(L).cross(_r).normalize();
-    const om = scene.overrideMaterial, bg = scene.background, ac = renderer.autoClear; scene.overrideMaterial = this.mat; scene.background = null; renderer.autoClear = false;
+    const om = scene.overrideMaterial, bg = scene.background, ac = renderer.autoClear; scene.overrideMaterial = this.mat; scene.background = null; renderer.autoClear = false; renderer.setOpaqueSort(BY_KIND);
     for (let c = 0; c < 4; c++) {
-      if (!force && f > 8 && f % EVERY[c] !== PHASE[c]) continue;
+      if (only >= 0 && c !== only) continue; if (!force && f > 8 && f % EVERY[c] !== PHASE[c]) continue;
       // bounding rectangle of the slab in light space; its size only depends on the sun, its centre is snapped to whole texels
       const sp = (centered ? SPLIT_PROBE : SPLIT)[c], hx = HALF_X[c], zN = -sp[0], zF = -sp[1]; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
       for (let i = 0; i < 8; i++) { _p.set(i & 1 ? hx : -hx, i & 2 ? Y_HI[c] : Y_LO[c], i & 4 ? zF : zN); const a = _p.dot(_r), b = _p.dot(_u); x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b); }
@@ -44,7 +46,7 @@ export class Shadows {
       _b.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5 - (.006 + texel * .5) / RANGE, 0, 0, 0, 1);
       this.M[c].copy(_b).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse); this.texel.setComponent(c, texel);
     }
-    renderer.autoClear = ac; scene.overrideMaterial = om; scene.background = bg; renderer.setRenderTarget(null); if (centered) this.dirty = true;
+    renderer.setOpaqueSort(null); renderer.autoClear = ac; scene.overrideMaterial = om; scene.background = bg; renderer.setRenderTarget(null); if (centered) this.dirty = true;
   }
   // floating-origin shift
   shift(dz) { _m.makeTranslation(0, 0, -dz); for (const m of this.M) m.multiply(_m); }

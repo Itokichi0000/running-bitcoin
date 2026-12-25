@@ -43,6 +43,7 @@ export function peopleMaterial(ctx) {
       else if (lim > 2.5) { float q = ph + (lim < 3.5 ? PI : 0.); float idle = (1.-amp)*(fract(aInstData.z*7.3+lim*.37)*1.1-.15); float a = sin(q)*.5*amp + idle*step(.55, fract(aInstData.w*5.1)); mat2 h = rot2(a); p.yz = h*(p.yz-vec2(1.42,0.))+vec2(1.42,0.); n.yz = h*n.yz; }
       p.y += abs(sin(ph))*.028*amp; if (amp < .01) p.x += sin(uTime*.7+aInstData.z*50.)*.012*p.y;`,
     fragmentPars: OPEN_GLSL + /* glsl */`
+      float N0sel(vec3 n, vec3 p){ return n.x*(p.x > 0. ? -.55 : .55)+n.z*.75; }                                // turned towards the tracks and the runner
       vec3 pal(int k, float h){ // clothes (linear-ish)
         if (k==2) { float i = floor(h*14.); return i<1.?vec3(.012,.013,.016):i<2.?vec3(.02,.03,.07):i<3.?vec3(.05,.05,.055):i<4.?vec3(.36,.23,.11):i<5.?vec3(.62,.58,.5):i<6.?vec3(.42,.035,.03):i<7.?vec3(.05,.13,.26):i<8.?vec3(.09,.1,.05):i<9.?vec3(.7,.24,.03):i<10.?vec3(.2,.2,.21):i<11.?vec3(.015,.015,.016):i<12.?vec3(.66,.66,.66):i<13.?vec3(.035,.14,.13):vec3(.28,.06,.1); }
         if (k==3) { float i = floor(h*6.); return i<1.?vec3(.018,.028,.06):i<2.?vec3(.04,.07,.14):i<3.?vec3(.012):i<4.?vec3(.23,.17,.1):i<5.?vec3(.09):vec3(.025,.026,.034); }
@@ -53,5 +54,7 @@ export function peopleMaterial(ctx) {
       int part = int(vMat.w+.5) >> 4; float h = fract(vInst.z*(part==2?1.:part==3?3.71:part==1?7.13:part==0?5.37:9.7)+vInst.w*(part==3?2.3:part==0?1.7:.9)+float(part)*.31);
       s.albedo = pal(part, h); s.rough = part==0 ? .5 : part==1 ? .55 : .82; if (part==2||part==3||part==6) { s.sheen = .5; s.albedo *= .88+.24*vnoise(vOPos.xy*vec2(26.,9.)+vInst.z*40.); }
       if (part==0) { s.trans = .12; s.transCol = vec3(.7,.2,.1); }
-      s.emissive += s.albedo*openFill(vWPos, s.N)*.17;` });
+      s.emissive += s.albedo*openFill(vWPos, s.N)*.17;
+      float hS = mod(-vWPos.z, uLoop), hall = smoothstep(798.,806.,hS)*(1.-smoothstep(934.,942.,hS));      // on the platforms of the station hall: lamps and poster cabinets behind them, chandeliers above (the probe alone leaves them black)
+      if (hall > 0.) s.emissive += s.albedo*vec3(1.,.87,.72)*hall*(.16+.30*max(N0sel(s.N, vWPos),0.)+.22*max(s.N.y,0.));` });
 }

@@ -216,5 +216,5 @@ export function buildBody(detail = 1) {
   // hood draw cords: marched onto the garment surface, collar to chest
   for (const s of [1, -1]) { const rings = []; for (let i = 0; i <= 12; i++) { const t = i / 12, y = 1.482 - t * (s > 0 ? .225 : .195), x = s * (.030 + .012 * Math.sin(t * 3)); let z = -.30; for (let k = 0; k < 24; k++) z += Math.max(0, hoodie(Math.abs(x), y, z)) * .8; z -= .0045 + Math.max(0, fo.at(x, y, z)); rings.push(Array.from({ length: 5 }, (_, q) => { const a = q / 5 * 6.2832, r = i > 10 ? .0036 : .0026; return [x + Math.cos(a) * r, y, z + Math.sin(a) * r]; })); } acc.mesh(loftMesh(rings, { capA: true, capB: true }), (a, x, y, z, nx, ny, nz) => { torsoW(a, y, 1); a.v(x, y, z, nx, ny, nz, REG.CORD, 255, 255, 255, .85, 0, 0, 0, 0); acc.uv.push(0, 0); }); }
   const solid = acc.i.length / 3; for (const q of strands) acc.i.push(q);      // strands last: shadow and mirror views stop before them
-  const g = acc.geometry(); lap('pack'); return { geometry: g, timing: T, solid, tris: acc.i.length / 3, verts: acc.count };
+  const g = acc.pack(); lap('pack'); return { ...g, timing: T, solid, tris: acc.i.length / 3, verts: acc.count };
 }

@@ -10,9 +10,9 @@ company names, logos, trademarks, real people or national flags. Bitcoin culture
 Metres. `+x` right, `+y` up, `-z` = direction of travel. `y = 0` = top of rails of the elevated line, street = `DECK.STREET_Y` (-7).
 City distance `S = -worldZ mod LOOP` (ring of 2040 m, zones in `src/config.js`). Lanes at x = -3.7, 0, 3.7; decorative outer tracks at x = ±9.4;
 elevated structure spans |x| ≤ 13.2. **Zone builders place things only at |x| > 13.5** (overhead things above y = 12 may cross).
-The camera sits 7 m above the rails (14 m above the street) looking 14° down, moving 23+ m/s: what matters is floors 2–8 of the facades,
-roofs, street seen from above, and everything on the vanishing axis. Sun: front-right (`SUN_AZIMUTH` 38°, elevation 27°), so we look partly INTO the light:
-haze, rim light, long shadows, sun glints on metal.
+The camera (`CAM` in `src/config.js`: 3.4 m behind and 2.45 m above the runner's feet, 11.8° down, 60° field of view; slides, jumps, show places and portrait in `game/camera.js`)
+sits about 6.3 m above the rails, 13 m above the street, moving 23+ m/s: what matters is floors 2–8 of the facades, roofs, the upper facades towards the vanishing point, and everything on
+the axis. Sun: low, front-right (`SUN_AZIMUTH` 26°, `SUN_ELEVATION` 13°), so we look partly INTO the light: rim light, long shadows, sun glints on metal. The look itself: `docs/LOOK.md`.
 
 ## Rendering (own shaders on top of three.js; no three.js lights/materials)
 * `src/gfx/materials.js` — one uber-material `ctx.mats.surface`. Geometry says which surface it is per vertex (`SURF.*` in `gfx/surf_ids.js`).
@@ -28,8 +28,26 @@ haze, rim light, long shadows, sun glints on metal.
 * Transparent/additive things go in `ctx.fxScene` (plain ShaderMaterial, HDR colour, `depthWrite:false`).
 * `src/world/signs.js`: `registerSign(name,w,h,draw)` at import time, `signUV(name)` inside builders, `bitcoinB(ctx,x,y,capHeight)` draws the ₿ glyph as a path. Atlas 4096² shared by everybody: budget per module in your brief. Fonts available in canvas (bundled, OFL): `Anton, Abril, Alfa, Lobster, Oswald (600), Inter (500/800), Playfair (700), ShareMono` — see `src/world/fonts.js`; do not rely on system fonts.
 
+## Start, tiers and real devices
+* **Boot order** (`main.js`, every step is a `stage()` with its share of the bar): loading screen of the page itself → ui → shaders everybody needs go to the driver → fonts → signs → surfaces → sky →
+  modules in the order of `modules.js` (their shaders are submitted right after each one) → textures → wait for the shaders → probes → `upload` and `tour` → warm-up frames.
+* **`gfx/warm.js`** moves everything a driver does lazily behind the bar. `submit()` compiles in the background (KHR_parallel_shader_compile), `draw()` draws every program once into the real targets
+  (Direct3D builds a second shader variant at the first draw into several targets, Metal and Vulkan a pipeline per target format), `tour` in `main.js` renders one frame in every kind of place.
+  If you make a material during play, or swap materials, create both at build time and let them be found: put them on an object in the scene, or call `ctx.warm.submit([material])`. Swapped-in variants must also be drawn by the tour.
+  On a software renderer and in `?manual` mode both steps are skipped; `?warm` forces them.
+* After the start the big canvases behind the static textures and the main-memory copy of all `GeoBuilder` geometry are given back (`warm.release`, not in `?manual` mode). Never set `needsUpdate` on a canvas texture
+  and never read or clone the vertices of a finished geometry during play; animate in the shader or use a small DataTexture.
+* **Tiers** (`gfx/quality.js`): `guessTier()` decides from renderer name, device class, memory and a short speed test. `AutoScale` then keeps the frame time at the period of the display (or the longest multiple that is
+  still 58 fps): resolution first, then `pipeline.lite` 1 and 2, and it recognises a processor limit and a 30 Hz display. Simulated by `node tests/scale.test.mjs`.
+* **Limits**: 16 samplers, 224 / 256 uniform vectors, 15 varyings, 16 attributes, 4 colour outputs. `node tests/limits.mjs` checks every linked program, feedback loops, late compiles and the memory per tier (low 250 MB, medium 700 MB).
+* **Shader rules that software GL does not enforce**: no implicit-gradient reads (`texture`, `dFdx`, `fwidth`) inside loops or after a non-uniform `return`/`discard`, use `textureLod` or `textureGrad`; `pow(x, y)` only with x ≥ 0
+  (write `saturate(1.-dot(a,b))`, `sq(x)`), never `normalize` a vector that can be zero, never `sqrt` of a negative. A NaN that reaches a half-float target spreads through
+  bloom and history. Only the probe filter replaces it by black so far, so every shader has to stay clean by itself.
+* **Change of the day** (`ctx.setTimeOfDay`): one shadow cascade, one cube face or two filter levels per frame (`probes.tick`), all targets are allocated at boot (`probes.prepare`).
+* The page runs from `file://` and in a sandboxed frame with a strict content policy: no fetch, workers only from blobs and always with a fallback on the main thread, every storage access in `try`.
+
 ## Budgets (tier "high", desktop GPU, 60 fps)
-Zone total (all its chunks): ≤ 90 draw calls, ≤ 1.0 M triangles counting instances; any 1 frame ≤ 350 calls / 2.5 M tris overall. Boot ≤ 6 s overall on a laptop (each module ≤ 400 ms here).
+Zone total (all its chunks): ≤ 90 draw calls, ≤ 1.0 M triangles counting instances; any 1 frame ≤ 330 calls / 2.6 M tris overall at medium (all passes). Boot ≤ 6 s overall on a laptop (each module ≤ 400 ms here).
 Use `ctx.quality.density` (0.45…1) to thin out people/cars/leaves/details. No per-frame allocations. Nothing may hitch during play: build everything at boot.
 
 ## Theme
@@ -49,6 +67,6 @@ Train destinations: GENESIS LOCAL, MOON EXPRESS, HALVING LOOP, HODL LINE, LIGHTN
 ## Working here
 * Dev build + screenshots (software GL, ~0.3–1.5 s per frame at 960×540):
   `node tools/build.mjs --dev --out .shots/<you>.html && node tools/shot.mjs --html .shots/<you>.html --out .shots/<you>.png --S 60,140 --steps 8`
-  Options: `--cam '{"x":0,"y":7,"yaw":0,"pitch":-14,"speed":0,"fov":60}'` free camera, `--query "only=track,genesis,trains,game&probes=0"` to load only some modules / probes (`noprobe` = no capture), `--w 1280 --h 720`, `--eval "<js>"` (access `RB.ctx`), `--full` (DOM UI too). `tools/sheet.sh out.png a.png b.png` makes a contact sheet. Then LOOK at the PNG with the Read tool. Compare side by side with `.shots/ref/`.
+  Options: `--cam '{"x":0,"y":6.25,"yaw":0,"pitch":-11.8,"speed":0,"fov":60}'` free camera, `--query "only=track,genesis,trains,game&probes=0"` to load only some modules / probes (`noprobe` = no capture), `--w 1280 --h 720`, `--eval "<js>"` (access `RB.ctx`), `--full` (DOM UI too). `tools/sheet.sh out.png a.png b.png` makes a contact sheet. Then LOOK at the PNG with the Read tool. Compare side by side with `.shots/ref/`.
 * Several people work in this tree at the same time: edit ONLY the files you own, name temp files `.shots/<you>*`, never run git commands, never touch `index.html`, do not install packages. If another module is broken use `only=` to exclude it. Machine has 4 cores: keep renders small, one at a time.
 * Iterate on what you SEE. Budget at least 6–10 look→critique→fix rounds; be ruthless: name the three things that look most fake, fix them, repeat.
