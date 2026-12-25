@@ -1,84 +1,80 @@
 // ---------------------------------------------------------------------------
-// Boats. acquire() hands out light-weight Object3D handles; every frame all cars (lane boats + the endless
-// decorative boats on the outer tracks) are gathered into a handful of InstancedMeshes, so the whole railway
-// costs ~9 draw calls whatever the number of cars. Local z of a handle: 0 = cab facing the runner, -length = far end.
+// 舟の鎖 — the chains of boats. acquire() hands out light-weight Object3D handles; every frame all hulls (the three lanes and the boats of other people further
+// out) are gathered into a handful of InstancedMeshes, one per kind and level of detail, so the whole fleet costs about 15 draw calls whatever its size.
+// Local z of a handle: 0 = end facing the runner, -length = far end. Shapes: boats_hull.js, materials: boats_mat.js.
+//
+//   acquire({ cars, line?, kind: 'tail' | 'head' | 'parked', seed, type? }) -> Object3D     'tail' stern towards the runner, 'head' bow towards him. type 0..5 forces a kind of boat
+//        (0 guest boat, 1 rice-bale freighter, 2 floating storehouse, 3 state barge, 4 charcoal boat, 5 fireworks boat); otherwise the place on the ring and the seed decide
+//   release(o)   length(cars)   outer: [{ x, dir, v, boats: [{ d, cars, v }] }]   setLod(a, b)   stats() -> [[batch, instances, triangles]]
+//   outerAt(S)   true where boats of other people may lie at x = ±9.4 (nobody may build inside |x| < 11.2 there)
+//   lamps        { n, a: [x, y, z, r, g, b, size] } glows of this frame in the space of the boat frame, drawn by props.js
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
-import { BOAT, CAR_PITCH, CANAL, LOOP } from '../config.js';
+import { BOAT, CAR_PITCH, CANAL, LOOP, zoneAt, waterHalf } from '../config.js';
 import { makeRng, mod, clamp } from '../util.js';
-import { LINES, boatMaterials, Batch } from './boats_mat.js';
-import { body, cab, cabFar, bellows, housing, proxy } from './boats_hull.js';
+import { boatMaterials, Batch, KINDS, NAMES, ROWS } from './boats_mat.js';
+import { body, link, clutter, proxy } from './boats_hull.js';
 
-const KIND = { tail: 0, head: 1, parked: 2 };
-// roof types (roofSurf in boats_mat.js) and the air-conditioning housings that go with them: [centre along the car, stretch]
-const HOUSINGS = [[[4.5, .92], [12.7, .92]], [], [[2.9, 1.08], [8.6, 1.08], [14.3, 1.08]], [[4.6, 1.0], [12.6, 1.0]], [[2.7, .8], [14.5, .8]], [[3.6, .9], [13.6, .9]]];
-const TYPES_OF = [0, 0, 0, 1, 1, 1, 1, 2, 2, 3, 3, 4, 4, 5];       // how often each type turns up
+const LEN = BOAT.CAR_LEN, TURN = 1, FIRST = 2, LAST = 4, RIDE = 8;
+// how often each kind turns up in each zone: guest, bales, storehouse, barge, charcoal, fireworks
+const MIX = { spring: [5, 4, 2, 2, 1, 0], matsuri: [5, 3, 1, 2, 0, 2], torii: [3, 4, 1, 2, 2, 0], mill: [2, 5, 3, 0, 3, 0], vault: [2, 2, 6, 1, 1, 0], gorge: [4, 4, 1, 4, 1, 0], castle: [4, 2, 3, 2, 4, 0], neon: [5, 1, 1, 3, 1, 3] };
+// Boats of other people drift only where the channel is wide and open: from the castle over the lap line to the end of the festival, 1500 .. 2040 + 680
+const OUT0 = 1508, OUT1 = LOOP + 672, unroll = S => (S < 750 ? S + LOOP : S);
+export const outerAt = S => { S = mod(S, LOOP); return waterHalf(S) > 12 && (S > OUT0 || S < OUT1 - LOOP); };
+
 export default function build(ctx) {
-  const { boatFrame, camera, quality } = ctx, mat = boatMaterials(ctx).inst, VIEW = quality.view; let LOD0 = quality.name === 'low' ? 20 : quality.name === 'medium' ? 30 : 44, LOD1 = quality.name === 'low' ? 60 : quality.name === 'medium' ? 100 : 130;
+  const { boatFrame, camera, quality, G } = ctx, mat = boatMaterials(ctx).inst, VIEW = quality.view, q = quality.name; let LOD0 = q === 'low' ? 16 : q === 'medium' ? 26 : 40, LOD1 = q === 'low' ? 55 : q === 'medium' ? 95 : 130;
   const all = [], batch = (geo, max, o) => { const b = new Batch(geo, mat, max, o); boatFrame.add(b.mesh); all.push(b); return b; };
-  const FARN = 320, bB = [batch(body(0), 40, { name: 'car' }), batch(body(1), 60, { name: 'carMid' }), batch(body(2), FARN, { name: 'carFar' })];
-  const bCab = batch(cab(), 24, { name: 'cab' }), bBel = batch(bellows(), 90, { name: 'bellows' }), bCabFar = batch(cabFar(), 48, { name: 'cabFar' }), bHouse = batch(housing(0), 90, { name: 'housing', cast: true }), bHouseFar = batch(housing(1), 700, { name: 'housingFar' }), bProx = batch(proxy(), FARN, { visible: false, name: 'carShadow' });
+  const bB = Array.from({ length: KINDS }, (_, k) => [0, 1, 2].map(l => batch(body(k, l), [18, 40, 230][l], { name: 'boat' + k + 'abc'[l] })));
+  const bLink = [batch(link(0), 24, { name: 'link' }), batch(link(1), 260, { name: 'linkFar', noMirror: true })], bThing = [0, 1, 2, 3].map(v => batch(clutter(v), 24, { name: 'things' + v, noMirror: true })), bProx = batch(proxy(), 240, { visible: false, name: 'boatShadow' });
   // lamps visible this frame (read by props.js for its glow sprites): x, y, z in frame space, r, g, b, size
-  const lamps = { n: 0, max: 160, a: new Float32Array(160 * 7) }; const lamp = (x, y, z, r, g, b, s) => { if (lamps.n >= lamps.max) return; const o = lamps.n++ * 7, A = lamps.a; A[o] = x; A[o + 1] = y; A[o + 2] = z; A[o + 3] = r; A[o + 4] = g; A[o + 5] = b; A[o + 6] = s; };
+  const COL = ROWS.map(r => new THREE.Color(r.light)), lamps = { n: 0, max: 120, a: new Float32Array(120 * 7) }, lamp = (x, y, z, c, s) => { if (lamps.n >= lamps.max) return; const o = lamps.n++ * 7, A = lamps.a, k = G.uLamp?.value ?? .5; A[o] = x; A[o + 1] = y; A[o + 2] = z; A[o + 3] = c.r * k; A[o + 4] = c.g * k; A[o + 5] = c.b * k; A[o + 6] = s; };
 
-  // one boat at (x, y, z) of the frame; v = velocity relative to the frame (m/s), camZ = camera z in frame space
+  // one chain at (x, y, z) of the frame; v = velocity relative to the frame (m/s), camZ = camera z in frame space
   function emit(t, x, y, z, vx, vy, vz, camZ) {
-    const { cars, line, kind } = t; if (z - cars * CAR_PITCH > camZ + 12 || camZ - z > VIEW) return;
+    const { cars, turn } = t; if (z - cars * CAR_PITCH > camZ + 12 || camZ - z > VIEW) return;
     for (let i = 0; i < cars; i++) {
-      const cz = z - i * CAR_PITCH, d = camZ - cz; if (d < -CAR_PITCH - 12) continue; if (d > VIEW) break; const seed = t.seeds[i], num = t.nums[i], v = t.vars[i], ln = line + 8 * v;
+      const cz = z - i * CAR_PITCH, d = camZ - cz; if (d < -CAR_PITCH - 12) continue; if (d > VIEW) break; const k = t.kinds[i], seed = t.seeds[i], num = t.nums[i], a = k + 8 * t.names[i], fl = turn | (i ? 0 : FIRST) | (i < cars - 1 ? 0 : LAST) | RIDE;
       if (d < 430) bProx.add(x, y, cz, 0, 0, 0, 0, 0, 0, 0); if (d < -CAR_PITCH - 1) continue;
-      const l = d < LOD0 ? 0 : d < LOD1 ? 1 : 2; bB[l].add(x, y, cz, vx, vy, vz, ln, kind + (i ? 0 : 4) + (i < cars - 1 ? 0 : 8), seed, num); if (l < 2 && i < cars - 1) bBel.add(x, y, cz, vx, vy, vz, line, kind, seed, num);
-      if (!i && d > -1) (l < 2 ? bCab : bCabFar).add(x, y, cz, vx, vy, vz, line, kind, seed, num);
-      const H = HOUSINGS[v]; if (d < 420) for (let j = 0; j < H.length; j++) (d + H[j][0] < 52 ? bHouse : bHouseFar).addS(x, y, cz - H[j][0], H[j][1], vx, vy, vz, line, kind, seed, num);
-      if (!i && d > 1 && d < 520) { const far = clamp(d / 260, 0, 1); if (kind === 1) for (let s = -1; s < 2; s += 2) lamp(x + s * 1.13, y + 1.435, cz + .3, 1, .86, .64, .95 + 2.6 * far); else if (kind === 0) for (let s = -1; s < 2; s += 2) lamp(x + s * .845, y + 1.435, cz + .15, 1, .05, .03, .42 + .5 * far); }
+      const l = d < LOD0 ? 0 : d < LOD1 ? 1 : 2, b = bB[k][l]; turn ? b.addTurned(x, y, cz, LEN, vx, vy, vz, a, fl, seed, num) : b.add(x, y, cz, vx, vy, vz, a, fl, seed, num);
+      if (i < cars - 1 && d < 300) bLink[d < LOD0 + 6 ? 0 : 1].add(x, y, cz, vx, vy, vz, a, fl & ~RIDE, seed, num);
+      if (d < 72) { const h = t.things[i]; if (h < 4) { const c = bThing[h]; seed > .5 ? c.addTurned(x, y, cz, LEN, vx, vy, vz, a, RIDE | TURN, seed, num) : c.add(x, y, cz, vx, vy, vz, a, RIDE, seed, num); } }
+      if (!i && d > 1 && d < 460) { const far = 1 + d * .009; for (let s = -1; s < 2; s += 2) lamp(x + s * 1.14, y + 3.23, cz + .02, COL[k], .60 * far); }
     }
   }
 
   // --- pooled handles ---------------------------------------------------------
-  const pool = [], active = [];
-  function setup(t, { cars = 3, line = 0, kind = 'tail', seed = 0 } = {}) {
-    const r = makeRng(seed * 131 + line * 17 + 7 + (Math.floor(mod(-boatFrame.position.z, LOOP) / 60) * 977 | 0));      // the place counts too: other cars in other parts of the city
-    t.cars = cars; t.line = mod(typeof line === 'string' ? Math.max(0, LINES.findIndex(l => l.name === line)) : line | 0, LINES.length); t.kind = KIND[kind] ?? 0;
-    const own = r.pick(TYPES_OF); for (let i = 0; i < cars; i++) { t.vars[i] = r.chance(.62) ? own : r.pick(TYPES_OF); t.seeds[i] = r(); t.nums[i] = r.int(1009, 9809); } return t;
+  const pool = [], active = [], put = { r: null, sum: 0 };
+  let lastName = 0; const pickKind = (r, id) => { const w = MIX[id] || MIX.spring; let n = r() * (w[0] + w[1] + w[2] + w[3] + w[4] + w[5]); for (let k = 0; k < KINDS; k++) if ((n -= w[k]) < 0) return k; return 0; };
+  // what the hulls of a chain are is decided when the place of the chain is known: other boats in other parts of the ring. The block numbers count on from hull to hull, as they do in a chain
+  function dress(t, S) {
+    const r = makeRng(t.seed * 131 + 7 + (Math.floor(mod(S, LOOP) / 60) * 977 | 0)), id = zoneAt(mod(S, LOOP)).id, own = t.type ?? pickKind(r, id), n0 = 981000 + r.int(0, 8800), n1 = lastName = (lastName + 1 + r.int(0, 2)) % NAMES.length;      // neighbours never carry the same name
+    for (let i = 0; i < t.cars; i++) { t.kinds[i] = t.type !== undefined || r.chance(.55) ? own : pickKind(r, id); t.seeds[i] = r(); t.nums[i] = n0 + (t.turn ? t.cars - i : i); t.names[i] = (n1 + i * 3) % NAMES.length; const h = r(); t.things[i] = h < .11 ? 3 : h < .38 ? 0 : h < .62 ? 1 : h < .82 ? 2 : 9; }
   }
-  const blank = () => ({ cars: 0, line: 0, kind: 0, vars: new Uint8Array(64), seeds: new Float32Array(64), nums: new Uint16Array(64), px: 0, py: 0, pz: 0, fresh: true });
+  const blank = () => ({ cars: 0, turn: 0, seed: 0, type: undefined, kinds: new Uint8Array(64), names: new Uint8Array(64), things: new Uint8Array(64), seeds: new Float32Array(64), nums: new Uint32Array(64), px: 0, py: 0, pz: 0, fresh: true });
+  const setup = (t, { cars = 3, line = 0, kind = 'tail', seed = 0, type } = {}) => { t.cars = cars; t.turn = kind === 'head' ? TURN : 0; t.seed = seed + line * 17; t.type = type; return t; };
   function acquire(o = {}) { const h = pool.pop() || new THREE.Object3D(); if (!h.userData.boat) h.userData.boat = blank(); h.name = 'boat'; h.visible = true; h.position.set(0, 0, 0); h.rotation.set(0, 0, 0); const t = setup(h.userData.boat, { ...o, cars: Math.min(64, o.cars ?? 3) }); t.fresh = true; h.userData.length = length(t.cars); active.push(h); return h; }
   function release(h) { h.removeFromParent(); const i = active.indexOf(h); if (i >= 0) { active[i] = active[active.length - 1]; active.pop(); pool.push(h); } }
   const length = n => n * CAR_PITCH - BOAT.CAR_GAP;
 
-  // --- outer decorative boats ------------------------------------------------------------
-  // They run to a timetable: d (near end ahead of the camera, m) as a function of our own place S, one list of [S, d] per boat and lap, S counted on past
-  // LOOP where the lap line lies inside. So every place always has the same picture: nothing on the left while the first cross street is in view (S 0-150),
-  // a boat beside us along the avenue and through the station, nothing on the right along HODL AVENUE (no track there between 370 and 638, see world/track.js:
-  // the boat that comes from the far side waits WAIT, a few metres behind the buffer stop, until we are near). Same direction: d falls by less than 1 m per metre, they are slower than we are. Oncoming: about 1.57.
-  // A boat also needs a life of its own while we are slow (title, pause between two runs): t.off is the way it has run ahead of the timetable; it is given back slowly, or at once while nobody sees it.
-  // Where the timetable goes on to the next lap while the boat is still in the picture, it runs on by itself until it is out of view. Checked from 0 to 44 m/s: no boat jumps, none runs into another.
-  const WAIT = 638 + 7;
-  const mk = (x, dir, specs) => ({ x, dir, v: dir > 0 ? 20 : -14, boats: specs.map(([cars, line, seed, keys, minW]) => { const t = setup(blank(), { cars, line, seed, kind: dir > 0 ? 'tail' : 'head' }); t.keys = keys; t.minW = minW ?? -1e9; t.d = 1e4; t.off = 0; t.pd = null; t.v = 0; return t; }) });
+  // --- boats of other people ------------------------------------------------------------
+  // Their place is a function of our own place S alone, so every place on the ring always shows the same picture: near end N(S) = P + k (S - P), where P is the place at which we come level with
+  // them; k > 0: they drift our way, slower than we are, k < 0: they come towards us. Before that they lie moored at lo .. hi, where the channel is wide. Where one side is full the other one is open water.
+  const mk = (x, dir, k, specs) => ({ x, dir, v: 0, boats: specs.map(([cars, P, lo, hi, seed]) => { const t = setup(blank(), { cars, seed, kind: dir > 0 ? 'tail' : 'head' }); t.P = P; t.k = k; t.lo = lo; t.hi = hi; t.d = 1e4; t.v = 0; dress(t, P + 60); return t; }) });
   const outer = [
-    mk(-CANAL.OUTER_X, 1, [[14, 0, 3, [[1400, 765], [1700, 530], [2040, 290], [2100, 250], [2330, 95], [2470, 2], [2600, -40], [2970, -45], [3290, -215], [3415, -296]]], [7, 3, 4, [[0, 800], [600, 560], [1200, 330], [1470, 150], [1640, 45], [1810, -50], [1985, -152]]]]),
-    mk(CANAL.OUTER_X, -1, [[9, 1, 5, [[1470, 765], [1860, 375], [2085, 0], [2215, -205]]], [10, 2, 8, [[250, 842], [790, 0], [920, -204]], WAIT], [9, 4, 6, [[800, 772], [1295, 0], [1420, -192]], WAIT], [10, 5, 9, [[1205, 772], [1700, 0], [1830, -204]], WAIT]])];
-  const key = (K, S) => { if (S <= K[0][0]) return K[0][1]; for (let i = 1; i < K.length; i++) if (S < K[i][0]) { const a = K[i - 1], b = K[i]; return a[1] + (b[1] - a[1]) * (S - a[0]) / (b[0] - a[0]); } return K[K.length - 1][1]; };
-  function due(t, S) { const K = t.keys; if (S < K[0][0]) S += LOOP; if (S > K[K.length - 1][0]) return 1e4; let s = 0; for (let i = -3; i < 4; i++) s += key(K, S + i * 9); return s / 7; }      // smoothed over 60 m: no jerks at the corners of the timetable
-  let prevCam = null; const reset = () => { for (const o of outer) for (const t of o.boats) { t.off = 0; t.pd = null; } prevCam = null; };
-  function stepOuter(dt) {
-    const cz = camera.position.z, S = mod(-cz, LOOP); let disp = prevCam === null ? 0 : prevCam - cz; if (Math.abs(disp) > 6) disp = 0; prevCam = cz;
-    for (const o of outer) { let near = 1e9; for (const t of o.boats) {
-      const L = length(t.cars) + 20, slow = dt > 0 ? clamp(7 - disp / dt * .55, 2.4, 7) : 7, q = due(t, S), was = t.pq ?? q, vs = dt > 0 && q < 5e3 && was < 5e3 && Math.abs(q - was) < 30 ? (disp + q - was) / dt : o.v, seen = t.d < VIEW + 20 && t.d > -L; t.pq = q;
-      if (!seen && (q > VIEW + 20 || q < -L)) t.off = 0;                                                                   // neither here nor there: back to the timetable
-      else if (o.dir > 0 && vs < slow && t.d < 170) t.off += (slow - vs) * dt; else if (o.dir < 0 && vs > -11 && t.d < 270) t.off -= (vs + 11) * dt; else t.off -= clamp(t.off, -3 * dt, 3 * dt);
-      let d = q > 5e3 ? 1e4 : Math.max(q + t.off, t.minW > 0 ? t.minW - S : -1e9); if (seen && t.pd !== null && d - t.pd > 30) d = t.d + clamp(t.v, -20, 20) * dt - disp;
-      t.v = t.pd === null || Math.abs(d - t.pd) > 6 || !(dt > 0) ? (o.dir > 0 ? 18 : -14) : (disp + d - t.pd) / dt; t.d = t.pd = d;
-      const c = Math.abs(d); if (c < near) { near = c; o.v = t.v; }                                                          // o.v: speed of the one next to us (sound)
-    } }
+    mk(-CANAL.OUTER_X, 1, .35, [[5, 1572, 1512, 2100, 3], [6, 2196, 1800, 2500, 11], [5, 2512, 2300, OUT1 - 92, 21]]),
+    mk(CANAL.OUTER_X, -1, -.45, [[7, 1800, 1512, 1960, 5], [3, 2122, 1512, 2330, 8], [7, 2352, 1512, 2440, 13], [4, 2590, 1512, OUT1 - 74, 17]])];
+  function near(t, S) { let s = 0; for (let i = -2; i < 3; i++) s += clamp(t.P + t.k * (S + i * 11 - t.P), t.lo, t.hi); return s / 5; }      // smoothed over 50 m: they set off and stop gently
+  let prevS = null; function stepOuter(dt) {
+    const S = unroll(mod(-camera.position.z, LOOP)); let disp = prevS === null ? 0 : S - prevS; if (Math.abs(disp) > 6) disp = 0; prevS = S;
+    for (const o of outer) { let best = 1e9; for (const t of o.boats) { const n = near(t, S); t.v = dt > 0 ? (n - near(t, S - disp)) / dt : 0; t.d = n - S; const c = Math.abs(t.d); if (c < best) { best = c; o.v = t.v; } } }      // o.v: speed of the one next to us (sound)
   }
 
-  let lastT = -1;
   function postUpdate(dt) {
     stepOuter(dt); for (const b of all) b.begin(); lamps.n = 0; const fz = boatFrame.position.z, camZ = camera.position.z - fz, fv = ctx.boatVel.z / Math.max(dt, 1e-4), idt = 1 / Math.max(dt, 1e-4);
-    for (const h of active) { if (!h.parent || !h.visible) continue; const t = h.userData.boat, p = h.position; let vx = 0, vy = 0, vz = 0; if (!t.fresh) { vx = (p.x - t.px) * idt; vy = (p.y - t.py) * idt; vz = (p.z - t.pz) * idt; if (Math.abs(vx) + Math.abs(vy) + Math.abs(vz) > 90) vx = vy = vz = 0; } t.fresh = false; t.px = p.x; t.py = p.y; t.pz = p.z; emit(t, p.x, p.y, p.z, vx, vy, vz, camZ); }
+    for (const h of active) { if (!h.parent || !h.visible) continue; const t = h.userData.boat, p = h.position; let vx = 0, vy = 0, vz = 0; if (!t.fresh) { vx = (p.x - t.px) * idt; vy = (p.y - t.py) * idt; vz = (p.z - t.pz) * idt; if (Math.abs(vx) + Math.abs(vy) + Math.abs(vz) > 90) vx = vy = vz = 0; } else { dress(t, -(fz + p.z) + 20); t.fresh = false; } t.px = p.x; t.py = p.y; t.pz = p.z; emit(t, p.x, p.y, p.z, vx, vy, vz, camZ); }
     for (const o of outer) for (const t of o.boats) if (t.d < VIEW) emit(t, o.x, 0, camZ - t.d, 0, 0, -t.v - fv, camZ);
     for (const b of all) b.end();
   }
-  return { acquire, release, length, lines: LINES, lamps, active, outer, postUpdate, shift(dz) { if (prevCam !== null) prevCam += dz; }, seek() { reset(); for (let i = active.length - 1; i >= 0; i--) if (!active[i].userData.boat.fresh) release(active[i]); }, setLod: (a, b) => { LOD0 = a; LOD1 = b; }, stats: () => all.map(b => [b.mesh.name, b.n, b.mesh.geometry.index.count / 3 | 0]) };
+  return { acquire, release, length, lamps, active, outer, outerAt, postUpdate, shift() { prevS = null; }, seek() { prevS = null; lastName = 0; for (let i = active.length - 1; i >= 0; i--) if (!active[i].userData.boat.fresh) release(active[i]); }, setLod: (a, b) => { LOD0 = a; LOD1 = b; }, stats: () => all.map(b => [b.mesh.name, b.n, b.mesh.geometry.index.count / 3 | 0]) };
 }

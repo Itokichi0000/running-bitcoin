@@ -1,23 +1,17 @@
 {
-  "name": "running-bitcoin",
+  "name": "karakuri-courier",
   "version": "1.0.0",
   "private": true,
-  "description": "RUNNING BITCOIN - a hyperrealistic train-roof runner in a single HTML file",
+  "description": "からくり飛脚 KARAKURI COURIER - an endless runner over the roofs of chained river boats through the four seasons of Japan, in a single HTML file",
   "type": "module",
   "scripts": {
     "build": "node tools/build.mjs",
-    "watch": "node tools/build.mjs --watch",
-    "shot": "node tools/shot.mjs"
+    "dev": "node tools/build.mjs --dev --out .shots/dev.html",
+    "shot": "node tools/shot.mjs",
+    "fonts": "python3 tools/fonts.py",
+    "test": "node tests/level.test.mjs && node tests/feel.test.mjs && node tests/balance.mjs && node tests/scale.test.mjs"
   },
   "devDependencies": {
-    "@fontsource/abril-fatface": "^5.3.1",
-    "@fontsource/alfa-slab-one": "^5.3.1",
-    "@fontsource/anton": "^5.3.1",
-    "@fontsource/inter": "^5.3.2",
-    "@fontsource/lobster": "^5.3.1",
-    "@fontsource/oswald": "^5.3.1",
-    "@fontsource/playfair-display": "^5.3.1",
-    "@fontsource/share-tech-mono": "^5.3.1",
     "esbuild": "^0.28.2",
     "three": "^0.188.0"
   }

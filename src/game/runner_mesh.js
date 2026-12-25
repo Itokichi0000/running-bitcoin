@@ -80,31 +80,61 @@ export class Folds {
 // ------------------------------------------------------------------------------------------------
 // Vertex accumulator
 export class Acc {
-  constructor() { this.p = []; this.n = []; this.l = []; this.c = []; this.m = []; this.si = []; this.sw = []; this.i = []; this.uv = []; this.W = []; this.h = [[], [], [], []]; }
+  constructor() { this.p = []; this.n = []; this.l = []; this.c = []; this.m = []; this.si = []; this.sw = []; this.i = []; this.uv = []; this.W = []; this.g = 0; }      // g: body group of the vertices that follow (which limbs may shade them, see runner_mat.js)
   get count() { return this.p.length / 3; }
   w(b, v) { if (v > 1e-3) { for (const e of this.W) if (e[0] === b) { e[1] += v; return; } this.W.push([b, v]); } }
   // region id, sRGB tint 0..255, ao 0..1, limb vec4, weights previously given through w()
-  v(x, y, z, nx, ny, nz, reg, r, g, b, ao, lx, ly, lz, lw, rough = 128, seed = 0) {
-    this.p.push(x, y, z); this.n.push(nx, ny, nz); this.l.push(lx, ly, lz, lw); this.c.push(r, g, b, Math.max(0, Math.min(255, ao * 255))); this.m.push(reg, 0, rough, seed);
+  v(x, y, z, nx, ny, nz, reg, r, g, b, ao, lx, ly, lz, lw, u = 0, v = 0, seed = 0) {
+    this.p.push(x, y, z); this.n.push(nx, ny, nz); this.l.push(lx, ly, lz, lw); this.c.push(r, g, b, Math.max(0, Math.min(255, ao * 255))); this.m.push(reg, this.g, 128, seed); this.uv.push(u, v);
     const W = this.W; W.sort((a, b) => b[1] - a[1]); W.length = Math.min(W.length, 4); let s = 0; for (const e of W) s += e[1]; for (let k = 0; k < 4; k++) { this.si.push(W[k] ? W[k][0] : 0); this.sw.push(W[k] ? W[k][1] / s : 0); } this.W = []; return this.count - 1;
   }
-  // cloth modes of the vertex pushed last: heights in metres, see hoodieModes()
-  mode(v) { const i = this.count - 1; for (let k = 0; k < 4; k++) if (v[k]) this.h[k][i] = v[k]; }
-  mesh(m, fn) { const b = this.count, n = m.P.length / 3, map = new Int32Array(n).fill(-1); for (const q of m.I) { if (map[q] < 0) { map[q] = this.count; const j = q * 3; fn(this, m.P[j], m.P[j + 1], m.P[j + 2], m.N[j], m.N[j + 1], m.N[j + 2], q); } this.i.push(map[q]); } return b; }
+  mesh(m, fn) { const n = m.P.length / 3, map = new Int32Array(n).fill(-1); for (const q of m.I) { if (map[q] < 0) { map[q] = this.count; const j = q * 3; fn(this, m.P[j], m.P[j + 1], m.P[j + 2], m.N[j], m.N[j + 1], m.N[j + 2], q); } this.i.push(map[q]); } }
   // everything as typed arrays: { attr: [name, array, itemSize, normalized][], index }
   pack() { const attr = [], put = (n, a, s, norm = false) => attr.push([n, a, s, norm]), f = (n, a, s) => put(n, Float32Array.from(a), s); f('position', this.p, 3); const nn = new Int16Array(this.n.length); for (let i = 0; i < nn.length; i++) nn[i] = Math.round(Math.max(-1, Math.min(1, this.n[i])) * 32767); put('normal', nn, 3, true); f('aLimb', this.l, 4); f('uv', this.uv, 2);
     put('aCol', Uint8Array.from(this.c), 4, true); put('aMat', Uint8Array.from(this.m), 4); put('skinIndex', Uint8Array.from(this.si), 4); const w = new Uint8Array(this.sw.length); for (let i = 0; i < w.length; i += 4) { let s = 0; for (let k = 1; k < 4; k++) s += w[i + k] = Math.round(this.sw[i + k] * 255); w[i] = 255 - s; } put('skinWeight', w, 4, true);
-    // modes: rest-space gradient (so that the normal follows the blended relief) + height, packed as i16
-    { const n = this.count, P = this.p, I = this.i, A = new Float32Array(n), Gx = this.h.map(() => new Float32Array(n * 3)), H = this.h.map(h => { const f = new Float32Array(n); for (const i in h) f[i] = h[i]; return f; });
-      for (let t = 0; t < I.length; t += 3) { const a = I[t], b = I[t + 1], c = I[t + 2]; if (!H.some(h => h[a] || h[b] || h[c])) continue; const a3 = a * 3, b3 = b * 3, c3 = c * 3, ux = P[b3] - P[a3], uy = P[b3 + 1] - P[a3 + 1], uz = P[b3 + 2] - P[a3 + 2], vx = P[c3] - P[a3], vy = P[c3 + 1] - P[a3 + 1], vz = P[c3 + 2] - P[a3 + 2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, q = nx * nx + ny * ny + nz * nz + 1e-18, ar = Math.sqrt(q);
-        A[a] += ar; A[b] += ar; A[c] += ar; for (let k = 0; k < 4; k++) { const d1 = H[k][b] - H[k][a], d2 = H[k][c] - H[k][a]; if (!d1 && !d2) continue; const wx = d1 * vx - d2 * ux, wy = d1 * vy - d2 * uy, wz = d1 * vz - d2 * uz, s = ar / q, gx = (wy * nz - wz * ny) * s, gy = (wz * nx - wx * nz) * s, gz = (wx * ny - wy * nx) * s, G = Gx[k]; for (const o of [a3, b3, c3]) { G[o] += gx; G[o + 1] += gy; G[o + 2] += gz; } } }
-      const enc = v => Math.round(Math.max(-1, Math.min(1, v)) * 32767); for (let k = 0; k < 4; k++) { const o = new Int16Array(n * 4); for (let i = 0; i < n; i++) if (A[i]) { for (let q = 0; q < 3; q++) o[i * 4 + q] = enc(Gx[k][i * 3 + q] / A[i] / 2); o[i * 4 + 3] = enc(H[k][i] / .05); } put('aF' + (k + 1), o, 4, true); } }
     return { attr, index: this.count > 65535 ? Uint32Array.from(this.i) : Uint16Array.from(this.i) }; }
 }
-// Grid of rings -> mesh {P,N,I}. rings[j] = array of [x,y,z]; closed around, optional caps (single centre vertices).
-export function loftMesh(rings, { capA = false, capB = false } = {}) {
+
+// ------------------------------------------------------------------------------------------------
+// Joiner's and turner's parts: hard-edged meshes {P,N,I} in their own coordinates.
+// outward orientation, whatever way the points were given
+export function orient(m, c) { const { P, I } = m; if (!c) { c = [0, 0, 0]; for (let i = 0; i < P.length; i++) c[i % 3] += P[i] / (P.length / 3); } let s = 0; for (let t = 0; t < I.length; t += 3) { const a = I[t] * 3, b = I[t + 1] * 3, d = I[t + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[d] - P[a], vy = P[d + 1] - P[a + 1], vz = P[d + 2] - P[a + 2]; s += (P[a] - c[0]) * (uy * vz - uz * vy) + (P[a + 1] - c[1]) * (uz * vx - ux * vz) + (P[a + 2] - c[2]) * (ux * vy - uy * vx); } if (s < 0) for (let t = 0; t < I.length; t += 3) { const q = I[t + 1]; I[t + 1] = I[t + 2]; I[t + 2] = q; } return meshNormals(m); }
+export const mirrorX = m => { const P = m.P.slice(), N = m.N.slice(), I = m.I.slice(); for (let i = 0; i < P.length; i += 3) { P[i] = -P[i]; N[i] = -N[i]; } for (let t = 0; t < I.length; t += 3) { const q = I[t + 1]; I[t + 1] = I[t + 2]; I[t + 2] = q; } return { ...m, P, N, I }; };
+export const move = (m, x, y, z) => { const P = m.P.slice(); for (let i = 0; i < P.length; i += 3) { P[i] += x; P[i + 1] += y; P[i + 2] += z; } return { ...m, P }; };
+// swap axes: 'zxy' puts the part's x on z, y on x, z on y
+export const turn = (m, o) => { const ix = 'xyz', f = a => { const r = new Float32Array(a.length); for (let i = 0; i < a.length; i += 3) for (let k = 0; k < 3; k++) r[i + ix.indexOf(o[k])] = a[i + k]; return r; }, r = { ...m, P: f(m.P), N: f(m.N), I: m.I.slice() }; return orient(r); };
+export const join = list => { const P = [], N = [], I = [], U = []; for (const m of list) { const b = P.length / 3; for (const v of m.P) P.push(v); for (const v of m.N) N.push(v); for (const q of m.I) I.push(b + q); if (m.U) for (const v of m.U) U.push(v); } return { P: Float32Array.from(P), N: Float32Array.from(N), I, U: U.length ? U : undefined }; };
+// Grid of rings -> mesh. rings[j] = array of [x,y,z]; closed around, optional caps (single centre vertices).
+export function loftMesh(rings, { capA = false, capB = false, open = false } = {}) {
   const m = rings[0].length, P = [], I = []; for (const r of rings) for (const p of r) P.push(p[0], p[1], p[2]);
-  for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < m; i++) { const a = j * m + i, b = j * m + (i + 1) % m, c = a + m, d = b + m; I.push(a, b, d, a, d, c); }
+  for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < (open ? m - 1 : m); i++) { const a = j * m + i, b = j * m + (i + 1) % m, c = a + m, d = b + m; I.push(a, b, d, a, d, c); }
   const cap = (r, base, flip) => { const c = [0, 0, 0]; for (const p of r) for (let k = 0; k < 3; k++) c[k] += p[k] / m; const q = P.length / 3; P.push(...c); for (let i = 0; i < m; i++) { const a = base + i, b = base + (i + 1) % m; if (flip) I.push(q, b, a); else I.push(q, a, b); } };
   if (capA) cap(rings[0], 0, true); if (capB) cap(rings[rings.length - 1], (rings.length - 1) * m, false); return meshNormals({ P: Float32Array.from(P), I });
+}
+// turned on the lathe about y: profile [[y, r, zShift?]...]; sz flattens it from front to back. A sharp edge = two points close together
+export const lathe = (prof, seg = 20, { sz = 1, sx = 1, capA = true, capB = true } = {}) => orient(loftMesh(prof.map(([y, r, z = 0]) => Array.from({ length: seg }, (_, i) => { const a = i / seg * 6.28319; return [Math.cos(a) * r * sx, y, z + Math.sin(a) * r * sz]; })), { capA, capB }));
+export const ball = (r, seg = 16, n = 9) => lathe(Array.from({ length: n }, (_, i) => { const a = .12 + (Math.PI - .24) * i / (n - 1); return [Math.cos(a) * r, Math.sin(a) * r]; }), seg);
+// box with rounded edges, half sizes
+export function rbox(hx, hy, hz, r = .003) {
+  const P = [], N = [], I = [], H = [hx, hy, hz]; for (let ax = 0; ax < 3; ax++) for (const s of [1, -1]) { const u = (ax + 1) % 3, v = (ax + 2) % 3, b = P.length / 3, g = h => [-h, -h + r, h - r, h]; for (const y of g(H[v])) for (const x of g(H[u])) { const p = [0, 0, 0]; p[ax] = s * H[ax]; p[u] = x; p[v] = y; const c = p.map((q, k) => Math.max(-H[k] + r, Math.min(H[k] - r, q))), d = p.map((q, k) => q - c[k]), l = Math.hypot(...d); for (let k = 0; k < 3; k++) { P.push(c[k] + d[k] / l * r); N.push(d[k] / l); } }
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) { const a = b + j * 4 + i; if (s > 0) I.push(a, a + 1, a + 5, a, a + 5, a + 4); else I.push(a, a + 5, a + 1, a, a + 4, a + 5); } }
+  return { P: Float32Array.from(P), N: Float32Array.from(N), I };
+}
+// flat plate with a hole (or without: inner = null, then star-shaped about c): outlines are [x,y] lists of equal length, thickness +-t along z, hard edges
+export function plate(outer, inner, t, c = [0, 0]) {
+  const n = outer.length, parts = [], strip = (A, B, za, zb) => loftMesh([A.map(p => [p[0], p[1], za]), B.map(p => [p[0], p[1], zb])]); const hole = inner || outer.map(() => c), all = [];
+  for (const z of [t, -t]) { const m = strip(outer, hole, z, z); for (let i = 0; i < m.N.length; i += 3) { m.N[i] = m.N[i + 1] = 0; m.N[i + 2] = Math.sign(z); } const q = m.I, a = q[0] * 3, b = q[1] * 3, d = q[2] * 3, nz = (m.P[b] - m.P[a]) * (m.P[d + 1] - m.P[a + 1]) - (m.P[b + 1] - m.P[a + 1]) * (m.P[d] - m.P[a]); if (nz * z < 0) flipI(m); parts.push(m); }
+  for (const [o, s] of inner ? [[outer, 1], [inner, -1]] : [[outer, 1]]) for (let i = 0; i < n; i++) { const p = o[i], q = o[(i + 1) % n], dx = q[0] - p[0], dy = q[1] - p[1], l = Math.hypot(dx, dy) || 1; let nx = dy / l, ny = -dx / l; if ((nx * (p[0] - c[0]) + ny * (p[1] - c[1])) * s < 0) { nx = -nx; ny = -ny; } const P = [p[0], p[1], t, q[0], q[1], t, q[0], q[1], -t, p[0], p[1], -t], I = nx * dy - ny * dx < 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]; all.push({ P: Float32Array.from(P), N: Float32Array.from([nx, ny, 0, nx, ny, 0, nx, ny, 0, nx, ny, 0]), I }); }
+  return join([...parts, ...all]);
+}
+const flipI = m => { for (let t = 0; t < m.I.length; t += 3) { const q = m.I[t + 1]; m.I[t + 1] = m.I[t + 2]; m.I[t + 2] = q; } return m; };
+export const circle = (r, n, cx = 0, cy = 0) => Array.from({ length: n }, (_, i) => { const a = i / n * 6.28319; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r]; });
+// involute-looking teeth: four points per tooth
+export const gearOutline = (r, n, h = .0052) => Array.from({ length: n * 4 }, (_, i) => { const k = i % 4, a = ((i >> 2) + [.0, .20, .38, .58][k] - .29) / n * 6.28319, q = r + (k === 1 || k === 2 ? h * .5 : -h * .5); return [Math.cos(a) * q, Math.sin(a) * q]; });
+// rope, cord, wire: a round section swept along points; U = [round, metres along] per vertex
+export function tube(pts, r, seg = 8, { closed = false, flat = 1 } = {}) {
+  const n = pts.length, sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], nrm = a => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); }, crs = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; let N = null, len = 0; const rings = [], U = [];
+  for (let i = 0; i < n + (closed ? 1 : 0); i++) { const p = pts[i % n], T = nrm(sub(closed ? pts[(i + 1) % n] : pts[Math.min(n - 1, i + 1)], closed ? pts[(i + n - 1) % n] : pts[Math.max(0, i - 1)])); if (!N) N = nrm(crs(T, Math.abs(T[1]) < .9 ? [0, 1, 0] : [1, 0, 0])); else { const d = N[0] * T[0] + N[1] * T[1] + N[2] * T[2]; N = nrm([N[0] - T[0] * d, N[1] - T[1] * d, N[2] - T[2] * d]); } const Bn = crs(T, N); if (i) len += Math.hypot(...sub(p, pts[i - 1])); const R = typeof r === 'function' ? r(i / (n - 1)) : r;
+    rings.push(Array.from({ length: seg }, (_, k) => { const a = k / seg * 6.28319, c = Math.cos(a) * R, s = Math.sin(a) * R * flat; U.push(k / seg, len); return [p[0] + N[0] * c + Bn[0] * s, p[1] + N[1] * c + Bn[1] * s, p[2] + N[2] * c + Bn[2] * s]; })); }
+  const m = loftMesh(rings, { capA: !closed, capB: !closed }); if (!closed) U.push(0, 0, 0, len); const a = rings[0][0], q = rings[1][0], b = rings[0][1], c = pts[0], u = sub(b, a), v = sub(q, a), x = crs(u, v); if (x[0] * (a[0] - c[0]) + x[1] * (a[1] - c[1]) + x[2] * (a[2] - c[2]) < 0) flipI(m); m.U = U; return meshNormals(m);
 }

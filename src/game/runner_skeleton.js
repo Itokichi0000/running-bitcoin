@@ -1,10 +1,10 @@
 // Bridge between the hero's own joint maths (runner_rig.js) and three.js.
 import * as THREE from 'three';
-import { BONES, NB, Frames, bindPose, qmul, qrot } from './runner_rig.js';
+import { BONES, NB, bindFrames, qmul, qrot } from './runner_rig.js';
 
 // THREE.Skeleton whose matrices are written directly from Frames (model space, detached binding => no precision loss far from the origin)
 export class RunnerSkeleton extends THREE.Skeleton {
-  constructor() { const bones = BONES.map(b => { const o = new THREE.Bone(); o.name = b.name; o.matrixAutoUpdate = false; return o; }); super(bones, bones.map(() => new THREE.Matrix4())); this.computeBoneTexture(); this.bind0 = new Frames().compute(bindPose()); const i = this.boneTexture.image, t = this.prev = new THREE.DataTexture(new Float32Array(this.boneMatrices.length), i.width, i.height, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true;   /* a texture of its own: clone() shares the image, both would show the previous frame */ this._t = new Float64Array(4); this._v = new Float64Array(3); this.first = true; }
+  constructor() { const bones = BONES.map(b => { const o = new THREE.Bone(); o.name = b.name; o.matrixAutoUpdate = false; return o; }); super(bones, bones.map(() => new THREE.Matrix4())); this.computeBoneTexture(); this.bind0 = bindFrames(); const i = this.boneTexture.image, t = this.prev = new THREE.DataTexture(new Float32Array(this.boneMatrices.length), i.width, i.height, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true;   /* a texture of its own: clone() shares the image, both would show the previous frame */ this._t = new Float64Array(4); this._v = new Float64Array(3); this.first = true; }
   update() {}                                                       // matrices come from write()
   write(fr) {
     const m = this.boneMatrices, { q: bq, p: bp } = this.bind0, t = this._t, v = this._v, prev = this.prev.image.data; if (!this.first) prev.set(m);

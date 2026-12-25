@@ -1,304 +1,199 @@
 // ---------------------------------------------------------------------------
 // Boat material: the uber-material plus boat-only surfaces (ids >= 60), driven by a per-instance payload
-//   vInst = (line 0..5 + 8 * roof type, kind 0 tail | 1 head | 2 parked  (+4: first car, +8: last car of a boat), seed 0..1, car number)
-// One program for every car / coin instance, one (non-instanced) for lintels and cargos.
+//   vInst = (kind 0..5 + 8 * name 0..9, flags 1: turned round (bow towards the runner) | 2: first hull of a chain | 4: last one | 8: rides on the water (hulls; coins must not carry it), seed 0..1, block number)
+// Kinds: 0 屋形船 guest boat | 1 俵船 rice-bale freighter | 2 蔵船 floating storehouse | 3 御座船 state barge | 4 炭船 charcoal boat | 5 花火船 fireworks boat
+// One program for every hull / coin instance, one (non-instanced) for the obstacles and pickups.
+//   * TS.ROOF + kind : the whole running surface, drawn in boat space (planks, woven bamboo, copper sheet, lacquer), box filtered, so that every distance shows the same roof
+//   * every boat surface: wet band at the waterline, warm light of the lantern row under the eaves, and the season that lies on top of it:
+//     cherry petals in spring, maple leaves in the gorge, snow in the castle town, rain-wet boards at night. The place on the ring decides (season()).
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { registerSign, signUV, bitcoinB } from '../world/signs.js';
+import { G } from '../gfx/uniforms.js';
 import { makeRng } from '../util.js';
 
-export const TS = { ROOF: 60, STRIPE: 61, LED: 62, BULLET: 63, LAMP: 64, WINDOW: 65, VENT: 67, CAB_GLASS: 68, HAZARD: 69, PLATE: 70, COIN: 71, BLINK: 72, COIN_FACE: 73, STEEL: 74, PAINT: 75, FLUTE: 76 };
-export const ROOFS = 6;   // roof types, see roofSurf()
+export const TS = { ROOF: 60, NAME: 66, PLATE: 67, INK: 68, LANT: 69, EMBER: 70, COIN: 71, COIN_FACE: 72, CLOTH: 73, ARC: 74, LID: 75 };
+export const KINDS = 6, NAMES = ['創世丸', '半減丸', '稲妻丸', '不眠丸', '正直丸', '鍵守丸', '採掘丸', '二十一万丸', '検証丸', '千里丸'];
 
-export const LINES = [
-  { name: 'GENESIS LOCAL', color: '#ff7a12', glyph: 'B' },
-  { name: 'MERKLE EXP', color: '#1f7dff', glyph: 'M' },
-  { name: 'HALVING LOOP', color: '#ee2030', glyph: 'H' },
-  { name: 'HODL LINE', color: '#8a45ff', glyph: 'N' },
-  { name: 'LIGHTNING EXP', color: '#ffc400', glyph: '*' },
-  { name: 'MEMPOOL SHUTTLE', color: '#18b957', glyph: 'S' },
-];
-
-// --- dot-matrix destination signs ------------------------------------------
-const FONT = { A: '7E1111117E', B: '7F49494936', C: '3E41414122', D: '7F4141413E', E: '7F49494941', F: '7F09090901', G: '3E41415173', H: '7F0808087F', I: '00417F4100', J: '2040413F01', K: '7F08142241', L: '7F40404040', M: '7F021C027F', N: '7F0408107F', O: '3E4141413E', P: '7F09090906', Q: '3E4151215E', R: '7F09192946', S: '2649494932', T: '01017F0101', U: '3F4040403F', V: '1F2040201F', W: '3F4038403F', X: '6314081463', Y: '0304780403', Z: '6159494D43' };
-const ROWMAP = [0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6];
-function dotText(c, w, h, text, p) {
-  const cols = Math.floor(w / p), rows = Math.floor(h / p); c.fillStyle = '#050302'; c.fillRect(0, 0, w, h);
-  c.fillStyle = '#1c1003'; for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) c.fillRect(x * p + 1, y * p + 1, p - 2, p - 2);
-  let x0 = Math.floor((cols - text.length * 6 + 1) / 2); const y0 = Math.floor((rows - ROWMAP.length) / 2);
-  for (const ch of text) { const f = FONT[ch]; if (f) for (let i = 0; i < 5; i++) { const bits = parseInt(f.substr(i * 2, 2), 16); ROWMAP.forEach((r, j) => { if (!(bits >> r & 1)) return; const x = (x0 + i) * p, y = (y0 + j) * p; c.fillStyle = '#c96a00'; c.fillRect(x, y, p, p); c.fillStyle = '#ffb52a'; c.fillRect(x + .5, y + .5, p - 1, p - 1); c.fillStyle = '#ffe08a'; c.fillRect(x + 1.5, y + 1.5, p - 3, p - 3); }); } x0 += 6; }
-}
-LINES.forEach((l, i) => registerSign('tr-led-' + i, 480, 70, (c, w, h) => dotText(c, w, h, l.name, 5)));
-registerSign('tr-bul', 576, 96, (c, w, h) => LINES.forEach((l, i) => { const x = i * 96 + 48; c.save(); c.beginPath(); c.rect(i * 96, 0, 96, 96); c.clip(); c.fillStyle = l.color; c.fillRect(i * 96, 0, 96, 96);
-  const g = c.createRadialGradient(x, 48, 6, x, 48, 50); g.addColorStop(0, 'rgba(255,255,255,.28)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(i * 96, 0, 96, 96); c.fillStyle = '#fff';
-  if (l.glyph === 'B') bitcoinB(c, x, 48, 50); else if (l.glyph === '*') { c.fillStyle = '#17110a'; c.beginPath(); [[58, 12], [27, 53], [45, 53], [37, 85], [70, 41], [51, 41]].forEach(([a, b]) => c.lineTo(i * 96 + a, b)); c.fill(); }
-  else { c.font = '800 62px Inter'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(l.glyph, x, 52); } c.restore(); }));
-registerSign('tr-dig', 320, 44, (c, w, h) => { c.fillStyle = '#cfcbbd'; c.fillRect(0, 0, w, h); c.fillStyle = '#14130f'; c.font = '600 38px Oswald'; c.textAlign = 'center'; c.textBaseline = 'middle'; for (let i = 0; i < 10; i++) c.fillText(String(i), i * 32 + 16, 24); });
-
-// --- passengers: 12 half figures, each 0.7 x 1.4 m: 0-4 seen from behind, 5-7 seated, facing us, 8-11 standing, one hand up at the pole --------------------------
-// Natural proportions (160 px = 1 m): head 15 x 23 cm, sloping shoulders 42 cm wide, arms that hang free of the waist. Dark winter clothes; the light comes from the ceiling.
-const SKINS = ['#d9ab86', '#c08c66', '#9a6646', '#6e452c', '#4a2d1e', '#cf9c78'], HAIR = ['#15110f', '#1f1712', '#33231a', '#533a26', '#7d6240', '#6d6964', '#0f0e0d'];
-const COATS = ['#23262e', '#3b3531', '#2c3a48', '#4d463c', '#1d2129', '#5a5650', '#3a2f3a', '#31403a', '#6e675a', '#5b322c', '#26334a', '#454b52'];
-function person(c, W, H, i, r, opt = {}) {
-  const k = W / 112, cx = W / 2 + r.range(-3, 3) * k, coat = opt.coat || COATS[i % COATS.length], skin = opt.skin || r.pick(SKINS), hair = opt.hair || r.pick(HAIR), back = opt.back ?? i < 5, hy = r.range(27, 33) * k, sh = r.range(30, 35) * k, turn = back ? 0 : r.range(-3.5, 3.5) * k, up = opt.arm ?? i > 7, side = r.sign();
-  c.save(); c.lineJoin = 'round'; c.lineCap = 'round'; const ty = hy + 17 * k, tilt = r.range(-1.5, 1.5) * k;      // ty: base of the neck
-  const limb = (pts, w, col) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(...pts[0]); for (let q = 1; q < pts.length; q++) c.lineTo(...pts[q]); c.stroke(); };
-  // hanging arms first, they sit behind the chest; the gap to the waist is what makes it a body
-  for (const s of [-1, 1]) if (!(up && s === side)) { const e = [cx + s * (sh + r.range(1, 5) * k), ty + 86 * k], hnd = [cx + s * (sh - r.range(4, 14) * k), ty + 138 * k]; limb([[cx + s * (sh - 7 * k), ty + 25 * k], e, hnd], 14 * k, coat); limb([[cx + s * (sh - 7 * k), ty + 25 * k], e, hnd], 14 * k, 'rgba(0,0,0,.28)'); }
-  // trunk: trapezius slope, deltoids, chest, waist
-  c.beginPath(); c.moveTo(cx - 6 * k, ty - 4 * k); c.bezierCurveTo(cx - 10 * k, ty + 5 * k, cx - sh * .6, ty + 7 * k, cx - sh + 3 * k, ty + 14 * k); c.quadraticCurveTo(cx - sh - 2 * k, ty + 19 * k, cx - sh, ty + 36 * k); c.bezierCurveTo(cx - sh + 7 * k, ty + 60 * k, cx - sh + 11 * k, ty + 84 * k, cx - sh + 8 * k, H);
-  c.lineTo(cx + sh - 8 * k, H); c.bezierCurveTo(cx + sh - 11 * k, ty + 84 * k, cx + sh - 7 * k, ty + 60 * k, cx + sh, ty + 36 * k); c.quadraticCurveTo(cx + sh + 2 * k, ty + 19 * k, cx + sh - 3 * k, ty + 14 * k); c.bezierCurveTo(cx + sh * .6, ty + 7 * k, cx + 10 * k, ty + 5 * k, cx + 6 * k, ty - 4 * k); c.closePath(); c.fillStyle = coat; c.fill(); c.save(); c.clip();
-  if (!back) { c.fillStyle = r.pick(['#8d8a82', '#1a1b1f', '#4b5a68', '#6d6455']); c.beginPath(); c.moveTo(cx - 7 * k + turn, ty - 3 * k); c.lineTo(cx + 7 * k + turn, ty - 3 * k); c.lineTo(cx + turn, ty + r.range(26, 62) * k); c.fill(); c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineWidth = 2 * k; c.beginPath(); c.moveTo(cx + turn, ty + 40 * k); c.lineTo(cx + turn, H); c.stroke(); }
-  else { c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 1.6 * k; c.beginPath(); c.moveTo(cx, ty + 14 * k); c.lineTo(cx + tilt, H); c.stroke(); }
-  c.strokeStyle = 'rgba(0,0,0,.20)'; c.lineWidth = 2.2 * k; for (let q = 0; q < 6; q++) { const y = ty + r.range(30, 150) * k; c.beginPath(); c.moveTo(cx - sh * r(), y); c.quadraticCurveTo(cx, y + r.range(2, 12) * k, cx + sh * r(), y + r.range(-10, 10) * k); c.stroke(); }
-  let g = c.createLinearGradient(cx - sh, 0, cx + sh, 0); g.addColorStop(0, 'rgba(0,0,0,.55)'); g.addColorStop(.3, 'rgba(0,0,0,.05)'); g.addColorStop(.6, 'rgba(255,240,215,.07)'); g.addColorStop(1, 'rgba(0,0,0,.5)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
-  g = c.createLinearGradient(0, ty, 0, H); g.addColorStop(0, 'rgba(255,236,205,.30)'); g.addColorStop(.10, 'rgba(255,236,205,.10)'); g.addColorStop(.25, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.72)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
-  if (!opt.plain && r.chance(.45)) { limb([[cx - sh * .62, ty + 6 * k], [cx + (back ? -sh * .5 : sh * .7), ty + 100 * k]], 5 * k, r.pick(['#0f0f11', '#3a2a1c'])); if (back && r.chance(.6)) { c.fillStyle = r.pick(['#17191d', '#2b2a27', '#27303a']); c.beginPath(); c.roundRect(cx - 21 * k, ty + 22 * k, 42 * k, 68 * k, 9 * k); c.fill(); c.strokeStyle = 'rgba(255,255,255,.10)'; c.lineWidth = 1.5 * k; c.stroke(); } }
-  c.restore();
-  // neck, head (a little turned), ears, hair
-  const hx = cx + turn * .6 + tilt; c.fillStyle = skin; c.beginPath(); c.moveTo(cx - 6 * k, ty + 3 * k); c.lineTo(hx - 6 * k, hy + 4 * k); c.lineTo(hx + 6 * k, hy + 4 * k); c.lineTo(cx + 6 * k, ty + 3 * k); c.fill(); c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect(cx - 8 * k, hy + 9 * k, 16 * k, 10 * k);
-  if (r.chance(.35) && !opt.plain) { c.fillStyle = r.pick(['#5a2f28', '#6f695c', '#22262c', '#3f4c56']); c.beginPath(); c.ellipse(cx, ty + 2 * k, 12 * k, 6.5 * k, 0, 0, 7); c.fill(); }       // scarf
-  c.fillStyle = skin; c.beginPath(); c.ellipse(hx, hy, 11.2 * k, 16 * k, 0, 0, 7); c.fill(); if (!back) { c.beginPath(); c.ellipse(hx, hy + 8 * k, 7.5 * k, 9 * k, 0, 0, 7); c.fill(); } for (const s of [-1, 1]) { c.beginPath(); c.ellipse(hx + s * 11.5 * k, hy + 2 * k, 2.2 * k, 4 * k, 0, 0, 7); c.fill(); }
-  const long = r.chance(.4) && !opt.plain; c.fillStyle = hair; c.beginPath();
-  if (back) { c.ellipse(hx, hy - 2.5 * k, 12.6 * k, 15.5 * k, 0, 0, 7); c.fill(); if (long) { c.beginPath(); c.moveTo(hx - 12.5 * k, hy - 2 * k); c.quadraticCurveTo(hx - 15 * k, hy + 20 * k, hx - 10 * k, hy + 34 * k); c.quadraticCurveTo(hx, hy + 38 * k, hx + 10 * k, hy + 34 * k); c.quadraticCurveTo(hx + 15 * k, hy + 20 * k, hx + 12.5 * k, hy - 2 * k); c.fill(); } }
-  else { c.moveTo(hx - 12.3 * k, hy + 1 * k); c.bezierCurveTo(hx - 14 * k, hy - 22 * k, hx + 14 * k, hy - 22 * k, hx + 12.3 * k, hy + 1 * k); c.quadraticCurveTo(hx + 10 * k, hy - 7 * k, hx + turn, hy - 9 * k); c.quadraticCurveTo(hx - 10 * k, hy - 7 * k, hx - 12.3 * k, hy + 1 * k); c.fill(); if (long) for (const s of [-1, 1]) { c.beginPath(); c.moveTo(hx + s * 9 * k, hy - 9 * k); c.quadraticCurveTo(hx + s * 16 * k, hy + 6 * k, hx + s * 13 * k, hy + 30 * k); c.lineTo(hx + s * 7 * k, hy + 26 * k); c.quadraticCurveTo(hx + s * 11 * k, hy + 6 * k, hx + s * 9 * k, hy - 9 * k); c.fill(); }
-    c.fillStyle = 'rgba(15,8,4,.55)'; for (const s of [-1, 1]) c.fillRect(hx + turn + s * 4.3 * k - 2 * k, hy + .5 * k, 4 * k, 1.8 * k); c.fillStyle = 'rgba(20,8,4,.28)'; c.fillRect(hx + turn - 1.2 * k, hy + 3 * k, 2.6 * k, 5 * k); c.fillRect(hx + turn - 3.5 * k, hy + 10.5 * k, 7 * k, 1.6 * k); }
-  // the light from above: bright crown, dark jaw
-  c.globalCompositeOperation = 'source-atop'; g = c.createLinearGradient(0, hy - 18 * k, 0, hy + 18 * k); g.addColorStop(0, 'rgba(255,232,200,.26)'); g.addColorStop(.3, 'rgba(255,232,200,.05)'); g.addColorStop(1, 'rgba(0,0,0,.5)'); c.fillStyle = g; c.fillRect(hx - 18 * k, hy - 22 * k, 36 * k, 40 * k); c.globalCompositeOperation = 'source-over';
-  if (opt.cap || (!opt.plain && r.chance(.22))) { c.fillStyle = opt.cap || r.pick(['#1b1e24', '#4a2723', '#2e3a33', '#55504a']); c.beginPath(); c.moveTo(hx - 13 * k, hy - 5 * k); c.bezierCurveTo(hx - 14 * k, hy - 24 * k, hx + 14 * k, hy - 24 * k, hx + 13 * k, hy - 5 * k); c.closePath(); c.fill(); if (opt.cap) c.fillRect(hx - 14 * k, hy - 7 * k, 28 * k, 4 * k); else { c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(hx - 13 * k, hy - 9 * k, 26 * k, 5 * k); } }
-  if (up) { const s = side, S = [cx + s * (sh - 7 * k), ty + 22 * k], E = [cx + s * (sh + 9 * k), ty + 6 * k], N = [cx + s * (sh + 6 * k), hy - 20 * k]; limb([S, E, N], 12 * k, coat); limb([S, E], 12 * k, 'rgba(0,0,0,.25)'); limb([N, [N[0] - s * k, N[1] - 5 * k]], 8 * k, skin); }
-  else if (!back && !opt.plain) { limb([[cx - 12 * k, ty + 82 * k], [cx + 3 * k, ty + 70 * k]], 7 * k, skin); c.fillStyle = '#0c0d10'; c.fillRect(cx - 4 * k, ty + 52 * k, 11 * k, 20 * k); c.fillStyle = '#9fb7cc'; c.fillRect(cx - 2.5 * k, ty + 54 * k, 8 * k, 15 * k); }       // reading the phone
-  c.restore();
-}
-registerSign('tr-pax', 1344, 224, (c, w, h) => { const r = makeRng(77); for (let i = 0; i < 12; i++) { c.save(); c.translate(i * 112, 0); c.beginPath(); c.rect(1, 0, 110, h); c.clip(); person(c, 112, 224, i, r); c.restore(); } });
-registerSign('tr-drv', 176, 240, (c, w, h) => { const r = makeRng(5); person(c, w, h, 2, r, { coat: '#b9b3a4', skin: '#c99672', hair: '#2c1e16', cap: '#27303f', back: false, arm: false, plain: true }); });
-// coin relief (far LOD): white = raised
-registerSign('tr-coin', 192, 192, (c, w) => { c.fillStyle = '#5a5a5a'; c.fillRect(0, 0, w, w); c.strokeStyle = '#fff'; c.lineWidth = 15; c.beginPath(); c.arc(w / 2, w / 2, w / 2 - 9, 0, 7); c.stroke(); c.filter = 'blur(1.5px)'; c.fillStyle = '#141414'; bitcoinB(c, w / 2 + 5, w / 2 + 6, 92); c.filter = 'none'; c.fillStyle = '#fff'; bitcoinB(c, w / 2, w / 2, 92); });
+// --- artwork. Everything here is a MASK (white = ink): the shader brings the colours of the boat -------------------------------------------------
+const CW = 384, CH = 96;
+// brush lettering, spread over the board like a signwriter does it: every character gets its own square
+export function letters(c, text, x, y, w, h, font = 'Fude', k = 1) { const t = [...text], s = Math.min(h, w / t.length * 1.04) * k, p = (w - s * .1) / t.length; c.font = `${s}px ${font}`; c.textAlign = 'center'; c.textBaseline = 'middle'; t.forEach((q, i) => c.fillText(q, x + (i + .5) * p + s * .05, y + h / 2 + s * .03)); }
+registerSign('bt-names', CW * 2, CH * 5, (c, w, h) => { c.fillStyle = '#000'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; NAMES.forEach((n, i) => { const x = (i & 1) * CW, y = (i >> 1) * CH; letters(c, n, x + (n.length > 4 ? 12 : 34), y + 3, CW - (n.length > 4 ? 24 : 68), CH - 6); }); });
+registerSign('bt-dig', 720, 64, (c, w, h) => { c.fillStyle = '#000'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; [...'〇一二三四五六七八九第塊'].forEach((q, i) => letters(c, q, i * 60, 4, 60, 56, 'Mincho', .92)); });
+// lantern writing and cloth motifs, 8 fields: ₿ 祭 冷 key 炭 lightning 花 船
+registerSign('bt-ink', 512, 256, (c, w, h) => {
+  c.fillStyle = '#000'; c.fillRect(0, 0, w, h); c.fillStyle = c.strokeStyle = '#fff'; const at = i => [(i & 3) * 128 + 64, (i >> 2) * 128 + 64], put = (i, t) => { const [x, y] = at(i); letters(c, t, x - 56, y - 56, 112, 112, 'Fude', .98); };
+  bitcoinB(c, ...at(0), 76); put(1, '祭'); put(2, '冷'); put(4, '炭'); put(6, '花'); put(7, '船');
+  { const [x, y] = at(3); c.lineWidth = 11; c.beginPath(); c.arc(x, y - 26, 20, 0, 7); c.stroke(); c.fillRect(x - 6, y - 6, 12, 56); c.fillRect(x + 4, y + 18, 20, 10); c.fillRect(x + 4, y + 36, 26, 10); }                       // a key: the crest of the key keepers
+  { const [x, y] = at(5); c.beginPath(); for (const [a, b] of [[14, -54], [-34, 8], [-4, 8], [-16, 54], [34, -10], [4, -10]]) c.lineTo(x + a, y + b); c.fill(); }
+});
+// relief of the koban for the far model: r = height (white = raised)
+registerSign('bt-koban', 192, 288, (c, w, h) => {
+  const r = makeRng(3), cx = w / 2, cy = h / 2; c.fillStyle = '#7a7a7a'; c.fillRect(0, 0, w, h); for (let y = 6; y < h; y += 6.5) for (let x = 0; x < w;) { const l = r.range(16, 44); c.fillStyle = r.chance(.5) ? '#a8a8a8' : '#5c5c5c'; c.fillRect(x, y + r.range(-1, 1), l, 2.6); x += l + r.range(2, 8); }
+  c.strokeStyle = '#fff'; c.lineWidth = 13; c.beginPath(); c.ellipse(cx, cy, cx - 8, cy - 8, 0, 0, 7); c.stroke(); c.fillStyle = '#262626'; c.beginPath(); c.arc(cx, cy, 62, 0, 7); c.fill(); c.strokeStyle = '#d8d8d8'; c.lineWidth = 5; c.stroke(); c.fillStyle = '#fff'; bitcoinB(c, cx, cy, 82, .1);
+  for (const s of [-1, 1]) { c.fillStyle = '#2a2a2a'; c.beginPath(); c.arc(cx, cy + s * 98, 17, 0, 7); c.fill(); c.strokeStyle = '#e0e0e0'; c.lineWidth = 3; c.stroke(); c.fillStyle = '#eee'; c.fillRect(cx - 6, cy + s * 98 - 6, 12, 12); }
+});
 
 // ---------------------------------------------------------------------------
-const lin = hex => { const c = new THREE.Color(hex); return `vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)})`; };
 const PARS = /* glsl */`
-uniform vec4 uPax, uBul, uDig, uDrv, uCoinT, uLed[6];
-#define COIN_GAIN .55
-const vec3 LINE_C[6] = vec3[6](${LINES.map(l => lin(l.color)).join(',')});
+uniform vec4 uNames, uDigT, uInk, uCoinT; uniform float uLampB;
+#define COIN_GAIN .68
 vec4 atl(vec4 r, vec2 p, vec2 dx, vec2 dy){ vec2 s = r.zw-r.xy; return textureGrad(uSignTex, r.xy+s*clamp(p,0.,1.), dx*s, dy*s); }
-// Lit interior of a car, traced in car space from the glass. Box |x|<1.42, floor 1.08, ceiling 3.4, z -17..-0.2. We look down into it from another roof; true perspective would show
-// little but floor and coats, so the ray is flattened: heads, the far windows and the lamps come into view, like from a platform.
-// One row of people in the plane x = px: cells of .74 m, tiles w0 .. w0+wn-1 of the atlas, base = height of the lower edge
-vec4 paxPlane(float px, vec3 ro, vec3 rd, float t, float base, float seed, float dens, float w0, float wn, vec2 dx, vec2 dy, float dist){
-  float tp = (px-ro.x)/(abs(rd.x)<1e-3 ? 1e-3 : rd.x); if (tp < 0. || tp > t) return vec4(0.);
-  vec3 h = ro+rd*tp; float q = h.z/.74+seed*13.; float c = floor(q); vec2 r = hash22(vec2(c, seed*97.+px*3.));
-  float py = (h.y-base-.15*(r.y-.5))/1.4; if (r.x > dens || py > .995 || py < 0.) return vec4(0.);
-  float w = w0+floor(hash12(vec2(c*3.1+px, seed*41.))*wn); float k = 1.+tp/dist;
-  float fx = fract(q); if (hash11(c+seed)>.5) fx = 1.-fx;
-  vec2 gx = vec2(dx.x/.74/12., dx.y/1.4)*k, gy = vec2(dy.x/.74/12., dy.y/1.4)*k;
-  vec4 p = atl(uPax, vec2((w+clamp(fx,.02,.98))/12., py), gx, gy); p.rgb *= .40+1.1*smoothstep(1.4,2.4,h.y); return p;       // light falls from the ceiling
+// what lies on the boats at this place of the ring: x cherry petals, y maple leaves, z snow, w rain
+vec4 season(){ float S = mod(-vWPos.z, uLoop); return vec4(1.-smoothstep(345.,400.,S)+smoothstep(2030.,2040.,S), smoothstep(1058.,1080.,S)*(1.-smoothstep(1490.,1512.,S)), smoothstep(1488.,1535.,S)*(1.-smoothstep(1792.,1836.,S)), smoothstep(1800.,1850.,S)*(1.-smoothstep(2022.,2040.,S))); }
+// one scatter of small flat things in cells of c metres; k = share of cells that hold one. rgb = random numbers of the hit, a = coverage. star: 0 petal, 1 maple leaf
+vec4 scatter(vec2 p, float c, float k, float r, float pw, float star){
+  vec2 i = floor(p/c); vec3 h = hash32(i+.37); vec2 f = p-(i+.5+(h.xy-.5)*.55)*c; float g = h.x*47., q = r*(.75+.5*h.y); f = mat2(cos(g),sin(g),-sin(g),cos(g))*f;
+  float d; if (star > .5) { float l = length(f), an = atan(f.x,-f.y); d = l-q*(.34+.66*pow(abs(cos(an*2.5)),1.6)*(.62+.38*cos(an*.5)))-.002; } else { f.y *= 1.5; f.y += abs(f.x)*.55; d = length(f)-q; }
+  float near = saturate(1.6-pw/(2.*r)), a = mix(.8*r*r*1.9/(c*c), 1.-smoothstep(-pw*.6,pw*.6,d), near)*step(h.z,k); if (near < .01) a = k*.8*r*r*1.9/(c*c); return vec4(h.yx, fract(h.z*71.), a); }
+// the season on a surface that looks up. p: metres in boat space, open 0..1: how much lies here (edges gather it, feet wear it away)
+void litter(inout Surf s, vec4 se, vec2 p, float up, float open, float pw, float dist){
+  if (up < .35) return; float cl = vnoise(p*1.7)*.6+vnoise(p*4.3+9.)*.4;
+  if (se.x > .01 && dist < 160.) { float k = se.x*saturate(open*(1.6*cl-.35)); vec4 a = scatter(p, .062, k, .0125, pw, 0.), b = scatter(p*mat2(.8,.6,-.6,.8)+3.1, .083, k*.8, .0135, pw, 0.); vec4 c = a.a > b.a ? a : b; s.albedo = mix(s.albedo, mix(vec3(.80,.52,.56),vec3(.90,.76,.76),c.x), c.a*up); s.rough = mix(s.rough,.55,c.a); s.metal *= 1.-c.a; s.coat *= 1.-c.a; s.N = normalize(mix(s.N, s.Ng, c.a*.8)); }
+  if (se.y > .01 && dist < 200.) { float k = se.y*saturate(open*(1.5*cl-.42)); vec4 a = scatter(p, .19, k, .052, pw, 1.), b = scatter(p*mat2(.6,.8,-.8,.6)+7.7, .26, k*.9, .060, pw, 1.); vec4 c = a.a > b.a ? a : b; vec3 col = c.x < .55 ? vec3(.46,.035,.012) : c.x < .82 ? vec3(.62,.15,.014) : vec3(.66,.36,.035); s.albedo = mix(s.albedo, col*(.55+.7*c.y), c.a*up); s.rough = mix(s.rough,.5,c.a); s.metal *= 1.-c.a; s.coat *= 1.-c.a; }
+  if (se.z > .01) { float n = vnoise(p*2.1)*.5+vnoise(p*6.7+4.)*.3+vnoise(p*23.)*.2, k = smoothstep(.62-.12, .62+.16, n*.55+open*.75*se.z)*se.z*smoothstep(.35,.75,up); s.albedo = mix(s.albedo, vec3(.80,.84,.90)*(.86+.14*n), k); s.rough = mix(s.rough,.82,k); s.metal *= 1.-k; s.coat *= 1.-k; s.ao = mix(s.ao, 1., k*.5); s.emissive *= 1.-k*.6; float e = .04; vec2 g = vec2(vnoise((p+vec2(e,0.))*5.)-vnoise(p*5.), vnoise((p+vec2(0.,e))*5.)-vnoise(p*5.)); s.N = normalize(mix(s.N, normalize(vec3(-g.x*1.3,1.,g.y*1.3)), k*.8)); }
+  if (se.w > .01) { float w = se.w*(.55+.45*smoothstep(.35,.62,cl)); s.albedo *= 1.-.45*w*(1.-s.metal); s.rough = mix(s.rough, .10+.10*cl, w*.86); s.f0 = mix(s.f0,.045,w); s.N = normalize(mix(s.N, s.Ng, w*.65)); s.coat = max(s.coat, .6*w); }
 }
-float winMask(float z){ z = -z; float a = step(4.25,z)*step(z,7.25)+step(9.95,z)*step(z,12.95)+step(.5,z)*step(z,1.7)+step(15.5,z)*step(z,16.7);
-  float d = min(min(abs(z-3.),abs(z-8.6)),abs(z-14.2)); return a+step(.12,d)*step(d,.52); }
-vec3 carInterior(vec3 ro, vec3 rd, float seed, vec2 dx, vec2 dy, float dist){
-  rd = normalize(vec3(rd.x, rd.y*.34, rd.z)); float sx = ro.x > 0. ? 1. : -1.; float full = .40+.42*hash11(seed*57.3);        // how full the car is
-  vec3 lo = vec3(-1.42,1.08,-17.), hi = vec3(1.42,3.4,-.2); vec3 q = vec3(abs(rd.x)<1e-4?1e-4:rd.x, abs(rd.y)<1e-4?1e-4:rd.y, abs(rd.z)<1e-4?1e-4:rd.z);
-  vec3 t3 = (mix(lo,hi,step(0.,q))-ro)/q; float t = min(t3.x,min(t3.y,t3.z)); vec3 h = ro+rd*t; vec3 c; float lamp = smoothstep(.55,.0,abs(fract(h.z/1.6)-.5)-.12);
-  if (t == t3.y) c = rd.y > 0. ? vec3(.21,.19,.155)+vec3(3.4,2.9,2.1)*smoothstep(.13,.1,abs(abs(h.x)-.66))*step(.07,fract(h.z/1.6)) : vec3(.050,.046,.040)+vec3(.085,.070,.048)*lamp*smoothstep(.9,.1,abs(h.x));
-  else if (t == t3.x) { float y = h.y; c = vec3(.062,.048,.032)*(.60+.55*lamp);                                      // (heights of the far wall are pressed together to fit the flattened view: seats, windows, lamp strip)
-    float w = winMask(h.z)*smoothstep(1.56,1.58,y)*smoothstep(2.10,2.08,y); c = mix(c, vec3(.034,.036,.040)*(.45+1.1*hash12(vec2(floor(h.z/.73),seed*31.)))*(.7+.6*smoothstep(1.56,2.08,y)), w);            // the far windows: a strip of evening street
-    c += vec3(1.3,.94,.52)*smoothstep(2.150,2.162,y)*smoothstep(2.206,2.194,y)*step(.05,fract(h.z/1.6));
-    float door = step(min(min(abs(h.z+3.),abs(h.z+8.6)),abs(h.z+14.2)),.75), seat = step(y,1.50)*(1.-door); c = mix(c, mix(vec3(.026,.023,.021),vec3(.062,.028,.014),step(.5,hash11(floor(seed*7.))))*(.8+.2*step(.06,fract(h.z/.46))), seat); }
-  else c = vec3(.058,.045,.030)*mix(1.,.35,step(abs(h.x),.4)*step(h.y,2.95));
-  c *= .55+.55*smoothstep(1.1,2.3,h.y);
-  // from far to near: people on the far bench, poles, people standing in the aisle, seat backs with the heads of those who sit with their backs to us
-  vec4 p = paxPlane(-1.0*sx, ro, rd, t, .80, seed, full*1.1, 5., 3., dx, dy, dist); c = mix(c, p.rgb*vec3(1.,.90,.76)*.80, p.a);
-  float tp = (.1*sx-ro.x)/q.x; vec3 hp = ro+rd*tp; if (tp>0. && tp<t) c = mix(c, vec3(.46,.42,.35)*(.5+.5*smoothstep(1.6,2.8,hp.y)), smoothstep(.024,.012,abs(fract(hp.z/1.9)-.5)*1.9)*.85);
-  p = paxPlane(.05*sx, ro, rd, t, 1.16, seed+.31, full*.70, 8., 4., dx, dy, dist); c = mix(c, p.rgb*vec3(1.,.91,.78)*.92, p.a);
-  p = paxPlane(1.02*sx, ro, rd, t, 1.06, seed+.57, full, 0., 5., dx, dy, dist); c = mix(c, p.rgb*vec3(1.,.92,.82)*.62, p.a);
-  tp = (1.18*sx-ro.x)/q.x; hp = ro+rd*tp; if (tp>0. && tp<t) { float dz = min(min(abs(hp.z+3.),abs(hp.z+8.6)),abs(hp.z+14.2)), f = abs(fract(hp.z/.49)-.5); c = mix(c, vec3(.020,.018,.017)+vec3(.05,.045,.035)*smoothstep(2.02,2.07,hp.y), smoothstep(2.085,2.07,hp.y+smoothstep(.40,.5,f)*.05)*step(.80,dz)); }
-  return c;
-}
-// The side of a car. It is brushed along the car, so it smears everything it mirrors from top to bottom: sky from above, the dark deck from below, and the lit shops of the street go by as soft
-// upright patches. A probe in the middle of the street knows none of that, it only gives one brown tone.
-void sideLight(inout Surf s, vec3 V, vec3 Ng, bool flute, float st, float pz, float py, float dist){
-  ZoneInfo zi = zoneAt(vWPos.z); bool inside = zi.indoorW > 0. && abs(vWPos.x) < zi.indoorW && vWPos.y < zi.indoorH; float y = vOPos.y, u = -vOPos.z, up = smoothstep(.95,3.35,y); vec3 F = mix(vec3(.04), s.albedo, s.metal);
-  // shadow lines: around the doors, under and over the windows, and where two sheets meet
-  float dd = min(min(abs(u-3.),abs(u-8.6)),abs(u-14.2)), ln = max(cov(dd,.682,.698,pz), max(cov(y,1.852,1.866,py), cov(y,2.905,2.917,py)*step(.70,dd))); ln = max(ln, covP(u-5.8,5.6,-.005,.005,pz)*step(2.93,y)*.8); s.albedo *= 1.-.72*ln; s.ao *= 1.-.5*ln;
-  s.albedo *= mix(.62,1.16,up)*(1.+.22*(st-.5));
-  if (inside) return;
-  vec3 sky = envDiff(normalize(vec3(Ng.x*.6,1.,-.25)), zi); s.emissive += F*sky*(flute ? .16 : mix(.05,.34,up*up))*s.ao*(1.-.7*ln);
-  if (zi.occH > 1. && dist < 120.) { vec3 R = reflect(-V, Ng); float k = (15.-vWPos.x*sign(R.x))/max(abs(R.x),.10), z = vWPos.z+R.z*k; float a = vnoise(vec2(z*.21,3.7)), b = vnoise(vec2(z*.083,sign(R.x)*9.1+1.3)); vec3 c = mix(vec3(1.,.70,.40), b > .5 ? vec3(1.,.30,.22) : vec3(.35,.80,.95), smoothstep(.60,.72,vnoise(vec2(z*.13,21.)))*.7);
-    s.emissive += F*c*smoothstep(.50,.80,a)*(.10+.30*b)*(1.-.45*up)*exp(-dist*.012)*s.ao*(1.-.7*ln)*(1.+.8*(st-.5)); }
-}
-// driver's cab seen through the windscreen (front face at z ~ 0)
-vec3 cabInterior(vec3 ro, vec3 rd, float seed, vec2 dx, vec2 dy, float dist){
-  vec3 lo = vec3(-1.4,1.2,-1.75), hi = vec3(1.4,3.3,0.); vec3 q = vec3(abs(rd.x)<1e-4?1e-4:rd.x, abs(rd.y)<1e-4?1e-4:rd.y, min(rd.z,-1e-3));
-  vec3 t3 = (mix(lo,hi,step(0.,q))-ro)/q; float t = min(t3.x,min(t3.y,t3.z)); vec3 h = ro+rd*t; vec3 c = vec3(.062,.058,.046);
-  if (t == t3.z) { c = mix(vec3(.040,.038,.030), vec3(.085,.078,.058), smoothstep(1.3,3.1,h.y)); float d = step(abs(h.x-.18),.34); c *= 1.-.35*d; c = mix(c, vec3(.26,.22,.14)*(.7+.6*smoothstep(2.35,2.85,h.y)), d*step(abs(h.x-.18),.2)*step(2.35,h.y)*step(h.y,2.85)); c = mix(c, vec3(.12,.10,.07)*(.4+hash12(floor(h.xy*vec2(9.,14.)))), step(.62,h.x)*step(h.x,1.22)*step(1.9,h.y)*step(h.y,2.7)*.8); }
-  else if (t == t3.y) c = rd.y > 0. ? vec3(.10,.095,.075)+vec3(.8,.7,.5)*step(length(h.xz-vec2(.5,-1.)),.12) : vec3(.02);
-  float ts = (-.62-ro.z)/q.z; vec3 hs = ro+rd*ts; vec2 k = vec2(1.)*(1.+ts/dist);
-  if (ts > 0. && ts < t) { vec2 p = vec2((hs.x+.86)/.94+.5, (hs.y-1.50)/1.282); if (p.x>0.&&p.x<1.&&p.y>0.&&p.y<1.) { vec4 d = atl(uDrv, p, vec2(dx.x/.94,dx.y/1.282)*k, vec2(dy.x/.94,dy.y/1.282)*k); c = mix(c, d.rgb*vec3(.34,.31,.24), d.a); } }
-  float tc = (-.28-ro.z)/q.z; vec3 hc = ro+rd*tc; if (tc < t && hc.y < 1.98+.03*step(hc.x,-.3)) { c = vec3(.035,.035,.036); c += vec3(.02,.5,.35)*step(abs(hc.x+.55),.12)*step(abs(hc.y-1.9),.04)*.6; c += vec3(.9,.3,.02)*step(.8,hash12(floor(hc.xy*28.)))*step(abs(hc.y-1.88),.05)*step(abs(hc.x+.9),.2)*.6; }
-  return c;
-}
+// row of paper lanterns under the eaves of each kind: distance between two of them, height, strength, |x|; and the colour of their light. boats_hull.js hangs the lanterns at the same places
+const vec4 LROW[6] = vec4[6](${'%ROW%'}); const vec3 LCOL[6] = vec3[6](${'%COL%'});
+vec3 lanternLight(int k, vec3 N, float rs){
+  vec4 L = LROW[k]; if (L.z <= 0.) return vec3(0.); vec3 o = vOPos; float sx = o.x < 0. ? -1. : 1., u = -o.z, f = (fract(u/L.x)-.5)*L.x; vec3 n = N*vec3(rs*sx,1.,rs), d = vec3(L.w-abs(o.x), L.y-o.y, f), e = vec3(d.xy, f-(f > 0. ? 1. : -1.)*L.x);
+  float a = dot(d,d), b = dot(e,e); float E = saturate(dot(n,d)/sqrt(a+.001)*.8+.2)/(a+.05)+saturate(dot(n,e)/sqrt(b+.001)*.8+.2)/(b+.05);   // the pair at bow and stern, beside the name boards
+  vec3 q = vec3(1.14-abs(o.x), 3.22-o.y, 0.); float z0 = u-.16, z1 = u-17.04; q.z = abs(z0) < abs(z1) ? z0 : z1; float c = dot(q,q); if (c < 9.) E += saturate(dot(n,q)/sqrt(c+.001)*.75+.25)/(c+.10)*1.5*(1.-c/9.);
+  return LCOL[k]*L.z*E*uLampB; }
 `;
-// The whole roof sheet in car space: x across, u along the car (0 = near end). Everything is box filtered with the pixel footprint pw, so one shader serves all distances.
-// type 0 single ribs, two fan wells | 1 rib pairs, long narrow grilles | 2 single ribs, wide grille | 3 rib pairs, small vents, hatch | 4 fine ribs, hatches | 5 enamelled, rib pairs, grille
+// ---- the running surface, in boat space: x across, u along the hull (0 = stern) -----------------------------------------------------------------------------------
 const ROOF = /* glsl */`
-#define SUN_GAIN 1.1
-void roofSurf(inout Surf s, int t, float seed, vec3 V, vec3 Ng, vec3 dpx, vec3 dpy, float dist){
-  float x = vOPos.x, u = -vOPos.z, a = abs(x), sx = x < 0. ? -1. : 1.; vec2 pw = max(vec2(abs(dpx.x)+abs(dpy.x), abs(dpx.z)+abs(dpy.z)), vec2(1e-4)); float py = max(abs(dpx.y)+abs(dpy.y), 1e-4);
-  bool pairs = t == 1 || t == 3 || t == 5; float sh = smoothstep(1.10, 1.16, a);                 // sh: on the rounded shoulder
-  // --- sheet: rolled stainless, brushed along the car, six panels per car that sit at very slightly different angles
-  vec2 q = vUv+vec2(seed*37., seed*91.); surfLib(s, 18, q, .5); float fade = exp(-dist*.022), pn = floor(u/2.867)+seed*50.; vec3 ph = hash32(vec2(pn, sx*.5+3.))-.5;
-  float st = vnoise(vec2(q.x*31., q.y*.28))*.55+vnoise(vec2(q.x*9., q.y*.16))*.45, cl = vnoise(q*vec2(1.3,.31)+3.)*.65+vnoise(q*vec2(3.1,.8)+17.)*.35; float dirt = smoothstep(.36,.86, st*.22+cl*.80);
-  vec2 k = q*vec2(1.55,.42); float w0 = vnoise(k+5.); vec2 wv = vec2(vnoise(k+vec2(5.3,5.))-w0, vnoise(k+vec2(5.,5.3))-w0);
-  vec3 N = normalize(mix(Ng,s.N,.22)+vec3(wv.x*.014+ph.x*.010, 0., wv.y*.010+ph.y*.008)*fade);
-  float gz = 1.-smoothstep(.12,.60,dot(V,Ng)); vec3 alb = mix(s.albedo, mix(vec3(.600,.590,.630), vec3(.695,.675,.690), gz), .88)*mix(1.10,.80,dirt)*(1.+.14*ph.z)*(1.+.16*(st-.5)); float metal = mix(.92,.78,dirt), rough = s.rough*.14+.082+.080*dirt, coat = 0.;
-  // the sheet bulges a little between two ribs and carries fine brush lines: what it mirrors, the sun above all, breaks into streaks along the car
-  float bay = pairs ? (a < .385 ? x/.77 : a < .82 ? (a-.6025)/.435*sx : 0.) : t == 4 ? fract(x/.16+.5)-.5 : fract(x/.26+.5)-.5; N = normalize(N+vec3((bay*.075+(st-.5)*.035*saturate(1.5-pw.x/.012))*saturate(1.6-pw.x/.09)*(1.-sh),0.,0.));
-  if (t == 5) { vec3 h = hash32(vec2(floor(seed*91.),7.)); vec3 c = h.x < .4 ? vec3(.058,.066,.080) : h.x < .7 ? vec3(.098,.092,.092) : vec3(.066,.060,.066); float wn = smoothstep(.55,.85,cl*.7+st*.35); c = mix(c, vec3(dot(c,vec3(.4)))+.03, .35*wn); alb = mix(c, alb, sh); metal *= sh; rough = mix(.30+.16*wn, rough, sh); coat = (1.-sh)*(.55-.35*wn); }
-  // shoulders: coarser brushing, warm run-off stains
-  float stain = smoothstep(.46,.78, vnoise(vec2(u*.42+seed*60., sx*5.))*.62+vnoise(vec2(u*2.6, sx*9.+seed*9.))*.38)*smoothstep(1.0,1.30,a); alb = mix(alb, alb*.66+vec3(.030,.028,.026), sh*.92); alb *= mix(vec3(1.), vec3(.72,.56,.44), stain*.8); rough += .10*sh+.10*stain; metal *= 1.-.25*stain;
-  float ao = 1., seam = 0.; vec3 add = vec3(0.);
-  // --- where the ribs are interrupted, and what sits there
-  float c0 = u < 8.6 ? 4.5 : 12.7, e = u-c0; vec2 gh = vec2(0.); float hole = 0.;
-  if (t == 0) hole = step(abs(e),1.17)*step(a,.80); else if (t == 1) gh = vec2(.225,1.18); else if (t == 2) { e = u-8.6; gh = vec2(.475,1.60); hole = step(abs(e),1.66)*step(a,.53); }
-  else if (t == 3) gh = vec2(.29,.52); else if (t == 5) { e = u-8.6; gh = vec2(.225,1.45); } float ae = abs(e);
-  // --- ribs: d = signed distance to the nearest one, w = half width
-  float w = .0078, d = 9.; if (t == 4) { d = (fract(x/.16)-.5)*.16; w = .0050; if (a > 1.05) d = 9.; } else if (!pairs) { d = (fract(x/.26)-.5)*.26; if (a > 1.05) d = 9.; } else { float p = a < .60 ? .385 : .82, o = a-p; d = (abs(o)-.033)*(o < 0. ? -1. : 1.)*sx; w = .0068; }
-  if (hole > .5) d = 9.; { float g = a-1.085; if (abs(g) < .03) { d = g*sx; w = .010; } } d = abs(u-8.6) > 8.79 ? 9. : d; float ad = abs(d);
-  // a rib = a narrow round crest in a folded groove. The groove is what one sees in the shade (a dark line in the mirror), the crest only where the sun meets it (a bright thread beside that line)
-  w *= .62; float rib = cov(ad,-w,w,pw.x), foot = cov(ad,w,w+.009,pw.x)+cov(ad,w+.009,w+.018,pw.x)*.45, near = 1.-smoothstep(.65,1.7,pw.x/(2.*w)); float tt = clamp(d/w,-1.,1.);
-  // --- transverse joints with a rolled lip and rivets
-  float su = mod(u+.001,2.867); if (hole < .5 && !(gh.x > 0. && a < gh.x+.04 && ae < gh.y+.04)) { seam = cov(su,0.,.0045,pw.y); float lip = cov(su,.0045,.020,pw.y)*(1.-rib); N = normalize(N+vec3(0.,0.,.22*lip*saturate(2.-pw.y/.02))); ao *= 1.-.55*seam;
-    vec2 bp = vec2((fract(x/.13+.5)-.5)*.13, su-.045); float bo = 1.-smoothstep(.0065-pw.x*.5, .0065+pw.x*.5, length(bp)); bo *= saturate(1.6-pw.x/.012)*step(a,1.05)*step(su,.08); N = normalize(N+vec3(bp.x,0.,bp.y)*70.*bo); alb *= 1.-.35*bo; }
-  // short expansion slots beside the pairs, hatch covers
-  if (pairs) { float o = cov(a,.322,.334,pw.x)*covP(u+seed*3.,5.733,1.0,1.30,pw.y)*step(gh.x+.05,.30); alb *= 1.-.94*o; ao *= 1.-.8*o; metal *= 1.-o; }
-  if (t == 3 || t == 4) { float c1 = t == 3 ? 8.6 : (u < 8.6 ? 4.4 : 12.8); vec2 h = vec2(a-.27, abs(u-c1)-.46)+.05; float sd = length(max(h,0.))+min(max(h.x,h.y),0.)-.05, wd = max(pw.x,pw.y*.7);
-    if (sd < .03) { float l = cov(sd,-.0055,.0045,wd), bv = cov(sd,-.026,-.0055,wd); vec2 g = h.x > h.y ? vec2(sx,0.) : vec2(0.,sign(c1-u)); if (sd < 0.) { rib = 0.; foot = 0.; near = 0.; } N = normalize(N+vec3(g.x,0.,g.y)*.35*bv*saturate(1.6-wd/.02)); ao *= 1.-.75*l; alb *= 1.-.8*l; metal *= 1.-.8*l; rough += .06*step(sd,0.);
-      float bo = 1.-smoothstep(.013-wd*.5,.013+wd*.5,length(vec2(a-.215,abs(u-c1)-.40))); alb *= 1.-.55*bo; ao *= 1.-.3*bo; } }
-  N = normalize(mix(N, normalize(vec3(tt*1.05, sqrt(1.02-tt*tt*.96), 0.)+Ng*vec3(1.,0.,0.)*sh), rib*near)); foot = min(foot,1.);
-  ZoneInfo zi = zoneAt(vWPos.z); bool inside = zi.indoorW > 0. && abs(vWPos.x) < zi.indoorW && vWPos.y < zi.indoorH;
-  float lit = rib+foot > .004 && !inside && t != 5 ? shadow1(vWPos+vec3(0.,.06,0.)) : 0.;
-  rough = mix(rough, .27, rib*.85); if (t != 5) metal = mix(metal, mix(.75,.42,lit), rib); alb = mix(alb, mix(alb*.52, vec3(.84,.80,.75), lit), rib*(t == 5 ? .2 : .92)); alb *= 1.-.74*foot; ao *= 1.-.55*foot; metal *= 1.-.4*foot;
-  if (rib*(1.-near)*lit > .004) {       // ribs thinner than a pixel: average sun glint of a round bar along the car. No bar is straight: the thread swells and breaks off, another way on every rib
-    float br = vnoise(vec2(u*.62+seed*31., floor(x/.13+.5)*7.3))*.6+vnoise(vec2(u*2.3+seed*17., floor(x/.13+.5)*5.1))*.4; br = .25+1.25*smoothstep(.30,.72,br+ph.x*.18);
-    vec3 H = normalize(uSunDir+V); float hl = length(H.xy), nl = saturate(dot(H.xy/hl, uSunDir.xy)); add += uSunColor*lit*br*nl*D_GGX(hl,.11)*.0115/max(dot(V,Ng),.18)*rib*(1.-near)*vec3(.50,.44,.36); }
-  // fine pressed lines low on the shoulder
-  if (a > 1.2) { float yy = vOPos.y, f = covP(yy-3.440,.022,0.,.008,py)*step(3.440,yy)*step(yy,3.506), h = covP(yy-3.440,.022,.008,.016,py)*step(3.440,yy)*step(yy,3.506); alb *= 1.-.55*f; ao *= 1.-.4*f; N = normalize(N+vec3(0.,.45*h*saturate(1.8-py/.012),0.)); float r = cov(yy,3.396,3.408,py); alb *= 1.-.85*r; ao *= 1.-.7*r; metal *= 1.-r; }
-  // --- slatted grille: bars along the car over a deep well
-  if (gh.x > 0. && a < gh.x+.05 && ae < gh.y+.05) {
-    float fr = max(a-gh.x, ae-gh.y), wd = a-gh.x > ae-gh.y ? pw.x : pw.y, in_ = cov(fr,-9.,0.,wd), rim = cov(fr,0.,.022,wd), out_ = cov(fr,.022,.032,wd);
-    float P = t == 2 ? .038 : .0281, res = 1.-smoothstep(.45,1.2,pw.x/P), f = fract(x/P), bar = covP(x,P,P*.32,P*.68,pw.x), cr = covP(e,t == 2 ? .20 : .59,-.008,.008,pw.y)*.55; float m = max(bar,cr);
-    vec3 rd = -V; float dx = rd.x/max(-rd.y,.08), side = covP(x+dx*.016,P,P*.32,P*.68,pw.x); vec3 well = vec3(.0045,.005,.006)+vec3(.075,.078,.085)*side*.55*(1.-bar); float edge = smoothstep(0.,.05,-fr);
-    vec3 ga = mix(well, vec3(.13,.135,.145)*(.35+.65*edge), m); alb = mix(alb, ga, in_); metal = mix(metal, .45*m, in_); rough = mix(rough, mix(.90,.55,m), in_); ao = mix(ao, mix(.22,1.,m)*(.4+.6*edge), in_); coat *= 1.-in_; add *= 1.-in_;
-    N = normalize(mix(N, normalize(vec3((f-.5)*2.2*res,1.,0.)), in_*m)); vec2 g = a-gh.x > ae-gh.y ? vec2(sx,0.) : vec2(0.,sign(-e)); alb = mix(alb, vec3(.40,.41,.43), rim); rough = mix(rough,.26,rim); N = normalize(N+vec3(g.x,0.,g.y)*(smoothstep(.011,.022,fr)-smoothstep(.011,.0,fr))*.8*rim*saturate(1.5-wd/.015)); alb *= 1.-.75*out_; ao *= 1.-.6*out_;
+struct Plank { vec3 h; vec2 f, sz; float seam, near; };          // random numbers, place inside (m; x along the grain), size, coverage of the dark joint
+Plank planks(vec2 p, float w, float l, float sd, vec2 pw){ Plank k; float r = floor(p.y/w), o = hash11(r*3.17+sd*61.)*l; float j = floor((p.x+o)/l); k.sz = vec2(l,w); k.f = vec2(p.x+o-j*l, p.y-r*w); k.h = hash32(vec2(r+sd*97.,j*7.3+3.1));
+  k.seam = saturate(covP(p.y,w,-.0042,.0042,pw.y)+cov(k.f.x,-.003,.004,pw.x)+cov(k.f.x-l,-.004,.003,pw.x)); k.near = saturate(1.5-pw.y/.03); return k; }
+float dots(vec2 d, float r, float w){ return 1.-smoothstep(r-w*.5, r+w*.5, length(d)); }
+void roofSurf(inout Surf s, int t, float seed, vec3 V, vec3 Ng, vec3 dpx, vec3 dpy, float dist, vec4 se, float rs){
+  float x = vOPos.x, u = -vOPos.z, a = abs(x); vec2 pw = max(vec2(abs(dpx.x)+abs(dpy.x), abs(dpx.z)+abs(dpy.z)), vec2(1e-4)); float pm = max(pw.x,pw.y*.6);
+  float feet = exp(-sq(x/.62))*(.6+.4*vnoise(vec2(x*2.+seed*9.,u*.35))), cl = vnoise(vec2(x*.9+seed*31.,u*.45))*.6+vnoise(vec2(x*2.7,u*1.3+seed*17.))*.4, edge = smoothstep(1.05,1.46,a), wet = smoothstep(.60,.74,cl)*(1.-feet);
+  vec3 alb; float rough, metal = 0., coat = 0., ao = 1., ns = .55; vec3 N = Ng;
+  if (t == 0 || t == 4 || t == 5) {                    // planks: 0 oiled red cedar lengthwise, 4 tarred boards and 5 pale cypress across
+    bool lng = t == 0; Plank k; if (lng) k = planks(vec2(u,x+1.525), .1907, 4.3, seed, pw.yx); else k = planks(vec2(x+1.6+.9*hash11(floor(u/.2389)+seed*7.),u), .2389, 5.2, seed, pw.xy);
+    vec2 g = vec2(k.f.x+k.h.x*13., k.f.y+k.h.y*5.); surfLib(s, 3, g, .8); N = normalize(mix(Ng, s.N, saturate(1.3-dist*.03))); float lum = saturate(luma(s.albedo)*3.2);
+    vec3 c0 = t == 0 ? mix(vec3(.175,.070,.028), vec3(.33,.165,.075), k.h.z) : t == 4 ? mix(vec3(.018,.016,.015), vec3(.050,.043,.037), k.h.z*k.h.z) : mix(vec3(.38,.25,.14), vec3(.52,.38,.23), k.h.z);
+    vec3 grey = t == 4 ? vec3(.12,.112,.105) : vec3(.36,.32,.275); alb = c0*mix(.62,1.32,lum)*(.86+.28*k.h.x); alb = mix(alb, grey*mix(.7,1.2,lum), (t == 0 ? .06 : .12)+.30*feet*(t == 4 ? .8 : t == 0 ? .35 : .6)+(t == 0 ? .12 : .20)*smoothstep(.4,.7,cl)); alb *= 1.-.30*edge*(1.-.5*cl);
+    rough = s.rough*.45+(t == 4 ? .26 : .30)+.14*cl-.10*feet; float cup = (k.f.y/k.sz.y-.5); vec3 cv = lng ? vec3(cup,0.,0.) : vec3(0.,0.,cup); N = normalize(N+cv*.16*k.near+vec3(k.h.x-.5,0.,k.h.y-.5)*.022*saturate(1.6-dist*.02));
+    vec2 q = vec2(min(k.f.x,k.sz.x-k.f.x)-.055, abs(k.f.y-k.sz.y*.5)-k.sz.y*.27); float nl = dots(q,.0062,pm)*saturate(1.6-pm/.010); alb = mix(alb, t == 4 ? vec3(.05,.03,.02) : vec3(.045,.028,.018), nl*.85);
+    if (!lng) { vec2 q2 = vec2(abs(a-.62)-.02, abs(k.f.y-k.sz.y*.5)-.05); float n2 = dots(q2,.0062,pm)*saturate(1.6-pm/.010); alb *= 1.-.7*n2; }
+    alb *= 1.-.88*k.seam; ao *= 1.-.65*k.seam; rough = mix(rough,.85,k.seam); alb *= mix(vec3(1.), vec3(.55,.52,.50), wet*.5); rough -= .16*wet;
+  } else if (t == 1) {                                 // ajiro: mats woven from split bamboo in a two-over-two twill, 1.5 x .9 m, bound with dark cloth, held down by bamboo battens (geometry)
+    vec2 m = vec2(x+1.525, u), c = vec2(1.525,.90), i = floor(m/c), f = m-i*c; vec3 h = hash32(i+seed*50.); const float W = .047; vec2 g = m/W, j = floor(g), fr = g-j; bool warp = mod(j.x+j.y,4.) < 1.5; float ac = warp ? fr.x : fr.y, al = warp ? fr.y : fr.x, id_ = warp ? j.x : j.y+371.; float nr = saturate(1.7-pm/(W*.42));
+    float e2 = warp ? mod(j.x+j.y,4.) : mod(j.x+j.y-2.,4.), lng = (warp ? (e2 < .5 ? al : al+1.) : (e2 < .5 ? al : al+1.))*.5; float gapS = smoothstep(.0,.10,ac)*smoothstep(1.,.90,ac), dive = smoothstep(.0,.16,lng)*smoothstep(1.,.84,lng); surfLib(s, 29, vec2(warp ? m.y : m.x, ac*.05+hash11(id_)*3.), .5); float lum = saturate(luma(s.albedo)*1.9);
+    vec3 c0 = mix(vec3(.43,.305,.150), vec3(.585,.455,.265), h.z); alb = c0*(.72+.5*mix(.5,hash11(id_*1.7+seed*9.),max(nr,.35)))*mix(.75,1.15,lum); alb *= mix(vec3(1.), vec3(1.10,1.04,.92), warp ? nr : 0.); alb *= mix(1.,mix(.32,1.,gapS)*mix(.55,1.,dive),nr); ao *= mix(.92,mix(.6,1.,gapS*dive),nr);
+    N = normalize(Ng+((warp ? vec3(1.,0.,0.) : vec3(0.,0.,-1.))*(ac-.5)*.55+(warp ? vec3(0.,0.,-1.) : vec3(1.,0.,0.))*(lng-.5)*.34)*nr); alb = mix(alb, vec3(.30,.25,.17)*(.8+.4*lum), .30*smoothstep(.4,.8,cl)+.12*feet); rough = .46+.14*cl-.08*feet;
+    float bd = max(1.-cov(f.x,.028,c.x-.028,pw.x), 1.-cov(f.y,.020,c.y-.020,pw.y)), gp = max(1.-cov(f.x,.005,c.x-.005,pw.x), 1.-cov(f.y,.005,c.y-.005,pw.y)); alb = mix(alb, vec3(.040,.055,.085)*(.8+.4*h.y), bd*.9); rough = mix(rough,.9,bd); N = normalize(mix(N,Ng,bd)); alb *= 1.-.8*gp; ao *= 1.-.6*gp;
+  } else if (t == 2) {                                 // sheet copper, laid like bricks: brown where feet polish it, green along the joints and where water stands
+    vec2 c = vec2(.61,.86); float r = floor(u/c.y); vec2 m = vec2(x+1.525+.305*mod(r,2.), u); vec2 i = floor(m/c), f = m-i*c; vec3 h = hash32(i+seed*50.); surfLib(s, 22, m+h.xy*2., .7); N = normalize(mix(Ng,s.N,.35*saturate(1.2-dist*.03))+vec3(h.x-.5,0.,h.y-.5)*.035*saturate(1.5-dist*.015));
+    float n = vnoise(m*3.1+seed*20.)*.55+vnoise(m*11.)*.30+vnoise(m*31.)*.15, d = min(min(f.x,c.x-f.x),min(f.y,c.y-f.y)); float gr = smoothstep(.40,.66,n*.72+.30*exp(-d*22.)+.30*cl+.12*h.z-.40*feet+.12*edge);
+    vec3 cu = mix(vec3(.30,.135,.065), vec3(.46,.235,.125), h.z)*(.75+.5*n); cu = mix(cu, vec3(.62,.36,.20), feet*.45); alb = mix(cu, mix(vec3(.115,.265,.215),vec3(.22,.42,.35),n), gr*.82); metal = mix(.92,.12,gr); rough = mix(.34-.08*feet+.12*n, .72, gr); ns = .4;
+    float fd = max(1.-cov(f.x,.004,c.x-.004,pw.x), 1.-cov(f.y,.004,c.y-.004,pw.y)), lip = max(cov(f.x,.004,.022,pw.x), cov(f.y,.004,.022,pw.y)); N = normalize(N+vec3(cov(f.x,.004,.022,pw.x),0.,-cov(f.y,.004,.022,pw.y))*.5*saturate(1.5-pm/.02)); alb *= 1.-.65*fd; ao *= 1.-.6*fd; metal *= 1.-.5*fd; alb *= 1.+.2*lip*(1.-gr);
+  } else {                                             // 3: black lacquer over broad boards, vermilion border between two gold lines. Feet have worn it to the red ground coat
+    Plank k = planks(vec2(u,x+1.525), .3813, 8.6, seed, pw.yx); surfLib(s, 19, vec2(x,u)+k.h.xy*3., .6); N = normalize(mix(Ng,s.N,.5*saturate(1.2-dist*.03))+vec3((k.f.y/k.sz.y-.5)*.045*k.near+(k.h.x-.5)*.010,0.,(k.h.y-.5)*.008));
+    float w = vnoise(vec2(x*7.+seed*9.,u*1.1))*.5+vnoise(vec2(x*23.,u*3.7))*.5; float wear = smoothstep(.55,.80,w*.55+feet*.50), dust = smoothstep(.35,.8,cl); alb = mix(vec3(.0065,.0055,.0055), vec3(.115,.018,.009), wear*.75); alb = mix(alb, vec3(.16,.14,.12), .10*dust+.05); rough = .20+.16*dust+.22*wear; coat = .85*(1.-.8*wear);
+    float bd = cov(a,1.18,1.40,pw.x); alb = mix(alb, vec3(.40,.030,.012)*(.8+.4*w), bd); float gl = cov(a,1.160,1.180,pw.x)+cov(a,1.400,1.420,pw.x); { float mz = mod(u,2.15)-1.075; gl += cov(length(vec2(a-1.29,mz)),.050,.066,pm)+cov(max(abs(a-1.29),abs(mz)),-1.,.020,pm); }              // gold: two lines and a coin with a square hole every 2.15 m
+    gl = min(gl,1.)*(1.-.5*smoothstep(.5,.75,w)); alb = mix(alb, vec3(.86,.56,.19), gl); metal = gl; rough = mix(rough,.30,gl); coat *= 1.-gl; alb *= 1.-.6*k.seam; ao *= 1.-.4*k.seam; ns = .8;
   }
-  // --- pair of fan wells in a flat panel: slim steel ring, dark shallow well, turning blades under guard bars that run along the car
-  if (t == 0 && a < .82 && ae < 1.22) {
-    float bx = max(a-.80, ae-1.17), wb = a-.80 > ae-1.17 ? pw.x : pw.y, ln = cov(bx,-.006,.004,wb); alb *= 1.-.7*ln; ao *= 1.-.5*ln; float sl = covP(x,.036,0.,.018,pw.x)*cov(ae,1.075,1.125,pw.y)*step(a,.74); alb *= 1.-.85*sl; ao *= 1.-.6*sl; metal *= 1.-.8*sl;
-    float se = e < 0. ? -1. : 1.; vec2 p = vec2(x, e-se*.53); float r = length(p), wr = max(pw.x,pw.y*.75), in_ = 1.-smoothstep(.405-wr*.5,.405+wr*.5,r);
-    if (r < .50) { vec2 rd = vec2(-V.x, V.z)/max(V.y,.14); vec2 b = p+rd*.045; float rb = length(b), an = atan(b.y,b.x)*se+uTime*1.6+seed*20.; float f = fract((an+rb*1.3)*.7957747), bl = smoothstep(0.,.06+wr,f)*(1.-smoothstep(.60,.68+wr,f)), hub = 1.-smoothstep(.095,.095+wr,rb);
-      vec3 deep = mix(vec3(.006,.007,.008), vec3(.105,.11,.125)*(.25+1.15*f*f), bl*smoothstep(.40,.30,rb)); deep = mix(deep, vec3(.20,.205,.22)*(1.25-rb*7.), hub); float wall = smoothstep(.385,.41,rb); deep = mix(deep, vec3(.10,.10,.11)*(.35+1.1*saturate(dot(b/max(rb,.01),vec2(.35,.9)))), wall); deep *= mix(1.,.6,smoothstep(.20,.40,rb)*(1.-wall));
-      float gd = max(covP(p.x,.066,-.0040,.0040,pw.x), cov(abs(r-.21),-9.,.0035,wr)*.8); vec3 fa = mix(deep, vec3(.20,.205,.22), gd);
-      alb = mix(alb, fa, in_); metal = mix(metal, .85*gd, in_); rough = mix(rough, mix(.75,.42,gd), in_); ao = mix(ao, mix(.45,1.,gd), in_); add *= 1.-in_; coat *= 1.-in_; vec3 Nb = normalize(vec3(.22*bl*(1.-gd)*sin(an),1.,.22*bl*(1.-gd)*cos(an))); N = normalize(mix(N, Nb, in_));
-      float rg = cov(r,.405,.440,wr), ro = cov(r,.440,.456,wr); vec2 g = p/max(r,.01); alb = mix(alb, vec3(.46,.47,.49), rg); metal = mix(metal,.9,rg); rough = mix(rough,.26,rg); ao = mix(ao,1.,rg); N = normalize(mix(N, normalize(vec3(g.x,0.,-g.y)*((r-.4225)/.0175)*.55*saturate(1.5-wr/.022)+vec3(0.,1.,0.)), rg)); alb *= 1.-.75*ro; ao *= 1.-.65*ro; }
-  }
-  // soot and shade right beside the hoops
-  float en = min(u+.25, 17.45-u); ao *= mix(.45,1.,smoothstep(0.,.05,en)); alb *= mix(.80,1.,smoothstep(.0,.35,en));
-  s.albedo = alb*vCol.rgb; s.metal = metal; s.rough = clamp(rough+(vMat.z-128.)/128.,.06,1.); s.N = N; s.ao = ao*vCol.a; s.coat = coat;
-  // The low sun: shade() gives it a GGX lobe whose tail turns half a roof white. Take that lobe out and put in the one of brushed sheet: narrow across the car, long along it, never brighter than the disk in a dull mirror
-  { vec3 dx = dFdx(N), dy = dFdy(N); float nl = dot(N,uSunDir), near2 = 1.-smoothstep(190.,235.,dist); if (nl > 0. && near2 > 0. && !inside) {
-    float a1 = max(s.rough*s.rough,.003), nv = max(dot(N,V),1e-3); a1 = sqrt(a1*a1+min(.35*(dot(dx,dx)+dot(dy,dy)),.16)); vec3 H = normalize(uSunDir+V), F = F_Sch(mix(vec3(s.f0),s.albedo,s.metal), saturate(dot(V,H)))*(1.-(.04+.96*pow(1.-nv,5.))*coat);
-    float g0 = D_GGX(saturate(dot(N,H)),max(a1,.012))*V_Smith(nv,nl,a1)*nl; if (g0 > .01) {
-      vec2 th = H.xz/max(H.y,.05)-N.xz/max(N.y,.05), sg = vec2(.030,.095)+min(length(dx)+length(dy),.12)*.5; float g1 = SUN_GAIN*exp(-sq(th.x/sg.x)-sq(th.y/sg.y))*(.45+1.1*st)+.012*exp(-dot(th,th)*30.);
-      add += (g1-g0)*F*uSunColor*sunShadow(vWPos, dot(Ng,uSunDir) < 0. ? -Ng : Ng, gl_FragCoord.xy)*near2; } } }
-  s.emissive = add;
+  float en = min(u, 17.2-u); ao *= mix(.6,1.,smoothstep(0.,.05,en))*mix(1.,.62,smoothstep(1.36,1.46,a)); alb *= mix(.72,1.,smoothstep(0.,.30,en));                       // shade beside the rim, dirt at both ends
+  s.albedo = alb*vCol.rgb; s.metal = metal; s.rough = clamp(rough,.07,1.); s.N = N; s.ao = ao*vCol.a; s.coat = coat; s.emissive = vec3(0.); s.specOcc = ns+.45*(1.-ns);
+  litter(s, se, vec2(x*rs,u*rs+seed*40.), 1., .30+.9*edge-.42*feet+.3*exp(-en*1.6), pm, dist);
 }
 `;
 const SURF = (inst) => /* glsl */`
-  int id = int(vMat.x+.5); float em = vMat.y/255.; em = em*em*60.;
-  ${inst ? 'vec4 I = vInst; int roofT = int(I.x*.125+.01); I.x -= 8.*float(roofT); I.y = mod(I.y+.01,4.)-.01;' : 'vec4 I = vec4(0.,0.,vSeed,981.); int roofT = 0;'}
-  vec3 dpx = dFdx(vOPos), dpy = dFdy(vOPos); vec2 fuv = fwidth(vUv); float dist = length(cameraPosition-vWPos);
+  int id = int(vMat.x+.5); float em = vMat.y/255.; em = em*em*60.; vec4 I = ${inst ? 'vInst' : 'vec4(0.,0.,vSeed,981000.)'}; int name = int(I.x*.125+.01), kind = int(I.x+.5)-8*name; float rs = mod(I.y+.1,2.) > 1. ? -1. : 1.;
+  vec3 dpx = dFdx(vOPos), dpy = dFdy(vOPos); vec2 ux = dFdx(vUv), uy = dFdy(vUv); float dist = length(cameraPosition-vWPos); vec4 se = season(); bool solid = false;
   if (id < 40) {
-    surfLib(s, id, vUv, 1.); s.albedo *= vCol.rgb; s.rough = clamp(s.rough+(vMat.z-128.)/128., .04, 1.); s.emissive = vCol.rgb*em;
-  } else if (id < 60) specialSurf(s, id, V, Ng, em);
-  else if (id == ${TS.ROOF}) roofSurf(s, roofT, I.z, V, Ng, dpx, dpy, dist);
-  else if (id == ${TS.STEEL} || id == ${TS.FLUTE}) {   // weathered stainless: brushed along the car, long streaks, dull patches, slight oil-canning
-    vec2 q = (vUv+vec2(I.z*37., I.z*91.)).yx+vec2(0.,vSeed*40.); surfLib(s, 20, q, .5); float fade = exp(-dist*.022);
-    float st = vnoise(vec2(q.x*31., q.y*.28))*.55+vnoise(vec2(q.x*9., q.y*.16))*.45, cl = vnoise(q*vec2(1.3,.31)+3.)*.65+vnoise(q*vec2(3.1,.8)+17.)*.35, dirt = smoothstep(.34,.84, st*.20+cl*.82);
-    vec2 k = q*vec2(1.55,.42); float w0 = vnoise(k+5.); vec2 w = vec2(vnoise(k+vec2(5.3,5.))-w0, vnoise(k+vec2(5.,5.3))-w0); s.N = normalize(mix(Ng,s.N,.6)+vec3(0., w.x*.04, w.y*.04)*fade);
-    s.albedo = mix(s.albedo, vec3(.50,.51,.53), .62)*vCol.rgb*mix(1.12,.93,dirt); s.metal = mix(.84,.70,dirt); s.rough = clamp(s.rough*.2+.24+.075*dirt+(vMat.z-128.)/128., .06, 1.); s.emissive = vec3(0.);
-    if (id == ${TS.FLUTE}) { float P = .098, py = max(abs(dpx.y)+abs(dpy.y),1e-4), f = fract((vOPos.y-1.0)/P), t = clamp((f-.58)/.40,-1.,1.), g = covP(vOPos.y-1.0,P,0.,P*.19,py), r = 1.-smoothstep(.35,1.1,py/P); s.N = normalize(s.N+vec3(0.,(t+.10)*.95*(1.-g)*r,0.)); s.albedo = mix(s.albedo*mix(.80,1.50,smoothstep(-.4,.7,t)), s.albedo*.08, g)*(1.-.10*(1.-r)); s.metal *= .82; s.ao *= mix(1.,.3,g); s.metal *= 1.-.6*g; }
-    if (abs(Ng.x) > .5) sideLight(s, V, Ng, id == ${TS.FLUTE}, st, max(abs(dpx.z)+abs(dpy.z),1e-4), max(abs(dpx.y)+abs(dpy.y),1e-4), dist);
-  } else if (id == ${TS.PAINT}) {              // satin enamel, washed but not new
-    vec2 q = vUv+I.z*53.+vSeed*17.; float n = fbm(q*vec2(2.1,1.1)), st = vnoise(vec2(q.x*22.,q.y*1.3)); float d = smoothstep(.45,.8,n*.7+st*.35);
-    s.albedo = vCol.rgb*mix(1.05,.78,d)+vec3(.012,.010,.007)*d; s.rough = clamp(.40+.18*d+(vMat.z-128.)/128.,.08,1.); s.coat = .35*(1.-d); s.emissive = vCol.rgb*em;
-  } else if (id == ${TS.STRIPE}) { s.albedo = LINE_C[int(I.x+.5)]*vCol.rgb; s.rough = .38; s.coat = .5; s.emissive = s.albedo*em;
-  } else if (id == ${TS.LED}) {
-    vec4 t = atl(uLed[int(I.x+.5)], vUv, dFdx(vUv), dFdy(vUv)); s.albedo = vec3(.01); s.rough = .12; s.emissive = t.rgb*vec3(1.,.92,.75)*em*(I.y>1.5?.55:1.);
-  } else if (id == ${TS.BULLET}) {
-    vec2 p = vUv*2.-1.; float r = length(p); float a = smoothstep(1.,1.-fwidth(r)*1.5,r); vec2 d = vec2(1./6.,1.);
-    vec4 t = atl(uBul, vec2((floor(I.x+.5)+clamp(vUv.x,.01,.99))/6., vUv.y), dFdx(vUv)*d, dFdy(vUv)*d); s.albedo = mix(vec3(.012), t.rgb*.5, a); s.rough = .2; s.emissive = t.rgb*em*a*(I.y>1.5?.6:1.);
-  } else if (id == ${TS.LAMP}) {               // vCol.r: 1 = white head lamp, 0 = red marker
-    bool head = I.y > .5 && I.y < 1.5; float r = length(vUv*2.-1.); float core = smoothstep(1.,.25,r); vec3 col = vCol.r > .5 ? (head ? vec3(1.,.93,.80)*44.*core : vec3(.55,.53,.47)*.10) : (head ? vec3(.05,.004,.003) : vec3(1.,.035,.025)*(I.y>1.5?10.:20.)*core);
-    s.albedo = vCol.r > .5 ? vec3(.34) : vec3(.30,.02,.015); s.rough = .12; s.coat = 1.; s.emissive = col*(viewMatrix[1][1] < 0. ? .35 : 1.);
-  } else if (id == ${TS.WINDOW}) {
-    vec3 c = carInterior(vOPos, -V, I.z, vec2(dpx.z,dpx.y), vec2(dpy.z,dpy.y), dist); s.albedo = vec3(.010); s.rough = .05; s.f0 = .055; s.specOcc = .42; s.emissive = c*vCol.rgb*em*vec3(1.,.95,.86);
-    s.N = normalize(Ng+vec3(0.,(hash12(vec2(floor(vOPos.z*.34),I.z*99.))-.5)*.02,(hash12(vec2(floor(vOPos.z*.34)+7.,I.z*77.))-.5)*.02));
-  } else if (id == ${TS.CAB_GLASS}) {
-    vec3 c = cabInterior(vOPos, -V, I.z, dpx.xy, dpy.xy, dist); s.albedo = vec3(.015,.015,.013); s.rough = .06; s.f0 = .05; s.emissive = c*em; s.specOcc = .55;
-  } else if (id == ${TS.VENT}) {               // louvre grille with bars along the car, uv metres
-    vec3 rd = -V; vec2 p = vUv; vec2 o = rd.xz/max(-rd.y,.12); float w = clamp(fuv.x/.05*1.3,0.,1.); float f = abs(fract(p.x/.05)-.5)*2.; float bar = mix(smoothstep(.5-w,.5+w,f), .45, smoothstep(.7,1.8,w));
-    float x2 = p.x+o.x*.03; float side = smoothstep(.45,.55,abs(fract(x2/.05)-.5)*2.); float cr = 1.-smoothstep(.006,.006+fuv.y,abs(fract(p.y/.42)-.5)*.42);
-    float m = max(bar, cr*.8); s.albedo = mix(vec3(.016)+vec3(.05)*side, vec3(.34,.34,.355)*vCol.rgb, m); s.metal = .75*m; s.rough = mix(.85,.36,m); s.ao *= mix(.22,1.,m); s.N = normalize(vec3((fract(p.x/.05)-.5)*1.6*bar*(1.-w),1.,0.));
-  } else if (id == ${TS.HAZARD}) {             // black / yellow diagonal tape, uv metres
-    float per = .30; float a = (vUv.x+vUv.y)/per; float w = max(fwidth(a),1e-4); float t = abs(fract(a)-.5)*2.; float y = mix(smoothstep(.5-w,.5+w,t), .5, smoothstep(.6,1.4,w));
-    float n = fbm(vUv*9.+vSeed*50.), n2 = fbm(vUv*34.+7.); float chip = smoothstep(.62,.66,n*.6+n2*.42);
-    vec3 yel = vec3(.86,.50,.018)*(.82+.3*n), blk = vec3(.016,.016,.018)*(1.+n2); s.albedo = mix(mix(blk,yel,y), vec3(.10,.085,.07), chip*.8)*mix(1.,.72,smoothstep(.5,.8,n)); s.albedo *= vCol.rgb; s.rough = .46+.25*n2; s.emissive = yel*y*em;
-  } else if (id == ${TS.PLATE}) {
-    float d = floor(vUv.x*4.); float num = floor(I.w+.5); float dg = floor(mod(num/pow(10.,3.-d)+.0001,10.)); vec2 k = vec2(.4,1.);
-    s.albedo = atl(uDig, vec2((dg+clamp(fract(vUv.x*4.),.04,.96))/10., vUv.y), dFdx(vUv)*k, dFdy(vUv)*k).rgb*vCol.rgb; s.rough = .5; s.emissive = s.albedo*em;
+    surfLib(s, id, vUv, 1.); s.albedo *= vCol.rgb*(id == 3 ? (vMat.w > 239.5 ? 2.6 : 1.55) : id == 2 ? 1.25 : 1.);      // boats are oiled every spring: their timber is younger than that of the houses. seed 240: pale new paulownia (chests)
+     s.rough = clamp(s.rough+(vMat.z-128.)/128., .04, 1.); s.emissive = vCol.rgb*em; solid = true;
+  } else if (id < 60) { specialSurf(s, id, V, Ng, id == 40 || id == 48 ? em*${inst ? '(.7+.6*hash11(I.z*77.))' : '1.'} : em);
+  } else if (id < ${TS.NAME}) roofSurf(s, id-${TS.ROOF}, I.z, V, Ng, dpx, dpy, dist, se, rs);
+  else if (id == ${TS.NAME}) {                 // name board, uv 0..1. vCol.r: 1 = plain wood with black ink, 0 = black lacquer with gold letters
+    vec2 q = vec2((float(name%2)+clamp(vUv.x,.004,.996))*.5, 1.-(float(name/2)+1.-clamp(vUv.y,.01,.99))/5.), k = vec2(.5,.2); float m = smoothstep(.25,.65,atl(uNames,q,ux*k,uy*k).r), pl = step(.5,vCol.r); surfLib(s, 3, vUv*vec2(2.,.4)+I.z*9., .7);
+    vec3 wd = mix(vec3(.0085), s.albedo*1.35+vec3(.10,.065,.03), pl), ink = mix(vec3(.86,.56,.19), vec3(.012,.011,.010), pl); s.albedo = mix(wd, ink, m); s.metal = m*(1.-pl); s.rough = mix(mix(.16,s.rough,pl), mix(.32,.5,pl), m); s.coat = (1.-pl)*(1.-m)*.8; s.emissive = s.albedo*em*uLampB; solid = true;
+  } else if (id == ${TS.PLATE}) {              // brass plate: 第 + six figures + 塊, uv 0..1
+    float c = floor(vUv.x*8.), n = floor(I.w+.5), d = c < .5 ? 10. : c > 6.5 ? 11. : floor(mod(n/pow(10.,6.-c)+.0004,10.)); vec2 k = vec2(8./12.,1.); float m = smoothstep(.3,.7,atl(uDigT, vec2((d+clamp(fract(vUv.x*8.),.03,.97))/12., vUv.y), ux*k, uy*k).r);
+    surfLib(s, 24, vUv*vec2(.6,.1), .6); s.albedo = mix(vec3(.72,.48,.19), vec3(.045,.028,.014), m)*vCol.rgb; s.metal = 1.-m*.7; s.rough = mix(.30,.75,m); s.ao *= 1.-.4*m; s.emissive = s.albedo*em*uLampB; solid = true;
+  } else if (id == ${TS.LANT}) {               // paper lantern of the library with a character on it: uv.x 0..1 round, seed = field of bt-ink
+    specialSurf(s, 51, V, Ng, em); float f = floor(vMat.w+.5); vec2 q = vec2((vUv.x-.25)*3.4, (vUv.y-.5)*1.5+.5); if (q.x < 0. || q.x > 1.) q.x = (vUv.x-.75)*3.4; vec2 k = vec2(3.4*.25,1.5*.5); float in_ = step(0.,q.x)*step(q.x,1.)*step(0.,q.y)*step(q.y,1.);
+    float m = atl(uInk, vec2((mod(f,4.)+clamp(q.x,.02,.98))*.25, 1.-(floor(f*.25)+1.-clamp(q.y,.02,.98))*.5), ux*k, uy*k).r*in_*step(f,7.5); s.albedo *= 1.-.9*m; s.emissive *= 1.-.86*m;
+  } else if (id == ${TS.INK} || id == ${TS.CLOTH}) {      // dyed cloth: INK carries a white motif (seed = field of bt-ink; seed 8: uv is a place in the atlas itself), CLOTH stripes along u (vCol / white, .34 m). uv metres, INK 0..1
+    bool st = id == ${TS.CLOTH}; vec2 q = st ? vUv : vMat.w > 7.5 ? vOPos.xy : vUv*vec2(.9,.5); surfLib(s, 27, q, 1.); float weave = saturate(luma(s.albedo)*1.4+.3); float m; if (st) m = covP(vUv.x,.68,.0,.34,max(abs(ux.x)+abs(uy.x),1e-4)); else if (vMat.w > 7.5) m = textureGrad(uSignTex, vUv, ux, uy).r; else { float f = floor(vMat.w+.5); m = atl(uInk, vec2((mod(f,4.)+clamp(vUv.x,.01,.99))*.25, 1.-(floor(f*.25)+1.-clamp(vUv.y,.01,.99))*.5), ux*vec2(.25,.5), uy*vec2(.25,.5)).r; }
+    s.albedo = mix(vCol.rgb, vec3(.74,.71,.65), m)*weave; s.rough = .9; s.metal = 0.; s.sheen = .3; s.trans = .35; s.transCol = s.albedo; s.emissive = s.albedo*em*uLampB; solid = true;
+  } else if (id == ${TS.EMBER}) {              // glowing charcoal
+    vec2 q = vOPos.xz*vec2(17.,19.); float n = vnoise(q)*.55+vnoise(q*2.7+3.)*.45, b = .75+.25*sin(uTime*2.3+vSeed*40.+n*9.); s.albedo = vec3(.02); s.rough = .9; s.emissive = mix(vec3(.25,.02,.003), vec3(1.,.36,.06), smoothstep(.50,.80,n))*smoothstep(.40,.72,n)*em*b;
+  } else if (id == ${TS.LID}) {                // end of a rice bale: a lid plaited from straw in rings, tied over with a cross of rope. uv -1..1 over the disc
+    vec2 q = vUv; float r = length(q), an = atan(q.y,q.x)/6.2831853, pr = 1.155*dist/uRes.y/.2, nr = saturate(1.5-pr/.09); mat3 tb = tbn(Ng, vWPos, vUv); vec2 e = q/max(r,1e-3);
+    float k = r/.165, j = floor(k), f = fract(k)-.5, m = 7.*j+5., t = an*m+f*.8*(mod(j,2.)*2.-1.), st = fract(t)-.5, h = hash12(vec2(floor(t)+m*step(t,0.),j+vMat.w)), fine = vnoise(vec2(an*m*9.,k*5.)+vMat.w*7.); // rings, in each the turns of the plait
+    vec3 straw = mix(vec3(.40,.285,.125), vec3(.68,.545,.31), .25+.75*mix(.45,h*.6+fine*.4,nr))*vCol.rgb*vCol.rgb; float gr = mix(.78, smoothstep(.5,.30,abs(f))*(.55+.45*smoothstep(.5,.28,abs(st))), nr);
+    vec2 gn = e*f*1.5+vec2(-e.y,e.x)*st*.9; vec2 rp = mat2(.94,.34,-.34,.94)*q; float w = .075, dx = abs(rp.x), dy = abs(rp.y); bool ov = dx < dy; float d = min(dx,dy), on = (1.-smoothstep(w-max(pr,.01),w+max(pr,.01),d))*step(r,.99), u = ov ? rp.y : rp.x, v = (ov ? rp.x : rp.y)/w;
+    float tw = fract(u/.15+v*.35)-.5; vec2 ax = ov ? vec2(.94,.34) : vec2(-.34,.94); s.albedo = mix(straw*gr*mix(.35,1.,smoothstep(w*.8,w*2.2,d)), vec3(.60,.46,.24)*(.62+.55*smoothstep(.5,.2,abs(tw))*nr+.2*(1.-nr)), on); vec2 g2 = mix(gn*nr*.8, ax*v*1.3+(ov ? vec2(-.34,.94) : vec2(.94,.34))*tw*.8*nr, on);
+    s.N = normalize(Ng+(tb[0]*g2.x+tb[1]*g2.y)*.75); s.rough = .72; s.metal = 0.; s.ao *= mix(gr,1.,.4)*mix(smoothstep(1.02,.86,r),1.,.45);
+  } else if (id == ${TS.ARC}) {                // skin of the thunder drum: hide with a painted bolt, lit from inside. uv -1..1
+    float r = length(vUv); surfLib(s, 28, vUv*.4, 1.); vec2 q = abs(vUv); float b = atl(uInk, vec2((1.+clamp(vUv.x*.62+.5,.02,.98))*.25, 1.-(2.-clamp(vUv.y*.62+.5,.02,.98))*.5), ux*vec2(.155,.31), uy*vec2(.155,.31)).r; s.albedo = mix(vec3(.62,.50,.34), vec3(.03,.02,.02), b); s.rough = .6; s.emissive = (vec3(1.,.50,.13)*(1.05-.85*r*r)*(.55+.45*vnoise(vUv*5.))*(1.-b)+vec3(1.4,1.7,3.2)*b*(1.+.6*sin(uTime*31.)*sin(uTime*17.)))*em;
   } else if (id == ${TS.COIN} || id == ${TS.COIN_FACE}) {
-    // struck gold. Rim and B are polished, the field between them is frosted and slightly dished; it carries the fine radial flow lines of a real strike, whose light is a bow tie that turns with the coin.
-    vec2 q = vOPos.xy/.2394; float r = length(q), n = fbm(vOPos.xy*54.+vOPos.z*16.), pol = smoothstep(.62,.95,vCol.a), far = smoothstep(7.,34.,dist); mat3 tb = tbn(Ng, vWPos, vOPos.xy); bool flat_ = id == ${TS.COIN_FACE};
-    if (flat_) { vec2 gx = dFdx(vUv), gy = dFdy(vUv); float e = .012, h0 = atl(uCoinT,vUv,gx,gy).r; vec2 gr = vec2(atl(uCoinT,vUv+vec2(e,0.),gx,gy).r-h0, atl(uCoinT,vUv+vec2(0.,e),gx,gy).r-h0); s.N = normalize(Ng-(tb[0]*gr.x+tb[1]*gr.y)*1.3); pol = smoothstep(.45,.85,h0); s.ao *= mix(.50,1.,h0); }
-    float fld = 1.-pol; vec2 e = q/max(r,.05); if (abs(vOPos.z) > .0165) s.N = normalize(s.N+(tb[0]*q.x+tb[1]*q.y)*.21*fld);
-    { float an = atan(q.y,q.x)*7.0028175, pr = 1.155*dist/uRes.y/.2394, bd = length(vec2((fract(an)-.5)*.1065, r-.735)), w = max(pr,.012); float bead = (1.-smoothstep(.034-w*.5,.034+w*.5,bd))*saturate(1.7-pr/.030)*step(.0165,abs(vOPos.z)); s.ao *= 1.+.55*bead*fld; pol = max(pol,bead*.8); s.N = normalize(s.N+(tb[0]*e.x+tb[1]*e.y)*(r-.735)*12.*bead); }        // a ring of beads inside the rim
-    s.albedo = mix(vec3(.80,.47,.105), vec3(1.,.735,.285), pol)*vCol.rgb; s.metal = 1.; s.rough = mix(.36,.15,pol)+.10*n+(vMat.z-128.)/128.;
+    // The koban: hammered gold. Rim, sign and stamps are polished, the field carries the horizontal strokes of the hammer (ござ目)
+    vec2 q = vOPos.xy/vec2(.20,.31); float r = length(q), n = fbm(vOPos.xy*46.+vOPos.z*16.), pol = smoothstep(.62,.95,vCol.a), far = smoothstep(7.,34.,dist); mat3 tb = tbn(Ng, vWPos, vOPos.xy); bool flat_ = id == ${TS.COIN_FACE}; float pr = 1.155*dist/uRes.y;
+    if (flat_) { float e = .010, h0 = atl(uCoinT,vUv,ux,uy).r; vec2 gr = vec2(atl(uCoinT,vUv+vec2(e,0.),ux,uy).r-h0, atl(uCoinT,vUv+vec2(0.,e),ux,uy).r-h0); s.N = normalize(Ng-(tb[0]*gr.x+tb[1]*gr.y)*1.3); pol = smoothstep(.45,.85,h0); s.ao *= mix(.45,1.,h0); }
+    float fld = 1.-pol, face = step(.5,abs(Ng.z*0.+vOPos.z)*60.);
+    if (!flat_ && fld > .02) { float row = floor(vOPos.y/.0145), cell = floor(vOPos.x/.052+hash11(row+7.)*3.), h = hash12(vec2(cell,row)), y = fract(vOPos.y/.0145)-.5, k = saturate(1.8-pr/.006); s.N = normalize(s.N+tb[1]*y*(1.0+.8*h)*fld*k+tb[0]*(h-.5)*.22*fld*k); s.ao *= 1.-.30*smoothstep(.30,.5,abs(y))*fld*k; }
+    s.N = normalize(s.N+(tb[0]*q.x*.42+tb[1]*q.y*.50)*mix(.35,1.,fld));      // beaten from behind: the face is a little domed, the light runs over it while it turns
+    s.albedo = mix(vec3(.98,.475,.105), vec3(1.,.67,.27), pol)*vCol.rgb; s.ao = mix(1.,s.ao,.35+.65*pol); s.metal = 1.; s.rough = mix(.30,.15,pol)+.10*n+(vMat.z-128.)/128.;
     // what gold lives from: a bright horizon, blue above it, dark below. The probes average that away, so it is painted into the mirror here, as bright as the place is
-    ZoneInfo zi = zoneAt(vWPos.z); vec3 up = envDiff(vec3(0.,1.,0.), zi), R = reflect(-V, s.N); float ln = luma(up); up /= max(ln,1e-3);
-    vec3 stu = vec3(.13,.10,.08)+up*vec3(1.05,1.15,1.40)*smoothstep(.10,.70,R.y)*.85+vec3(1.75,1.30,.85)*exp(-sq((R.y-.12)*mix(3.2,6.5,pol)));
-    vec3 K = normalize(vec3(-.40,.55,.73)), H = normalize(K+V); float nh = saturate(dot(s.N,H)), rh = dot(tb[0]*e.x+tb[1]*e.y, H);                                          // a soft key light from behind us, high on the left
-    float key = pow(nh,mix(40.,190.,pol))*mix(1.2,5.5,pol)+fld*exp(-sq(rh*7.))*smoothstep(.55,.97,saturate(dot(Ng,H)))*smoothstep(.06,.30,r)*2.3;
-    float lum = clamp(ln,.10,1.6); s.emissive = s.albedo*(stu*mix(.72,1.,pol)+vec3(1.,.93,.80)*key)*lum*COIN_GAIN*s.ao+vec3(1.,.53,.09)*(mix(.030,.085,far)+.13*far*sq(saturate(dot(s.N,V))))*em*s.ao; s.ao = mix(s.ao,1.,.15);
-  } else if (id == ${TS.BLINK}) {              // blinking lamp. seed = phase, vCol = colour. In the mirror pass (camera upside down) it is dimmer: brushed sheet scatters a point of light, else two red blots lie on the roof
-    float k = smoothstep(.35,.45,abs(fract(uTime*1.15+vSeed)-.5)*2.); s.albedo = vCol.rgb*.35; s.rough = .15; s.coat = 1.; s.emissive = vCol.rgb*em*mix(.06,1.,k)*(viewMatrix[1][1] < 0. ? .22 : 1.);
+    ZoneInfo zi = zoneAt(vWPos.z); vec3 up = envDiff(vec3(0.,1.,0.), zi), R = reflect(-V, s.N); float ln = luma(up); up = mix(vec3(1.06,.98,.86), up/max(ln,1e-3), .30);      // blue sky in yellow metal would make it green
+    vec3 stu = vec3(.09,.065,.05)+up*vec3(1.05,1.10,1.22)*smoothstep(.10,.70,R.y)*.80+vec3(2.3,1.75,1.15)*exp(-sq((R.y-.12)*mix(3.6,6.5,pol)));
+    vec3 K = normalize(vec3(-.40,.55,.73)), H = normalize(K+V); float nh = saturate(dot(s.N,H)); float key = pow(nh,mix(40.,190.,pol))*mix(1.8,5.5,pol);                                          // a soft key light from behind us, high on the left
+    float lum = clamp(ln,.16,1.6); s.emissive = s.albedo*(stu*mix(.72,1.,pol)+vec3(1.,.93,.80)*key)*lum*COIN_GAIN*mix(.26,1.55,smoothstep(-.62,.55,R.x+R.y*.55))*s.ao+vec3(1.,.53,.09)*(mix(.030,.085,far)+.13*far*sq(saturate(dot(s.N,V))))*em*s.ao; s.ao = mix(s.ao,1.,.15);
   }
+  ${inst ? `if (solid) {                            // everything made of boards, cloth and metal: wet band at the waterline, lantern light, the season on top
+    float wl = .30+.10*vnoise(vec2(vOPos.z*.8+I.z*30.,1.)); float w = 1.-smoothstep(wl-.07,wl+.05,vOPos.y); s.albedo *= mix(vec3(1.), vec3(.34,.38,.30), w); s.rough = mix(s.rough,.16,w); float al = smoothstep(.16,.02,abs(vOPos.y-.10))*w; s.albedo = mix(s.albedo, vec3(.030,.045,.014), al*.6);
+    s.emissive += s.albedo*(1.-s.metal*.6)*lanternLight(kind, s.N, rs)*(.35+.65*s.ao);
+  }` : ''}
+  if (solid && Ng.y > .35) litter(s, se, ${inst ? 'vOPos.xz*vec2(rs,-rs)+I.z*40.' : 'vWPos.xz+vec2(0.,0.)'}, Ng.y, ${inst ? 'vOPos.y > 3.75 ? 1. : .35' : '.75'}, length(dpx)+length(dpy), dist);
 `;
+// Lanterns of each kind (boats_hull.js builds them, the shader lets them light the boat): spacing, height, strength, |x|, colour of the light, colour of the paper, field of bt-ink, radius, height
+export const ROWS = [
+  { P: 17.2 / 12, y: 3.40, k: .30, x: 1.63, light: '#ff8a4a', paper: '#e8331c', ink: 1, r: .125, h: .30 },
+  { P: 17.2 / 4, y: 3.38, k: .34, x: 1.63, light: '#ffb878', paper: '#fff0d2', ink: 0, r: .12, h: .36 },
+  { P: 17.2 / 6, y: 3.40, k: .26, x: 1.63, light: '#ffd9a8', paper: '#fff6e6', ink: 3, r: .11, h: .34 },
+  { P: 17.2 / 8, y: 3.38, k: .34, x: 1.63, light: '#ffb060', paper: '#ffe9bd', ink: 0, r: .13, h: .36 },
+  { P: 17.2 / 3, y: 3.38, k: .34, x: 1.63, light: '#ff9a4c', paper: '#ffc878', ink: 4, r: .12, h: .34 },
+  { P: 17.2 / 8, y: 3.40, k: .30, x: 1.63, light: '#ff9a5a', paper: '#fff0dc', ink: 6, r: .125, h: .30 },
+];
+const f = x => x.toFixed(4), lin = hex => { const c = new THREE.Color(hex); return `vec3(${f(c.r)},${f(c.g)},${f(c.b)})`; };
+const PARS2 = PARS.replace('%ROW%', ROWS.map(r => `vec4(${f(r.P)},${f(r.y)},${f(r.k)},${f(r.x)})`).join(',')).replace('%COL%', ROWS.map(r => lin(r.light)).join(','));
 const V4 = n => ({ value: new THREE.Vector4(...signUV(n)) });
-function uniforms(ctx) { return { uVel: ctx.mats.boat.uniforms.uVel, uPax: V4('tr-pax'), uBul: V4('tr-bul'), uDig: V4('tr-dig'), uDrv: V4('tr-drv'), uCoinT: V4('tr-coin'), uLed: { value: LINES.map((l, i) => new THREE.Vector4(...signUV('tr-led-' + i))) } }; }
-// the ends of a boat pull in the skirt that otherwise reaches under the hoops
-const DEFORM = 'if (aInstData.y > 3.5) { float e = floor(aInstData.y*.25+.01); if (mod(e,2.) > .5) p.z = min(p.z, -.04); if (e > 1.5) p.z = max(p.z, -17.2); }';
+function uniforms(ctx) { return { uVel: ctx.mats.boat.uniforms.uVel, uNames: V4('bt-names'), uDigT: V4('bt-dig'), uInk: V4('bt-ink'), uCoinT: V4('bt-koban'), uLampB: G.uLamp ||= { value: .55 } }; }
+// The boats ride on the water: less than 1.5 cm at the edge of the roof, turning about the waterline. Snow makes the low rims thicker. (Coins carry seed .3 or .5 and kind 0 without the flag 8: they do not ride)
+const DEFORM = /* glsl */`if (aInstData.y > 7.5) { float ph = aInstData.z*40., rl = .0045*sin(uTime*.83+ph)+.0020*sin(uTime*1.57+ph*2.3), hv = .007*sin(uTime*.61+ph*1.7);
+    float S = mod(-(M*vec4(p,1.)).z, 2040.), sn = smoothstep(1488.,1535.,S)*(1.-smoothstep(1792.,1836.,S)); if (p.y > 3.81 && n.y > .5) p.y += .035*sn; p.xy += vec2(-p.y,p.x)*rl; p.y += hv; }`;
 // memoised on ctx so that boats.js and props.js share the programs
 export function boatMaterials(ctx) {
   if (ctx._boatMats) return ctx._boatMats; const u = uniforms(ctx);
   return ctx._boatMats = {
-    inst: ctx.mats.make({ name: 'boat-inst', uniforms: u, defines: { INST_VEL: 1, INST_DATA: 1 }, vertexDeform: DEFORM, fragmentPars: PARS + ROOF, surf: SURF(true) }),
-    solo: ctx.mats.make({ name: 'boat-solo', uniforms: u, fragmentPars: PARS + ROOF, surf: SURF(false) }),
+    inst: ctx.mats.make({ name: 'boat-inst', uniforms: u, defines: { INST_VEL: 1, INST_DATA: 1 }, vertexDeform: DEFORM, fragmentPars: PARS2 + ROOF, surf: SURF(true) }),
+    solo: ctx.mats.make({ name: 'boat-solo', uniforms: u, fragmentPars: PARS2 + ROOF, surf: SURF(false) }),
   };
 }
 
 // InstancedMesh with per-instance matrix (translation or full), velocity (m/s, relative to the boat frame) and payload; refilled every frame.
 export class Batch {
-  constructor(geo, mat, max, { visible = true, cast = false, low = true, name = '' } = {}) { // low: never above roof level -> skipped by the planar mirror pass
+  constructor(geo, mat, max, { visible = true, cast = false, noMirror = false, name = '' } = {}) {
     this.max = max; this.n = 0; const g = geo.clone(); this.vel = new Float32Array(max * 3); this.dat = new Float32Array(max * 4);
     this.aVel = new THREE.InstancedBufferAttribute(this.vel, 3).setUsage(THREE.DynamicDrawUsage); this.aDat = new THREE.InstancedBufferAttribute(this.dat, 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('aInstVel', this.aVel); g.setAttribute('aInstData', this.aDat);
-    const m = this.mesh = new THREE.InstancedMesh(g, mat, max); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; m.visible = false; m.matrixAutoUpdate = false; m.name = name; m.userData.mirLow = low ? [m] : []; this.mat = m.instanceMatrix.array;
+    const m = this.mesh = new THREE.InstancedMesh(g, mat, max); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; m.visible = false; m.matrixAutoUpdate = false; m.name = name; m.userData.mirLow = []; m.userData.noMirror = noMirror; this.mat = m.instanceMatrix.array;
     for (let i = 0; i < max; i++) this.mat[i * 16] = this.mat[i * 16 + 5] = this.mat[i * 16 + 10] = this.mat[i * 16 + 15] = 1;
     if (visible) { m.layers.set(0); if (cast) m.layers.enable(1); } else m.layers.set(1);
   }
   begin() { this.n = 0; }
-  add(x, y, z, vx, vy, vz, a, b, c, d) { const i = this.n; if (i >= this.max) return -1; this.n++; const m = this.mat, o = i * 16; m[o + 12] = x; m[o + 13] = y; m[o + 14] = z; const v = i * 3; this.vel[v] = vx; this.vel[v + 1] = vy; this.vel[v + 2] = vz; const p = i * 4; this.dat[p] = a; this.dat[p + 1] = b; this.dat[p + 2] = c; this.dat[p + 3] = d; return i; }
+  add(x, y, z, vx, vy, vz, a, b, c, d) { const i = this.n; if (i >= this.max) return -1; this.n++; const m = this.mat, o = i * 16; m[o] = m[o + 10] = 1; m[o + 12] = x; m[o + 13] = y; m[o + 14] = z; const v = i * 3; this.vel[v] = vx; this.vel[v + 1] = vy; this.vel[v + 2] = vz; const p = i * 4; this.dat[p] = a; this.dat[p + 1] = b; this.dat[p + 2] = c; this.dat[p + 3] = d; return i; }
   addS(x, y, z, sz, vx, vy, vz, a, b, c, d) { const i = this.add(x, y, z, vx, vy, vz, a, b, c, d); if (i >= 0) this.mat[i * 16 + 10] = sz; }   // stretched along the car
+  // turned round by half a circle about its middle (bow towards the runner)
+  addTurned(x, y, z, len, vx, vy, vz, a, b, c, d) { const i = this.add(x, y, z - len, vx, vy, vz, a, b, c, d); if (i >= 0) { this.mat[i * 16] = -1; this.mat[i * 16 + 10] = -1; } return i; }
   // full transform: rotation y then local x, uniform scale k
   addRot(x, y, z, ry, rx, k, vx, vy, vz, a, b, c, d) { const i = this.add(x, y, z, vx, vy, vz, a, b, c, d); if (i < 0) return; const m = this.mat, o = i * 16, ca = Math.cos(ry) * k, sa = Math.sin(ry) * k, cb = Math.cos(rx), sb = Math.sin(rx); m[o] = ca; m[o + 1] = 0; m[o + 2] = -sa; m[o + 4] = sa * sb; m[o + 5] = cb * k; m[o + 6] = ca * sb; m[o + 8] = sa * cb; m[o + 9] = -sb * k; m[o + 10] = ca * cb; }
   end() { const m = this.mesh; m.count = this.n; m.visible = this.n > 0; if (this.n) { m.instanceMatrix.needsUpdate = true; this.aVel.needsUpdate = true; this.aDat.needsUpdate = true; } }

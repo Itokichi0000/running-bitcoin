@@ -2,7 +2,7 @@
 // GeoBuilder — builds merged geometry for the uber-material.
 //
 //   const g = new GeoBuilder();
-//   g.surf(SURF.BRICK_RED).tint('#c9a08a').ao(1).seed(12);
+//   g.surf(SURF.STONE_CUT).tint('#c9a08a').ao(1).seed(12);
 //   g.box(x0,y0,z0, x1,y1,z1, {skip:'-y'});            // world-scaled uvs (metres)
 //   g.quad(a,b,c,d, {uv:[u0,v0,u1,v1]});               // a,b,c,d CCW seen from the front, a = bottom-left
 //   g.push().translate(..).rotateY(..) ... g.pop();     // matrix stack
@@ -59,7 +59,7 @@ export class GeoBuilder {
   scale(x, y = x, z = x) { return this.mul(_m.makeScale(x, y, z)); }
   // --- primitives ------------------------------------------------------------
   // raw vertex; returns index. aoMul multiplies the sticky ao.
-  // Called three million times while the city is built: plain arithmetic, no objects.
+  // Called three million times while the world is built: plain arithmetic, no objects.
   v(x, y, z, nx, ny, nz, u, v, aoMul = 1) {
     if (this.stale) this._nm(); const { P, N, U, C, M } = this, i = P.n / 3, p = i * 3, q = i * 4; if (p + 3 > P.a.length) P.need(3); if (q + 4 > N.a.length) N.need(4); if (i * 2 + 2 > U.a.length) U.need(2); if (q + 4 > C.a.length) C.need(4); if (q + 4 > M.a.length) M.need(4);
     const e = this.m.elements, n = this.nm.elements, pa = P.a, na = N.a, ua = U.a, ca = C.a, ma = M.a, rgb = this._rgb;

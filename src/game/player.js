@@ -4,7 +4,7 @@ import { LANES } from '../config.js';
 
 export class Player {
   constructor(level, emit = () => {}) { this.level = level; this.emit = emit; this.reset(); }
-  reset() { Object.assign(this, { s: 0, x: LANES[1], y: T.ROOF, vy: 0, lane: 1, from: 1, laneT: 1, x0: 0, side: 0, state: 'run', stT: 0, slideT: 0, grounded: true, coyote: 0, buf: 0, bufA: null, coins: 0, taken: 0, inv: 0, slow: 0, dead: false, bolt: 0, shield: false, combo: 0, comboT: 0, hits: 0, onBed: false, speed: T.RUN0, roll: T.ROLL0, landV: 0, S: this.level.S0 ?? 0, rolled: 0, laneAge: 9, wasLane: 1, wall: null, rise: 0 }); }
+  reset() { Object.assign(this, { s: 0, x: LANES[1], y: T.ROOF, vy: 0, lane: 1, from: 1, laneT: 1, x0: 0, side: 0, state: 'run', stT: 0, slideT: 0, grounded: true, coyote: 0, buf: 0, bufA: null, coins: 0, taken: 0, inv: 0, slow: 0, dead: false, bolt: 0, shield: false, combo: 0, comboT: 0, hits: 0, onBed: false, speed: T.RUN0, roll: T.ROLL0, launch: 1, landV: 0, S: this.level.S0 ?? 0, rolled: 0, laneAge: 9, wasLane: 1, wall: null, rise: 0 }); }
   set(state) { if (this.state !== state) { this.state = state; this.stT = 0; } }
   // --- input: 'left' | 'right' | 'jump' | 'slide'
   input(a) { if (this.dead) return; if (a === 'left' || a === 'right') { const n = this.lane + (a === 'left' ? -1 : 1); if (n < 0 || n > 2) { this.emit('edge'); return; } this.from = this.wasLane = this.lane; this.laneAge = 0; this.lane = n; this.x0 = this.x; this.laneT = 0; this.side = a === 'left' ? -1 : 1; this.emit('lane', this.side); }
@@ -25,7 +25,7 @@ export class Player {
   // a hair's breadth is worth something
   _near(type) { this.coins += T.NEAR; this.taken += T.NEAR; this.emit('near', type, T.NEAR); }
   step(dt) {
-    const L = this.level; this.stT += dt; const target = runSpeed(this.s) * (this.bolt > 0 ? 1.22 : 1); this.roll = rollSpeed(this.s); if (!this.dead && L.city) this.roll += Math.max(-3, Math.min(3, (L.city(this.s) - this.S) * .6));      // the boats hurry or dawdle a little, so that the set pieces meet their place in the city
+    const L = this.level; this.stT += dt; const target = runSpeed(this.s) * (this.bolt > 0 ? 1.22 : 1); const way = this.launch = Math.min(1, this.launch + dt / T.LAUNCH); this.roll = rollSpeed(this.s) * way * way * (3 - 2 * way); if (!this.dead && L.city) this.roll += Math.max(-3, Math.min(3, (L.city(this.s) - this.S) * .6));      // the boats hurry or dawdle a little, so that the set pieces meet their place on the canal
     if (this.dead) { this.speed = Math.max(0, this.speed - 34 * dt); } else { this.slow = Math.max(0, this.slow - dt); this.speed += (target * (this.slow > 0 ? .55 : 1) - this.speed) * Math.min(1, dt * (this.slow > 0 ? 16 : 5)); }
     const ps = this.s, py = this.y; this.s += this.speed * dt; this.rolled += this.roll * dt; this.S += (this.speed + this.roll) * dt; this.inv = Math.max(0, this.inv - dt); this.bolt = Math.max(0, this.bolt - dt); this.coyote -= dt; this.laneAge += dt; this.buf -= dt; if (this.slideT > 0) { this.slideT -= dt; if (this.slideT <= 0 && this.state === 'slide') this.set('run'); }
     this.rise *= Math.exp(-dt * 15);      // the drawn figure follows a scramble over the edge a little later

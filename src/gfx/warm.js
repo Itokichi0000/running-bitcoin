@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // Everything a graphics driver does lazily, moved behind the loading bar, so that nothing hitches when a zone comes into view.
-//   submit(objects | root)   hand the shaders of all new objects to the driver and go on (KHR_parallel_shader_compile: they compile on other threads while we build the city)
+//   submit(objects | root)   hand the shaders of all new objects to the driver and go on (KHR_parallel_shader_compile: they compile on other threads while we build the world)
 //   ready(report)            wait until the driver is done, report(done, total)
 //   draw(ctx, report)        draw every program into the REAL targets once, one after the other. Direct3D builds a second version of a shader for each set of colour
 //                            outputs at the first draw, Metal and Vulkan a pipeline per target format: compiling alone is not enough. main.js then visits every zone once

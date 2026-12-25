@@ -1,3 +1,3 @@
-// Runs in a worker while the city is built on the main thread: models the hero, answers with typed arrays (see Acc.pack in runner_mesh.js).
+// Runs in a worker while the world is built on the main thread: models the hero, answers with typed arrays (see Acc.pack in runner_mesh.js).
 import { buildBody } from './runner_body.js';
 self.onmessage = e => { const b = buildBody(e.data); self.postMessage(b, [...b.attr.map(a => a[1].buffer), b.index.buffer]); };

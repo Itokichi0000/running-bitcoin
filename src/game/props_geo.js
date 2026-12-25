@@ -1,110 +1,115 @@
-// Geometry + artwork of the obstacles and the coin. Obstacle origin: on the roof at lane centre, facing +z.
+// ---------------------------------------------------------------------------
+// Geometry and artwork of the obstacles, the coin and the pickups. Obstacle origin: on the roof at lane centre, facing +z (towards the runner).
+//   lintel(k)  k < NG   slide under: nothing below 1.2 m, solid 1.2 .. 1.95 m, bamboo lattice and top beam up to 3.2 m (he cannot jump over it, and it has to look like that)
+//   cargo(k)   k < NC   jump over: .72 m high, 2.7 m wide, .8 m deep
+//   LINTEL_LAMPS / CARGO_LAMPS: [x, y, z, r, g, b, size] glow sprites; the lamps themselves are paper lanterns of the geometry
+//   coinNear(), coinFar(): the koban, .62 high, .40 wide, .05 thick, axis z        pickup.bolt(), pickup.shield()
+// ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { GeoBuilder } from '../gfx/geo.js';
 import { SURF } from '../gfx/surf_ids.js';
-import { registerSign, signUV, bitcoinB } from '../world/signs.js';
+import { registerSign, signUV } from '../world/signs.js';
 import { makeRng } from '../util.js';
-import { TS } from './boats_mat.js';
-import { softBox } from './boats_hull.js';
+import { TS, letters } from './boats_mat.js';
+import { bar, pole, lantern, lid } from './boats_hull.js';
 
-// --- yellow message panels: one big line, one small line -----------------------------------------------------
-const TEXT = [['LOW CLEARANCE', '1.2 M · KEEP DOWN'], ['LOW BLOCK', 'HEIGHT 1.2 M · SLIDE'], ['MIND THE DIP', 'KEEP LOW · KEEP GOING'], ['FEES AHEAD', 'STAY LOW'], ['DUCK!', 'BEAR ABOVE'], ['PROOF OF SLIDE', 'HEAD DOWN · HASH ON']];
-export const NG = TEXT.length;
-TEXT.forEach((T, i) => registerSign('pr-board-' + i, 448, 168, (c, w, h) => {
-  const r = makeRng(i + 50); c.fillStyle = '#e2a90c'; c.fillRect(0, 0, w, h); const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(255,240,170,.28)'); g.addColorStop(.4, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(70,35,0,.34)'); c.fillStyle = g; c.fillRect(0, 0, w, h);
-  c.strokeStyle = '#15120b'; c.lineWidth = 6; c.strokeRect(8, 8, w - 16, h - 16); c.fillStyle = '#15120b'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  const fit = (t, y, max, mw) => { c.font = `${max}px Anton`; const k = Math.min(1, mw / c.measureText(t).width); c.font = `${max * k}px Anton`; c.fillText(t, w / 2, y); };
-  fit(T[0], 66, 84, w - 56); c.fillRect(44, 114, w - 88, 3); c.letterSpacing = '2px'; fit(T[1], 137, 32, w - 80); c.letterSpacing = '0px';
-  for (const [x, y] of [[21, 21], [w - 21, 21], [21, h - 21], [w - 21, h - 21]]) { c.fillStyle = '#3a342a'; c.beginPath(); c.arc(x, y, 5, 0, 7); c.fill(); c.fillStyle = 'rgba(255,255,255,.5)'; c.beginPath(); c.arc(x - 1.5, y - 1.5, 1.8, 0, 7); c.fill(); }
-  for (let k = 0; k < 46; k++) { const x = r() * w, y = r() * h; c.fillStyle = r.chance(.6) ? `rgba(60,38,14,${r.range(.1, .4)})` : `rgba(180,176,160,${r.range(.2, .55)})`; c.beginPath(); c.ellipse(x, y, r.range(1, 4), r.range(.6, 2.4), r() * 3, 0, 7); c.fill(); }
-  for (let k = 0; k < 9; k++) { const x = r() * w, y0 = r() * h * .6, s = c.createLinearGradient(0, y0, 0, y0 + r.range(30, 90)); s.addColorStop(0, 'rgba(70,38,12,.32)'); s.addColorStop(1, 'rgba(70,38,12,0)'); c.fillStyle = s; c.fillRect(x, y0, r.range(1.5, 6), 90); }
-}));
+export const NG = 5, NC = 4, PI2 = Math.PI * 2;
+// --- artwork: straw mats of the sake barrels (three brews) and the lettering of the shop curtains -----------------------------------------------------
+const BREWS = [['創世', '#b3211a', '#1a1512'], ['半減', '#1d3a66', '#1a1512'], ['稲妻', '#1a1512', '#b3211a']];
+registerSign('pr-taru', 720, 224, (c, w, h) => { const r = makeRng(8); BREWS.forEach(([t, ink, ring], i) => { const x = i * 240; c.save(); c.beginPath(); c.rect(x, 0, 240, h); c.clip(); c.fillStyle = '#e4d3a6'; c.fillRect(x, 0, 240, h); for (let k = 0; k < 900; k++) { c.fillStyle = r.chance(.5) ? 'rgba(120,88,40,.15)' : 'rgba(255,246,214,.22)'; c.fillRect(x + r() * 240, r() * h, r.range(.8, 2), r.range(8, 40)); }
+  c.fillStyle = ring; c.fillRect(x, 8, 240, 9); c.fillRect(x, h - 17, 240, 9); for (const q of [26, 214]) { c.beginPath(); c.arc(x + q, h / 2, 20, 0, 7); c.arc(x + q, h / 2, 14, 0, 7, true); c.fill(); }          // characters one above the other on the front, a coin on both sides
+  c.fillStyle = ink; letters(c, t[0], x + 70, 22, 100, 88, 'Fude', 1.16); letters(c, t[1], x + 70, 114, 100, 88, 'Fude', 1.16); c.restore(); }); });
+registerSign('pr-noren', 1024, 224, (c, w, h) => { c.fillStyle = '#000'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; [...'頭上注意'].forEach((q, i) => letters(c, q, i * 256 + 40, 30, 176, 176, 'Fude', 1.02)); });
+registerSign('pr-noren2', 1024, 224, (c, w, h) => { c.fillStyle = '#000'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; [...'くぐれ〇'].forEach((q, i) => { if (i < 3) letters(c, q, i * 256 + 40, 30, 176, 176, 'Fude', 1.02); }); c.beginPath(); c.arc(896, 112, 84, 0, 7); c.arc(896, 112, 70, 0, 7, true); c.fill(); c.save(); c.translate(896, 112); c.beginPath(); for (const [a, b] of [[16, -60], [-38, 9], [-5, 9], [-18, 60], [38, -11], [5, -11]]) c.lineTo(a, b); c.fill(); c.restore(); });
 
-const steel = g => g.set(TS.PAINT, '#25292d', { rough: -.1 });
-// front (+z) and back faces hazard-striped, edges painted
-function hazard(g, x0, y0, z0, x1, y1, z1, emit = .12, seed = 3) { g.set(TS.HAZARD, '#fff', { emit, seed }); g.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], { uvo: [x0, y0] }); g.quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], { uvo: [-x1, y0] }); g.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], { uvo: [-z1, y0] }); g.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], { uvo: [z0, y0] }); }
-// round lamp facing +z: bezel, visor, lens (BLINK surface)
-function lamp(g, x, y, z, r, color, emit, seed) {
-  g.push().translate(x, y, z); g.set(SURF.RUBBER, '#0f1012', { rough: -.2 }); const n = 16; let pr = null; for (const [q, d, nr, nz] of [[r * 1.42, 0, 1, .2], [r * 1.38, r * .45, .5, 1], [r * 1.12, r * .45, -.5, 1], [r, r * .16, -1, .6]]) { const p = []; for (let i = 0; i <= n; i++) { const t = i / n * 6.28319, C = Math.cos(t), S = Math.sin(t); p.push(g.v(C * q, S * q, d, C * nr, S * nr, nz, t, q)); } if (pr) for (let i = 0; i < n; i++) g.tri(pr[i], pr[i + 1], p[i + 1]).tri(pr[i], p[i + 1], p[i]); pr = p; }
-  { let a = null; for (let i = 0; i <= 8; i++) { const t = (i / 8) * Math.PI, C = Math.cos(t) * r * 1.44, S = Math.sin(t) * r * 1.44, d = r * (.45 + 1.0 * Math.sin(t)); const p = [g.v(C, S, 0, C, S, 0, i, 0), g.v(C, S, d, C, S, 0, i, 1), g.v(C * .95, S * .95, 0, -C, -S, 0, i, 0, .4), g.v(C * .95, S * .95, d, -C, -S, 0, i, 1, .4)]; if (a) g.tri(a[0], a[1], p[1]).tri(a[0], p[1], p[0]).tri(a[2], p[3], a[3]).tri(a[2], p[2], p[3]); a = p; } }
-  g.set(TS.BLINK, color, { emit, seed }); const c = g.v(0, 0, r * .46, 0, 0, 1, 0, 0); let a = null; for (const [q, d] of [[r * .6, r * .36], [r, r * .14]]) { const p = []; for (let i = 0; i <= n; i++) { const t = i / n * 6.28319, C = Math.cos(t), S = Math.sin(t); p.push(g.v(C * q, S * q, d, C * q * 6, S * q * 6, 1, 0, 0)); } for (let i = 0; i < n; i++) a ? g.tri(a[i], p[i], p[i + 1]).tri(a[i], p[i + 1], a[i + 1]) : g.tri(c, p[i], p[i + 1]); a = p; }
-  g.pop();
+const WARM = [1, .52, .20];
+export const LINTEL_LAMPS = [[-1.18, 2.42, .16, ...WARM, .75], [1.18, 2.42, .16, ...WARM, .75], [0, 1.52, .16, ...WARM, .55]];
+export const CARGO_LAMPS = [[-1.20, .30, .34, ...WARM, .55], [1.20, .30, .34, ...WARM, .55]];
+
+// two square posts on shoes that grip the edge of the roof, top beam, bamboo lattice above the low beam, a lantern on each side
+function frame(g, wood, tint, trim, trimTint, paper, ink) {
+  for (const s of [-1, 1]) { g.set(wood, tint); bar(g, s * 1.36, -.10, -.075, s * 1.50, 3.20, .075, 'y', '-y'); g.set(trim, trimTint); bar(g, s * 1.345, .0, -.09, s * 1.515, .26, .09, 'y', '-y'); bar(g, s * 1.345, 3.10, -.09, s * 1.515, 3.22, .09, 'y'); g.set(SURF.WOOD_BEAM, '#8a6a4c', { ao: .9 }); bar(g, s * 1.16, -.004, -.42, s * 1.53, .052, .42, 'z', '-y'); g.set(wood, tint, { ao: .85 }); for (const e of [-1, 1]) { g.push().translate(s * 1.43, .05, e * .36).rotateX(e * -.62); bar(g, -.035, 0, -.03, .035, .52, .03, 'y', '-y+y'); g.pop(); } }
+  g.set(wood, tint); bar(g, -1.62, 2.98, -.06, 1.62, 3.12, .06, 'x'); g.set(trim, trimTint); for (const s of [-1, 1]) bar(g, s * 1.60, 2.965, -.075, s * 1.68, 3.135, .075, 'x');
+  g.set(SURF.BAMBOO, '#c8b47c'); for (let i = 0; i < 9; i++) { const x = -1.2 + i * .30; pole(g, [[x, 1.93, 0], [x, 3.0, 0]], .015, 5); } for (const y of [2.28, 2.63]) pole(g, [[-1.36, y, .018], [1.36, y, .018]], .015, 5);
+  for (const s of [-1, 1]) { g.set(SURF.IRON, '#7a746e'); bar(g, s * 1.14, 2.66, .02, s * 1.36, 2.69, .18, 'x'); lantern(g, s * 1.18, 2.62, .16, .135, .40, paper, { ink, emit: 9, seg: 12 }); }
 }
-// beacon dome on a small base, axis +y
-function beacon(g, x, y, z, r, h, color, emit, seed) { g.push().translate(x, y, z); steel(g).lathe([[r * 1.25, 0], [r * 1.25, h * .16], [r, h * .2]], 12); g.set(TS.BLINK, color, { emit, seed }).lathe([[r, h * .16], [r * .98, h * .6], [r * .72, h * .88], [r * .3, h * .985], [.001, h]], 12); g.pop(); }
-
-// Sandbag of old canvas lying flat: hollowed underneath, sewn shut at one end, the neck tied off at the other; folds run out from the neck, the side seam is a dark line all round. Long axis x, half length .30
-const BAG = [[-1, .90, .10], [-.93, .98, .34], [-.74, 1.02, .82], [-.40, 1.03, 1], [0, 1, .94], [.36, .97, .97], [.62, .82, .84], [.78, .50, .62], [.86, .21, .36], [.92, .30, .42], [1, .44, .30]];      // station, width, height
-function sandbag(g, x, y, z, ry, seed, k = 1) {
-  g.push().translate(x, y, z).rotateY(ry).scale(k); const r = makeRng(seed * 7 + 3), n = 18, ph = r() * 6, tint = ['#dcc096', '#c9ae86', '#e6cda4'][seed % 3], P = [];
-  BAG.forEach(([u, w, h], j) => { const f = .025 + .085 * Math.max(0, u) ** 1.5, sk = .022 * Math.sin(u * 4 + ph), row = []; for (let i = 0; i < n; i++) { const t = i / n * 6.28319, C = Math.cos(t), S = Math.sin(t), fold = Math.sin(t * 5 + ph + u * 1.3), q = 1 + f * fold + .03 * Math.sin(u * 13 + ph + t * 2);
-    row.push([u * .30, .096 * h * (S > 0 ? S ** .75 * q + .10 : S * .10 + .10) + (u > .8 ? .012 : 0), sk + .150 * w * Math.sign(C) * Math.abs(C) ** .72 * q * (S > 0 ? 1 - .10 * S : 1), .80 + .20 * fold * Math.min(1, f * 14)]); } P.push(row); });
-  const m = P.length, ids = P.map((row, j) => row.map((p, i) => { const a = P[Math.max(0, j - 1)][i], b = P[Math.min(m - 1, j + 1)][i], c = row[(i + n - 1) % n], d = row[(i + 1) % n], X = b[0] - a[0], Y = b[1] - a[1], Z = b[2] - a[2], U = d[1] - c[1], V = d[2] - c[2], up = p[1] / .1;
-    const tie = j === 8, seam = i === 0 || i === n / 2; g.set(SURF.FABRIC, tie ? '#241f1a' : tint, { ao: 1, seed, rough: .1 }); return g.v(p[0], p[1], p[2], Y * V - Z * U, -X * V, X * U, p[0] * 1.6, i / n * .8, p[3] * (seam ? .50 : .55 + .45 * Math.min(1, up)) * (j === 0 ? .6 : 1)); }));
-  for (let j = 0; j < m - 1; j++) for (let i = 0; i < n; i++) { const i1 = (i + 1) % n; g.tri(ids[j][i], ids[j + 1][i], ids[j + 1][i1]).tri(ids[j][i], ids[j + 1][i1], ids[j][i1]); }
-  for (const [j, d] of [[0, -1], [m - 1, 1]]) { const c = g.v(P[j][0][0] - d * .012, .05 * BAG[j][2] + .01, .022 * Math.sin(BAG[j][0] * 4 + ph), d, .2, 0, 0, 0, .35); for (let i = 0; i < n; i++) d > 0 ? g.tri(c, ids[j][(i + 1) % n], ids[j][i]) : g.tri(c, ids[j][i], ids[j][(i + 1) % n]); }
-  g.pop();
-}
-
-// Portal: two stout posts on the roof edges, deep striped beam with a message plate and two red lamps, truss above. Free height 1.2, beam 1.2-1.95, frame to 3.2 m
-export const LINTEL_LAMPS = [[-.93, 1.575, .20, 1, .13, .06, .62], [.93, 1.575, .20, 1, .13, .06, .62], [-1.42, 3.29, .04, 1, .04, .02, .42], [1.42, 3.29, .04, 1, .04, .02, .42]];
+const lowBeam = (g, id, tint, y0, y1, d) => { g.set(id, tint); bar(g, -1.37, y0, -d, 1.37, y1, d, 'x'); };
 export function lintel(k) {
-  const g = new GeoBuilder(), X = 1.42, a = .066;
-  for (const s of [-1, 1]) { const x0 = s * X - a, x1 = s * X + a;
-    // shoe gripping the roof edge, post: stripes to 1.08 m, dark steel above, red-white collar beside the beam
-    g.set(TS.PAINT, '#3b4147', { ao: .85 }); g.bevelBox(s * X - .15, -.34, -.30, s * X + .12, -.012, .30, .018); g.set(TS.PAINT, '#5d6266', { ao: .9, rough: -.05 }); g.bevelBox(s > 0 ? .80 : -1.53, -.014, -.47, s > 0 ? 1.53 : -.80, .012, .47, .008); g.set(SURF.STEEL_BRUSHED, '#8a8780'); for (const z of [-.42, .42]) for (const q of [.86, 1.47]) g.cyl([s * q, .010, z], [s * q, .032, z], .020, .020, 6);
-    hazard(g, x0, -.12, -a, x1, 1.06, a, .06, 5); steel(g); g.box(x0 + .008, 1.06, -a + .008, x1 - .008, 3.18, a - .008, { skip: '-y' }); const col = (y0, y1, c) => { g.set(TS.PAINT, c, { rough: -.1 }); g.box(x0 - .010, y0, -a - .010, x1 + .010, y1, a + .010); }; col(1.40, 1.52, '#dcd8cc'); col(1.52, 1.65, '#b01f18'); col(1.65, 1.77, '#dcd8cc');
-    // brace towards the rear
-    steel(g); g.push(); { const p0 = [s * X, 1.02, -a], p1 = [s * X, -.04, -.62]; g.tube([p0, p1], .024, 6); g.tube([[s * X, .02, -a], [s * X, .02, -.66]], .020, 5); } g.pop();
-    for (const [x, z, ry, q] of [[1.165, .255, .10, 0], [1.175, -.27, -.13, 1]]) sandbag(g, s * x, .012, z, s > 0 ? ry + (q ? 0 : 3.14) : (q ? 3.14 : 0) - ry, k * 3 + q + (s > 0 ? 4 : 0), 1.06);        // two bags lie flat on the base plate, before and behind the post
-    beacon(g, s * X, 3.18, 0, .062, .15, '#ff2012', 24, s < 0 ? 40 : 60);
-  }
-  // top truss: two chords with zig-zag lacing
-  steel(g); g.box(-X, 3.08, -.035, X, 3.15, .035); g.box(-X, 2.74, -.028, X, 2.80, .028); { const n = 9; for (let i = 0; i < n; i++) { const x0 = -X + i / n * 2 * X, x1 = -X + (i + 1) / n * 2 * X; g.tube([[x0, i % 2 ? 3.09 : 2.78, 0], [x1, i % 2 ? 2.78 : 3.09, 0]], .012, 4); } }
-  for (const x of [-1.05, 1.05]) g.box(x - .016, 1.94, -.02, x + .016, 2.75, .012, { skip: '-y+y' });
-  // beam: a box 15 cm deep in a dark frame, brackets to the posts
-  steel(g); for (const x of [-1, 1]) for (const y of [1.36, 1.74]) g.box(x * 1.29, y, -.045, x * 1.38, y + .06, .045);
-  hazard(g, -1.31, 1.215, -.075, 1.31, 1.945, .075, .07, 9); g.set(TS.PAINT, '#d2a01a', { rough: -.05, emit: .02 }); const fr = (x0, y0, x1, y1) => g.box(x0, y0, -.088, x1, y1, .092); fr(-1.330, 1.20, 1.330, 1.228); fr(-1.330, 1.932, 1.330, 1.96); g.set(TS.PAINT, '#1b1d20', { rough: -.15 }); fr(-1.335, 1.228, -1.312, 1.932); fr(1.312, 1.228, 1.335, 1.932);
-  g.set(TS.PAINT, '#15120b'); g.box(-.605, 1.355, .070, .605, 1.805, .100, { skip: '-z' }); g.set(SURF.SIGN, '#fff', { emit: .55, rough: -.05 }); g.quad([-.587, 1.370, .102], [.587, 1.370, .102], [.587, 1.790, .102], [-.587, 1.790, .102], { uv: signUV('pr-board-' + k) });
-  for (const s of [-1, 1]) lamp(g, s * .93, 1.58, .078, .108, '#ff2a14', 40, s < 0 ? 0 : 128);
-  g.set(SURF.RUBBER, '#111'); g.tube([[1.36, 2.6, .05], [1.24, 2.2, .06], [1.1, 1.95, .04]], .012, 5);
+  const g = new GeoBuilder();
+  if (k === 0) { // a row of lit paper lanterns under a beam
+    frame(g, SURF.WOOD_BEAM, '#f0c498', SURF.IRON, '#7a746e', '#fff0d2', 0); lowBeam(g, SURF.WOOD_BEAM, '#f0c498', 1.80, 1.95, .055); g.set(SURF.WOOD_BEAM, '#d0a070'); bar(g, -1.37, 1.20, -.022, 1.37, 1.245, .022, 'x');
+    for (let i = 0; i < 7; i++) lantern(g, -1.11 + i * .37, 1.775, 0, .158, .50, i & 1 ? '#fff2da' : '#e8331c', { ink: i & 1 ? 0 : 1, emit: 8, seg: 12 }); }
+  else if (k === 1) { // thick straw rope, laid from three strands, white paper tassels and straw tufts
+    frame(g, SURF.WOOD_BEAM, '#ffe6c0', SURF.IRON, '#7a746e', '#fff6e2', -1); const n = 46, C = i => { const t = i / n * 2 - 1; return [t * 1.40, 1.77 - .13 * (1 - t * t), 0, .040 + .125 * (1 - t * t) ** .7]; }; for (let q = 0; q < 3; q++) { g.set(SURF.ROPE, ['#ffeebc', '#f6e0a8', '#fce8b2'][q], { emit: .30 }); const P = [], Rr = []; for (let i = 0; i <= n; i++) { const [x, y, , r] = C(i), a = i * .52 + q * PI2 / 3; P.push([x, y + Math.cos(a) * r * .62, Math.sin(a) * r * .62]); Rr.push(r * .60); } pole(g, P, Rr, 7); }
+    for (const x of [-.98, -.33, .33, .98]) { g.set(SURF.PAPER, '#ffffff', { emit: .55 }); const w = .105; let y = 1.60 - .07 * (1 - x * x), X = x; for (let i = 0; i < 4; i++) { const h = .115, z = .10 - i * .006; g.quad([X - w / 2, y - h, z], [X + w / 2, y - h, z], [X + w / 2, y, z], [X - w / 2, y, z]); g.quad([X + w / 2, y - h, z - .002], [X - w / 2, y - h, z - .002], [X - w / 2, y, z - .002], [X + w / 2, y, z - .002]); y -= h * .80; X += w * .62 * (i & 1 ? -1 : 1) * Math.sign(x); } }
+    for (const x of [-.66, 0, .66]) { g.set(SURF.STRAW, '#ffecb8', { emit: .25 }); g.push().translate(x, 1.20, .0); g.lathe([[.105, 0], [.090, .10], [.048, .28], [.058, .33], [.030, .42]], 10); g.pop(); } }
+  else if (k === 2 || k === 4) { // shop curtain with a warning: 頭上注意 (mind your head) / くぐれ (duck through)
+    frame(g, SURF.WOOD_BEAM, k === 2 ? '#e0a878' : '#c89870', SURF.IRON, '#7a746e', '#fff0d2', k === 2 ? 0 : 5); g.set(SURF.BAMBOO, '#d8c890'); pole(g, [[-1.40, 1.93, .03], [1.40, 1.93, .03]], .026, 8, true); const col = k === 2 ? '#22406e' : '#c24a1a', uv = signUV(k === 2 ? 'pr-noren' : 'pr-noren2');
+    for (let p = 0; p < 4; p++) { const x0 = -1.30 + p * .652, x1 = x0 + .636, m = 6; let pr = null; for (let j = 0; j <= 2; j++) { const v = j / 2, y = 1.93 - v * .72, row = []; for (let i = 0; i <= m; i++) { const u = i / m, wv = Math.sin(u * 5.2 + p * 2.1) * .035 * v + .02 * v, nx = -Math.cos(u * 5.2 + p * 2.1) * .30 * v; for (const s of [1, -1]) { g.set(TS.INK, col, { seed: 8 }); row.push(g.v(x0 + (x1 - x0) * u, y, .034 + wv + s * .002, nx * s, .05, s, uv[0] + (uv[2] - uv[0]) * (p + u) / 4, uv[3] - (uv[3] - uv[1]) * v, 1)); } } if (pr) for (let i = 0; i < m; i++) { const a = i * 2, b = a + 2; g.tri(row[a], row[b], pr[b]).tri(row[a], pr[b], pr[a]); g.tri(row[b + 1], row[a + 1], pr[a + 1]).tri(row[b + 1], pr[a + 1], pr[b + 1]); } pr = row; }
+      g.set(SURF.FABRIC, k === 2 ? '#1a3258' : '#a03c14'); for (const x of [x0 + .10, (x0 + x1) / 2, x1 - .10]) bar(g, x - .035, 1.90, .0, x + .035, 1.965, .062, 'x'); }
+    lowBeam(g, SURF.WOOD_BEAM, '#d8a070', 1.20, 1.225, .012); }
+  else { // lacquered crossbar with gilt ends and a gilt coin in the middle
+    frame(g, SURF.LACQUER, '#17100e', SURF.GOLD, '#fff', '#ffe9bd', 0); lowBeam(g, SURF.LACQUER, '#b8281a', 1.22, 1.93, .07); g.set(SURF.GOLD, '#fff'); for (const s of [-1, 1]) { bar(g, s * 1.10, 1.21, -.08, s * 1.37, 1.94, .08, 'x'); bar(g, s * .98, 1.21, -.076, s * 1.02, 1.94, .076, 'x'); } for (const y of [1.215, 1.90]) bar(g, -1.0, y, -.076, 1.0, y + .035, .076, 'x'); g.set(SURF.LACQUER, '#17100e'); bar(g, -.94, 1.30, -.074, .94, 1.85, .074, 'x', '-y+y');
+    g.push().translate(0, 1.575, .076); g.scale(.62); coinFace(g); g.pop(); g.set(SURF.GOLD, '#fff'); for (const s of [-1, 1]) for (const q of [.42, .72]) { g.push().translate(s * q, 1.575, .076).rotateZ(.7854); bar(g, -.06, -.06, 0, .06, .06, .012, 'x', '-z'); g.pop(); } }
   return g.geometry();
 }
 
-// Hurdle: two hazard boards on dark posts with amber beacons; 0.95 m high
-export const CARGO_LAMPS = [[-1.10, .95, .07, 1, .40, .05, .36], [1.10, .95, .07, 1, .40, .05, .36]];
+// small standing lamp (andon): paper box in a wooden frame
+function andon(g, x, z, h = .46, w = .115) { g.set(SURF.LANTERN, '#ffe2b0', { emit: 9, seed: 40 }); g.box(x - w, .05, z - w, x + w, h - .03, z + w, { skip: '-y+y' }); g.set(SURF.WOOD_BEAM, '#b88a60'); for (const a of [-1, 1]) for (const b of [-1, 1]) bar(g, x + a * w - .012, 0, z + b * w - .012, x + a * w + .012, h, z + b * w + .012, 'y', '-y'); for (const y of [.03, h - .035]) for (const a of [-1, 1]) { bar(g, x - w, y, z + a * w - .010, x + w, y + .02, z + a * w + .010, 'x'); bar(g, x + a * w - .010, y, z - w, x + a * w + .010, y + .02, z + w, 'z'); } bar(g, x - w - .02, h, z - w - .02, x + w + .02, h + .018, z + w + .02, 'x'); }
+function bale(g, x, y, z, l, r, sd) { // rice bale lying along x: straw lids, three double ropes
+  const n = 14, S = [[-l, .80], [-l + .035, .97], [-l * .5, 1.02], [0, 1], [l * .5, 1.02], [l - .035, .97], [l, .80]]; g.set(SURF.STRAW, ['#fff0d8', '#f4dcc0', '#ffe9cc'][sd % 3], { seed: sd * 31, emit: .10 }); let p = null; S.forEach(([X, k]) => { const q = []; for (let i = 0; i <= n; i++) { const t = i / n * PI2, c = Math.cos(t), s = Math.sin(t); q.push(g.v(x + X, y + s * r * k, z + c * r * k, Math.abs(X) > l * .9 ? Math.sign(X) * .5 : 0, s, c, X + sd, t * r, .72 + .28 * s)); } if (p) for (let i = 0; i < n; i++) g.tri(p[i], q[i], q[i + 1]).tri(p[i], q[i + 1], p[i + 1]); p = q; });
+  for (const s of [-1, 1]) lid(g, s, x + s * (l + .034), x + s * l, y, z, r * .81, n, sd); for (const X of [-l * .72, -l * .60, 0, .05, l * .60, l * .72]) { const P = []; for (let i = 0; i <= n; i++) { const t = i / n * PI2; P.push([x + X, y + Math.sin(t) * (r * 1.02 + .004), z + Math.cos(t) * (r * 1.02 + .004)]); } g.set(SURF.ROPE, '#d2b880'); pole(g, P, .011, 4); }
+}
 export function cargo(k) {
-  const g = new GeoBuilder(); const dark = () => g.set(TS.PAINT, '#33383d', { rough: -.1 });
-  for (const s of [-1, 1]) { const x = s * 1.10; dark(); g.cyl([x, .02, .075], [x, .87, .075], .031, .031, 8); g.push().translate(x, 0, 0).rotateX(.30); g.box(-.020, .02, -.02, .020, .78, .02, { aoY: [.55, 1] }); g.pop(); g.box(x - .024, .16, -.22, x + .024, .20, .075); g.set(TS.PAINT, '#202326', { ao: .85 }); g.bevelBox(x - .10, -.01, -.32, x + .10, .035, .22, .012);
-    dark(); g.cyl([x, .86, .075], [x, .885, .075], .062, .062, 10); g.set(TS.BLINK, k ? '#ff7a10' : '#ff6a0a', { emit: 22, seed: s < 0 ? 0 : 110 }).push().translate(x, .885, .075).lathe([[.054, 0], [.054, .10], [.046, .122], [.001, .13]], 10); g.pop(); }
-  const board = (y0, y1) => { hazard(g, -1.34, y0, .012, 1.34, y1, .044, .08, 11 + k * 5); g.set(TS.PAINT, '#c79a1e', { rough: -.05 }); g.box(-1.345, y1, .008, 1.345, y1 + .012, .048); g.box(-1.345, y0 - .012, .008, 1.345, y0, .048); }; board(.545, .80); board(.205, .365);
-  // red reflectors on the upper board
-  for (const s of [-1, 1]) { g.set(SURF.RUBBER, '#141516'); g.box(s * .60 - .046, .625, .044, s * .60 + .046, .725, .054, { skip: '-z' }); g.set(TS.BLINK, '#ff1c12', { emit: 5, seed: 60 }); g.box(s * .60 - .036, .635, .054, s * .60 + .036, .715, .062, { skip: '-z' }); }
-  for (const s of [-1, 1]) { sandbag(g, s * 1.10, .03, -.20, .15 * s, 5 + k * 3 + (s > 0 ? 1 : 0), 1.0); if (k) sandbag(g, s * 1.02, .02, .24, 1.2 * s, 9 + s, .74); }
-  return g.geometry();
+  const g = new GeoBuilder();
+  if (k === 0) { // four sake barrels wrapped in straw, a brush label on each, tied with thick rope
+    const uv = signUV('pr-taru'), n = 24, R0 = .315, S = [[.97, 0, 0], [1.02, .22, .33], [1.02, .44, .66], [.96, .655, 1]];
+    for (let i = 0; i < 4; i++) { const b = (i * 2 + (i >> 1)) % 3; g.push().translate(-1.005 + i * .67, 0, (i & 1) * .05 - .02).rotateY((i - 1.5) * -.10); g.set(SURF.SIGN, '#fff', { rough: .3 });
+      const v = (j, u, [r, y, h]) => { const t = j / n * PI2, a = Math.sin(t), c = Math.cos(t); return g.v(a * r * R0, y, c * r * R0, a, 0, c, uv[0] + (uv[2] - uv[0]) * (b + .02 + .96 * u) / 3, uv[1] + (uv[3] - uv[1]) * h, .65 + .35 * h); };      // the label goes round twice, its middle looks at the runner
+      for (let k = 0; k < 3; k++) for (let j = 0; j < n; j++) { const u = (j / n * 2 + .5) % 1, w = u + 2 / n, A = v(j, u, S[k]), B = v(j + 1, w, S[k]), C = v(j + 1, w, S[k + 1]), D = v(j, u, S[k + 1]); g.tri(A, B, C).tri(A, C, D); }
+      g.set(SURF.STRAW, '#f0dca8'); g.push().translate(0, .655, 0); g.lathe([[R0 * .96, 0], [R0 * .82, .035], [.001, .045]], n); g.pop(); g.set(SURF.ROPE, '#e8d6a0'); for (const y of [.045, .60]) { const P = []; for (let j = 0; j <= 18; j++) { const t = j / 18 * PI2; P.push([Math.sin(t) * R0 * 1.03, y, Math.cos(t) * R0 * 1.03]); } pole(g, P, .017, 5); } for (let j = 0; j < 5; j++) { const t = j / 5 * PI2 + .6; pole(g, [[Math.sin(t) * R0 * 1.03, .60, Math.cos(t) * R0 * 1.03], [Math.sin(t) * R0 * .72, .695, Math.cos(t) * R0 * .72], [0, .705, 0]], .013, 4); } g.pop(); } }
+  else if (k === 1) { for (let i = 0; i < 3; i++) { bale(g, -.90 + i * .90, .195, .20, .43, .192, i); bale(g, -.90 + i * .90, .195, -.20, .43, .192, i + 4); bale(g, -.90 + i * .90 + (i - 1) * -.02, .525, 0, .43, .190, i + 8); } }
+  else if (k === 2) { // iron-bound money chests
+    const box = (x, y, z, w, h, d, t) => { g.set(SURF.WOOD_BEAM, t, { seed: 240 }); bar(g, x - w / 2, y, z - d / 2, x + w / 2, y + h, z + d / 2, 'x', '-y'); g.set(SURF.IRON, '#8a847c'); for (const q of [-.47, -.16, .16, .47]) { const X = x + q * w; bar(g, X - .019, y, z - d / 2 - .007, X + .019, y + h + .007, z + d / 2 + .007, 'y', '-y'); for (const v of [.18, .5, .82]) g.sphere(X, y + h * v, z + d / 2 + .008, .012, 6, 4, 1); } bar(g, x - w / 2 - .007, y + h * .62, z - d / 2 - .010, x + w / 2 + .007, y + h * .62 + .028, z + d / 2 + .010, 'x'); g.set(SURF.BRASS, '#e8c070'); bar(g, x - .055, y + h * .44, z + d / 2 + .004, x + .055, y + h * .82, z + d / 2 + .022, 'y', '-z'); g.set(SURF.PLAIN, '#0a0806'); bar(g, x - .010, y + h * .52, z + d / 2 + .020, x + .010, y + h * .66, z + d / 2 + .0235, 'y', '-z'); };
+    for (let i = 0; i < 3; i++) box(-.90 + i * .90, 0, (i & 1) * .04, .84, .355, .46, ['#ffd8a4', '#ffe4b8', '#f0c890'][i]); box(-.46, .36, .02, .84, .355, .44, '#ffdcac'); box(.48, .36, -.02, .84, .355, .44, '#f4cc98'); }
+  else { // a long drum on its side, red lacquer, two rows of iron studs, on wooden chocks
+    const A = [[-1.02, .295], [-1.0, .305], [-.7, .345], [-.35, .358], [0, .36], [.35, .358], [.7, .345], [1.0, .305], [1.02, .295]], n = 26; g.set(SURF.LACQUER, '#a8231a'); let p = null; A.forEach(([x, r], j) => { const q = [], a = A[Math.max(0, j - 1)], b = A[Math.min(8, j + 1)], sl = (b[1] - a[1]) / (b[0] - a[0]); for (let i = 0; i <= n; i++) { const t = i / n * PI2, c = Math.cos(t), s = Math.sin(t); q.push(g.v(x, .362 + s * r, c * r, -sl, s, c, x, t * r, .6 + .4 * Math.max(0, s * .5 + .5))); } if (p) for (let i = 0; i < n; i++) g.tri(p[i], q[i], q[i + 1]).tri(p[i], q[i + 1], p[i + 1]); p = q; });
+    for (const s of [-1, 1]) { g.set(SURF.PAPER, '#e8d2a8'); g.push().translate(s * 1.02, .362, 0).rotateZ(-s * Math.PI / 2); g.lathe([[.297, 0], [.296, .012], [.001, .018]], n); g.pop(); g.set(SURF.PAPER, '#d8bc8a'); g.cyl([s * .90, .362, 0], [s * 1.022, .362, 0], .322, .300, n, { caps: false }); g.set(SURF.IRON, '#9a948c'); for (let i = 0; i < 24; i++) { const t = i / 24 * PI2; g.sphere(s * .915, .362 + Math.sin(t) * .322, Math.cos(t) * .322, .016, 6, 4); } g.set(SURF.IRON, '#8a847c'); const P = []; for (let i = 0; i <= 12; i++) { const t = i / 12 * PI2; P.push([s * .42 + Math.cos(t) * .055, .40 + Math.sin(t) * .055, .372]); } pole(g, P, .012, 5); g.set(SURF.WOOD_BEAM, '#7a5638'); for (const e of [-1, 1]) bar(g, s * .52, 0, e * .16, s * .68, .13, e * .36, 'z', '-y'); } g.set(SURF.ROPE, '#e8d6a0'); for (const x of [-.18, .18]) { const P = []; for (let i = 0; i <= 18; i++) { const t = i / 18 * PI2; P.push([x, .362 + Math.sin(t) * .366, Math.cos(t) * .366]); } pole(g, P, .016, 5); } }
+  andon(g, -1.21, .36); andon(g, 1.21, .36); return g.geometry();
 }
 
-// ---- coin: axis along z, radius 0.24, reeded edge, raised rim, bevelled B on both faces -------------------
+// ---- the koban: axis along z, .40 x .62 x .05 m. Rim, sunk medallion with the raised sign, two punch marks; the hammer strokes of the field come from the shader -------------------
 function bShapes() { // same outline as bitcoinB() in signs.js, y up, unit = cap height 100
   const S = () => new THREE.Shape(), s = S(); s.moveTo(-40, 50); s.lineTo(8, 50); s.bezierCurveTo(28, 50, 38, 40, 38, 26); s.bezierCurveTo(38, 13, 30, 5, 20, 2); s.bezierCurveTo(34, -1, 43, -10, 43, -24); s.bezierCurveTo(43, -41, 30, -50, 9, -50); s.lineTo(-40, -50); s.lineTo(-40, -37); s.lineTo(-28, -37); s.lineTo(-28, 37); s.lineTo(-40, 37); s.closePath();
   const h = new THREE.Path(); h.moveTo(-10, 36); h.lineTo(2, 36); h.bezierCurveTo(12, 36, 18, 31, 18, 22); h.bezierCurveTo(18, 14, 13, 8, 2, 8); h.lineTo(-10, 8); h.closePath(); const j = new THREE.Path(); j.moveTo(-10, -6); j.lineTo(4, -6); j.bezierCurveTo(16, -6, 22, -11, 22, -21); j.bezierCurveTo(22, -30, 16, -36, 4, -36); j.lineTo(-10, -36); j.closePath(); s.holes.push(h, j);
   const o = [s]; for (const x of [-18, 2]) for (const y of [50, -66]) { const t = S(); t.moveTo(x, y); t.lineTo(x + 11, y); t.lineTo(x + 11, y + 16); t.lineTo(x, y + 16); t.closePath(); o.push(t); } return o;
 }
-const RC = .42, KC = .57;       // drawn at 42 cm, scaled to 24
+const A0 = .20, B0 = .31, gold = (g, ao = 1, r = 0) => g.set(TS.COIN, '#ffffff', { emit: 1, ao, rough: r });
+function coinFace(g, n = 36) { // rows from the rim inwards: [inset, z, tilt outwards, normal z, polish]. From the oval it changes over to the round medallion
+  const rows = [[0, .016, .95, .35, 1], [.006, .0235, .6, .8, 1], [.016, .025, 0, 1, 1], [.026, .0225, -.7, .7, .95], [.032, .014, -.5, .85, .55], [.040, .0135, 0, 1, .61]], C = (i, d) => { const t = i / n * PI2; return [Math.cos(t) * (A0 - d), Math.sin(t) * (B0 - d), Math.cos(t), Math.sin(t) * A0 / B0]; }; let p = null; const link = q => { if (p) for (let i = 0; i < n; i++) g.tri(p[i], p[i + 1], q[i + 1]).tri(p[i], q[i + 1], q[i]); p = q; };
+  for (const [d, z, k, nz, ao] of rows) { gold(g, ao); const q = []; for (let i = 0; i <= n; i++) { const [x, y, nx, ny] = C(i, d); q.push(g.v(x, y, z, nx * k, ny * k, nz, x, y)); } link(q); }
+  for (const [r, z, k, nz, ao] of [[.138, .0165, 0, 1, .60], [.134, .0225, .5, .85, 1], [.124, .0235, -.1, 1, 1], [.119, .0190, -.8, .6, .8], [.115, .0085, -.6, .7, .28], [.105, .0075, 0, 1, .42]]) { gold(g, ao); const q = []; for (let i = 0; i <= n; i++) { const t = i / n * PI2, x = Math.cos(t) * r, y = Math.sin(t) * r; q.push(g.v(x, y, z, Math.cos(t) * k, Math.sin(t) * k, nz, x, y)); } link(q); }
+  gold(g, .50); const c = g.v(0, 0, .0080, 0, 0, 1, 0, 0); for (let i = 0; i < n; i++) g.tri(c, p[i], p[i + 1]);
+  const k = .00142; g.push().translate(-.002, 0, 0).rotateZ(-.10).scale(k, k, 1); gold(g, 1, -.03); for (const s of bShapes()) g.addGeometry(new THREE.ExtrudeGeometry(s, { depth: .010, bevelEnabled: true, bevelThickness: .007, bevelSize: 4.2, bevelOffset: -3.2, bevelSegments: 1, curveSegments: 5 }).translate(0, 0, .0075)); g.pop();
+  for (const s of [-1, 1]) { g.push().translate(0, s * .212, .0135); let q = null; for (const [r, z, kk, nz, ao] of [[.036, 0, .4, .9, .5], [.033, .006, .5, .85, 1], [.027, .006, -.5, .85, 1], [.024, -.002, -.6, .7, .3], [.001, -.002, 0, 1, .4]]) { gold(g, ao); const m = []; for (let i = 0; i <= 14; i++) { const t = i / 14 * PI2; m.push(g.v(Math.cos(t) * r, Math.sin(t) * r, z, Math.cos(t) * kk, Math.sin(t) * kk, nz, 0, 0)); } if (q) for (let i = 0; i < 14; i++) g.tri(q[i], q[i + 1], m[i + 1]).tri(q[i], m[i + 1], m[i]); q = m; } gold(g, 1); g.rotateZ(s > 0 ? .7854 : 0); bar(g, -.0095, -.0095, -.002, .0095, .0095, .007, 'x', '-z'); g.pop(); }
+}
 export function coinNear() {
-  const g = new GeoBuilder(), n = 28, gold = (ao = 1, r = 0) => g.set(TS.COIN, '#ffffff', { emit: 1, ao, rough: r });
-  g.scale(KC); const face = () => { // rings from the rim to the centre: [radius, z, normal r, normal z, ao]
-    const rows = [[RC, .036, .95, .35, 1], [RC - .010, .048, .75, .65, 1], [RC - .022, .055, .25, .97, 1], [RC - .046, .056, -.10, 1, 1], [RC - .060, .049, -.70, .72, .95], [RC - .074, .034, -.80, .60, .55], [RC - .084, .030, -.15, 1, .30], [RC - .112, .030, 0, 1, .54], [RC - .15, .030, 0, 1, .60]]; let p = null;
-    for (const [r, z, nr, nz, ao] of rows) { gold(ao); const q = []; for (let i = 0; i <= n; i++) { const t = i / n * 6.283185, C = Math.cos(t), S = Math.sin(t); q.push(g.v(C * r, S * r, z, C * nr, S * nr, nz, C * r, S * r)); } if (p) for (let i = 0; i < n; i++) g.tri(p[i], p[i + 1], q[i + 1]).tri(p[i], q[i + 1], q[i]); p = q; }
-    gold(.60); const c = g.v(0, 0, .030, 0, 0, 1, 0, 0); for (let i = 0; i < n; i++) g.tri(c, p[i], p[i + 1]);
-    const k = .00415; g.push().rotateZ(-.24).scale(k, k, 1); gold(1, -.03); for (const s of bShapes()) g.addGeometry(new THREE.ExtrudeGeometry(s, { depth: .012, bevelEnabled: true, bevelThickness: .020, bevelSize: 4.6, bevelOffset: -3.7, bevelSegments: 1, curveSegments: 5 }).translate(0, 0, .030)); g.pop();
-  };
-  face(); g.push().rotateY(Math.PI); face(); g.pop();
-  // reeded edge
-  const m = 48; let p = null; for (let i = 0; i <= m * 2; i++) { const t = i / (m * 2) * 6.283185, r = RC - (i & 1 ? 0 : .009), C = Math.cos(t), S = Math.sin(t); gold(i & 1 ? 1 : .45); const q = [g.v(C * r, S * r, .037, C, S, .15, t, 0), g.v(C * r, S * r, -.037, C, S, -.15, t, 1)]; if (p) g.tri(p[0], p[1], q[1]).tri(p[0], q[1], q[0]); p = q; }
-  return g.geometry();
+  const g = new GeoBuilder(); coinFace(g); g.push().rotateY(Math.PI); coinFace(g); g.pop(); const m = 36; let p = null; for (let i = 0; i <= m; i++) { const t = i / m * PI2, c = Math.cos(t), s = Math.sin(t), q = [g.v(c * A0, s * B0, .016, c, s * A0 / B0, 0, t, 0), g.v(c * A0, s * B0, -.016, c, s * A0 / B0, 0, t, 1)]; if (p) g.tri(p[0], p[1], q[1]).tri(p[0], q[1], q[0]); p = q; } return g.geometry();
 }
 export function coinFar() {
-  const g = new GeoBuilder(), n = 16; g.scale(KC); const face = () => { g.set(TS.COIN_FACE, '#ffffff', { emit: 1 }); const c = g.v(0, 0, .045, 0, 0, 1, .5, .5), id = []; for (let i = 0; i <= n; i++) { const t = i / n * 6.283185, C = Math.cos(t), S = Math.sin(t); id.push(g.v(C * RC, S * RC, .042, C * .15, S * .15, 1, .5 + C * .5, .5 + S * .5)); } for (let i = 0; i < n; i++) g.tri(c, id[i], id[i + 1]); };
-  face(); g.push().rotateY(Math.PI); face(); g.pop(); g.set(TS.COIN, '#ffffff', { emit: 1 }); g.cyl([0, 0, -.043], [0, 0, .043], RC, RC, n, { caps: false }); return g.geometry();
+  const g = new GeoBuilder(), n = 16; const face = () => { g.set(TS.COIN_FACE, '#ffffff', { emit: 1 }); const c = g.v(0, 0, .021, 0, 0, 1, .5, .5), id = []; for (let i = 0; i <= n; i++) { const t = i / n * PI2, C = Math.cos(t), S = Math.sin(t); id.push(g.v(C * A0, S * B0, .018, C * .15, S * .15, 1, .5 + C * .5, .5 + S * .5)); } for (let i = 0; i < n; i++) g.tri(c, id[i], id[i + 1]); };
+  face(); g.push().rotateY(Math.PI); face(); g.pop(); gold(g); let p = null; for (let i = 0; i <= n; i++) { const t = i / n * PI2, c = Math.cos(t), s = Math.sin(t), q = [g.v(c * A0, s * B0, .018, c, s * .645, 0, t, 0), g.v(c * A0, s * B0, -.018, c, s * .645, 0, t, 1)]; if (p) g.tri(p[0], p[1], q[1]).tri(p[0], q[1], q[0]); p = q; } return g.geometry();
 }
+
+// ---- pickups, about .8 m, centre at the origin ------------------------------------------------------------------------------------------------------------------
+export const pickup = {
+  bolt() { // 稲妻太鼓: small lacquered drum, painted skins that glow from inside, a wreath of eight little drums behind it (arcs: props_fx.js)
+    const g = new GeoBuilder(), n = 28, drum = (R0, d) => { g.set(SURF.LACQUER, '#b8281a'); let p = null; for (const [r, z, nz] of [[.94, -d, -.35], [1.04, -d * .4, -.1], [1.04, d * .4, .1], [.94, d, .35]]) { const q = []; for (let i = 0; i <= n; i++) { const t = i / n * PI2, c = Math.cos(t), s = Math.sin(t); q.push(g.v(c * r * R0, s * r * R0, z, c, s, nz, t * R0, z)); } if (p) for (let i = 0; i < n; i++) g.tri(p[i], p[i + 1], q[i + 1]).tri(p[i], q[i + 1], q[i]); p = q; }
+      for (const s of [1, -1]) { g.push(); if (s < 0) g.rotateY(Math.PI); g.set(TS.ARC, '#fff', { emit: 2.7 }); const c = g.v(0, 0, d + .012, 0, 0, 1, 0, 0), id = []; for (let i = 0; i <= n; i++) { const t = i / n * PI2, C = Math.cos(t), S = Math.sin(t); id.push(g.v(C * R0 * .93, S * R0 * .93, d + .004, C * .1, S * .1, 1, C, S)); } for (let i = 0; i < n; i++) g.tri(c, id[i], id[i + 1]); g.set(SURF.GOLD, '#fff'); for (let i = 0; i < 16; i++) { const t = i / 16 * PI2; g.sphere(Math.cos(t) * R0 * .97, Math.sin(t) * R0 * .97, d - .012, R0 * .045, 6, 4); } g.pop(); } };
+    drum(.30, .115); g.set(SURF.GOLD, '#ffd890', { emit: .5 }); const P = []; for (let i = 0; i <= 40; i++) { const t = i / 40 * PI2; P.push([Math.cos(t) * .50, Math.sin(t) * .50, 0]); } pole(g, P, .013, 6); for (let k = 0; k < 8; k++) { const t = k / 8 * PI2 + .39; g.push().translate(Math.cos(t) * .50, Math.sin(t) * .50, 0); g.set(SURF.LACQUER, '#b8281a'); g.cyl([0, 0, -.045], [0, 0, .045], .068, .068, 12, { caps: false }); for (const s of [1, -1]) { g.push(); if (s < 0) g.rotateY(Math.PI); g.set(SURF.LIGHT, '#ff9a3a', { emit: 1.5 }); const c = g.v(0, 0, .052, 0, 0, 1, 0, 0), id = []; for (let i = 0; i <= 12; i++) { const t = i / 12 * PI2; id.push(g.v(Math.cos(t) * .058, Math.sin(t) * .058, .046, 0, 0, 1, 0, 0)); } for (let i = 0; i < 12; i++) g.tri(c, id[i], id[i + 1]); g.pop(); } g.pop(); } return g.geometry(); },
+  shield() { // 鍵のお守り: a brocade pouch with a gilt key, white cord tied in a double loop
+    const g = new GeoBuilder(), O = [[-.215, -.36], [.215, -.36], [.235, -.33], [.235, .17], [.12, .33], [-.12, .33], [-.235, .17], [-.235, -.33]]; g.set(SURF.FABRIC, '#d8222e', { rough: -.15, emit: .55 }); const b = .05, inn = O.map(([x, y]) => [x * .86, y * .90]); for (const s of [1, -1]) { g.push(); if (s < 0) g.rotateY(Math.PI); g.poly(inn, .058, 1); O.forEach((p, i) => { const q = O[(i + 1) % 8], c = inn[(i + 1) % 8], d = inn[i]; g.quad([...p, .0], [...q, .0], [...c, .058], [...d, .058]); });
+      g.set(SURF.GOLD, '#ffcf70', { emit: .9 }); for (let r = 0; r < 7; r++) for (let c = 0; c < 5; c++) { const x = -.15 + c * .075 + (r & 1) * .0375, y = -.27 + r * .072; if (Math.abs(x) > .185 || (Math.abs(x) < .115 && y > -.24 && y < .17)) continue; g.push().translate(x, y, .057).rotateZ(.7854); bar(g, -.014, -.014, 0, .014, .014, .004, 'x', '-z'); g.pop(); }
+      g.set(SURF.FABRIC, '#4a0c14', { emit: .3 }); bar(g, -.112, -.235, .056, .112, .165, .062, 'x', '-z'); g.set(SURF.GOLD, '#ffc860', { emit: 2.2 }); const K = []; for (let i = 0; i <= 16; i++) { const t = i / 16 * PI2; K.push([Math.cos(t) * .052, .085 + Math.sin(t) * .052, .070]); } pole(g, K, .014, 6); bar(g, -.013, -.20, .060, .013, .035, .080, 'y', '-z'); for (const y of [-.195, -.135]) bar(g, .010, y, .060, .070, y + .030, .078, 'x', '-z'); g.set(SURF.FABRIC, '#d8222e', { rough: -.15, emit: .55 }); g.pop(); }
+    g.set(SURF.ROPE, '#fff4dc', { emit: 1.1 }); const loop = (x, y, a, b2, r0) => { const P = []; for (let i = 0; i <= 18; i++) { const t = i / 18 * PI2; P.push([x + Math.cos(t) * a, y + Math.sin(t) * b2, .02 * Math.sin(t * 2)]); } pole(g, P, r0, 6); }; loop(-.10, .40, .085, .055, .014); loop(.10, .40, .085, .055, .014); loop(0, .52, .075, .13, .013); g.sphere(0, .375, 0, .036, 10, 7); for (const s of [-1, 1]) { pole(g, [[s * .02, .36, .06], [s * .07, .26, .078], [s * .085, .17, .080]], .010, 5); g.cyl([s * .085, .17, .080], [s * .090, .07, .080], .010, .022, 6); } g.set(SURF.GOLD, '#ffc050', { emit: 1.4 }); const P = []; for (let i = 0; i <= 40; i++) { const t = i / 40 * PI2; P.push([Math.cos(t) * .60, Math.sin(t) * .60, 0]); } pole(g, P, .010, 6); return g.geometry(); },
+};

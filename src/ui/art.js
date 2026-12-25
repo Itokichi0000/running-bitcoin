@@ -1,0 +1,61 @@
+// Everything on the screen that is not a letter, drawn once on small canvases: koban, vermilion seal, brush ring, handmade paper, line icons.
+// Three materials and no more: paper = what is read, black lacquer = what counts, the vermilion seal = the season and "now".
+import { bitcoinB } from '../world/signs.js';
+import { makeRng } from '../util.js';
+export const PAPER = '#f1e8d6', INK = '#1b1410', RED = '#bd3420';
+const sq = v => v * v, cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
+
+// oval gold coin, upright: hammered ridges, raised rim, struck B, two punch marks. h = height in pixels
+export function koban(h) {
+  const w = Math.round(h * .66), [c, x] = cv(w, h), oval = k => { x.beginPath(); x.ellipse(w / 2, h / 2, w / 2 * k, h / 2 * k, 0, 0, 7); }, fill = (k, a, b, d) => { const g = x.createLinearGradient(w * .1, 0, w * .9, h); g.addColorStop(0, a); g.addColorStop(.5, b); g.addColorStop(1, d); x.fillStyle = g; oval(k); x.fill(); };
+  fill(.99, '#ffe6a0', '#cf922a', '#6d3f08'); fill(.92, '#8f5a10', '#d9a23a', '#ffe9ac'); fill(.87, '#ffdc86', '#e9b244', '#bd7d1c');
+  x.save(); oval(.87); x.clip(); for (let i = 0, n = Math.max(9, Math.round(h / 9)); i < n; i++) { const y = h * (i + .5) / n; x.fillStyle = 'rgba(96,54,4,.34)'; x.fillRect(0, y, w, h * .012); x.fillStyle = 'rgba(255,246,206,.42)'; x.fillRect(0, y + h * .014, w, h * .012); } x.restore();
+  for (const y of [.2, .8]) { x.fillStyle = 'rgba(96,54,4,.8)'; x.beginPath(); x.ellipse(w / 2, h * y, w * .13, h * .052, 0, 0, 7); x.fill(); x.fillStyle = '#f3c763'; x.beginPath(); x.ellipse(w / 2, h * y + h * .008, w * .092, h * .034, 0, 0, 7); x.fill(); }
+  const s = h * .33; x.fillStyle = 'rgba(255,248,214,.9)'; bitcoinB(x, w / 2 + h * .008, h / 2 + h * .01, s, .1); x.fillStyle = '#6b3c06'; bitcoinB(x, w / 2, h / 2, s, .1);
+  const l = x.createRadialGradient(w * .34, h * .26, 0, w * .34, h * .26, h * .42); l.addColorStop(0, 'rgba(255,255,255,.5)'); l.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = l; oval(.87); x.fill(); return c;
+}
+
+// Seal: paper-coloured letters in vermilion, the edge worn and a few specks where no ink came down. One letter gives a square; three stand in one column of a tall seal.
+// Letters come from the font 'Fude': call it after loadFonts() (before that the system serif stands in).
+export function seal(text, px, seed = 1) {
+  const n = [...text].length, w = px, h = n > 1 ? Math.round(px * (n * .6 + .3)) : px, [c, x] = cv(w, h), r = makeRng(seed * 77 + 5), e = px * .035, pts = [];
+  const side = (ax, ay, bx, by) => { for (let i = 0; i < 9; i++) { const t = i / 9; pts.push([ax + (bx - ax) * t + (r() - .5) * e, ay + (by - ay) * t + (r() - .5) * e]); } }, m = px * .045;
+  side(m, m * 1.4, w - m, m); side(w - m, m, w - m * 1.2, h - m); side(w - m * 1.2, h - m, m * 1.2, h - m * 1.2); side(m * 1.2, h - m * 1.2, m, m * 1.4);
+  x.lineJoin = 'round'; x.beginPath(); pts.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.closePath(); x.fillStyle = RED; x.fill(); x.strokeStyle = RED; x.lineWidth = px * .035; x.stroke();
+  x.save(); x.clip(); const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, 'rgba(255,120,70,.16)'); g.addColorStop(1, 'rgba(70,0,0,.22)'); x.fillStyle = g; x.fillRect(0, 0, w, h); x.restore();
+  x.fillStyle = '#fbf1df'; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; const f = n > 1 ? px * .62 : px * .78; x.font = `400 ${f}px Fude, "Hiragino Mincho ProN", "Yu Mincho", serif`;
+  [...text].forEach((ch, i) => { const q = x.measureText(ch), cy = n > 1 ? h * ((i + .5) / n) * .94 + h * .03 : h / 2; x.fillText(ch, w / 2 + (q.actualBoundingBoxLeft - q.actualBoundingBoxRight) / 2, cy + (q.actualBoundingBoxAscent - q.actualBoundingBoxDescent) / 2); });
+  x.globalCompositeOperation = 'source-atop'; for (let i = 0; i < 46; i++) { x.fillStyle = r() < .5 ? 'rgba(120,20,8,.5)' : 'rgba(246,226,200,.55)'; x.beginPath(); x.arc(r() * w, r() * h, px * (.003 + r() * .009), 0, 7); x.fill(); } return c;
+}
+
+// A circle in one stroke of a wide brush, gold dust on lacquer: it begins full and wet at the lower left, runs round clockwise and ends dry, where the hairs part.
+export const RING_START = 214;      // degrees, clockwise from the top: where the brush comes down
+export function ring(px) {
+  const [c, x] = cv(px, px), r = makeRng(41), R = px * .395, N = 150; x.lineCap = 'round';
+  const G = ['#f8e6b4,#d3a24a,#f3d894,#b58232', '#e2bd6c,#a97b30,#dcb665,#8f631f', '#c79a48,#84591c,#b98a3c,#6f4a14'].map(s => { const g = x.createLinearGradient(0, 0, px, px); s.split(',').forEach((c, i) => g.addColorStop(i / 3, c)); return g; });
+  for (let b = 0; b < 104; b++) {
+    x.strokeStyle = G[r() < .42 ? 0 : r() < .7 ? 1 : 2]; const from = r() * .012 + sq((b / 104) * 2 - 1) * .016; const o = (b + r()) / 104 * 2 - 1, wet = .52 + r() * .75 - Math.abs(o) * .16, ph = r() * 9, f1 = 5 + r() * 9; x.globalAlpha = .42 + r() * .5; x.lineWidth = px * (.0022 + r() * .0026); x.beginPath(); let on = false;
+    for (let i = 0; i <= N; i++) {
+      const t = i / N * 1.03, a = (RING_START + t * 360 - 90) * Math.PI / 180, press = Math.min(1, .35 + t * 9) * (1.02 - .42 * t) * (1 + .1 * Math.sin(t * 11 + 1)), w = px * .052 * press, rr = R * (1 + .014 * Math.sin(a * 2 + .6) - .03 * t) + o * w + Math.sin(t * f1 + ph) * px * .0012;
+      const ink = wet - t + .16 * Math.sin(t * 23 + ph * 3) * t + .1 * Math.sin(t * 61 + ph) * t, y = px / 2 + Math.sin(a) * rr, z = px / 2 + Math.cos(a) * rr; if (ink > 0 && t > from) { if (on) x.lineTo(z, y); else x.moveTo(z, y); on = true; } else on = false;
+    } x.stroke();
+  } x.globalAlpha = 1; for (let i = 0; i < 26; i++) { const a = (RING_START - 90 + r() * 16 - 5) * Math.PI / 180, q = R * (.8 + r() * .42); x.fillStyle = 'rgba(232,196,120,.55)'; x.beginPath(); x.arc(px / 2 + Math.cos(a) * q, px / 2 + Math.sin(a) * q, px * (.0012 + r() * .0028), 0, 7); x.fill(); } return c;
+}
+
+// handmade paper: long fibres and a little mottling, as a tile for CSS
+export function paper(n = 220) {
+  const [c, x] = cv(n, n), r = makeRng(9); x.fillStyle = PAPER; x.fillRect(0, 0, n, n); for (let i = 0; i < 60; i++) { const a = r() * n, b = r() * n, q = 14 + r() * 34; for (const dx of [0, -n, n]) for (const dy of [0, -n, n]) { const g = x.createRadialGradient(a + dx, b + dy, 0, a + dx, b + dy, q); g.addColorStop(0, i & 1 ? 'rgba(150,116,66,.035)' : 'rgba(255,255,255,.07)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(a + dx - q, b + dy - q, q * 2, q * 2); } }
+  x.lineWidth = .7; for (let i = 0; i < 90; i++) { const a = r() * n, b = r() * n, t = r() * 6.283, l = 8 + r() * 26, k = (r() - .5) * 1.2; x.strokeStyle = i % 3 ? 'rgba(120,88,48,.13)' : 'rgba(255,255,255,.5)'; for (const dx of [0, -n, n]) for (const dy of [0, -n, n]) { x.beginPath(); x.moveTo(a + dx, b + dy); x.quadraticCurveTo(a + dx + Math.cos(t + k) * l * .5, b + dy + Math.sin(t + k) * l * .5, a + dx + Math.cos(t) * l, b + dy + Math.sin(t) * l); x.stroke(); } }
+  return c.toDataURL('image/png');
+}
+
+// line icons (viewBox 24, stroke = current colour): thunder drum, charm with a key, wind-up key, sound, full screen
+const I = (s, k = 1.7) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${k}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${s}</svg>`;
+export const ICON = {
+  drum: I('<circle cx="12" cy="12" r="9.2"/><path fill="currentColor" stroke="none" d="M13.6 4.6 7.4 13h3.7l-1 6.4L16.6 11h-3.8Z"/>'),
+  charm: I('<path d="M12 2.2v3M8.6 5.2h6.8L18 8.4v12.4H6V8.4Z"/><circle cx="12" cy="11.4" r="1.9"/><path d="M12 13.3v4.6M12 16.1h1.8"/>'),
+  key: I('<g transform="rotate(38 12 12)"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M10.7 9.6V18h-1v3.2h4.6V18h-1V9.6c1 .7 2.2 1 3.4 1a4.6 4.6 0 0 0 0-9.2c-2 0-3.8 1.2-4.7 2.7C11.1 2.6 9.300 1.400 7.300 1.400a4.6 4.6 0 0 0 0 9.2c1.200 0 2.400-.3 3.400-1ZM7.300 4a2 2 0 1 1 0 4 2 2 0 0 1 0-4Zm9.400 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z"/></g>'),
+  sound: I('<path fill="currentColor" d="M3.4 9.4h3.4L11.4 5v14l-4.6-4.4H3.4Z"/><path class="on" d="M15 8.8c1.8 1.8 1.8 4.6 0 6.4M17.8 6c3.3 3.3 3.3 8.7 0 12"/><path class="off" d="m15.4 9.6 5 4.8m0-4.8-5 4.8"/>'),
+  full: I('<path class="on" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="off" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/>'),
+  pause: I('<path d="M8.6 5v14M15.4 5v14"/>', 2.6),
+};

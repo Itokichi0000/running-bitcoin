@@ -1,178 +1,238 @@
 // ---------------------------------------------------------------------------
-// Procedural metro car geometry. Car space: x centred, y 0 = rail head, near end z = 0, far end z = -CAR_LEN.
-//   body(lod) 0 near | 1 middle | 2 far    cab(), cabFar() front module    bellows() hoop over a gap    housing(lod) air-conditioning units    proxy() shadow caster
-// The roof is a plain sheet here: ribs, grilles, fans, hatches and seams are drawn in car space by roofSurf() in boats_mat.js, so every distance shows
-// the same roof and one mesh serves all roof types. Bodies reach SKIRT beyond both ends (the gap is closed but for the hoop); the vertex shader pulls
-// that skirt in at the two ends of a boat (flags in the instance data, see boats.js).
+// Procedural river boats. Boat space: x centred, y 0 = water, stern (towards the runner) at z = 0, bow at z = -CAR_LEN; the running surface is exactly BOAT.ROOF_Y.
+//   body(kind, lod)   lod 0 near | 1 middle | 2 far: hull with strakes, stem and transom, decks, cabin, roof with rim and rafters, lanterns, gear. One merged mesh each
+//   link(lod)         between two hulls: gangplank flush with the roofs, four iron chains (two at roof level beside the plank, where he sees them), ropes        clutter(v): small things that lie at the edge of a roof
+//   proxy()           shadow caster
+// Kinds (docs/WORLD.md): 0 guest boat | 1 rice-bale freighter | 2 floating storehouse | 3 state barge | 4 charcoal boat | 5 fireworks boat
+// The roof itself is a plain sheet: planks, mats, copper and lacquer are drawn in boat space by roofSurf() in boats_mat.js, so that every distance shows the same roof.
 // ---------------------------------------------------------------------------
 import { GeoBuilder } from '../gfx/geo.js';
 import { SURF } from '../gfx/surf_ids.js';
 import { BOAT } from '../config.js';
 import { makeRng } from '../util.js';
-import { TS } from './boats_mat.js';
+import { TS, ROWS } from './boats_mat.js';
 
-const R = BOAT.ROOF_Y, W = BOAT.WIDTH / 2, L = BOAT.CAR_LEN, GAP = BOAT.CAR_GAP;
-const CX = 1.12, CR = .020, RX = W - CX, RY = .39, SY = R - CR - RY;      // flat crown half width, crown drop, shoulder ellipse, shoulder base
-const ROOF_T = '#ffffff', SIDE_T = '#d0d4d9', RUB = '#121315';
-export const SKIRT = .25;
+const R = BOAT.ROOF_Y, W = BOAT.WIDTH / 2, L = BOAT.CAR_LEN, GAP = BOAT.CAR_GAP, PI2 = Math.PI * 2;
+const CAB0 = -2.35, CAB1 = -14.65, CX = 1.27, FLOOR = 1.12, EAVE = 3.58;      // cabin from CAB0 to CAB1, half width, deck level, top of the walls
 
-// ---- helpers ----------------------------------------------------------------
-// Sweep a polyline of [x,y,nx,ny,ao] (clockwise seen from +z: left -> over the top -> right) along z; null breaks smoothing.
-function skin(g, pts, zA, zB, a0 = 1, a1 = 1, uOff = 0) {
-  let p = null, i0 = 0, i1 = 0, u = uOff;
-  for (const q of pts) { if (!q) { p = null; continue; } if (p) u += Math.hypot(q[0] - p[0], q[1] - p[1]); const a = q[4] ?? 1; const j0 = g.v(q[0], q[1], zA, q[2], q[3], 0, u, -zA, a * a0), j1 = g.v(q[0], q[1], zB, q[2], q[3], 0, u, -zB, a * a1); if (p) g.tri(i0, j0, j1).tri(i0, j1, i1); p = q; i0 = j0; i1 = j1; }
+// ---- helpers ---------------------------------------------------------------------------------------------------------------------
+// Box of timber: the grain (u) runs along axis ax, every piece starts somewhere else in the texture. skip as in GeoBuilder.box; aoY: [bottom, top]
+let off = 0;
+export function bar(g, x0, y0, z0, x1, y1, z1, ax = 'z', skip = '', aoY) {
+  if (x0 > x1) [x0, x1] = [x1, x0]; if (y0 > y1) [y0, y1] = [y1, y0]; if (z0 > z1) [z0, z1] = [z1, z0]; off = (off + .737) % 9.1; const o = off, A = aoY || [1, 1], k = 'xyz'.indexOf(ax);
+  const face = (n, na, a, b, c, d) => { if (skip.includes(n)) return; const i = 'xyz'.indexOf(n[1]), t = k === i ? (i + 1) % 3 : 3 - k - i, q = [a, b, c, d].map(p => g.v(p[0], p[1], p[2], na[0], na[1], na[2], (k === i ? p[(i + 2) % 3] * .3 : p[k]) + o, p[t] + o * .37, p[1] > (y0 + y1) / 2 ? A[1] : A[0])); g.tri(q[0], q[1], q[2]).tri(q[0], q[2], q[3]); };
+  face('+z', [0, 0, 1], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]); face('-z', [0, 0, -1], [x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]);
+  face('+x', [1, 0, 0], [x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]); face('-x', [-1, 0, 0], [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]);
+  face('+y', [0, 1, 0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]); face('-y', [0, -1, 0], [x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]); return g;
 }
-const crownY = x => R - CR * (x / CX) ** 2;
-const shoulder = (th, s, d = 0) => { const c = Math.cos(th), k = Math.sin(th); let nx = c / RX, ny = k / RY; const l = Math.hypot(nx, ny); nx /= l; ny /= l; return [s * (CX + RX * c + nx * d), SY + RY * k + ny * d, s * nx, ny]; };
-// whole body outline from bottom-left over the roof to bottom-right, offset by d
-function outline(d = 0, seg = 6, y0 = .95) {
-  const o = [[-W - d, y0, -1, 0]]; for (let i = 0; i <= seg; i++) o.push(shoulder(i / seg * Math.PI / 2, -1, d)); o.push([-.5, crownY(.5) + d, -.02, 1], [0, R + d, 0, 1], [.5, crownY(.5) + d, .02, 1]); for (let i = seg; i >= 0; i--) o.push(shoulder(i / seg * Math.PI / 2, 1, d)); o.push([W + d, y0, 1, 0]); return o;
+// Round pole / rope through points, grain along the pole (u = length)
+export function pole(g, pts, r, seg = 6, caps = false) {
+  let u = (off = (off + .37) % 7); for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1], d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1e-6; d[0] /= l; d[1] /= l; d[2] /= l; const h = Math.abs(d[1]) < .9 ? [0, 1, 0] : [1, 0, 0]; let X = [h[1] * d[2] - h[2] * d[1], h[2] * d[0] - h[0] * d[2], h[0] * d[1] - h[1] * d[0]]; const q = Math.hypot(...X); X = X.map(v => v / q); const Y = [d[1] * X[2] - d[2] * X[1], d[2] * X[0] - d[0] * X[2], d[0] * X[1] - d[1] * X[0]];
+    let p = null; const ra = Array.isArray(r) ? r[i] : r, rb = Array.isArray(r) ? r[i + 1] : r, A = [], B = []; for (let k = 0; k <= seg; k++) { const t = k / seg * PI2, c = Math.cos(t), s = Math.sin(t), n = [X[0] * c + Y[0] * s, X[1] * c + Y[1] * s, X[2] * c + Y[2] * s], v = k / seg * PI2 * ra; const e = [g.v(a[0] + n[0] * ra, a[1] + n[1] * ra, a[2] + n[2] * ra, ...n, u, v), g.v(b[0] + n[0] * rb, b[1] + n[1] * rb, b[2] + n[2] * rb, ...n, u + l, v)]; A.push(n); if (p) g.tri(p[0], e[0], e[1]).tri(p[0], e[1], p[1]); p = e; }
+    if (caps) for (const [P, s, rr] of [[a, -1, ra], [b, 1, rb]]) { const id = A.slice(0, seg).map(n => g.v(P[0] + n[0] * rr, P[1] + n[1] * rr, P[2] + n[2] * rr, d[0] * s, d[1] * s, d[2] * s, n[0] * rr, n[1] * rr)); for (let k = 1; k < seg - 1; k++) s > 0 ? g.tri(id[0], id[k], id[k + 1]) : g.tri(id[0], id[k + 1], id[k]); } u += l; }
+  return g;
 }
-// ring between two outlines (same point count) at different z, facing +z (dir 1) or -z (dir -1); normals tilt from outline normal by k (0 = pure z)
-function ring(g, A, zA, B, zB, kA, kB, dir = 1) {
-  const f = (p, z, k) => g.v(p[0], p[1], z, p[2] * k, p[3] * k, dir * (1 - k), p[0], p[1]); let a0 = f(A[0], zA, kA), b0 = f(B[0], zB, kB);
-  for (let i = 1; i < A.length; i++) { const a1 = f(A[i], zA, kA), b1 = f(B[i], zB, kB); dir > 0 ? g.tri(a0, b0, b1).tri(a0, b1, a1) : g.tri(a0, b1, b0).tri(a0, a1, b1); a0 = a1; b0 = b1; }
+// Paper lantern hanging from y (its top): uv 0..1 as SURF.LANTERN wants it, black hoops at both ends
+export function lantern(g, x, y, z, r, h, paper, { ink = -1, emit = 6, seg = 10, rows = 6, hoops = true, face = 0 } = {}) {
+  const P = rows > 2 ? [[.60, 0], [.90, .13], [1, .38], [1, .62], [.90, .87], [.60, 1]] : [[.72, 0], [1, .5], [.72, 1]]; ink >= 0 ? g.set(TS.LANT, paper, { emit, seed: ink }) : g.set(SURF.LANTERN, paper, { emit, seed: 17 }); let p = null;
+  P.forEach(([k, v], j) => { const a = P[Math.max(0, j - 1)], b = P[Math.min(P.length - 1, j + 1)], ny = -(b[0] - a[0]) * r / ((b[1] - a[1]) * h), q = []; for (let i = 0; i <= seg; i++) { const t = i / seg * PI2 + face, c = Math.sin(t), s = Math.cos(t); q.push(g.v(x + c * r * k, y - h + v * h, z + s * r * k, c, ny, s, (i / seg + .25) % 1.0001, v)); } if (p) for (let i = 0; i < seg; i++) g.tri(p[i], p[i + 1], q[i + 1]).tri(p[i], q[i + 1], q[i]); p = q; });
+  if (hoops) { g.set(SURF.LACQUER, '#17110e', { ao: .9 }); const n = Math.min(seg, 8); g.cyl([x, y - .012, z], [x, y + .022, z], r * .62, r * .55, n); g.cyl([x, y - h - .020, z], [x, y - h + .012, z], r * .55, r * .62, n); }
 }
-// filled outline (fan around a low centre point)
-function plate(g, O, z, dir = 1) { const c = g.v(0, 1.6, z, 0, 0, dir, 0, 1.6); const id = O.map(p => g.v(p[0], p[1], z, 0, 0, dir, p[0], p[1])); id.push(id[0]); for (let i = 0; i < id.length - 1; i++) dir > 0 ? g.tri(c, id[i + 1], id[i]) : g.tri(c, id[i], id[i + 1]); }
-// rounded rectangle, CCW: [x, y, nx, ny]
-function rrect(w, h, r, seg = 3) { const o = [], a = w / 2 - r, b = h / 2 - r; for (const [sx, sy, t] of [[1, -1, -90], [1, 1, 0], [-1, 1, 90], [-1, -1, 180]]) for (let i = 0; i <= seg; i++) { const q = (t + i / seg * 90) * Math.PI / 180, c = Math.cos(q), s = Math.sin(q); o.push([sx * a + c * r, sy * b + s * r, c, s]); } return o; }
-// Rounded plate / box growing along local +y from y0: base outline in xz, soft top edge
-export function softBox(g, x, y0, z, lx, h, lz, rc = .05, rt = .04, seg = 2, cs = 2) {
-  rt = Math.min(rt, h); const O = rrect(lx, lz, rc, cs), n = O.length; let pr = null;
-  const row = (y, inset, ny, ao) => O.map(p => g.v(x + p[0] - p[2] * inset, y, z - (p[1] - p[3] * inset), p[2] * (1 - ny), ny, -p[3] * (1 - ny), x + p[0], p[1] + y, ao));
-  const link = r => { if (pr) for (let i = 0; i < n; i++) { const j = (i + 1) % n; g.tri(pr[i], pr[j], r[j]).tri(pr[i], r[j], r[i]); } pr = r; };
-  link(row(y0, 0, 0, .5)); if (h > rt) link(row(y0 + h - rt, 0, 0, 1)); for (let k = 1; k <= seg; k++) { const a = k / seg * Math.PI / 2; link(row(y0 + h - rt + rt * Math.sin(a), rt * (1 - Math.cos(a)), Math.sin(a) ** 2, 1)); }
-  const t = row(y0 + h, rt, 1, 1); for (let i = 1; i < n - 1; i++) g.tri(t[0], t[i], t[i + 1]);
-}
-// Framed pane in the local xy plane, facing +z: gasket ring (surface state cb) + glass fan recessed by `rec`. The lip reaches to the edge of the wall opening and drops straight from there: a slanted
-// drop would dive below the wall before the opening begins, and the sliver of steel that shows in between breaks up into dots
-function pane(g, cx, cy, w, h, rc, rec, lip, frame, glass, seg = 3, m = .035) {
-  const A = rrect(w + m * 2, h + m * 2, rc + m, seg), B = rrect(w + .003, h + .003, rc + .0015, seg), C = rrect(w, h, rc, seg), n = A.length; frame(g);
-  const row = (O, z, k, ao) => O.map(p => g.v(cx + p[0], cy + p[1], z, p[2] * k, p[3] * k, 1, p[0], p[1], ao)); const a0 = row(A, 0, .9, .8), a = row(A, lip, .5, 1), b = row(B, lip, -.25, 1), c = row(C, -rec, -.9, .55);
-  const lk = (p, q) => { for (let i = 0; i < n; i++) { const j = (i + 1) % n; g.tri(p[i], p[j], q[j]).tri(p[i], q[j], q[i]); } }; lk(a0, a); lk(a, b); lk(b, c);
-  glass(g); const e = C.map(p => g.v(cx + p[0], cy + p[1], -rec, 0, 0, 1, p[0], p[1])); for (let i = 1; i < n - 1; i++) g.tri(e[0], e[i], e[i + 1]);
-}
-const glassPax = g => g.set(TS.WINDOW, '#fff', { emit: .62 }), gasket = g => g.set(SURF.RUBBER, RUB, { rough: -.2 });
-// ---- roof ---------------------------------------------------------------------
-// run fn in a frame sitting on the shoulder at angle th (radians from horizontal), local y = surface normal
-function onShoulder(g, s, th, fn) { const p = shoulder(th, s); g.push().translate(p[0], p[1], 0).rotateZ(-Math.atan2(p[2], p[3])); fn(); g.pop(); }
-function roof(g, lod) {
-  const seg = [8, 5, 3][lod], half = []; for (let i = 0; i <= seg; i++) half.push(shoulder(i / seg * Math.PI / 2, -1)); const O = [...half, [-.55, crownY(.55), -.02, 1], [0, R, 0, 1], [.55, crownY(.55), .02, 1], ...half.slice().reverse().map(p => [-p[0], p[1], -p[2], p[3]])];
-  g.set(TS.ROOF, ROOF_T); skin(g, O, SKIRT, -L - SKIRT); if (lod > 1) return;
+// quad board in the xy plane facing +z or -z (dir), uv 0..1 (never mirrored)
+const plate = (g, cx, cy, z, w, h, dir = 1) => dir > 0 ? g.quad([cx - w / 2, cy - h / 2, z], [cx + w / 2, cy - h / 2, z], [cx + w / 2, cy + h / 2, z], [cx - w / 2, cy + h / 2, z], { uv: [0, 0, 1, 1] }) : g.quad([cx + w / 2, cy - h / 2, z], [cx - w / 2, cy - h / 2, z], [cx - w / 2, cy + h / 2, z], [cx + w / 2, cy + h / 2, z], { uv: [0, 0, 1, 1] });
+// quad on a side wall x = s*X from z = a (nearer the stern) to b; uv 0..1 readable from outside, or metres
+const wall = (g, s, X, a, b, y0, y1, o = {}) => s > 0 ? g.quad([X, y0, a], [X, y0, b], [X, y1, b], [X, y1, a], o) : g.quad([-X, y0, b], [-X, y0, a], [-X, y1, a], [-X, y1, b], o);
+
+// ---- hull --------------------------------------------------------------------------------------------------------------------------
+// stations: z, half width at the gunwale, height of the gunwale, half width at the chine, height of the bottom
+const ST = [[-.30, 1.02, 1.74, .80, .10], [-1.1, 1.20, 1.56, .98, -.10], [-2.3, 1.36, 1.38, 1.12, -.26], [-4.0, 1.46, 1.26, 1.20, -.35], [-8.6, 1.49, 1.22, 1.23, -.38], [-13.0, 1.46, 1.27, 1.18, -.35], [-14.4, 1.32, 1.39, 1.00, -.28], [-15.5, 1.06, 1.60, .72, -.14], [-16.3, .72, 1.84, .43, .04], [-16.9, .38, 2.07, .18, .26], [-17.22, .10, 2.22, .055, .42]];
+const gun = z => { for (let i = 1; i < ST.length; i++) if (z >= ST[i][0]) { const a = ST[i - 1], b = ST[i], k = (z - a[0]) / (b[0] - a[0]); return [a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; } return [ST[10][1], ST[10][2]]; };
+const TIMBER = [['#e2c6a4', '#8a4a2c'], ['#cdb597', '#5a4630'], ['#a89a8a', '#4a3a2c'], ['#2a1512', '#b02a18'], ['#4a423c', '#2c2622'], ['#e6cfae', '#38507a']];      // hull planks, rubbing strakes and trim of each kind
+function hull(g, kind, lod) {
+  const [T, TR] = TIMBER[kind], n = lod > 1 ? 1 : 3, lac = kind === 3, S = lod > 1 ? [0, 2, 5, 7, 9, 10].map(i => ST[i]) : ST;
   for (const s of [-1, 1]) {
-    // low marker lamps / lifting blocks along both edges
-    for (let q = 1.05; q < L - .6; q += 2.15) onShoulder(g, s, 1.22, () => { g.set(TS.STEEL, '#85888e', { rough: .1, ao: .8 }); if (!lod) softBox(g, 0, -.012, -q, .17, .020, .36, .03, .008, 1, 1); g.set(SURF.RUBBER, '#1b1d20', { rough: -.3 }); lod ? g.box(-.045, 0, -q - .11, .045, .055, -q + .11, { skip: '-y' }) : softBox(g, 0, 0, -q, .095, .066, .23, .03, .028, 2, 1); });
-    // drip rail
-    if (!lod) { g.set(TS.STEEL, '#fffdf6', { rough: .16, seed: 12 }); const c = shoulder(.05, s), P = []; for (let i = 0; i <= 3; i++) { const t = (s > 0 ? 0 : Math.PI) + (Math.PI / 2 - i / 3 * Math.PI); P.push([c[0] + Math.cos(t) * .017, c[1] + Math.sin(t) * .017, Math.cos(t), Math.sin(t), i % 3 ? 1 : .5]); } skin(g, P, 0, -L); }
+    for (let j = 0; j < n; j++) { const a = j / n, b = (j + 1) / n, lap = lod ? 0 : .016, P = S.map(q => [[q[3] + (q[1] - q[3]) * a + lap, q[4] + (q[2] - q[4]) * a], [q[3] + (q[1] - q[3]) * b, q[4] + (q[2] - q[4]) * b]]); let p = null; g.set(lac ? SURF.LACQUER : kind === 4 ? SURF.WOOD_DARK : SURF.WOOD_CEDAR, lac && j === n - 1 ? '#a82315' : T, { ao: 1, seed: j * 9 + 5 });
+      S.forEach((q, i) => { const c = S[Math.max(0, i - 1)], d = S[Math.min(S.length - 1, i + 1)], A = P[i][0], B = P[i][1], ux = B[0] - A[0], uy = B[1] - A[1], tx = (d[1] + d[3] - c[1] - c[3]) / 2, tz = d[0] - c[0]; let nx = uy * -tz, ny = ux * tz, nz = tx * uy; const k = Math.sign(nx) || 1, v = -q[0], u0 = j * .5 + (s > 0 ? 0 : 3.3), l = Math.hypot(ux, uy); nx *= k; ny *= k; nz *= k; const w = (Y) => Y < .15 ? .55 : .75 + .25 * Math.min(1, (Y - .15) / .8);
+        const e = [g.v(s * A[0], A[1], q[0], s * nx, ny, nz, u0, v, w(A[1]) * (lod ? 1 : .8)), g.v(s * B[0], B[1], q[0], s * nx, ny, nz, u0 + l, v, w(B[1]))]; if (p) s > 0 ? g.tri(p[0], e[0], e[1]).tri(p[0], e[1], p[1]) : g.tri(p[0], e[1], e[0]).tri(p[0], p[1], e[1]);
+        if (!lod && j) { const o = [g.v(s * (A[0] - .02), A[1] + .001, q[0], 0, -1, 0, 0, v, .35), g.v(s * A[0], A[1], q[0], 0, -1, 0, .02, v, .5)]; if (p?.o) s > 0 ? g.tri(p.o[0], o[0], o[1]).tri(p.o[0], o[1], p.o[1]) : g.tri(p.o[0], o[1], o[0]).tri(p.o[0], p.o[1], o[1]); e.o = o; } p = e; }); }
+    // gunwale and rubbing strakes follow the sheer: square timbers swept along the stations
+    const strake = (f, w, h, col, id = SURF.WOOD_BEAM) => { g.set(id, col); let p = null, u = 0; S.forEach((q, i) => { const x = q[3] + (q[1] - q[3]) * f, y = q[4] + (q[2] - q[4]) * f, C = [[x - .02, y], [x + w, y], [x + w, y + h], [x - w * .8, y + h]]; if (i) u += Math.abs(q[0] - S[i - 1][0]); const N = [[0, -1], [1, 0], [0, 1]], e = N.map((m, k) => [g.v(s * C[k][0], C[k][1], q[0], s * m[0], m[1], 0, u, C[k][1], k ? 1 : .5), g.v(s * C[k + 1][0], C[k + 1][1], q[0], s * m[0], m[1], 0, u, C[k + 1][1] + .07, k ? 1 : .7)]); if (p) e.forEach((m, k) => s > 0 ? g.tri(p[k][0], m[0], m[1]).tri(p[k][0], m[1], p[k][1]) : g.tri(p[k][0], m[1], m[0]).tri(p[k][0], p[k][1], m[1])); p = e; }); };
+    strake(.965, .055, .075, TR, lac ? SURF.LACQUER : SURF.WOOD_BEAM); if (lod < 2) { strake(.60, .035, .055, lac ? '#17100e' : TR, lac ? SURF.LACQUER : SURF.WOOD_BEAM); }
+    if (!lod) { g.set(SURF.IRON, '#8d8780', { ao: .9 }); for (const f of [1 / 3, 2 / 3]) for (let z = -1.2; z > -15.6; z -= .92) { const i = S.findIndex(q => q[0] <= z), a = S[i - 1], b = S[i], k = (z - a[0]) / (b[0] - a[0]), m = j => a[j] + (b[j] - a[j]) * k, x = m(3) + (m(1) - m(3)) * f, y = m(4) + (m(2) - m(4)) * f; bar(g, s * (x + .012), y - .035, z - .011, s * (x + .036), y + .045, z + .011, 'y', s > 0 ? '-x' : '+x'); } }                 // iron clamps hold the strakes together
   }
-}
-// One pair of roof-edge air-conditioning housings, 2.6 m long, centred on z = 0 (instances stretch them): low dark box with bevelled ends, slats, bright folded edges, light strip
-export function housing(lod) {
-  const g = new GeoBuilder(), l = 1.3, w = .118, h = .084, b = .024;
-  for (const s of [-1, 1]) onShoulder(g, s, 1.27, () => {
-    g.set(SURF.RUBBER, '#101113', { ao: .5 }); g.box(-w + .02, -.05, -l + .06, w - .02, .03, l - .06, { skip: '-y' });
-    const E = [[-w, .022], [-w, h - b], [-w + b, h], [w - b, h], [w, h - b], [w, .022]], row = (z, k, dz) => E.map(([x, y]) => [x * k, .022 + (y - .022) * (k < 1 ? .62 : 1), z + dz]); g.set(TS.PAINT, '#4a4c50', { rough: -.06, seed: 21 });
-    const bend = lod ? 0 : .11, A = E.map(p => [...p, l - bend]), B = E.map(p => [...p, -l + bend]); for (let i = 0; i < 5; i++) g.quad(A[i], A[i + 1], B[i + 1], B[i], { ao: i === 0 || i === 4 ? (i ? [1, .55, .55, 1] : [.55, 1, 1, .55]) : undefined }); // skin
-    if (lod) { for (const [P, d] of [[A, 1], [B, -1]]) { const id = P.map(p => g.v(p[0], p[1], p[2], 0, .2, d, p[0], p[1])); for (let i = 1; i < 5; i++) d > 0 ? g.tri(id[0], id[i + 1], id[i]) : g.tri(id[0], id[i], id[i + 1]); } }
-    else { for (const d of [1, -1]) { const P = d > 0 ? A : B, Q = row(d * l, .84, 0); for (let i = 0; i < 5; i++) d > 0 ? g.quad(Q[i], Q[i + 1], P[i + 1], P[i]) : g.quad(P[i], P[i + 1], Q[i + 1], Q[i]); const id = Q.map(p => g.v(p[0], p[1], p[2], 0, 0, d, p[0], p[1], .8)); for (let i = 1; i < 5; i++) d > 0 ? g.tri(id[0], id[i + 1], id[i]) : g.tri(id[0], id[i], id[i + 1]); }
-      g.set(TS.STEEL, '#c4c6cc', { rough: .02 }); for (const x of [-w + b * .5, w - b * .5]) g.box(x - .007, h - b * .5, -l + bend, x + .007, h + .006, l - bend, { skip: '-y' }); g.set(TS.STEEL, '#8c8e92', { rough: .1 }); for (const z of [-.42, .42]) g.box(-w - .003, .03, z - .010, w + .003, h + .003, z + .010, { skip: '-y' }); g.set(SURF.RUBBER, '#26282b'); for (const z of [-1.08, 1.08]) for (const x of [-.06, .06]) g.box(x - .012, h, z - .012, x + .012, h + .006, z + .012, { skip: '-y' }); }
-    // louvre panel on top and on the outer face
-    g.set(TS.VENT, '#74777c'); const y = h + .002; for (const [a, c] of lod ? [[-1.02, 1.02]] : [[-1.0, -.46], [-.38, .38], [.46, 1.0]]) { g.quad([-w + b + .012, y, c], [w - b - .012, y, c], [w - b - .012, y, a], [-w + b + .012, y, a], { uv: [0, 0, 2 * (w - b) - .024, c - a] }); if (!lod) { const x = s * (w + .002), y0 = .036, y1 = h - b - .004, z0 = s > 0 ? a : c, z1 = s > 0 ? c : a; g.quad([x, y0, z0], [x, y1, z0], [x, y1, z1], [x, y0, z1], { uv: [0, 0, y1 - y0, c - a] }); } }
-    g.set(SURF.LIGHT, '#ffe9c4', { emit: .8 }); const x = s * (w + .004); s > 0 ? g.quad([x, .024, l - .16], [x, .024, -l + .16], [x, .034, -l + .16], [x, .034, l - .16]) : g.quad([x, .024, -l + .16], [x, .024, l - .16], [x, .034, l - .16], [x, .034, -l + .16]);
-  }); return g.geometry();
+  // stem: one heavy timber, copper on its head and foot
+  const stem = [[-16.98, -.1], [-17.16, .55], [-17.30, 1.35], [-17.42, 2.05], [-17.47, 2.42]], hw = .062; g.set(lac ? SURF.LACQUER : SURF.WOOD_BEAM, lac ? '#17100e' : T); let u = 0; for (let i = 0; i < stem.length - 1; i++) { const [z0, y0] = stem[i], [z1, y1] = stem[i + 1], d = .17, l = Math.hypot(z1 - z0, y1 - y0), uv = [u, 0, u + l, .2]; if (i > 1) lac ? g.set(SURF.GOLD, '#fff') : g.set(kind === 0 || kind === 5 ? SURF.BRASS : SURF.IRON, kind === 0 || kind === 5 ? '#c89a5c' : '#6a645c');
+    const q = (a, b, c, e) => g.quad(a, b, c, e, { uv }); q([-hw, y0, z0], [-hw, y1, z1], [-hw, y1, z1 + d], [-hw, y0, z0 + d]); q([hw, y1, z1], [hw, y0, z0], [hw, y0, z0 + d], [hw, y1, z1 + d]); q([hw, y0, z0], [hw, y1, z1], [-hw, y1, z1], [-hw, y0, z0]); q([-hw, y0, z0 + d], [-hw, y1, z1 + d], [hw, y1, z1 + d], [hw, y0, z0 + d]); u += l; }
+  g.quad([-hw, 2.42, -17.30], [hw, 2.42, -17.30], [hw, 2.42, -17.47], [-hw, 2.42, -17.47]);
+  if (!lod) { // a thick rope laid round the head of the stem, its ends hang down in front: every boat of the canal wears one, the barge in white and vermilion
+    const c = lac ? '#f4ece0' : '#e8d29c'; for (let k = 0; k < 2; k++) { const y = 1.80 + k * .062, z = -17.375 - k * .012, P = [], a = .085, b = .125; for (let i = 0; i <= 12; i++) { const t = i / 12 * PI2 + .4, q = .72 + .28 * Math.abs(Math.sin(2 * t)); P.push([Math.cos(t) * a * 1.35 * q, y, z + .085 + Math.sin(t) * b * 1.25 * q]); } g.set(SURF.ROPE, c); pole(g, P, .031, 6); }
+    for (const e of [-1, 1]) { g.set(SURF.ROPE, c); pole(g, [[e * .02, 1.83, -17.51], [e * .055, 1.66, -17.535], [e * .06, 1.52, -17.52]], [.026, .024, .022], 6); g.set(lac ? SURF.FABRIC : SURF.STRAW, lac ? '#b8281a' : '#f0dca4'); g.push().translate(e * .06, 1.36, -17.515); g.lathe([[.045, 0], [.036, .09], [.024, .17]], 8); g.pop(); } }
+  // transom with its frame, and the inner side of the hull that shows above the decks
+  const t = S[0]; g.set(lac ? SURF.LACQUER : kind === 4 ? SURF.WOOD_DARK : SURF.WOOD_CEDAR, lac ? '#a82315' : T, { seed: 3 }); g.quad([-t[3], t[4], t[0]], [t[3], t[4], t[0]], [t[1], t[2], t[0]], [-t[1], t[2], t[0]], { ao: [.6, .6, 1, 1] }); g.set(lac ? SURF.LACQUER : SURF.WOOD_BEAM, lac ? '#17100e' : TR); bar(g, -t[1] - .08, t[2] - .06, t[0] - .10, t[1] + .08, t[2] + .05, t[0] + .055, 'x'); if (lod < 2) { bar(g, -.95, .86, t[0], .95, .95, t[0] + .035, 'x', '-z'); for (const x of [-.72, .72]) bar(g, x - .04, .1, t[0], x + .04, t[2], t[0] + .028, 'y', '-z-y'); }
+  g.set(SURF.WOOD_DECK, kind === 4 ? '#6a625a' : '#d8cbb8', { ao: .62 }); g.quad([-1.0, FLOOR, -.32], [1.0, FLOOR, -.32], [1.34, FLOOR, CAB0], [-1.34, FLOOR, CAB0], { ao: [.8, .8, .45, .45] }); g.quad([-1.30, FLOOR, CAB1], [1.30, FLOOR, CAB1], [.06, FLOOR + .35, -17.0], [-.06, FLOOR + .35, -17.0], { ao: [.45, .45, 1, 1] });
+  if (lod < 2) for (const s of [-1, 1]) { g.set(SURF.WOOD_CEDAR, '#8d7c68', { ao: .6 }); for (const [a, b] of [[-.32, -1.1], [-1.1, CAB0], [CAB1, -15.5], [-15.5, -16.3], [-16.3, -17.0]]) { const A = gun(a), B = gun(b), y = z => z < CAB1 ? FLOOR + .35 * (CAB1 - z) / 2.35 : FLOOR; s > 0 ? g.quad([A[0] - .05, y(a), a], [A[0] - .03, A[1], a], [B[0] - .03, B[1], b], [B[0] - .05, y(b), b]) : g.quad([-B[0] + .05, y(b), b], [-B[0] + .03, B[1], b], [-A[0] + .03, A[1], a], [-A[0] + .05, y(a), a]); } }
+  // rudder and tiller
+  if (lod < 2) { g.set(SURF.WOOD_BEAM, T, { ao: .85 }); bar(g, -.05, -.2, -.24, .05, 1.98, -.10, 'y'); g.set(SURF.WOOD_CEDAR, T, { ao: .8 }); bar(g, -.028, -.3, -.10, .028, .74, .33, 'y'); g.set(SURF.IRON, '#8d8780'); for (const y of [.18, .62]) bar(g, -.045, y, -.16, .045, y + .07, .30, 'z'); g.set(SURF.WOOD_BEAM, TR); pole(g, [[0, 1.93, -.17], [0, 2.02, -1.55]], [.035, .026], 6, true); }
 }
 
-// ---- side walls (built for +x, mirrored for -x) -----------------------------------
-const DOORS = [3.0, 8.6, 14.2], DH = .68, PANES = [[.5, 1.7], [4.25, 5.70], [5.80, 7.25], [9.95, 11.40], [11.50, 12.95], [15.5, 16.7]], WY0 = 1.95, WY1 = 2.82;
-function side(g, mir, lod) {
-  const SG = lod ? 1 : 3, ST = lod ? 1 : 3;
-  g.push(); if (mir) g.scale(-1, 1, 1); const q = (u0, u1, y0, y1, d = 0, o) => g.quad([W - d, y0, -u0], [W - d, y0, -u1], [W - d, y1, -u1], [W - d, y1, -u0], o); const uv = mir ? [1, 0, 0, 1] : [0, 0, 1, 1];
-  const steel = (s = 0) => g.set(TS.STEEL, SIDE_T, { rough: .04, seed: s + (mir ? 90 : 0) });
-  // fluted lower panels between the doors (profile drawn by the shader)
-  const seg = [[-SKIRT, DOORS[0] - DH - .04], ...DOORS.map((d, i) => [d + DH + .04, i < 2 ? DOORS[i + 1] - DH - .04 : L + SKIRT])];
-  for (const [a, b] of seg) { g.set(TS.FLUTE, '#e4e7eb', { rough: .06, seed: 5 }); q(a, b, .95, 1.70, -.004, { ao: [.5, .5, 1, 1] }); }
-  // coloured line stripe with bright trims
-  for (const [a, b] of seg) { g.set(TS.STRIPE, '#fff', { emit: .05 }); q(a, b, 1.735, 1.815, -.004); steel(3); q(a, b, 1.70, 1.735); q(a, b, 1.815, 1.86); }
-  // upper wall with window openings
-  let u = -SKIRT; const cuts = [...PANES.map(p => [p[0], p[1], 0]), ...DOORS.map(d => [d - DH, d + DH, 1])].sort((a, b) => a[0] - b[0]); steel(17);
-  cuts.forEach(([a, b, dr], i) => { steel(17 + i * 6); q(u, a, 1.86, SY, 0, { uvo: [u, 0] }); if (dr) q(a, b, 2.94, SY); else { q(a, b, 1.86, WY0, 0, { uvo: [a, 0] }); q(a, b, WY1, SY, 0, { uvo: [a, 0] }); } u = b; }); q(u, L + SKIRT, 1.86, SY, 0, { uvo: [u, 0] });
-  // windows. local frame: x -> -z, y up, z -> +x
-  g.push().translate(W, 0, 0).rotateY(Math.PI / 2);
-  for (const [a, b] of PANES) pane(g, (a + b) / 2, (WY0 + WY1) / 2, b - a, WY1 - WY0, .075, .028, .006, gasket, glassPax, SG);
-  for (const d of DOORS) { // recessed double door
-    const D = .034, y0 = .98, y1 = 2.94; g.set(SURF.RUBBER, '#0b0c0d', { ao: .5 }); g.quad([d - DH, y0, 0], [d - DH, y0, -D], [d - DH, y1, -D], [d - DH, y1, 0]).quad([d + DH, y0, -D], [d + DH, y0, 0], [d + DH, y1, 0], [d + DH, y1, -D]).quad([d - DH, y1, -D], [d + DH, y1, -D], [d + DH, y1, 0], [d - DH, y1, 0]);
-    for (const s of [-1, 1]) { const x0 = s < 0 ? d - DH + .02 : d + .012, x1 = s < 0 ? d - .012 : d + DH - .02, c = (x0 + x1) / 2, w = .42, wy0 = 1.86, wy1 = 2.80; g.set(TS.STEEL, '#c6cad0', { rough: .02, seed: 70 + s }); const Q = (a, b, e, f, ao) => g.quad([a, e, -D], [b, e, -D], [b, f, -D], [a, f, -D], { ao, uvo: [a, e] }); Q(x0, x1, y0, 1.42, [.6, .6, 1, 1]); Q(x0, x1, 1.42, wy0); Q(x0, c - w / 2, wy0, wy1); Q(c + w / 2, x1, wy0, wy1); Q(x0, x1, wy1, y1, [1, 1, .55, .55]); g.push().translate(0, 0, -D); pane(g, c, (wy0 + wy1) / 2, w, wy1 - wy0, .075, .012, .006, gasket, glassPax, ST, .03); g.pop(); }
-    g.set(SURF.RUBBER, '#0b0c0d'); g.box(d - .014, y0, -D, d + .014, y1, -D + .012, { skip: '-z-y+y' }); g.set(SURF.DIAMOND_PLATE, '#b9b2a2'); g.box(d - DH, y0 - .05, -.02, d + DH, y0, .03, { skip: '-z' }); g.set(SURF.LIGHT, '#ff9a2a', { emit: 2.2 }); g.box(d - .05, 2.985, 0, d + .05, 3.01, .012, { skip: '-z' }); }
-  // destination signs above the two big windows
-  for (const c of [5.75, 11.45]) { const w = 1.24, h = .181, y = 3.03, bx = mir ? c + w / 2 + .15 : c - w / 2 - .15; g.set(TS.PAINT, '#0d0e10', { rough: -.2 }); g.box(Math.min(c - w / 2, bx - .11) - .02, y - h / 2 - .018, 0, Math.max(c + w / 2, bx + .11) + .02, y + h / 2 + .018, .022, { skip: '-z' }); g.set(TS.LED, '#fff', { emit: 7 }); g.quad([c - w / 2, y - h / 2, .0235], [c + w / 2, y - h / 2, .0235], [c + w / 2, y + h / 2, .0235], [c - w / 2, y + h / 2, .0235], { uv }); g.set(TS.BULLET, '#fff', { emit: 5 }); g.quad([bx - .1, y - .1, .024], [bx + .1, y - .1, .024], [bx + .1, y + .1, .024], [bx - .1, y + .1, .024], { uv }); }
-  g.set(TS.PLATE, '#fff', { emit: .1 }); for (const c of [1.1, 16.1]) g.quad([c - .17, 2.97, .003], [c + .17, 2.97, .003], [c + .17, 3.08, .003], [c - .17, 3.08, .003], { uv });
-  g.set(SURF.GRILLE, '#6a6a6c', { ao: .8 }); for (const c of [3.95, 13.25]) g.quad([c - .17, 2.96, .002], [c + .17, 2.96, .002], [c + .17, 3.16, .002], [c - .17, 3.16, .002]); g.pop();
-  // sill
-  g.set(TS.STEEL, '#b9bcc2', { ao: .8 }); g.box(W - .06, .93, -L - SKIRT, W + .014, 1.0, SKIRT, { skip: '-x' }); g.pop();
+// ---- roof ----------------------------------------------------------------------------------------------------------------------------
+const RIM = [[SURF.WOOD_BEAM, '#9a5a38'], [SURF.BAMBOO, '#d8c890'], [SURF.BRONZE, '#c8d8c8'], [SURF.LACQUER, '#b8281a'], [SURF.WOOD_BEAM, '#4a423c'], [SURF.WOOD_BEAM, '#e2cca8']];
+function roof(g, kind, lod) {
+  g.set(TS.ROOF + kind, '#fff'); g.quad([-1.47, R, 0], [1.47, R, 0], [1.47, R, -L], [-1.47, R, -L]); const [rs, rt] = RIM[kind], dark = kind === 3 ? '#2a1a14' : kind === 4 ? '#3a342e' : '#a88a68', wood = kind === 3 ? SURF.LACQUER : SURF.WOOD_BEAM;
+  for (const s of [-1, 1]) { // edge board with a low rim: 4.5 cm above the planks
+    if (kind === 1 && lod < 2) { g.set(rs, rt); pole(g, [[s * 1.492, R + .018, 0], [s * 1.492, R + .018, -L]], .036, 8, true); g.set(SURF.WOOD_BEAM, '#a88a68'); bar(g, s * 1.44, R - .11, -L, s * W, R - .012, 0, 'z'); }
+    else { g.set(rs, rt); bar(g, s * 1.46, R - .11, -L, s * W, R + .045, 0, 'z', '-y'); }
+    if (lod < 2) { g.set(wood, dark, { ao: .75 }); bar(g, s * 1.30, EAVE, -L + .15, s * 1.42, EAVE + .11, -.15, 'z'); }                                                   // eave purlin
+    if (kind === 3) { g.set(SURF.GOLD, '#fff'); const st = lod ? 4.3 : 2.15; for (let z = -.02; z > -L; z -= st) bar(g, s * 1.452, R - .115, z - .16, s * (W + .006), R + .051, z, 'z', '-y'); }
+    if (kind === 5 && lod < 2) { g.set(SURF.ROPE, '#fff'); pole(g, [[s * 1.44, R + .022, -.1], [s * 1.44, R + .022, -L + .1]], .018, 5); }
+  }
+  g.set(rs === SURF.BAMBOO ? SURF.WOOD_BEAM : rs, rs === SURF.BAMBOO ? '#a88a68' : rt); bar(g, -W, R - .13, -.055, W, R + .004, .0, 'x', '+y'); bar(g, -W, R - .13, -L, W, R + .004, -L + .055, 'x', '+y');
+  g.set(SURF.WOOD_CEDAR, kind === 4 ? '#4a423c' : '#b39a7c', { ao: .55 }); g.quad([-1.46, R - .08, -L], [1.46, R - .08, -L], [1.46, R - .08, 0], [-1.46, R - .08, 0]);           // underside of the boards
+  if (lod < 2) { g.set(wood, dark, { ao: .7 }); const st = lod ? .86 : .43; for (let z = -.215; z > -L; z -= st) for (const s of [-1, 1]) bar(g, s * 1.05, R - .19, z - .032, s * 1.50, R - .115, z + .032, 'x', s > 0 ? '-x' : '+x'); if (!lod && kind !== 4) { g.set(kind === 3 ? SURF.GOLD : SURF.PLAIN, kind === 3 ? '#fff' : '#e8e2d2'); for (let z = -.215; z > -L; z -= st) for (const s of [-1, 1]) bar(g, s * 1.50, R - .192, z - .034, s * 1.506, R - .113, z + .034, 'y', s > 0 ? '-x' : '+x'); } }      // rafters, their ends painted white against the rot (gilt on the barge)
+  // battens that hold the mats of the freighter / iron straps on the charcoal boat: lower than 3 cm, a foot does not notice them
+  if (kind === 1 && lod < 2) { g.set(SURF.BAMBOO, '#d2c088'); for (let z = -.45; z > -L; z -= .90) { const P = []; const n = lod ? 2 : 4; let p = null; for (let i = 0; i <= n; i++) { const t = Math.PI * i / n, y = R + Math.sin(t) * .022, zz = z - Math.cos(t) * .026, e = [g.v(-1.45, y, zz, 0, Math.sin(t) + .1, -Math.cos(t), z, i * .02), g.v(1.45, y, zz, 0, Math.sin(t) + .1, -Math.cos(t), z + 2.9, i * .02)]; if (p) g.tri(p[0], e[1], p[1]).tri(p[0], e[0], e[1]); p = e; } if (!lod) { g.set(SURF.ROPE, '#cdb78c'); for (const x of [-1.18, -.4, .4, 1.18]) bar(g, x - .014, R, z - .036, x + .014, R + .030, z + .036, 'z', '-y'); g.set(SURF.BAMBOO, '#d2c088'); } } }
+  if (kind === 4 && lod < 2) { g.set(SURF.IRON, '#7a746e'); for (let z = -1.43; z > -L; z -= 2.867) { g.quad([-1.45, R + .006, z + .035], [1.45, R + .006, z + .035], [1.45, R + .006, z - .035], [-1.45, R + .006, z - .035]); if (!lod) for (const x of [-1.3, -.78, -.26, .26, .78, 1.3]) g.sphere(x, R + .006, z, .013, 6, 4, .7); } }
 }
-function under(g, lod) {
-  const r = makeRng(9); g.set(SURF.PAINTED_METAL, '#1d1e20', { ao: .45 }); g.box(-1.42, .84, -L + .1, 1.42, .95, -.1, { skip: '+y' });
-  for (const s of [-1, 1]) { let u = 4.6; while (u < 12.2) { const l = r.range(.7, 1.7); g.set(r.chance(.5) ? SURF.PAINTED_METAL : SURF.RIVETED_STEEL, r.pick(['#2a2b2d', '#34332f', '#232629', '#3b3a36']), { ao: .7 }); const x1 = s * r.range(1.28, 1.38), x0 = s * .55, y0 = r.range(.3, .45); g.box(x0, y0, -u - l, x1, .86, -u, { skip: '+y', aoY: [.4, .8] }); if (r.chance(.5)) { g.set(SURF.GRILLE, '#3a3a3a', { ao: .7 }); const x = x1 + s * .004; s > 0 ? g.quad([x, y0 + .08, -u - .1], [x, y0 + .08, -u - l + .1], [x, .78, -u - l + .1], [x, .78, -u - .1]) : g.quad([x, y0 + .08, -u - l + .1], [x, y0 + .08, -u - .1], [x, .78, -u - .1], [x, .78, -u - l + .1]); } u += l + r.range(.12, .3); } g.set(SURF.RUBBER, '#1a1a1a', { ao: .6 }).cyl([s * .5, .5, -4.5], [s * .5, .5, -12.3], .045, .045, 5, { caps: false }); }
-  for (const c of [2.75, 14.45]) for (const s of [-1, 1]) { // bogies
-    if (lod) { g.set(SURF.PAINTED_METAL, '#1f1e1d', { ao: .5 }); g.box(s * .8, .12, -c - 1.45, s * 1.2, .64, -c + 1.45, { skip: '-y' }); continue; }
-    g.set(SURF.PAINTED_METAL, '#2b2a28', { ao: .6 }); g.box(s * .98, .46, -c - 1.45, s * 1.16, .64, -c + 1.45, { skip: '' }); g.box(s * .95, .36, -c - .42, s * 1.2, .60, -c + .42); for (const a of [-1.02, 1.02]) { g.set(SURF.STEEL_BRUSHED, '#77716a', { ao: .7 }); g.cyl([s * .66, .42, -c + a], [s * .80, .42, -c + a], .42, .42, 14); g.set(SURF.PAINTED_METAL, '#1c1b1a', { ao: .7 }); g.cyl([s * .80, .42, -c + a], [s * .82, .42, -c + a], .33, .30, 12); g.box(s * .97, .31, -c + a - .14, s * 1.24, .55, -c + a + .14); } g.set(SURF.RUBBER, '#1d1c1b'); for (const a of [-.2, .2]) g.cyl([s * 1.07, .62, -c + a], [s * 1.07, .84, -c + a], .1, .1, 8, { caps: false }); g.set(SURF.WOOD_PLANK, '#6b5a48', { ao: .7 }); g.box(s * 1.18, .22, -c - .5, s * 1.30, .30, -c + .5); g.set(SURF.COPPER_PATINA, '#8a5a35', { ao: .8 }); g.box(s * 1.26, .16, -c - .14, s * 1.42, .20, -c + .14); }
-}
-function ends(g) { const O = outline(-.004, 5); g.set(SURF.PAINTED_METAL, '#1b1d20', { ao: .5 }); plate(g, O, SKIRT - .004, 1); plate(g, O, -L - SKIRT + .004, -1); }
-export function body(lod) { if (lod > 1) return bodyFar(); const g = new GeoBuilder(); roof(g, lod); side(g, false, lod); side(g, true, lod); under(g, lod); ends(g); return g.geometry(); }
 
-// ---- gap module: one rounded rubber hoop over the slit between two skirts, lower body closed by dark bellows (z -L-SKIRT .. -L-GAP+SKIRT) ----
-export function bellows() {
-  const g = new GeoBuilder(), a = -L - SKIRT, b = -L - GAP + SKIRT, m = (a + b) / 2, r = (a - b) / 2 + .015, n = 6; g.set(SURF.RUBBER, '#23262a', { rough: -.30 }); let p = null;
-  for (let i = 0; i <= n; i++) { const t = Math.PI * (i / n), c = Math.cos(t), k = Math.sin(t), z = m + c * r, O = outline(-.012 + .060 * k, 7), row = O.map(q => g.v(q[0], q[1], z, q[2] * k, q[3] * k, c, q[0], q[1], .45 + .55 * k)); if (p) for (let j = 0; j < row.length - 1; j++) g.tri(p[j], row[j], row[j + 1]).tri(p[j], row[j + 1], p[j + 1]); p = row; }
-  // pressed grooves across the hoop and a steel retaining strip on both sides
-  g.set(TS.STEEL, '#aeb1b8', { rough: .12 }); skin(g, outline(.005, 7), a + .055, a + .02); skin(g, outline(.005, 7), b - .02, b - .055);
-  g.set(SURF.PAINTED_METAL, '#141517', { ao: .4 }).box(-1.3, .55, -L - GAP, 1.3, .95, -L); // drawbar shroud
+// ---- cabins --------------------------------------------------------------------------------------------------------------------------
+const BAY = (CAB0 - CAB1) / 7;
+function posts(g, id, col, lod, r = .062, x = CX) { g.set(id, col, { ao: .9 }); for (let i = 0; i <= 7; i++) for (const s of [-1, 1]) bar(g, s * (x - r), FLOOR, CAB0 - i * BAY - r, s * (x + r * .6), EAVE, CAB0 - i * BAY + r, 'y', '-y+y'); }
+const beam = (g, id, col, y0, y1, x0 = CX - .05, x1 = CX + .045) => { g.set(id, col); for (const s of [-1, 1]) bar(g, s * x0, y0, CAB1 - .04, s * x1, y1, CAB0 + .04, 'z', s > 0 ? '-x' : '+x'); };
+// end walls: boards, a doorway with a short curtain, a lantern on each side. dir 1: at the stern, -1: at the bow
+function endWall(g, kind, lod, dir) {
+  const z = dir > 0 ? CAB0 : CAB1, q = (x0, x1, y0, y1, d = 0, o) => dir > 0 ? g.quad([x0, y0, z + d], [x1, y0, z + d], [x1, y1, z + d], [x0, y1, z + d], o) : g.quad([-x0, y0, z - d], [-x1, y0, z - d], [-x1, y1, z - d], [-x0, y1, z - d], o); const lac = kind === 3;
+  kind === 2 ? g.set(SURF.PLASTER, '#f2efe8') : lac ? g.set(SURF.LACQUER, '#8c1c12') : g.set(kind === 4 ? SURF.WOOD_DARK : SURF.WOOD_CEDAR, kind === 4 ? '#8a8078' : '#c8a888'); const A = [.55, .55, .8, .8]; q(-CX, -.52, FLOOR, EAVE, 0, { ao: A }); q(.52, CX, FLOOR, EAVE, 0, { ao: A }); q(-.52, .52, 3.05, EAVE, 0, { ao: A });
+  g.set(SURF.SHOJI, lac ? '#1c100c' : '#4a3222', { emit: 1.6, seed: kind * 37 + (dir > 0 ? 11 : 71) }); q(-.52, .52, FLOOR + .06, 3.05, -.09, { uv: [0, 0, 1, 1] }); if (lod > 1) return;
+  g.set(lac ? SURF.LACQUER : SURF.WOOD_BEAM, lac ? '#17100e' : kind === 4 ? '#4a423c' : '#8a6a4c'); for (const x of [-.56, .56]) bar(g, x - .05, FLOOR, z - .05, x + .05, 3.12, z + .05, 'y'); bar(g, -.70, 3.05, z - .06, .70, 3.15, z + .06, 'x');
+  const col = ['#7a1a14', '#26344e', '#1c2430', '#4a1c4a', '#2c2824', '#1d3a5e'][kind], ink = [0, 0, 3, 0, 4, 6][kind]; for (const [a, b, i] of [[-.50, -.012, 0], [.012, .50, 1]]) { // two panels of dyed cloth, each hangs in its own folds
+    const n = lod ? 1 : 7, m = lod ? 1 : 3; let p = null; g.set(TS.INK, col, { seed: i ? ink : 5, emit: .02 }); for (let k = 0; k <= m; k++) { const v = k / m, row = []; for (let h = 0; h <= n; h++) { const u = h / n, w = lod ? 0 : (Math.sin(u * 7 + i * 2 + kind) * .022 + Math.sin(u * 15 + i) * .007) * v, nx = lod ? 0 : -Math.cos(u * 7 + i * 2 + kind) * .42 * v; row.push(g.v(dir * (a + (b - a) * u), 3.06 - .72 * v, z + dir * (.05 + w), nx * dir, .06, dir, u, 1 - v, .75 + .25 * v)); } if (p) for (let h = 0; h < n; h++) g.tri(row[h], row[h + 1], p[h + 1]).tri(row[h], p[h + 1], p[h]); p = row; } }
+}
+function guests(g, lod) { // 屋形船: paper windows, waist panels with fine bars, rolled reed blinds
+  for (const s of [-1, 1]) for (let i = 0; i < 7; i++) { const a = CAB0 - i * BAY - .05, b = CAB0 - (i + 1) * BAY + .05; g.set(SURF.CABIN, '#6a3a24', { emit: 3.0, seed: i * 31 + (s > 0 ? 9 : 90) }); wall(g, s, CX - .02, a, b, 1.86, 3.12, { uv: s > 0 ? [-a, 0, -b, 1] : [b, 0, a, 1] }); g.set(SURF.WOOD_CEDAR, '#a86a44', { seed: i * 9 }); wall(g, s, CX, a, b, FLOOR, 1.80, { ao: [.5, .5, .9, .9] }); g.set(SURF.WOOD_CEDAR, '#b87a50'); wall(g, s, CX, a, b, 3.18, EAVE, { ao: [1, 1, .55, .55] });
+    if (!lod) { g.set(SURF.WOOD_BEAM, '#7a4428'); for (let k = 1; k < 10; k++) { const z = a + (b - a) * k / 10; bar(g, s * CX, 1.30, z - .012, s * (CX + .022), 1.72, z + .012, 'y', s > 0 ? '-x-y+y' : '+x-y+y'); } for (let k = 1; k < 4; k++) { const z = a + (b - a) * k / 4; bar(g, s * (CX - .02), 1.86, z - .016, s * (CX + .012), 3.12, z + .016, 'y', s > 0 ? '-x-y+y' : '+x-y+y'); } if ((i * 5 + (s > 0 ? 1 : 3)) % 4 === 0) { g.set(SURF.REED, '#d8c48a'); wall(g, s, CX + .045, a - .03, b + .03, 2.72, 3.16, { uv: [0, 0, 1.7, .44] }); pole(g, [[s * (CX + .05), 2.70, a - .03], [s * (CX + .05), 2.70, b + .03]], .038, 6, true); } } }
+  posts(g, SURF.WOOD_BEAM, '#7a4428', lod); beam(g, SURF.WOOD_BEAM, '#8a5232', 1.79, 1.875); beam(g, SURF.WOOD_BEAM, '#7a4428', 3.11, 3.19); if (!lod) beam(g, SURF.WOOD_BEAM, '#7a4428', FLOOR, 1.24, CX - .05, CX + .06);
+}
+// straw lid of a bale: a flat disc in the y-z plane that looks along s * x, its middle at x0, its rim at x1
+export function lid(g, s, x0, x1, y, z, r, n, sd) { g.set(TS.LID, ['#fff6e4', '#ffffff', '#f2e6cc', '#fffaf0'][sd & 3], { seed: sd * 13 & 255 }); const c = g.v(x0, y, z, s, 0, 0, 0, 0, 1), id = []; for (let i = 0; i <= n; i++) { const t = i / n * PI2 + sd, S = Math.sin(t), C = Math.cos(t); id.push(g.v(x1, y + S * r, z + C * r, s, S * .12, C * .12, C, S, 1)); } for (let i = 0; i < n; i++) s > 0 ? g.tri(c, id[i + 1], id[i]) : g.tri(c, id[i], id[i + 1]); }
+// one bale of rice: ends towards the side of the ship
+function bale(g, s, x, y, z, r, l, lod, sd) { const n = lod ? 7 : 11, a = [s * (x - l), y, z], b = [s * x, y, z]; g.set(SURF.STRAW, ['#f4e0c6', '#e4ceb2', '#d8c2a6', '#f8e8d2'][sd & 3], { seed: sd * 13, ao: .9 }); let p = null; for (let i = 0; i <= n; i++) { const t = i / n * PI2 + sd, c = Math.cos(t), q = Math.sin(t), e = [g.v(a[0], y + q * r, z + c * r, 0, q, c, 0, t * r, .5), g.v(s * (x - .05), y + q * r * 1.02, z + c * r * 1.02, 0, q, c, l, t * r, .75 + .25 * q), g.v(b[0], y + q * r * .82, z + c * r * .82, s * .8, q * .6, c * .6, l + .08, t * r, .8)]; if (p) for (const k of [0, 1]) s > 0 ? g.tri(p[k], e[k + 1], e[k]).tri(p[k], p[k + 1], e[k + 1]) : g.tri(p[k], e[k], e[k + 1]).tri(p[k], e[k + 1], p[k + 1]); p = e; }
+  lid(g, s, s * (x + .014), s * x, y, z, r * .83, n, sd); // the plaited lid
+  if (!lod) { g.set(SURF.ROPE, '#cdb27c'); const x1 = x - .16; let q = null; for (let i = 0; i <= n; i++) { const t = i / n * PI2 + sd, C = Math.cos(t), S = Math.sin(t), e = [g.v(s * (x1 - .02), y + S * r, z + C * r, -s * .5, S, C, t * r, 0), g.v(s * x1, y + S * (r + .02), z + C * (r + .02), 0, S, C, t * r, .02), g.v(s * (x1 + .02), y + S * r, z + C * r, s * .5, S, C, t * r, .04)]; if (q) for (const k of [0, 1]) s > 0 ? g.tri(q[k], e[k + 1], e[k]).tri(q[k], q[k + 1], e[k + 1]) : g.tri(q[k], e[k], e[k + 1]).tri(q[k], e[k + 1], q[k + 1]); q = e; } } }
+function bales(g, lod, coal) { // 俵船 / 炭船: open sides, the cargo stacked behind posts and ropes
+  const r = makeRng(coal ? 5 : 3), rad = .235, rows = coal ? 3 : 4; g.set(SURF.PLAIN, '#0c0a08', { ao: .4 }); for (const s of [-1, 1]) wall(g, s, CX - .5, CAB0, CAB1, FLOOR, EAVE);
+  for (const s of [-1, 1]) for (let k = 0; k < rows; k++) for (let z = CAB0 - .26 - (k & 1) * .235, i = 0; z > CAB1 + .2; z -= .47, i++) { const gap = k === rows - 1 && r.chance(.35); if (gap) continue; coal ? (() => { g.set(SURF.STRAW, '#5a4c3a'); bale(g, s, CX - .06 + r.range(-.05, .04), FLOOR + rad + k * .405, z + r.range(-.015, .015), rad, .55, lod, i * 7 + k); })() : bale(g, s, CX - .02 + r.range(-.05, .05), FLOOR + rad + k * .405, z + r.range(-.015, .015), rad, .6, lod, i * 7 + k * 3); }
+  const c = coal ? '#4a423c' : '#a8845c'; posts(g, SURF.WOOD_BEAM, c, lod, .07, CX + .03); beam(g, SURF.WOOD_BEAM, c, EAVE - .14, EAVE); beam(g, SURF.WOOD_BEAM, c, 1.62, 1.70, CX + .02, CX + .09);
+  if (!lod) { g.set(SURF.ROPE, '#dcc898'); for (const s of [-1, 1]) for (let i = 0; i < 7; i++) { const a = CAB0 - i * BAY, b = a - BAY, x = s * (CX + .10); pole(g, [[x, EAVE - .1, a - .08], [x + s * .03, 2.35, (a + b) / 2], [x, FLOOR + .15, b + .08]], .013, 5); pole(g, [[x, EAVE - .1, b + .08], [x + s * .035, 2.35, (a + b) / 2], [x, FLOOR + .15, a - .08]], .013, 5); } }
+}
+function storehouse(g, lod) { // 蔵船: white plaster over black tiles with raised white joints, stepped windows, iron shutters
+  for (const s of [-1, 1]) { g.set(SURF.NAMAKO, '#fff'); wall(g, s, CX + .02, CAB0 + .06, CAB1 - .06, FLOOR, 2.02, { ao: [.6, .6, 1, 1] }); g.set(SURF.PLASTER, '#f4f1ea'); wall(g, s, CX, CAB0 + .06, CAB1 - .06, 2.10, EAVE, { ao: [1, 1, .7, .7] }); bar(g, s * (CX - .02), 2.00, CAB1 - .09, s * (CX + .07), 2.12, CAB0 + .09, 'z', s > 0 ? '-x' : '+x'); bar(g, s * (CX - .02), 3.36, CAB1 - .09, s * (CX + .10), EAVE, CAB0 + .09, 'z', s > 0 ? '-x' : '+x', [.8, .6]);
+    for (let i = 0; i < 4; i++) { const zc = CAB0 - (i * 2 + .5) * BAY, w = .40, y0 = 2.34, y1 = 3.14; g.set(SURF.PLASTER, '#efece4'); const st = lod ? 1 : 3; for (let k = 0; k < st; k++) { const d = .17 - k * .055, p = .028 + (st - k) * .022, fr = (a, b, c, e) => bar(g, s * CX, a, zc + b, s * (CX + p), c, zc + e, 'z', s > 0 ? '-x' : '+x'); fr(y0 - d, -w - d, y0 - d + .06, w + d); fr(y1 + d - .06, -w - d, y1 + d, w + d); fr(y0 - d, -w - d, y1 + d, -w - d + .06); fr(y0 - d, w + d - .06, y1 + d, w + d); }
+      g.set(SURF.SHOJI, '#3a2a20', { emit: 2, seed: i * 40 + (s > 0 ? 3 : 20) }); wall(g, s, CX + .012, zc + w, zc - w, y0, y1, { uv: [0, 0, 1, 1] }); if (lod < 2) { g.set(SURF.IRON, '#6a6662'); for (let k = -2; k <= 2; k++) bar(g, s * (CX + .012), y0, zc + k * .155 - .011, s * (CX + .034), y1, zc + k * .155 + .011, 'y', s > 0 ? '-x-y+y' : '+x-y+y');
+        g.set(SURF.IRON, '#55524e'); for (const e of [-1, 1]) { const z = zc + e * (w + .22); g.push().translate(s * (CX + .10), 0, z).rotateY(-s * e * .16); bar(g, -.022, y0 - .06, -.235, .022, y1 + .06, .235, 'y'); g.set(SURF.IRON, '#8a847c'); for (const y of [y0 + .08, (y0 + y1) / 2, y1 - .08]) bar(g, -.034, y - .022, -.235, .034, y + .022, .235, 'z'); g.set(SURF.IRON, '#55524e'); g.pop(); } } }
+    if (!lod) { g.set(SURF.IRON, '#7a746e'); for (let i = 0; i < 3; i++) { const z = CAB0 - (i * 2 + 1.5) * BAY; bar(g, s * CX, 2.62, z - .03, s * (CX + .16), 2.68, z + .03, 'x'); bar(g, s * (CX + .13), 2.62, z - .03, s * (CX + .17), 2.80, z + .03, 'y'); } } }                          // hooks for the ladders
+  g.set(SURF.PLASTER, '#f4f1ea'); for (const s of [-1, 1]) for (const z of [CAB0, CAB1]) bar(g, s * (CX - .07), FLOOR, z - .07, s * (CX + .05), EAVE, z + .07, 'y');
+}
+function barge(g, lod) { // 御座船: lacquer, gilt, paper windows between vermilion posts, a purple curtain
+  for (const s of [-1, 1]) for (let i = 0; i < 7; i++) { const a = CAB0 - i * BAY - .06, b = CAB0 - (i + 1) * BAY + .06, m = (a + b) / 2; for (const [p, q, k] of [[a, m, 0], [m, b, 1]]) { g.set(SURF.SHOJI, '#1c100c', { emit: 2.6, seed: i * 29 + k * 71 + (s > 0 ? 5 : 60) }); wall(g, s, CX - .02, p, q, 1.90, 2.96, { uv: [0, 0, 1, 1] }); } g.set(SURF.LACQUER, '#130c0b'); wall(g, s, CX, a, b, FLOOR, 1.86, { ao: [.6, .6, 1, 1] }); g.set(SURF.GOLD, '#fff'); if (lod < 2) { wall(g, s, CX + .004, a - .08, b + .08, 1.32, 1.70); g.set(SURF.LACQUER, '#8c1c12'); wall(g, s, CX + .008, a - .11, b + .11, 1.35, 1.67); g.set(SURF.GOLD, '#fff'); const zc = m; for (const t of [0, 1, 2, 3]) { const c = Math.cos(t * 1.5708), q = Math.sin(t * 1.5708); bar(g, s * (CX + .006), 1.51 + q * .085 - .014 - Math.abs(c) * .075, zc + c * .085 - .014 - Math.abs(q) * .075, s * (CX + .018), 1.51 + q * .085 + .014 + Math.abs(c) * .075, zc + c * .085 + .014 + Math.abs(q) * .075, 'z', s > 0 ? '-x' : '+x'); } }
+      g.set(SURF.LACQUER, '#130c0b'); wall(g, s, CX, a, b, 3.02, EAVE, { ao: [1, 1, .6, .6] }); }
+  posts(g, SURF.LACQUER, '#b8281a', lod, .07); beam(g, SURF.LACQUER, '#b8281a', 1.84, 1.92); beam(g, SURF.LACQUER, '#b8281a', 2.95, 3.04); beam(g, SURF.GOLD, '#fff', 3.04, 3.062, CX - .04, CX + .05);
+  if (lod < 2) for (const s of [-1, 1]) { g.set(SURF.GOLD, '#fff'); for (let i = 0; i <= 7; i++) for (const y of [1.80, 2.92, FLOOR + .06]) { const z = CAB0 - i * BAY; bar(g, s * (CX - .06), y, z - .082, s * (CX + .056), y + .15, z + .082, 'y', s > 0 ? '-x' : '+x'); }
+    // the curtain hangs in swags from post to post
+    for (let i = 0; i < 7; i++) { const a = CAB0 - i * BAY, n = lod ? 6 : 12; let p = null; for (let k = 0; k <= n; k++) { const t = k / n, z = a - t * BAY, d = .16 + .17 * Math.sin(t * Math.PI) ** .7, w = .02 * Math.sin(t * 19), x = s * (CX + .085 + w), nz = -Math.cos(t * 19) * .5; g.set(SURF.FABRIC, Math.abs(t - .5) < .06 ? '#e8e0d0' : '#4c1f56', { rough: -.1 }); const e = [g.v(x, 3.40, z, s, 0, nz, t * BAY, 0, .8), g.v(x + s * .03, 3.40 - d, z, s, -.2, nz, t * BAY, d, 1)]; if (p) s > 0 ? g.tri(p[1], e[1], e[0]).tri(p[1], e[0], p[0]) : g.tri(p[1], e[0], e[1]).tri(p[1], p[0], e[0]); p = e; } } }
+}
+function fireworks(g, lod) { // 花火船: fresh cedar boxes, bundles of launching tubes, striped cloth under the eaves
+  for (const s of [-1, 1]) { g.set(SURF.WOOD_CEDAR, '#e8d2b0', { seed: 4 }); wall(g, s, CX, CAB0, CAB1, FLOOR, EAVE, { ao: [.55, .55, .75, .75] });
+    g.set(TS.CLOTH, '#b8241a', { emit: .02 }); const n = lod ? 14 : 56; let p = null; for (let k = 0; k <= n; k++) { const t = k / n, z = CAB0 - t * (CAB0 - CAB1), w = lod ? 0 : .018 * Math.sin(t * 160), x = s * (CX + .10 + w), nz = lod ? 0 : -.4 * Math.cos(t * 160), e = [g.v(x, 2.86, z, s, -.1, nz, t * 12.24, 0, 1), g.v(s * (CX + .085), 3.40, z, s, 0, nz * .4, t * 12.24, .54, .75)]; if (p) s > 0 ? g.tri(p[0], e[0], e[1]).tri(p[0], e[1], p[1]) : g.tri(p[0], e[1], e[0]).tri(p[0], p[1], e[1]); p = e; }
+    for (let i = 0; i < 6; i++) { const zc = CAB0 - .95 - i * 2.05; if (i % 3 === 1) { g.set(SURF.WOOD_CEDAR, '#caa878'); bar(g, s * (CX), FLOOR, zc - .55, s * (CX + .16), FLOOR + .52, zc + .55, 'z', s > 0 ? '-x' : '+x'); if (lod < 2) { g.set(TS.INK, '#caa878', { seed: 6 }); wall(g, s, CX + .165, zc + .25, zc - .25, FLOOR + .03, FLOOR + .49, { uv: [0, 0, 1, 1] }); } continue; }
+      for (let k = 0; k < 6; k++) { const z = zc + (k - 2.5) * .185, h = [1.05, 1.32, 1.18, 1.40, 1.10, 1.25][(k + i) % 6]; g.set(SURF.BAMBOO, ['#d8c890', '#b8b878', '#c8b480'][(k + i) % 3], { seed: k * 20 }); const x = s * (CX + .09); pole(g, [[x, FLOOR + .02, z], [x, FLOOR + h, z]], .082, lod ? 5 : 9); g.set(SURF.PLAIN, '#120e0a'); g.cyl([x, FLOOR + h - .01, z], [x, FLOOR + h + .002, z], .07, .066, lod ? 5 : 9); }
+      if (lod < 2) { g.set(SURF.ROPE, '#e8d6a8'); for (const y of [.32, .82]) bar(g, s * CX, FLOOR + y, zc - .57, s * (CX + .185), FLOOR + y + .045, zc + .57, 'z', s > 0 ? '-x' : '+x'); } } }
+  posts(g, SURF.WOOD_BEAM, '#cdb08a', lod, .06, CX + .01);
+}
+const CABINS = [guests, (g, l) => bales(g, l, false), storehouse, barge, (g, l) => bales(g, l, true), fireworks];
+function cabinFar(g, kind) { // far: two bands per side and nothing that needs more than a few triangles
+  for (const s of [-1, 1]) { const w = (y0, y1, d = 0, o) => wall(g, s, CX + d, CAB0, CAB1, y0, y1, o);
+    if (kind === 0) { g.set(SURF.WOOD_CEDAR, '#a86a44'); w(FLOOR, 1.86); w(3.12, EAVE); g.set(SURF.CABIN, '#6a3a24', { emit: 3, seed: 40 }); w(1.86, 3.12, 0, { uv: [0, 0, 12.3, 1] }); }
+    else if (kind === 2) { g.set(SURF.NAMAKO, '#fff'); w(FLOOR, 2.05); g.set(SURF.PLASTER, '#f4f1ea'); w(2.05, EAVE); for (let i = 0; i < 4; i++) { const zc = CAB0 - (i * 2 + .5) * BAY; g.set(SURF.IRON, '#55524e'); wall(g, s, CX + .02, zc + .86, zc - .86, 2.3, 3.2); g.set(SURF.SHOJI, '#3a2a20', { emit: 2, seed: i * 40 }); wall(g, s, CX + .035, zc + .4, zc - .4, 2.34, 3.14, { uv: [0, 0, 1, 1] }); } }
+    else if (kind === 3) { g.set(SURF.LACQUER, '#130c0b'); w(FLOOR, 1.86); g.set(SURF.LACQUER, '#8c1c12'); w(3.0, 3.1); w(1.35, 1.67, .01); g.set(SURF.FABRIC, '#4c1f56'); w(3.1, EAVE); g.set(SURF.SHOJI, '#1c100c', { emit: 2.6, seed: 33 }); for (let i = 0; i < 7; i++) wall(g, s, CX, CAB0 - i * BAY - .09, CAB0 - (i + 1) * BAY + .09, 1.90, 2.98, { uv: [0, 0, 1, 1] }); }
+    else if (kind === 5) { g.set(SURF.WOOD_CEDAR, '#e8d2b0'); w(FLOOR, 2.86); g.set(TS.CLOTH, '#b8241a'); w(2.86, 3.45, .09, { uv: [0, 0, 12.3, .5] }); g.set(SURF.BAMBOO, '#c8b480'); w(FLOOR, 2.3, .1); }
+    else { g.set(SURF.STRAW, kind === 4 ? '#5a4c3a' : '#e8d29c'); w(FLOOR, 3.05, 0, { ao: [.6, .6, 1, 1] }); g.set(SURF.PLAIN, '#0c0a08'); w(3.05, EAVE, -.1); } }
+  if (kind !== 2) posts(g, kind === 3 ? SURF.LACQUER : SURF.WOOD_BEAM, ['#7a4428', '#a8845c', '', '#b8281a', '#4a423c', '#cdb08a'][kind], 1, .06);
+}
+
+// ---- stern and bow under the roof: posts, name boards, number plate, lanterns, deck cargo ----------------------------------------------------
+function ends(g, kind, lod) {
+  const lac = kind === 3, wood = lac ? SURF.LACQUER : SURF.WOOD_BEAM, col = lac ? '#b8281a' : ['#7a4428', '#a8845c', '#8a7a68', '', '#4a423c', '#cdb08a'][kind], Z = ROWS[kind];
+  g.set(wood, col); for (const s of [-1, 1]) { bar(g, s * 1.24, 1.55, -.44, s * 1.35, EAVE + .1, -.33, 'y', '-y+y'); bar(g, s * 1.24, 1.60, -L + .45, s * 1.35, EAVE + .1, -L + .56, 'y', '-y+y'); if (lod < 2) { bar(g, s * 1.10, 1.50, -.46, s * 1.38, 1.60, -.31, 'x'); bar(g, s * .62, 1.62, -L + .43, s * 1.38, 1.72, -L + .58, 'x'); } }
+  bar(g, -1.40, EAVE - .06, -.45, 1.40, EAVE + .08, -.32, 'x'); bar(g, -1.40, EAVE - .06, -L + .44, 1.40, EAVE + .08, -L + .57, 'x');
+  // big name board under the front of the roof, a second one at the bow
+  const board = (z, dir, w, h, y) => { g.set(wood, lac ? '#17100e' : kind === 4 ? '#2c2622' : '#8a6a4c'); const e = .028; if (lod < 2) bar(g, -w / 2 - e, y - h / 2 - e, z - .05, w / 2 + e, y + h / 2 + e, z, 'x', '', [.9, 1]); g.set(TS.NAME, lac || kind === 2 ? '#000' : '#fff', { emit: lac || kind === 2 ? .35 : .10 }); plate(g, 0, y, dir > 0 ? z + .006 : z - .056, w, h, dir); };
+  board(-.24, 1, 1.86, .44, 3.20); board(-L + .28, -1, 1.50, .355, 3.24);
+  g.set(TS.PLATE, '#fff', { emit: .12 }); plate(g, .50, 1.38, -.258, .76, .102, 1); if (lod < 2) { g.set(SURF.BRASS, '#c8a868'); for (const s of [-1, 1]) g.sphere(.50 + s * .40, 1.38, -.265, .013, 6, 4); for (const s of [-1, 1]) { g.set(TS.PLATE, '#fff', { emit: .1 }); wall(g, s, 1.505, -8.17, -9.03, .86, .958, { uv: [0, 0, 1, 1] }); } }
+  // a lantern on both sides of the board, at bow and stern
+  const o = { ink: Z.ink, emit: 5, seg: lod ? 6 : 12, rows: lod ? 2 : 6, hoops: lod < 2 }; for (const s of [-1, 1]) { lantern(g, s * 1.14, 3.42, -.16, .125, .38, Z.paper, { ...o, face: 0 }); lantern(g, s * 1.14, 3.42, -L + .16, .125, .38, Z.paper, { ...o, face: Math.PI }); }
+  if (lod > 1) return; const r = makeRng(kind * 7 + 2);
+  // what stands on the open decks
+  const barrel = (x, z, R0, h) => { g.set(SURF.WOOD_CEDAR, '#c89a68', { seed: 8 }); g.push().translate(x, FLOOR, z); g.lathe([[R0 * .9, 0], [R0, h * .5], [R0 * .97, h]], lod ? 8 : 12); g.set(SURF.WOOD_CEDAR, '#8a6a48', { ao: .8 }); g.lathe([[R0 * .92, h - .03], [.001, h - .03]], lod ? 8 : 12); g.set(SURF.BAMBOO, '#c8b878'); for (const y of [.18, .72]) g.lathe([[R0 * 1.0, h * y], [R0 * 1.03, h * y + .02], [R0 * 1.0, h * y + .045]], lod ? 8 : 12); g.pop(); };
+  const box = (x, z, w, h, d, c = '#b08a5c') => { g.set(SURF.WOOD_CEDAR, c, { seed: 21 }); g.box(x - w / 2, FLOOR, z - d / 2, x + w / 2, FLOOR + h, z + d / 2, { skip: '-y', aoY: [.6, 1] }); g.set(SURF.IRON, '#6e6a64'); if (!lod) for (const q of [-.36, .36]) bar(g, x + q * w - .02, FLOOR, z - d / 2 - .006, x + q * w + .02, FLOOR + h + .006, z + d / 2 + .006, 'y', '-y'); };
+  const coil = (x, y, z, R0) => { g.set(SURF.ROPE, '#d8c08c'); for (let k = 0; k < (lod ? 1 : 3); k++) { const P = [], n = 12; for (let i = 0; i <= n; i++) P.push([x + Math.cos(i / n * PI2) * (R0 - k * .035), y + .028 + k * .045, z + Math.sin(i / n * PI2) * (R0 - k * .035)]); pole(g, P, .026, 5); } };
+  if (kind === 4) { g.set(SURF.IRON, '#7a746e'); g.push().translate(-.55, FLOOR, -15.4); g.lathe([[.22, 0], [.26, .1], [.24, .42], [.31, .52], [.27, .53]], 12); g.set(TS.EMBER, '#fff', { emit: 11, seed: 9 }); g.lathe([[.27, .45], [.20, .505], [.10, .50], [.001, .53]], 12); g.pop(); box(.55, -1.3, .5, .42, .8, '#5a4c40'); bale(g, 1, -.25, FLOOR + .23, -1.3, .22, .6, lod, 5); }
+  else { if (kind !== 2) barrel(-.62, -1.45, .27, .62); else box(-.6, -1.4, .55, .5, .8); if (kind === 1) { bale(g, 1, .95, FLOOR + .23, -1.2, .22, .62, lod, 2); bale(g, 1, .95, FLOOR + .23, -1.68, .22, .62, lod, 6); } else if (kind === 5) for (let k = 0; k < 3; k++) { g.set(SURF.STRAW, '#e8d8a8'); g.sphere(.35 + k * .3, FLOOR + .15, -1.4 - (k & 1) * .28, .15, lod ? 7 : 12, lod ? 5 : 8); } else box(.62, -1.5, .5, .36, .7, lac ? '#a03020' : '#b08a5c'); barrel(.52, -15.2, .23, .5); }
+  coil(-.35, FLOOR + .09, -15.6, .22); coil(.1, FLOOR, -1.0, .20);
+  // mooring posts at the bow, sweeps lashed along both sides
+  g.set(SURF.WOOD_BEAM, '#7a6248'); for (const s of [-1, 1]) { const q = gun(-15.1); bar(g, s * (q[0] - .10), q[1] - .1, -15.17, s * (q[0] + .0), q[1] + .24, -15.05, 'y'); bar(g, s * (q[0] - .16), q[1] + .12, -15.15, s * (q[0] + .06), q[1] + .17, -15.07, 'x'); }
+  if (kind !== 5) { for (const s of [-1, 1]) { g.set(SURF.WOOD_BEAM, '#c8a880'); const x = s * 1.555, y = 1.47; pole(g, [[x, y, -3.4 - (s > 0 ? 0 : 1.1)], [x, y + .03, -8.6 - (s > 0 ? 0 : 1.1)]], [.030, .036], lod ? 5 : 7, true); g.set(SURF.WOOD_CEDAR, '#b8946c'); const z0 = -8.5 - (s > 0 ? 0 : 1.1); bar(g, x - .018, y - .07, z0 - 1.9, x + .018, y + .09, z0, 'z'); g.set(SURF.ROPE, '#e0cc9c'); for (const z of [-4.6, -7.9, -9.8]) bar(g, x - s * .13, y - .06, z - .04, x + s * .045, y + .075, z + .04, 'y'); } }
+}
+function row(g, kind, lod) { const Z = ROWS[kind], n = Math.round(L / Z.P); for (const s of [-1, 1]) for (let i = 0; i < n; i++) { const z = -(i + .5) * Z.P, far = lod > 1; if (far && n > 6 && i & 1) continue; lantern(g, s * Z.x, Z.y + Z.h / 2, z, Z.r * (far ? 1.25 : 1), Z.h * (far ? 1.1 : 1), Z.paper, { ink: far ? -1 : Z.ink, emit: far ? 6 : 4.5, seg: [10, 6, 4][lod], rows: lod ? 2 : 6, hoops: !lod, face: s * Math.PI / 2 }); if (!far) { g.set(kind === 3 ? SURF.LACQUER : SURF.WOOD_BEAM, kind === 3 ? '#17100e' : '#6a523c'); bar(g, s * 1.40, R - .165, z - .022, s * (Z.x + .03), R - .125, z + .022, 'x', s > 0 ? '-x' : '+x'); if (!lod) pole(g, [[s * Z.x, R - .165, z], [s * Z.x, Z.y + Z.h / 2 + .015, z]], .006, 3); } } }
+
+export function body(kind, lod) { const g = new GeoBuilder(); hull(g, kind, lod); roof(g, kind, lod); lod > 1 ? cabinFar(g, kind) : CABINS[kind](g, lod); endWall(g, kind, lod, 1); endWall(g, kind, lod, -1); ends(g, kind, lod); row(g, kind, lod); return g.geometry(); }
+
+// ---- between two hulls (z -L .. -L-GAP) ---------------------------------------------------------------------------------------------------
+export function link(lod) {
+  const g = new GeoBuilder(), a = -L, b = -L - GAP, m = (a + b) / 2;
+  // gangplank: five thick boards on two bearers, flush with the roofs, iron hooks over the edge of both
+  for (let i = 0; i < 5; i++) { const x = -1.10 + i * .44; g.set(SURF.WOOD_BEAM, ['#c8b092', '#b8a082', '#d2baa0', '#bca488', '#c4ae94'][i]); bar(g, x + .008, R - .055, b + .012, x + .432, R + .004, a - .012, 'z', lod ? '-y' : ''); if (!lod) { g.set(SURF.IRON, '#7a746e'); for (const z of [a - .10, b + .10]) for (const q of [.10, .34]) g.sphere(x + q, R + .003, z, .012, 5, 3, .6); } }
+  g.set(SURF.IRON, '#8a847c'); for (const s of [-1, 1]) bar(g, s * 1.10, R - .05, b + .02, s * 1.15, R + .012, a - .02, 'z'); if (lod) { g.set(SURF.IRON, '#8a847c'); for (const s of [-1, 1]) { bar(g, s * .74, 1.30, b - .2, s * .84, 1.42, a + .25, 'z'); bar(g, s * 1.26, R - .03, b - .33, s * 1.37, R + .05, a + .33, 'z', '-y'); } return g.geometry(); }
+  g.set(SURF.WOOD_BEAM, '#8a7258', { ao: .7 }); for (const z of [a - .16, b + .16]) bar(g, -1.08, R - .13, z - .04, 1.08, R - .056, z + .04, 'x');
+  // the chain: two strands of heavy links from ring bolts at the stern to the stem, sagging. Every second link stands on edge
+  const torus = (P, d, up, LL, WW, r) => { const X = d, Y = up, N = [X[1] * Y[2] - X[2] * Y[1], X[2] * Y[0] - X[0] * Y[2], X[0] * Y[1] - X[1] * Y[0]], n = 12, k = 6; let p = null; for (let i = 0; i <= n; i++) { const t = i / n * PI2, c = Math.cos(t), s = Math.sin(t), cx = (Math.abs(c) > .2 ? Math.sign(c) * (LL / 2 - WW / 2) : c / .2 * (LL / 2 - WW / 2)) + c * WW / 2, cy = s * WW / 2, q = []; for (let j = 0; j <= k; j++) { const f = j / k * PI2, e = Math.cos(f), h = Math.sin(f), x = cx + c * e * r, y = cy + s * e * r, z = h * r, V = i => P[i] + X[i] * x + Y[i] * y + N[i] * z, M = i => X[i] * c * e + Y[i] * s * e + N[i] * h; q.push(g.v(V(0), V(1), V(2), M(0), M(1), M(2), t * .2, f * .03)); } if (p) for (let j = 0; j < k; j++) g.tri(p[j], q[j], q[j + 1]).tri(p[j], q[j + 1], p[j + 1]); p = q; } };
+  const chain = (n, at, r, w) => { let pr = null; for (let i = 0; i <= n; i++) { const p = at(i / n); if (pr) { const d = [p[0] - pr[0], p[1] - pr[1], p[2] - pr[2]], l = Math.hypot(...d), D = d.map(v => v / l), side = Math.hypot(D[2], D[0]), H = [D[2] / side, 0, -D[0] / side], U = [H[1] * D[2] - H[2] * D[1], H[2] * D[0] - H[0] * D[2], H[0] * D[1] - H[1] * D[0]]; g.set(SURF.IRON, i & 1 ? '#b8b2a8' : '#8a847c'); torus([(p[0] + pr[0]) / 2, (p[1] + pr[1]) / 2, (p[2] + pr[2]) / 2], D, i & 1 ? H : U, l * 1.50, w, r); } pr = p; } };
+  for (const s of [-1, 1]) { const A = [s * .30, 1.62, a + .42], B = [s * .86, 1.56, b - .30]; chain(13, t => [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t - .30 * 4 * t * (1 - t), A[2] + (B[2] - A[2]) * t], .021, .105);
+    // the chain he sees: beside the plank, bolted to both roofs, one heavy link after the other over the gap
+    const za = a + .36, zb = b - .36; chain(11, t => { const z = za + (zb - za) * t, q = (z - m) / .43; return [s * (1.315 + .012 * Math.sin(t * 9)), R + .050 - .20 * Math.max(0, 1 - q * q), z]; }, .024, .118); g.set(SURF.IRON, '#7a746e'); for (const z of [za + .06, zb - .06]) { bar(g, s * 1.245, R + .001, z - .085, s * 1.385, R + .022, z + .085, 'z', '-y'); g.sphere(s * 1.315, R + .030, z, .045, 8, 6, .8); }
+    g.set(SURF.IRON, '#7a746e'); g.cyl([s * .86, 1.56, b - .34], [s * .86, 1.56, b - .27], .07, .07, 8); g.set(SURF.ROPE, '#e0c890'); pole(g, [[s * 1.30, 2.05, a + .5], [s * 1.33, 1.86, a], [s * 1.34, 1.80, m], [s * 1.33, 1.88, b], [s * 1.30, 2.05, b - .38]], .020, 6); pole(g, [[s * 1.18, R - .16, a + .1], [s * 1.18, R - .34, m], [s * 1.18, R - .16, b - .1]], .014, 5); }
   return g.geometry();
 }
 
-// ---- cab: painted cowl, mask, three windows, signs, lamps, plate, coupler -------------------------------
-export function cab() {
-  const g = new GeoBuilder(), O0 = outline(.014, 8, .93), O1 = outline(.004, 8, .935), O2 = outline(-.022, 8, .945), O3 = outline(-.06, 8, .96); const cowl = (r = -.12) => g.set(TS.PAINT, '#3d4852', { rough: r });
-  cowl(); skin(g, O0, -.085, -.46); ring(g, O0, -.085, O1, -.035, 1, .75); ring(g, O1, -.035, O2, -.006, .75, .35); ring(g, O2, -.006, O3, 0, .35, 0); g.set(TS.STEEL, '#fffdf6', { rough: .12 }); skin(g, outline(.017, 8, .93), -.46, -.50); g.set(SURF.RUBBER, '#0c0d0f'); skin(g, outline(.009, 8, .93), -.50, -.525);
-  cowl(-.05); plate(g, O3, 0, 1);
-  // lower black apron
-  g.set(TS.PAINT, '#121417', { rough: -.18 }); g.quad([-1.455, 1.0, .003], [1.455, 1.0, .003], [1.455, 1.84, .003], [-1.455, 1.84, .003]);
-  // mask plate (taupe) with rounded corners
-  const mx = 0, my = 2.62, mw = 2.80, mh = 1.42; { const A = rrect(mw, mh, .17, 4), B = rrect(mw - .03, mh - .03, .155, 4), n = A.length; g.set(TS.PAINT, '#8f8974', { rough: -.12 }); const row = (P, z, k) => P.map(p => g.v(mx + p[0], my + p[1], z, p[2] * k, p[3] * k, 1, p[0], p[1])); const a = row(A, .001, 2), b = row(B, .018, .8), c = row(B, .018, 0); for (let i = 0; i < n; i++) { const j = (i + 1) % n; g.tri(a[i], a[j], b[j]).tri(a[i], b[j], b[i]); } for (let i = 1; i < n - 1; i++) g.tri(c[0], c[i], c[i + 1]); }
-  g.push().translate(0, 0, .018); const fr = g => g.set(TS.PAINT, '#5b5749', { rough: -.2 }), gl = g => g.set(TS.CAB_GLASS, '#fff', { emit: .85 });
-  for (const [a, b] of [[-1.29, -.475], [-.395, .395], [.475, 1.29]]) pane(g, (a + b) / 2, 2.42, b - a, .86, .07, -.004, .022, fr, gl, 3, .03);
-  // destination sign + bullet in a dark box
-  g.set(TS.PAINT, '#08090a', { rough: -.3 }); g.box(-.70, 2.945, 0, 1.13, 3.235, .016, { skip: '-z' }); g.set(TS.LED, '#fff', { emit: 9 }); g.quad([-.655, 2.964, .0175], [1.085, 2.964, .0175], [1.085, 3.218, .0175], [-.655, 3.218, .0175], { uv: [0, 0, 1, 1] }); g.set(TS.BULLET, '#fff', { emit: 8 }); g.quad([-1.115, 2.935, .008], [-.805, 2.935, .008], [-.805, 3.245, .008], [-1.115, 3.245, .008], { uv: [0, 0, 1, 1] });
-  // wipers
-  g.set(SURF.RUBBER, '#0b0b0c'); for (const [x, d] of [[-.98, .34], [.98, -.34]]) { g.tube([[x, 1.93, .02], [x + d, 2.52, .036]], .009, 5); g.tube([[x + d - .05, 2.20, .034], [x + d + .03, 2.72, .034]], .008, 4); } g.pop();
-  // small marker lights on the brow
-  for (const s of [-1, 1]) { g.set(SURF.RUBBER, '#101114'); g.cyl([s * 1.17, 3.50, 0], [s * 1.17, 3.50, .035], .055, .05, 10); g.set(TS.LAMP, '#fff'); g.quad([s * 1.17 - .034, 3.466, .036], [s * 1.17 + .034, 3.466, .036], [s * 1.17 + .034, 3.534, .036], [s * 1.17 - .034, 3.534, .036], { uv: [0, 0, 1, 1] }); }
-  // number plate, centre door panel, lamp clusters
-  g.set(TS.PAINT, '#1a1c1f'); g.box(-.235, 1.645, 0, .235, 1.80, .012, { skip: '-z' }); g.set(TS.PLATE, '#fff', { emit: .25 }); g.quad([-.215, 1.66, .0135], [.215, 1.66, .0135], [.215, 1.785, .0135], [-.215, 1.785, .0135], { uv: [0, 0, 1, 1] });
-  g.set(TS.PAINT, '#191c20', { rough: -.2 }); g.bevelBox(-.42, 1.10, -.02, .42, 1.60, .022, .014); g.set(SURF.STEEL_BRUSHED, '#7d7a74'); g.tube([[-.34, 1.16, .05], [-.34, 1.54, .05]], .011, 6); g.tube([[.34, 1.16, .05], [.34, 1.54, .05]], .011, 6);
-  for (const s of [-1, 1]) { g.set(TS.PAINT, '#0d0f11', { rough: -.2 }); g.bevelBox(s < 0 ? -1.33 : .72, 1.32, -.02, s < 0 ? -.72 : 1.33, 1.55, .035, .02);
-    [[1.225, 1], [1.04, 1], [.845, 0]].forEach(([x, w]) => { g.push().translate(s * x, 1.435, .035); g.set(SURF.STEEL_BRUSHED, '#8f8f90', { ao: .8 }); { const n = 14; let pr = null; for (const [r, z, nr, nz] of [[.088, 0, 1, .3], [.084, .016, .3, 1], [.070, .014, -.7, .7]]) { const q = []; for (let i = 0; i <= n; i++) { const t = i / n * 6.28319, C = Math.cos(t), S = Math.sin(t); q.push(g.v(C * r, S * r, z, C * nr, S * nr, nz, t, r)); } if (pr) for (let i = 0; i < n; i++) g.tri(pr[i], pr[i + 1], q[i + 1]).tri(pr[i], q[i + 1], q[i]); pr = q; } } g.set(TS.LAMP, w ? '#ffffff' : '#000000'); const c = g.v(0, 0, .020, 0, 0, 1, .5, .5), id = []; for (let i = 0; i <= 14; i++) { const t = i / 14 * 6.28319, C = Math.cos(t), S = Math.sin(t); id.push(g.v(C * .071, S * .071, .010, C * .5, S * .5, 1, .5 + C * .5, .5 + S * .5)); } for (let i = 0; i < 14; i++) g.tri(c, id[i], id[i + 1]); g.pop(); });
-    g.set(SURF.STEEL_BRUSHED, '#c2bcb0'); g.tube([[s * 1.43, 1.16, .0], [s * 1.43, 1.18, .055], [s * 1.43, 1.78, .055], [s * 1.43, 1.80, 0]], .013, 6); }
-  // anti-climber, pilot, coupler, hoses
-  g.set(TS.PAINT, '#23262a', { ao: .9 }); for (let i = 0; i < 3; i++) g.bevelBox(-1.36, .915 + i * .055, -.05, 1.36, .950 + i * .055, .10, .012); g.set(TS.PAINT, '#141517', { ao: .6 }); g.box(-1.38, .34, -.35, 1.38, .92, -.10, { aoY: [.35, .7] });
-  g.set(TS.PAINT, '#2c2b29', { ao: .7 }); g.box(-.12, .56, -.2, .12, .74, .22); g.bevelBox(-.19, .49, .18, .19, .81, .36, .03); g.set(SURF.STEEL_BRUSHED, '#7c756b', { ao: .8 }); g.cyl([0, .65, .36], [0, .65, .40], .07, .055, 10); g.set(SURF.RUBBER, '#141414'); for (const s of [-1, 1]) g.tube([[s * .30, .80, -.08], [s * .34, .62, .10], [s * .27, .50, .16], [s * .18, .56, .20]], .022, 5);
+// ---- small things at the edge of a roof (|x| 1.16 .. 1.44, never where he runs). Origin on the roof, x = 0 is the middle of the thing ------------------------------
+function gear(g, k) {
+  const rope = (R0, y, c = '#d8c08c') => { g.set(SURF.ROPE, c); const P = []; for (let i = 0; i <= 14; i++) P.push([Math.cos(i / 14 * PI2) * R0, y, Math.sin(i / 14 * PI2) * R0 * 1.25]); pole(g, P, .018, 5); };
+  if (k === 0) { // iron cleat with a rope made fast on it, the rest coiled beside
+    g.set(SURF.IRON, '#7a746e'); bar(g, -.05, 0, -.10, .05, .02, .10, 'z', '-y'); for (const z of [-.055, .055]) bar(g, -.02, .02, z - .018, .02, .07, z + .018, 'y', '-y'); pole(g, [[0, .082, -.17], [0, .076, 0], [0, .082, .17]], .020, 7, true); g.set(SURF.ROPE, '#e0cc9c'); for (let i = 0; i < 3; i++) bar(g, -.045 + i * .004, .03 + i * .017, -.07, .045 - i * .004, .045 + i * .017, .07, 'z'); g.translate(0, 0, .48); rope(.115, .018); rope(.085, .022); rope(.10, .050); rope(.055, .020); }
+  else if (k === 1) { // two folded cloths and a flat basket
+    const f = (z, c, c2, h) => { for (let i = 0; i < 4; i++) { g.set(SURF.FABRIC, i & 1 ? c2 : c); g.bevelBox(-.12 + i * .004, i * h, z - .19 + i * .005, .12 - i * .003, (i + 1) * h - .002, z + .19 - i * .004, .006); } }; f(0, '#2c4468', '#34507a', .022); f(-.46, '#b89a6a', '#c8ac7c', .018); }
+  else { // a pair of straw sandals drying in the sun and a wooden dipper
+    for (const [x, ry] of [[-.055, .1], [.06, -.06]]) { g.push().translate(x, 0, 0).rotateY(ry); g.set(SURF.STRAW, '#e8d4a0'); g.bevelBox(-.042, 0, -.12, .042, .018, .12, .008); g.set(SURF.FABRIC, '#b83a24'); pole(g, [[-.035, .018, .02], [0, .04, -.05], [0, .016, -.075]], .007, 4); pole(g, [[.035, .018, .02], [0, .04, -.05]], .007, 4); g.pop(); }
+    g.set(SURF.WOOD_CEDAR, '#d8b888'); g.push().translate(.01, 0, -.42); g.lathe([[.045, 0], [.05, .075], [.044, .075], [.040, .012], [.001, .012]], 10); g.pop(); g.set(SURF.WOOD_BEAM, '#c8a478'); pole(g, [[.01, .06, -.38], [.03, .035, .02 - .1]], .009, 5, true); }
+}
+// A cat, asleep in a curl (0) or sitting and looking at the water (1). coat: 0 white with red, 1 red, 2 black
+function cat(g, k, coat = 0) {
+  const A = ['#ece6da', '#c88444', '#2a2624'][coat], B = ['#c07038', '#8e5426', '#ece6da'][coat], C = ['#3a322c', '#8e5426', '#ece6da'][coat], fur = c => g.set(SURF.FABRIC, c, { rough: .1 }); const egg = (x, y, z, rx, ry, rz, n = 10, m = 7) => { g.push().translate(x, y, z).scale(rx, ry, rz); g.sphere(0, 0, 0, 1, n, m); g.pop(); };
+  const ears = (x, y, z, r) => { for (const s of [-1, 1]) g.cyl([x + s * r * .62, y + r * .55, z], [x + s * r * .80, y + r * 1.38, z - .004], r * .42, .002, 6); };
+  if (k === 0) { // curled up: one round back, haunch and shoulder a little higher, the head on its paws, the tail round everything
+    fur(A); egg(0, .070, .01, .140, .088, .175, 16, 10); egg(.030, .088, .075, .100, .082, .100, 12, 8); egg(.015, .085, -.080, .090, .074, .080, 12, 8); fur(B); for (const [x, y, z, r] of coat === 2 ? [] : coat ? [[-.02, .128, .10, .055], [.0, .120, .01, .058], [.01, .125, -.07, .050]] : [[.055, .130, .09, .062]]) egg(x, y, z, r, .034, coat ? .015 : r * 1.1, 10, 6); if (!coat) { fur(C); egg(-.045, .118, -.03, .055, .038, .050); }
+    fur(A); egg(.075, .072, -.165, .060, .050, .054, 12, 8); egg(.095, .058, -.205, .026, .020, .022, 8, 5); fur(coat === 2 ? A : B); ears(.075, .072, -.160, .060); fur(coat === 1 ? A : B); const P = []; for (let i = 0; i <= 9; i++) { const t = i / 9 * 2.9 + 1.0; P.push([Math.cos(t) * .150, .030, Math.sin(t) * .180 + .01]); } pole(g, P, .025, 7, true); }
+  else { // sitting: chest, haunches, two front legs, a round head close to the shoulders
+    fur(A); egg(0, .095, .030, .082, .100, .095, 12, 8); egg(0, .155, -.015, .064, .100, .064, 12, 8); for (const s of [-1, 1]) { egg(s * .032, .070, -.062, .021, .080, .024, 8, 6); egg(s * .032, .012, -.080, .022, .014, .030, 8, 5); egg(s * .062, .050, .035, .036, .050, .068, 10, 6); } fur(coat === 2 ? B : A); egg(0, .155, -.052, .040, .064, .034, 10, 7); fur(A); egg(0, .262, -.030, .062, .054, .056, 14, 9); fur(coat === 2 ? A : B); ears(0, .262, -.022, .062); fur(coat === 2 ? B : A); egg(0, .248, -.082, .027, .019, .016, 8, 5); fur(A); pole(g, [[0, .028, .11], [.08, .026, .15], [.14, .028, .10], [.145, .028, .02], [.11, .028, -.05]], [.024, .024, .023, .021, .013], 7, true); }
+}
+// ---- shadow caster (depth only): roof slab, cabin, hull ----------------------------------------------------------------------------------------
+export function proxy() { const g = new GeoBuilder(); g.set(0); bar(g, -W, R - .12, -L - GAP + .0, W, R + .03, 0); bar(g, -CX, .9, CAB1, CX, R - .1, CAB0); bar(g, -1.44, -.3, -14.6, 1.44, 1.3, -2.2); bar(g, -1.1, -.1, -2.2, 1.1, 1.6, -.3); bar(g, -.8, 0, -16.6, .8, 1.7, -14.6); return g.geometry(); }
+// All the small things of one hull in one mesh, four arrangements: 0 ropes, 1 folded cloth, 2 sandals and a dipper, 3 cats
+export function clutter(v) {
+  const g = new GeoBuilder(), put = (s, u, ry, f) => { g.push().translate(s * 1.315, R, -u).rotateY(ry); f(); g.pop(); };
+  put(1, 1.5, 0, () => gear(g, 0)); put(-1, 14.6, Math.PI, () => gear(g, 0));
+  if (v === 0) { put(-1, 6.4, 0, () => gear(g, 0)); put(1, 11.2, .1, () => gear(g, 1)); }
+  if (v === 1) { put(1, 7.7, .06, () => gear(g, 1)); put(-1, 9.6, -.1, () => gear(g, 1)); }
+  if (v === 2) { put(-1, 5.2, Math.PI, () => gear(g, 2)); put(1, 12.0, 0, () => gear(g, 1)); }
+  if (v === 3) { put(1, 6.2, .5, () => cat(g, 0, 1)); put(-1, 11.6, 1.9, () => cat(g, 1, 2)); put(-1, 4.0, 2.7, () => cat(g, 0, 0)); }
   return g.geometry();
 }
-
-// ---- LODs ----------------------------------------------------------------------------------
-function bodyFar() {
-  const g = new GeoBuilder(); roof(g, 2);
-  for (const mir of [false, true]) { g.push(); if (mir) g.scale(-1, 1, 1); const q = (u0, u1, y0, y1, d = 0, o) => g.quad([W - d, y0, -u0], [W - d, y0, -u1], [W - d, y1, -u1], [W - d, y1, -u0], o); g.set(TS.STEEL, SIDE_T, { rough: .04 }); q(-SKIRT, L + SKIRT, 1.70, SY); g.set(TS.FLUTE, '#e4e7eb', { rough: .06 }); q(-SKIRT, L + SKIRT, .93, 1.70); g.set(TS.STRIPE, '#fff', { emit: .05 }); q(-SKIRT, L + SKIRT, 1.735, 1.815, -.006); glassPax(g); for (const [a, b] of PANES) q(a, b, WY0, WY1, -.006); for (const d of DOORS) { g.set(TS.STEEL, '#cfc7b8', { rough: .02 }); q(d - DH, d + DH, .98, 2.94, -.0065); glassPax(g); q(d - .55, d - .13, 1.86, 2.8, -.009); q(d + .13, d + .55, 1.86, 2.8, -.009); g.set(SURF.RUBBER, '#111'); for (const o of [-DH, 0, DH]) q(d + o - .02, d + o + .02, .98, 2.94, -.009); }
-    const uv = mir ? [1, 0, 0, 1] : [0, 0, 1, 1]; for (const c of [5.75, 11.45]) { g.set(TS.LED, '#fff', { emit: 7 }); q(c - .62, c + .62, 2.94, 3.12, -.012, { uv }); } g.pop(); }
-  g.set(SURF.PAINTED_METAL, '#1c1d1f', { ao: .5 }); g.box(-1.4, .25, -L + .8, 1.4, .93, -.8, { skip: '+y' }); ends(g);
-  g.set(SURF.RUBBER, '#23262a', { rough: -.30 }); const a = -L - SKIRT, b = -L - GAP + SKIRT, m = (a + b) / 2; let p = null; for (const [z, d, k, nz] of [[a, -.01, .2, 1], [m + .07, .046, .95, .3], [m - .07, .046, .95, -.3], [b, -.01, .2, -1]]) { const row = outline(d, 3).map(q => g.v(q[0], q[1], z, q[2] * k, q[3] * k, nz, q[0], q[1], k)); if (p) for (let j = 0; j < row.length - 1; j++) g.tri(p[j], row[j], row[j + 1]).tri(p[j], row[j + 1], p[j + 1]); p = row; }
-  return g.geometry();
-}
-export function cabFar() {
-  const g = new GeoBuilder(); g.set(TS.PAINT, '#3d4852', { rough: -.12 }); skin(g, outline(.045, 4, .93), .05, -.46); ring(g, outline(.045, 4, .93), .05, outline(-.02, 4, .95), .06, .7, 0); plate(g, outline(-.02, 4, .95), .06, 1); const z = .066, q = (x0, y0, x1, y1, d, o) => g.quad([x0, y0, z + d], [x1, y0, z + d], [x1, y1, z + d], [x0, y1, z + d], o);
-  g.set(TS.PAINT, '#121417', { rough: -.18 }); q(-1.455, .6, 1.455, 1.84, 0); g.set(TS.PAINT, '#8f8974', { rough: -.12 }); q(-1.38, 1.93, 1.38, 3.31, .004); g.set(TS.CAB_GLASS, '#fff', { emit: .85 }); for (const [a, b] of [[-1.29, -.475], [-.395, .395], [.475, 1.29]]) q(a, 1.99, b, 2.85, .012); g.set(TS.PAINT, '#08090a'); q(-.70, 2.945, 1.13, 3.235, .012); g.set(TS.LED, '#fff', { emit: 9 }); q(-.655, 2.964, 1.085, 3.218, .02, { uv: [0, 0, 1, 1] }); g.set(TS.BULLET, '#fff', { emit: 8 }); q(-1.115, 2.935, -.805, 3.245, .02, { uv: [0, 0, 1, 1] });
-  for (const s of [-1, 1]) for (const [x, w] of [[1.225, 1], [1.04, 1], [.845, 0]]) { g.set(TS.LAMP, w ? '#fff' : '#000'); q(s * x - .08, 1.355, s * x + .08, 1.515, .03, { uv: [0, 0, 1, 1] }); } return g.geometry();
-}
-// ---- shadow caster (depth only) -------------------------------------------------------------
-export function proxy() { const g = new GeoBuilder(), O = outline(-.012, 4, .3); skin(g, O, -.02, -L + .02); plate(g, O, -.02, 1); plate(g, O, -L + .02, -1); skin(g, outline(-.05, 3, .5), -L, -L - GAP); return g.geometry(); }

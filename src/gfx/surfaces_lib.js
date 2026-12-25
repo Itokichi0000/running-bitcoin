@@ -1,253 +1,261 @@
-// GLSL of the 32 library materials (see surfaces.js for the bake). Colours are gamma-space, heights are METRES, uv 0..1 tiles.
+// GLSL of the 35 library materials (see surfaces.js for the bake). Colours are gamma-space, heights are METRES, uv 0..1 tiles, uSc = metres of one tile along u and v.
 // Compiled in GROUPS (four small programs instead of one giant one: much faster to compile on D3D).
+// What is what and which way the grain runs: gfx/surf_ids.js.
 export const SURF_GROUPS = 4;
 export const SURF_LIB = /* glsl */`
-uniform sampler2D tNA, tNB; uniform int uId; uniform float uSize, uScale;
+uniform sampler2D tNA, tNB; uniform int uId; uniform float uSize; uniform vec2 uSc;
 struct Mat { vec3 c, u; float h, r, ao, t; };                  // colour, bare colour, height (m), roughness, ao, t = share of paint (tinted by the vertex colour); 1-t shows the untinted bare colour u
-// noise atlas. NA: r cloud(3) g cloud(5) b mottle(22) a grain | NB: r,g cell borders (5,13) b streaks along v  a brushing along v
+// noise atlas. NA: r cloud(3) g cloud(5) b mottle(22) a grain | NB: r,g cell borders (5,13) b streaks along v (48)  a brushing along v (250)
 vec4 na(vec2 uv, float k, float o){ return textureLod(tNA, uv*k+o*vec2(.371,.617), log2(k)); }
 vec4 nb(vec2 uv, float k, float o){ return textureLod(tNB, uv*k+o*vec2(.371,.617), log2(k)); }
 float ss(float a, float b, float x){ return smoothstep(a,b,x); }
-float mpp(){ return uScale/uSize; }                             // metres per texel
-float ins(float d, float w){ float p=mpp()*.75; return smoothstep(w-p, w+p, d); }   // 0 below w, 1 above, one texel wide
+float insw(float d, float w, float p){ p*=.75; return smoothstep(w-p, w+p, d); }    // 0 below w, 1 above, one texel (p metres) wide
+float ins(float d, float w){ return insw(d,w,max(uSc.x,uSc.y)/uSize); }
+float insu(float d, float w){ return insw(d,w,uSc.x/uSize); }
+float insv(float d, float w){ return insw(d,w,uSc.y/uSize); }
 float hs(vec2 p){ return hash12(p+17.31); }
 vec3 h3(vec2 p){ return hash32(p+5.17); }
-// masonry bond. n = units, off = shift of odd rows, headers = every 6th course made of headers. d = metres to the joint centre line, f = metres from the unit centre
-void bond(vec2 uv, vec2 n, float off, bool headers, out vec2 id, out float d, out vec2 f, out vec2 sz){
-  float y=uv.y*n.y, row=floor(y); float r6=mod(row,6.); float nx=n.x, o=off*mod(row,2.); if(headers && r6>4.5){ nx*=2.; o=.25; }
-  float x=uv.x*nx+o, col=floor(x); id=vec2(mod(col,nx),row); sz=uScale/vec2(nx,n.y); f=(vec2(x-col,y-row)-.5)*sz; vec2 q=sz*.5-abs(f); d=min(q.x,q.y); d=min(d, max(q.x,q.y)); 
-  float rr=min(sz.y*.18,.012); vec2 e=max(rr-q,0.); d=min(d, rr-length(e)); }
-
-#if GROUP==0
-// --- brick ------------------------------------------------------------------------------------------------------------------------------
-void brick(int id, vec2 uv, inout Mat m){
-  vec4 a1=na(uv,1.,0.), a3=na(uv,3.,1.), a6=na(uv,6.,2.); vec4 b1=nb(uv,1.,3.);
-  vec2 bi,f,sz; float d; bond(uv+(vec2(a3.b,a3.g)-.5)*.0011, vec2(12,36), .5, id==1, bi, d, f, sz);
-  vec3 v=h3(bi), w=h3(bi+31.7);
-  d += (a6.b-.5)*.0040+(a3.a-.5)*.0022;                                                         // ragged arrises
-  float chip = ss(.80,.93,a6.g+.35*w.z-.05)*ss(.02,.0,d); d -= chip*.006;
-  float face=ins(d,.0052);
-  vec3 c, mo;
-  if(id==1){ c=mix(vec3(.47,.215,.165), vec3(.575,.285,.205), v.x); c=mix(c, vec3(.60,.355,.255), ss(.80,1.,v.y)*.8); c=mix(c, vec3(.345,.175,.155), ss(.74,.92,v.z)*.85); c=mix(c, vec3(.235,.165,.16), step(.965,w.x)*.8); mo=vec3(.555,.515,.455); }
-  else if(id==2){ c=mix(vec3(.375,.245,.20), vec3(.49,.33,.255), v.x); c=mix(c, vec3(.53,.385,.29), ss(.82,1.,v.y)*.8); c=mix(c, vec3(.245,.17,.155), ss(.70,.95,v.z)*.85); mo=vec3(.40,.365,.325); }
-  else if(id==3){ c=mix(vec3(.63,.515,.375), vec3(.735,.62,.465), v.x); c=mix(c, vec3(.77,.67,.53), ss(.8,1.,v.y)*.7); c=mix(c, vec3(.545,.42,.30), ss(.74,.95,v.z)*.8); mo=vec3(.60,.56,.49); }
-  else { c=vec3(.80,.785,.75); mo=c; }
-  if(id<4){
-    c*=.86+.28*a3.b; c*=.93+.14*a6.a; c=mix(c, c*vec3(.50,.47,.48), ss(.66,.80,a6.b+.12*w.y)*.45);  // firing marks, iron spots
-    mo*=.80+.32*a3.g; mo*=.92+.16*a6.a; mo=mix(mo, vec3(.27,.245,.22), ss(.47,.74,a1.g)*.55);          // stained, partly re-pointed joints
-    c=mix(c, vec3(.74,.71,.67), ss(.56,.74,a1.r*.72+a3.r*.30)*ss(.40,.66,a6.b)*(id==3?.16:.30));       // efflorescence
-    c=mix(c, c*vec3(.56,.53,.52), ss(.50,.80,b1.b*.55+a1.g*.45)*.42);                                 // soot streaks
-    m.c=mix(mo, c, face); m.c*=mix(.74,1.,ss(-.001,.008,d));
-    m.r=mix(.95, .84-.10*v.y+.08*(a3.a-.5), face);
-    m.h=face*(.0055*ss(.0,.011,d)-.0008*w.y)+dot(f,(v.xy-.5))*.018*face+(a6.b-.5)*.0011+(a3.a-.5)*.0009+(1.-face)*(a3.a-.5)*.0016;
-  } else {                                                                                         // many coats of paint, flaking off
-    float fk=a1.g*.42+a6.r*.40+a3.b*.22+(1.-face)*.045; float flake=ss(.700,.715,fk), rim=ss(.67,.703,fk)*(1.-flake);
-    vec3 br=mix(vec3(.47,.24,.18), vec3(.36,.19,.16), v.x)*(.8+.4*a3.b); br=mix(vec3(.50,.46,.41), br, face);
-    c*=.93+.07*v.x; c*=.90+.18*a1.r; c=mix(c, vec3(.55,.51,.44), ss(.50,.82,b1.b*.6+a1.r*.4)*.38); c*=mix(.80,1.,ss(-.001,.007,d)); c*=1.+.12*rim;
-    m.c=c; m.u=br; m.t=1.-flake; m.r=mix(.58+.16*a3.b, .92, flake);
-    m.h=ss(-.002,.010,d)*.0042+(a6.b-.5)*.0007+dot(f,(v.xy-.5))*.012+(1.-flake)*.0007+rim*.0005; }
-}
-// --- cut stone ---------------------------------------------------------------------------------------------------------------------------
-void limestone(vec2 uv, inout Mat m){
-  vec4 a1=na(uv,1.,4.), a4=na(uv,4.,5.), a8=na(uv,8.,6.), b1=nb(uv,1.,2.), b2=nb(uv.yx,2.,7.);
-  vec2 bi,f,sz; float d; bond(uv+(a4.rg-.5)*.0006, vec2(2,4), .5, false, bi, d, f, sz); vec3 v=h3(bi+3.);
-  d+=(a8.b-.5)*.003; float face=ins(d,.0045);
-  vec3 c=mix(vec3(.715,.665,.575), vec3(.755,.715,.64), v.x); c=mix(c, c*vec3(1.02,.97,.90), v.y); c*=.955+.09*v.z;
-  c*=.90+.20*a4.b; c*=.95+.10*a8.a; c*=.965+.07*b2.b;                                          // bedding
-  float pit=ss(.70,.84,a8.b*.75+a4.a*.28);  c*=1.-.24*pit;
-  float top=saturate(.5-f.y/sz.y);                                                              // 0 top of the block .. 1 bottom
-  float run=ss(.48,.86,b1.b*.65+a1.r*.42)*(.35+.65*(1.-top)); c=mix(c, vec3(.40,.365,.315), run*.44);   // rain-washed soot
-  c=mix(c, vec3(.47,.44,.38), ss(.55,.78,a1.g*.6+a4.r*.42)*.26);
-  m.c=mix(vec3(.47,.44,.385)*(.75+.4*a4.g), c, face); m.c*=mix(.70,1.,ss(0.,.012,d));
-  m.r=mix(.95,.80+.10*(a4.b-.5),face); m.h=face*.006*ss(.003,.013,d)-pit*.0016+(a8.b-.5)*.0016+(a4.a-.5)*.0011+(b2.a-.5)*.0006+dot(f,v.yz-.5)*.0022; }
-#endif
-#if GROUP==1
-// chiselled rock: upper envelope of randomly tilted planes, n chunks per tile
-float rock(vec2 uv, float n, float s){ vec2 p=uv*n, i=floor(p), f=p-i; float h=-9.; for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y); vec3 v=hash32(mod(i+g,n)+s); vec2 r=f-g-v.xy; vec2 t=(hash22(mod(i+g,n)+s+9.7)-.5)*1.1; h=max(h, v.z*.45+dot(r,t)-dot(r,r)*.55); } return h; }
-void granite(vec2 uv, inout Mat m){
-  vec4 a1=na(uv,1.,8.), a2=na(uv,2.,9.), a5=na(uv,5.,10.), a9=na(uv,9.,11.);
-  vec2 bi,f,sz; float d; bond(uv+(a2.rg-.5)*.0016, vec2(4,8), .5, false, bi, d, f, sz); vec3 v=h3(bi+11.);
-  d+=(a5.b-.5)*.010; float face=ins(d,.007);
-  float dome=1.-exp(-max(d-.006,0.)/.030);                        // rock-faced: bulging, split along big facets
-  vec2 wq=(a5.rg-.5)*.010; float r1=rock(uv+wq,9.,2.+v.x), r2=rock(uv*1.+wq,24.,5.), rk=r1*.75+r2*.32;
-  vec3 c=mix(vec3(.545,.51,.455), vec3(.665,.625,.555), v.x); c=mix(c, vec3(.61,.53,.45), v.y*.55); c*=.88+.26*a5.b;
-  c=mix(c, vec3(.17,.165,.16), ss(.62,.76,a9.a)*.34); c=mix(c, vec3(.76,.72,.67), ss(.61,.74,1.-a5.a)*.40);             // mica, feldspar
-  c=mix(c, vec3(.265,.245,.22), ss(.52,.82,a1.g*.6+a2.b*.4)*.36); c*=.84+.26*ss(-.05,.45,rk);
-  m.c=mix(vec3(.40,.375,.335)*(.8+.35*a5.g), c, face); m.c*=mix(.52,1.,ss(0.,.034,d));
-  m.r=mix(.96,.86-.10*a5.a,face); m.h=dome*(.014+.012*(v.z-.5)+.058*rk)+(a5.b-.5)*.0030*face+(a9.b-.5)*.0010+dot(f,v.xy-.5)*.05*face; }
-// --- concrete, stucco ---------------------------------------------------------------------------------------------------------------------
+// masonry bond. n = units, off = shift of odd rows. d = metres to the joint centre line, f = metres from the unit centre
+void bond(vec2 uv, vec2 n, float off, float rad, out vec2 id, out float d, out vec2 f, out vec2 sz){
+  float y=uv.y*n.y, row=floor(y), x=uv.x*n.x+off*mod(row,2.), col=floor(x); id=vec2(mod(col,n.x),mod(row,n.y)); sz=uSc/n; f=(vec2(x-col,y-row)-.5)*sz; vec2 q=sz*.5-abs(f); d=min(q.x,q.y); vec2 e=max(rad-q,0.); d=min(d, rad-length(e)); }
+// 0..n divided into n UNEVEN cells: index, distance to the lower and to the upper border (in cells)
+float jb(float i, float n, float s, float amt){ return i+amt*(hs(vec2(mod(i,n),s))-.5); }
+vec3 jc(float x, float n, float s, float amt){ float i=floor(x), a=jb(i,n,s,amt), b=jb(i+1.,n,s,amt); if(x<a){ i-=1.; b=a; a=jb(i,n,s,amt); } else if(x>=b){ i+=1.; a=b; b=jb(i+1.,n,s,amt); } return vec3(mod(i,n), x-a, b-x); }
 // scattered round marks: returns 1 inside. n cells, prob, radius range in cells
-float dots(vec2 uv, float n, float prob, float r0, float r1, float s, out float rnd){ vec2 p=uv*n, i=floor(p); vec3 h=h3(mod(i,n)+s); rnd=h.z; vec2 c=.5+(h.xy-.5)*.5; vec2 g=hash22(mod(i,n)+s*1.7+3.); float r=mix(r0,r1,g.x*g.x); float w=uScale/n; return step(1.-prob,g.y)*(1.-ins(length(p-i-c)*w, r*w)); }
-void concrete(vec2 uv, inout Mat m){
-  vec4 a1=na(uv,1.,12.), a4=na(uv,4.,13.), a8=na(uv,8.,14.), b1=nb(uv,1.,5.);
-  float n=20., y=uv.y*n+(a4.r-.5)*.05, bd=floor(y), fy=(fract(y)-.5)*uScale/n; bd=mod(bd,n); vec3 v=h3(vec2(bd,3.)); vec4 g=nb(vec2(uv.y*2.+v.x,uv.x+v.y),1.,0.), g2=nb(vec2(uv.y*5.+v.x,uv.x*2.+v.y),1.,3.);
-  float dj=uScale/n*.5-abs(fy), fin=1.-ins(dj,.0022);
-  vec3 c=vec3(.595,.58,.55)*(.95+.09*v.z); c*=.86+.26*a1.r; c*=.93+.14*a4.b; c*=.965+.07*a8.a; c*=.965+.07*g.b;
-  float q; float bug=max(dots(uv+a4.gb*.02,46.,.30,.05,.16,2.,q), dots(uv+a4.br*.02,19.,.24,.05,.12,7.,q));
-  c=mix(c, vec3(.33,.30,.265), ss(.50,.84,b1.b*.62+a1.g*.42)*.46); c=mix(c, vec3(.73,.72,.70), ss(.60,.76,a1.r*.45+b1.b*.55)*.25);     // wet streaks, lime
-  float cr=(1.-ins(nb(uv,1.,1.).r*.6,.0022))*ss(.52,.60,a1.g); c*=1.-.55*cr; c*=1.-.45*bug; c*=1.-.24*fin;
-  m.c=c; m.r=.84-.10*a4.b-.08*ss(.55,.7,a1.g); m.h=(v.y-.5)*.0026+fin*.0016-bug*.004-cr*.003+(g.a-.5)*.0011+(g2.a-.5)*.0009+(a8.b-.5)*.0012+(a1.r-.5)*.004; }
-void panel(vec2 uv, inout Mat m){
-  vec4 a1=na(uv,1.,15.), a4=na(uv,4.,16.), a9=na(uv,9.,17.), b1=nb(uv,1.,8.); vec2 p=uv*2., i=floor(p), f=(p-i-.5)*uScale*.5; vec3 v=h3(i+2.); vec2 q=uScale*.25-abs(f); float d=min(q.x,q.y); float face=ins(d,.009);
-  vec2 t=abs(f)-uScale*.25*.58; float th=length(t); float cone=1.-ss(.012,.021,th), hole=1.-ins(th,.012);
-  vec3 c=vec3(.635,.625,.60)*(.955+.08*v.x); c*=.88+.23*a1.r; c*=.95+.10*a4.b; c*=.975+.05*a9.a; c=mix(c,c*vec3(1.03,.985,.92),v.y);
-  float drip=ss(.50,.82,b1.b)*ss(.0,.25,a1.g-.25); c=mix(c, vec3(.36,.335,.30), drip*.34*ss(-1.,.9,f.y)); 
-  float under=(1.-ss(.0,.016,abs(abs(f.x)-uScale*.25*.58)))*(f.y>0.?ss(-.30,.0,t.y)*step(t.y,.0):ss(.30,.0,t.y)*step(.0,t.y)); c=mix(c, c*vec3(.72,.66,.58), under*.55*a4.g*1.4);
-  float q1; float bug=dots(uv+a4.gb*.02,52.,.22,.05,.14,4.,q1); c*=1.-.35*bug;
-  m.c=mix(vec3(.17,.165,.16), c, face); m.c*=1.-.55*hole; m.c*=mix(.8,1.,ss(.0,.03,d)); m.r=mix(.9,.66+.20*a4.b,face); m.ao=mix(.45,1.,face)*(1.-.5*hole);
-  m.h=face*.012*ss(.004,.020,d)-cone*.008-hole*.010-bug*.003+(a1.g-.5)*.006+(a4.b-.5)*.0014+(a9.a-.5)*.0005+dot(f,v.yz-.5)*.0016; }
-void stucco(vec2 uv, inout Mat m){
-  vec4 a1=na(uv,1.,18.), a4=na(uv,4.,19.), a7=na(uv,7.,20.), b1=nb(uv,1.,9.), b3=nb(uv+(a4.rg-.5)*.03,1.,4.);
-  float cr=(1.-ins(b3.r*.6,.0020))*ss(.46,.58,a1.g), cr2=(1.-ins(b3.g*.23,.0014))*ss(.56,.66,a1.r); cr=max(cr,cr2*.7);
-  float sp=ss(.735,.75,a1.r*.55+a4.g*.36+a7.b*.12), rim=ss(.71,.735,a1.r*.55+a4.g*.36+a7.b*.12)*(1.-sp);
-  vec3 c=vec3(.80,.78,.735); c*=.90+.18*a1.g; c*=.94+.12*a4.b; c=mix(c,c*1.05,ss(.5,.52,a4.r)*.35); c=mix(c, vec3(.50,.455,.385), ss(.50,.84,b1.b*.6+a1.r*.42)*.40); c*=1.-.5*cr;
-  vec3 u=vec3(.50,.47,.42)*(.8+.4*a7.b); m.c=c; m.u=u; m.t=1.-sp; m.r=mix(.86,.95,sp); m.h=-sp*.007+rim*.001-cr*.003+(a7.b-.5)*.0030+(a4.a-.5)*.0016+(a4.r-.5)*.006+(a1.g-.5)*.010; }
-// --- glazed tiles ------------------------------------------------------------------------------------------------------------------------------
-void vaultTile(vec2 uv, inout Mat m){
-  vec4 a1=na(uv,1.,21.), a4=na(uv,4.,22.), a8=na(uv,8.,23.); float n=8.; vec2 p=vec2(uv.x+uv.y, uv.y-uv.x)*n+(a4.rg-.5)*.03; vec2 i=floor(p), f=p-i; float k=mod(i.x-i.y,4.);
-  vec2 c0, sz; if(k<1.5){ c0=vec2(i.x-k+1., i.y+.5); sz=vec2(2.,1.); } else { float j=k-2.; c0=vec2(i.x+.5, i.y+j); sz=vec2(1.,2.); }   // 2:1 herringbone
-  vec2 g=p-c0; vec2 q=sz*.5-abs(g); float w=uScale/(n*1.41421); float d=min(q.x,q.y)*w+(a4.b-.5)*.002;
-  vec2 cu=vec2(c0.x-c0.y, c0.x+c0.y)/(2.*n); vec2 id=mod(floor(cu*n*2.+.25), n*2.); vec3 v=h3(id+7.); float face=ins(d,.0062);
-  vec3 c=mix(vec3(.60,.50,.375), vec3(.735,.645,.50), v.x); c=mix(c, vec3(.54,.405,.29), ss(.78,1.,v.y)*.7); c=mix(c, vec3(.79,.73,.62), ss(.84,1.,v.z)*.5); c*=.91+.18*a4.b; c*=.965+.07*a8.a;
-  c=mix(c, vec3(.33,.285,.23), ss(.52,.82,a1.g*.7+a4.r*.3)*.42);
-  vec3 mo=vec3(.66,.61,.52)*(.72+.45*a4.g); m.c=mix(mo,c,face); m.c*=mix(.8,1.,ss(.0,.014,d)); m.r=mix(.9,.34+.22*a4.b+.12*v.y,face); m.ao=mix(.75,1.,face);
-  m.h=face*.0042*ss(.004,.013,d)+dot(g,v.xy-.5)*w*.030*face+(a4.b-.5)*.0010+(a8.b-.5)*.0004; }
-void subway(vec2 uv, inout Mat m){
-  vec4 a1=na(uv,1.,24.), a4=na(uv,4.,25.), a9=na(uv,9.,26.), b1=nb(uv,1.,6.); vec2 bi,f,sz; float d; bond(uv,vec2(8,16),.5,false,bi,d,f,sz); vec3 v=h3(bi+23.), w=h3(bi+61.); float face=ins(d,.0016);
-  float chip=step(.955,w.x)*ss(.66,.74,a4.b+.5*ss(.012,.0,d)*a9.r); 
-  vec3 c=vec3(.865,.86,.825)*(.965+.05*v.x); c=mix(c,c*vec3(1.,.965,.89),v.y*.7); c*=.975+.05*a4.r; float craze=(1.-ins(nb(uv,4.,2.).g*.022,.00035))*step(.80,w.y); c*=1.-.14*craze; c=mix(c, vec3(.62,.565,.47), ss(.52,.84,b1.b*.6+a1.g*.4)*.30); c=mix(c, vec3(.58,.50,.42), chip);
-  m.c=mix(vec3(.42,.395,.355)*(.65+.6*a4.g), c, face); m.r=mix(.88, .11+.07*v.z+.10*ss(.5,.8,a1.g)+.7*chip, face); m.ao=mix(.7,1.,face);
-  m.h=face*.0016*(1.-exp(-max(d-.0012,0.)/.0022))-chip*.0012+dot(f,v.xy-.5)*.022*face+(a4.b-.5)*.00018*face+(a1.g-.5)*.0012; }
+float dots(vec2 uv, float n, float prob, float r0, float r1, float s, out float rnd){ vec2 p=uv*n, i=floor(p); vec3 h=h3(mod(i,n)+s); rnd=h.z; vec2 c=.5+(h.xy-.5)*.5; vec2 g=hash22(mod(i,n)+s*1.7+3.); float r=mix(r0,r1,g.x*g.x); float w=uSc.x/n; return step(1.-prob,g.y)*(1.-ins(length(p-i-c)*w, r*w)); }
+
+#if GROUP==1 || GROUP==2
+// chiselled rock: upper envelope of randomly tilted planes, n chunks per tile
+float rock(vec2 uv, vec2 n, float s){ vec2 p=uv*n, i=floor(p), f=p-i; float h=-9.; for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y); vec3 v=hash32(mod(i+g,n)+s); vec2 r=f-g-v.xy; vec2 t=(hash22(mod(i+g,n)+s+9.7)-.5)*1.3; h=max(h, v.z*.5+dot(r,t)-dot(r,r)*.55); } return h; }
 #endif
+#if GROUP==0
+// ============================================================ TIMBER =======================================================================
+// Plain-sawn board: the year rings of a trunk cut by a plane, which gives the long arches. x = metres across, y = 0..1 along the tile (periodic), r = three random numbers of the board,
+// fq = rings per metre, k = knot (x across, y along 0..1, z size in m). Returns: latewood line, fibre, slow figure
+vec3 grain(float x, float y, vec3 r, float fq, float mm, vec3 k, float len, out float kn){
+  vec4 w=na(vec2(x*.35+r.x, y+r.y),1.,r.z*9.), w2=na(vec2(x*2.+r.z, y+r.x),1.,3.); float kd=length(vec2(x-k.x, (fract(y-k.y+.5)-.5)*len*.36)); kn=k.z>.001 ? ss(k.z,k.z*.55,kd) : 0.;
+  float X=x+(r.x-.5)*.14+(w.r-.5)*.05, Z=.022+.080*r.y*r.y+.030*sin(6.2832*(y+r.z))+.013*sin(6.2832*(2.*y+r.x))+(w.g-.5)*.055+(w2.b-.5)*.006+(k.z>.001 ? .05*exp(-sq(kd/(k.z*2.4))) : 0.);
+  float d=sqrt(X*X+Z*Z), f=fract(d*fq+w2.r*.5), bl=saturate(fq*abs(X)/max(d,.004)*mm*2.-.25); float lw=ss(.15,.82,f)*(1.-ss(.88,1.,f)); lw=mix(lw,.36,bl);
+  vec2 q=vec2(x/(mm*uSize)+r.x, y+r.y); float fb=nb(q,1.,0.).a*.55+nb(q,2.,4.).a*.45; return vec3(lw, fb, w.r*.6+w.g*.4); }
+// charred, then brushed and weathered cedar, wide boards with a narrow batten over every joint
+void woodDark(vec2 uv, inout Mat m){
+  float n=8., W=uSc.x/n, mm=uSc.x/uSize, x=uv.x*n, i=floor(x), f=(x-i-.5)*W; vec3 r=h3(vec2(i,5.)), q=h3(vec2(i,23.)); float kn,kb; vec3 g=grain(f,uv.y,r,100.,mm,vec3((q.x-.5)*.09,q.y,.012*step(.45,q.z)),uSc.y,kn);
+  float bx=x+.5, bi=mod(floor(bx),n), bf=(fract(bx)-.5)*W; vec3 rb=h3(vec2(bi,61.)); float bw=.0165+.002*rb.x, bat=1.-insu(abs(bf),bw); vec3 gb=grain(bf,uv.y,rb,170.,mm,vec3(0.),uSc.y,kb); g=mix(g,gb,bat); kn*=1.-bat;
+  vec4 a1=na(uv,1.,0.), a4=na(uv,4.,1.), b1=nb(uv,1.,3.), sc=nb(vec2(uv.x*5.,uv.y*2.)+(a4.rg-.5)*.03,1.,2.);
+  float old=ss(.40,.74,a1.g*.62+mix(q.x,rb.y,bat)*.36), chr=ss(.60,.42,a1.r)*(1.-bat);                   // silvered by the weather | still thick with char
+  vec3 c=mix(vec3(.118,.102,.096), vec3(.215,.182,.158), g.x*.62+(g.y-.35)*.75); c=mix(c, vec3(.36,.322,.288)*(.55+.55*g.x+.35*(g.y-.5)), old*.62); c*=.84+.32*mix(q.y,rb.z,bat); c=mix(c,vec3(.085,.075,.072),chr*.55);
+  float ck=(1.-insu(sc.g*.022,.0012))*chr; c*=1.-.45*ck; c*=1.-.5*kn; c*=1.-.30*ss(.52,.82,b1.b*.6+a1.b*.4);                                  // alligator cracks in the char, water marks
+  float ny=(fract(uv.y*7.+.3)-.5)*uSc.y/7., nail=1.-ins(length(vec2(bf,ny)),.0042), run=(1.-ss(.0,.010,abs(bf)))*ss(-.20,.0,ny)*step(ny,.0)*bat; c=mix(c,c*vec3(1.5,1.12,.82),run*.5); c=mix(c,vec3(.19,.145,.12),nail);
+  float edge=ss(bw,bw-.005,abs(bf)); c=mix(c,vec3(.30,.27,.245),bat*(1.-edge)*.35); c*=mix(1.,.62,(1.-bat)*ss(.020,.0,abs(bf)-bw));
+  m.c=c; m.r=.80-.12*g.x-.10*(1.-old); m.h=bat*(.0095+.0025*edge)+g.x*.0013*(.6+.8*old)+(g.y-.5)*.0011-ck*.0016-kn*.001+(1.-bat)*(f*(r.z-.5)*.03)+nail*.0012; }
+// sun-silvered cedar boards, open joints
+void woodCedar(vec2 uv, inout Mat m){
+  float n=8., W=uSc.x/n, mm=uSc.x/uSize, x=uv.x*n, i=floor(x), f=(x-i-.5)*W; vec3 r=h3(vec2(i,105.)), q=h3(vec2(i,123.)); float kn; vec3 g=grain(f,uv.y,r,105.,mm,vec3((q.x-.5)*.10,q.y,.013*step(.35,q.z)),uSc.y,kn);
+  vec4 a1=na(uv,1.,5.), a4=na(uv,4.,6.), b1=nb(uv,1.,7.); float d=W*.5-abs(f)+(a4.b-.5)*.0012, face=insu(d,.0030);
+  float sun=ss(.22,.72,a1.r*.62+q.y*.22+.12); vec3 c=mix(vec3(.415,.330,.255), vec3(.505,.470,.425), sun); c*=.93+.13*q.z; c*=mix(1.06,mix(.60,.70,sun),g.x); c*=.80+.40*g.y; c=mix(c,vec3(.23,.170,.130),kn*.75);
+  float ck=ss(.70,.78,nb(vec2(uv.x+r.x,uv.y*2.+r.y),1.,9.).a)*ss(.46,.62,a1.g+.10*q.x); c*=1.-.55*ck;                                                                                   // drying cracks
+  c=mix(c, c*vec3(.50,.46,.42), ss(.50,.84,b1.b*.62+a1.g*.40)*.62); c=mix(c,vec3(.36,.37,.27),ss(.62,.80,a1.b*.4+a1.g*.6)*.28);                                                          // rain marks, a breath of algae
+  float ny=(fract(uv.y*4.+.5)-.5)*uSc.y/4., nx=abs(f)-W*.29, nail=1.-ins(length(vec2(nx,ny)),.0036), run=(1.-ss(.0,.007,abs(nx)))*ss(-.24,.0,ny)*step(ny,.0); c=mix(c,vec3(.25,.20,.17),run*.42); c=mix(c,vec3(.17,.125,.105),nail);
+  m.c=mix(vec3(.052,.043,.038),c*mix(.72,1.,ss(.002,.010,d)),face); m.r=.86-.08*g.x; m.ao=mix(.4,1.,face); m.h=face*.007*ss(.0,.006,d)+(q.x-.5)*.0035+f*(q.y-.5)*.035+g.x*.0011+(g.y-.5)*.0011-ck*.0022-kn*.0006-nail*.0008; }
+// hewn post or beam, grain along u: adze marks, long drying cracks, darker with age
+void woodBeam(vec2 uv, inout Mat m){
+  vec2 v=uv.yx; float mm=uSc.y/uSize, x=.127*sin(6.2832*uv.y); vec4 a1=na(uv,1.,10.), a3=na(uv,3.,11.), a2=na(vec2(uv.x*2.,uv.y),1.,12.); float kn; vec3 r=vec3(.42,.35,.13); vec3 g=grain(x,uv.x,r,125.,mm,vec3(.05,.37,.013),uSc.x,kn);
+  vec4 b1=nb(v+vec2(a1.r*.05,0.),1.,3.), b2=nb(v+vec2(a1.g*.04,0.),2.,8.); g.y=b1.a*.55+b2.a*.45;
+  vec4 k1=nb(vec2(v.x*2.+a1.r*.07+a1.b*.006,v.y),1.,11.); float ck=ss(.775,.80,k1.b)*ss(.50,.66,a1.g), ck2=ss(.74,.82,nb(vec2(v.x*2.+a1.r*.05,v.y),1.,14.).a)*ss(.42,.60,a1.r);
+  vec2 p=vec2(uv.x*22.+(a1.r-.5)*1.5,uv.y*5.+(a3.r-.5)*.8); vec2 ci=floor(p); float ad=1e9; for(int yy=-1;yy<=1;yy++)for(int xx=-1;xx<=1;xx++){ vec2 e=vec2(xx,yy), h=hash22(mod(ci+e,vec2(22.,5.))+3.); vec2 s=ci+e+.5+(h-.5)*.7-p; ad=min(ad,dot(s,s)); }                                              // adze: shallow scoops, ridges between them
+  vec3 c=mix(vec3(.385,.305,.232), vec3(.325,.252,.190), a1.g); c*=mix(1.12,.64,g.x*.8); c*=.80+.42*g.y; c=mix(c, vec3(.415,.375,.325), ss(.50,.76,a1.r*.55+a3.g*.45)*.45); c*=.93+.15*a3.b; c=mix(c,vec3(.19,.145,.110),ss(.58,.82,a2.g*.6+a3.r*.4)*.35);
+  c*=.92+.12*ss(.1,.6,ad); c=mix(c,vec3(.15,.10,.075),kn*.8); c*=1.-.78*max(ck,ck2*.55);
+  m.c=c; m.r=.74-.10*g.x+.08*(a3.b-.5); m.ao=1.-.55*ck; m.h=min(ad,.7)*.0021+g.x*.0005+(g.y-.5)*.0011-ck*.0095-ck2*.0032+(a1.g-.5)*.003; }
+// deck planks along v: oiled, worn by feet, held by bamboo nails, tarred joints
+void woodDeck(vec2 uv, inout Mat m){
+  float n=10., W=uSc.x/n, mm=uSc.x/uSize, x=uv.x*n, i=floor(x), f=(x-i-.5)*W; vec3 q=h3(vec2(i,223.)); float ye=fract(uv.y+q.z), je=min(ye,1.-ye)*uSc.y; float hf=step(.5,ye); vec3 r=h3(vec2(i,205.)); float kn; vec3 g=grain(f,uv.y,r,110.,mm,vec3((q.x-.5)*.08,fract(q.y+.3),.011*step(.50,q.y)),uSc.y,kn);
+  vec4 a1=na(uv,1.,15.), a4=na(uv,4.,16.), b1=nb(uv,1.,17.); float d=min(W*.5-abs(f)+(a4.b-.5)*.0010, je+.0008), face=min(insu(W*.5-abs(f)+(a4.b-.5)*.0010,.0026), insv(je,.0020));
+  float wear=ss(.36,.70,a1.r*.68+a4.r*.32); vec3 c=mix(vec3(.320,.258,.205), vec3(.415,.356,.292), wear); c*=.88+.22*q.y; c=mix(c,c*vec3(1.04,.97,.90),q.x); c*=mix(1.06,.70,g.x*(.7+.3*wear)); c*=.83+.34*g.y; c=mix(c,vec3(.165,.118,.085),kn*.8);
+  c=mix(c, c*vec3(.55,.50,.47), ss(.52,.80,a1.g*.6+b1.b*.4)*.60); float sc=ss(.74,.82,nb(vec2(uv.y*2.+uv.x,uv.x*2.),1.,18.).a)*ss(.5,.65,a4.r); c=mix(c,c*1.18,sc*.5);                        // spilt oil and soot, scratches
+  float ny=(fract(uv.y*4.+.125)-.5)*uSc.y/4.+(hs(vec2(i,mod(floor(uv.y*4.+.125),4.)))-.5)*.02, nx=abs(f)-W*.28; float nl=length(vec2(nx,ny)), nail=1.-ins(nl,.0046), rim=(1.-ins(nl,.0085))*(1.-nail); c=mix(c,c*.62,rim*.8); c=mix(c,vec3(.660,.545,.370)*(.85+.3*a4.a),nail);
+  m.c=mix(vec3(.060,.048,.042),c*mix(.70,1.,ss(.001,.009,d)),face); m.r=mix(.72,mix(.62,.47,wear)+.10*(a4.b-.5)+.06*g.x,face); m.ao=mix(.5,1.,face); m.h=face*.0045*ss(.0,.006,d)-sq(f/W)*.0045*(q.z-.2)+(q.x-.5)*.0022+g.x*.00055+(g.y-.5)*.0007-kn*.0003+nail*.0006; }
+// cypress bark, laid in thick overlapping courses (butts point down the slope = -v)
+void shingle(vec2 uv, inout Mat m){
+  vec4 a1=na(uv,1.,19.), a4=na(uv,4.,20.), a9=na(uv,9.,21.), b1=nb(uv,1.,2.); float n=26., m0=18.; vec2 rr=vec2(uv.x*m0+hs(vec2(mod(floor(uv.y*n),n),3.))*m0,0.); float y=uv.y*n+(a4.r-.5)*.30+(a1.r-.5)*.7; float k0=hs(vec2(floor(uv.x*m0*2.),mod(floor(y),n)+9.)); y+=(k0-.5)*.42; float R=floor(y), fy=y-R, rw=mod(R,n); vec3 j=jc(uv.x*m0+hs(vec2(rw,3.))*m0,m0,rw*3.1+1.,.9); vec3 v=h3(vec2(j.x,rw)); float W=uSc.x/m0, H=uSc.y/n;
+  float gx=min(j.y,j.z)*W, gap=1.-insu(gx,.0012); float lift=.5+1.*v.y; vec4 f=nb(vec2(uv.x+v.x,uv.y*2.+v.y),2.,1.); float fb=f.a*.6+f.b*.4;
+  vec3 c=mix(vec3(.265,.222,.185), vec3(.365,.325,.285), v.x*.6+a1.g*.5-.05); c*=.70+.58*fb; c=mix(c,vec3(.450,.410,.365),ss(.35,.0,fy)*.45*v.z); c*=mix(.42,1.,ss(1.,.66,fy)); c*=1.-.35*gap; c=mix(c,vec3(.215,.190,.160),ss(.52,.82,b1.b*.6+a1.g*.4)*.40);
+  float ms=ss(.555,.70,a1.r*.62+a4.b*.38+.05*ss(.6,1.,fy)); c=mix(c,mix(vec3(.190,.215,.115),vec3(.320,.340,.195),a9.b),ms*.60);
+  m.c=c; m.r=.92; m.ao=mix(.55,1.,ss(1.,.80,fy))*(1.-.4*gap); m.h=(1.-fy)*.017*lift+(fb-.5)*.0034-gap*.006+ms*.004*(.5+a9.b)+(v.z-.5)*.004*ss(0.,.02,gx); }
+// reed thatch: cut ends of reeds, straws down the slope, soft layers, grey with age
+void thatch(vec2 uv, inout Mat m){
+  vec4 a1=na(uv,1.,22.), a4=na(uv,4.,23.), a8=na(uv,8.,24.); vec2 q=vec2(uv.x+(a4.r-.5)*.012+(a1.r-.5)*.03,uv.y); vec4 s1=nb(q,1.,0.), s2=nb(vec2(q.x*2.,q.y*3.),1.,5.), s3=nb(vec2(q.x+uv.y,q.y*2.),1.,9.);
+  float st=s1.a*.38+s2.a*.42+s3.a*.20; float y=uv.y*5.+(a1.g-.5)*.30+(a4.g-.5)*.10+(st-.5)*.40, fy=fract(y); float cut=mix(.8,1.,ss(.0,.20,fy))*mix(.72,1.,ss(1.,.75,fy));
+  vec3 c=mix(vec3(.225,.198,.168), vec3(.500,.445,.360), ss(.24,.80,st)); c=mix(c, c*vec3(.88,.92,.97)*.90, ss(.35,.65,a1.r)*.9); c*=.80+.38*a4.b; c*=mix(.72,1.,cut); c=mix(c,vec3(.200,.170,.140),ss(.66,.80,a8.b*.5+a4.b*.5)*.35); c=mix(c,vec3(.255,.275,.160),ss(.60,.78,a1.g*.6+a4.r*.4)*.5);
+  m.c=c; m.r=.95; m.ao=.70+.30*ss(.25,.7,st); m.h=(st-.5)*.015+(1.-fy)*.007+(a4.b-.5)*.005+(a1.r-.5)*.03; }
+// cedar bark: long fibrous strips
+void bark(vec2 uv, inout Mat m){
+  vec4 a1=na(uv,1.,25.), a4=na(uv,4.,26.); vec2 q=vec2(uv.x+(a1.r-.5)*.07+(a4.r-.5)*.012,uv.y); vec4 s0=nb(q,1.,2.), s1=nb(vec2(q.x,q.y*2.),1.,5.), s2=nb(q,2.,7.); float rg=s0.b*.62+nb(vec2(q.x,q.y),1.,13.).b*.38, fb=s1.a*.5+s2.a*.5; float gr=ss(.30,.58,rg);
+  vec3 c=mix(vec3(.170,.135,.115), vec3(.345,.280,.235), gr); c*=.72+.52*fb; c=mix(c,vec3(.400,.360,.320)*(.7+.5*fb),ss(.5,.75,a1.g)*gr*.55); c=mix(c,vec3(.230,.265,.150),ss(.56,.74,a1.r*.55+a4.b*.45)*.40);
+  m.c=c; m.r=.93; m.ao=mix(.45,1.,gr); m.h=gr*.020+(fb-.5)*.008+(a4.b-.5)*.006; }
+#endif
+
+#if GROUP==1
+// ==================================================== ROOF TILES, WALLS, MASONRY ================================================================
+// smoked clay (ibushi): silver grey, darker where the smoke was thick, lichen and dust with age. k = random numbers of the tile
+void smoked(vec2 uv, vec3 k, inout Mat m, float lod){
+  vec4 a2=na(uv,2.,30.), a6=na(uv,6.,31.); vec3 c=mix(vec3(.300,.306,.316), vec3(.365,.369,.374), k.x); c=mix(c,vec3(.245,.250,.262),step(.90,k.y)*.6); c=mix(c,vec3(.430,.415,.390),step(.94,k.z)*.6); c*=.90+.20*a2.r; c*=.93+.14*a6.b;
+  m.c=c; m.r=.44+.16*k.y+.16*(a2.g-.5)+.08*(a6.b-.5); m.h+=(a6.b-.5)*.0007*lod; }
+// field of pan tiles (sangawara): flat S across u, courses up v
+void kawara(vec2 uv, inout Mat m){
+  vec2 n=vec2(9.,10.); vec4 a1=na(uv,1.,32.), a5=na(uv,5.,33.), b1=nb(uv,1.,3.); vec2 cl=uSc/n; float cx=floor(uv.x*n.x); vec3 cj=h3(vec2(mod(cx,n.x),88.)); float y=uv.y*n.y+(hs(vec2(mod(cx,n.x),floor(uv.y*n.y+.5)))-.5)*.05, R=floor(y), fy=y-R; float x=uv.x*n.x, t=x-cx; vec3 k=h3(vec2(cx,mod(R,n.y)));
+  float pf=.050*(t<.36 ? .40*(.5+.5*cos(3.1416*t/.36)) : t<.80 ? .5-.5*cos(3.1416*(t-.36)/.44) : 1.-.44*(.5-.5*cos(3.1416*(t-.80)/.20)));                      // S: pan, then the roll that covers the edge of the neighbour
+  float lip=ss(.030,.0,fy*cl.y); m.h=0.; smoked(uv,k,m,1.);
+  vec3 c=m.c; c*=mix(1.,.55,ss(.94,1.,fy)); c*=mix(.70,1.,ss(.0,.05,t)); c*=mix(.86,1.06,ss(.0,.05,pf)); c=mix(c,c*1.18,lip*.35); c=mix(c,vec3(.36,.345,.31),ss(.50,.80,a1.g*.6+b1.b*.4)*ss(.75,.30,abs(t-.36)/.36)*.35); c=mix(c,vec3(.420,.430,.370),ss(.68,.78,a5.b*.6+a1.r*.4)*.45);
+  m.c=c; m.r=min(m.r+.06*a1.g,1.); m.ao=mix(.65,1.,ss(1.,.92,fy))*mix(.85,1.,ss(.0,.08,t)); m.h+=pf+(1.-fy)*.018+(k.x-.5)*.004+(k.y-.5)*.02*(t-.5)-ss(.022,.0,fy*cl.y)*.003; }
+void tileSkin(vec2 uv, inout Mat m){
+  vec4 a1=na(uv,1.,34.), a3=na(uv,3.,35.), a8=na(uv,8.,36.), b1=nb(uv,1.,5.); m.h=0.; smoked(uv,vec3(a1.g,.35,.3),m,.6); vec3 c=m.c*(.95+.10*a8.a); c=mix(c,vec3(.290,.295,.305),ss(.50,.80,a1.r*.6+a3.g*.4)*.45); c=mix(c,vec3(.470,.475,.440),ss(.72,.80,a3.b*.55+a1.g*.45)*.4);
+  m.c=c; m.r=.40+.22*(a1.r-.2)+.10*(a3.b-.5); m.h+=(a3.r-.5)*.0010+(a8.a-.5)*.0002; }
+// lime plaster: trowelled, hairline cracks, rain streaks, a few places where the mud below shows
+void plaster(vec2 uv, inout Mat m){
+  vec4 a1=na(uv,1.,37.), a3=na(uv,3.,38.), a8=na(uv,8.,39.), b1=nb(uv+(a1.rg-.5)*.02,1.,9.), c1=nb(uv+(a3.rg-.5)*.03,1.,4.); vec4 tw=nb(vec2(uv.x*1.+uv.y*2.,uv.y*2.-uv.x)*1.,1.,2.);
+  float cr=(1.-ins(c1.r*.8,.0016))*ss(.50,.62,a1.g), cr2=(1.-ins(c1.g*.3,.0011))*ss(.58,.68,a1.r); cr=max(cr,cr2*.6);
+  float sk=a1.r*.50+a3.g*.36+a8.b*.14, sp=ss(.775,.785,sk), rim=ss(.755,.775,sk)*(1.-sp);
+  vec3 c=vec3(.900,.885,.850); c*=.955+.09*a1.g; c*=.975+.05*a3.b; c*=.988+.024*tw.a; c=mix(c,vec3(.620,.600,.560),ss(.52,.86,b1.b*.62+a1.r*.42)*.40); c=mix(c,vec3(.75,.71,.63),ss(.55,.75,a1.b*.3+a3.r*.7)*.22); c*=1.-.34*cr;
+  m.c=c; m.u=vec3(.560,.455,.330)*(.8+.4*a8.b); m.t=1.-sp; m.r=mix(.80+.10*a3.b,.95,sp); m.h=-sp*.007+rim*.0008-cr*.0016+(a1.g-.5)*.010+(a3.r-.5)*.0032+(tw.a-.5)*.00035+(a8.b-.5)*.0005; }
+// namako wall: flat black tiles set on the point, half-round plaster over the joints
+void namako(vec2 uv, inout Mat m){
+  vec4 a1=na(uv,1.,40.), a4=na(uv,4.,41.), a9=na(uv,9.,42.), b1=nb(uv,1.,1.); vec2 p=vec2(uv.x+uv.y,uv.y-uv.x)*4.+(a4.rg-.5)*.03, i=floor(p), f=p-i-.5; vec2 u0=vec2(i.x-i.y,i.x+i.y); vec3 k=h3(mod(u0,vec2(8.))+7.); float s=uSc.x/(4.*1.41421); vec2 q=(.5-abs(f))*s; float d=min(q.x,q.y);
+  float w=.0235+.0015*(a9.b-.5), rnd=sqrt(max(1.-sq(d/w),0.)), pl=1.-ins(d,w); m.h=0.; smoked(uv,k,m,1.); vec3 t=m.c*vec3(.60,.60,.61); float tr=m.r;
+  t=mix(t,vec3(.42,.41,.38),ss(.10,.0,d-w)*.18+ss(.55,.80,b1.b*.6+a1.g*.4)*.25);
+  vec3 c=vec3(.885,.870,.835)*(.93+.12*a4.g); c=mix(c,vec3(.55,.53,.49),ss(.50,.82,b1.b*.55+a1.g*.45)*.45); c*=mix(.80,1.,rnd);
+  m.c=mix(t*mix(.62,1.,ss(.0,.016,d-w)),c,pl); m.r=mix(tr,.84,pl); m.h=pl*rnd*.021+(1.-pl)*(m.h+dot(f,k.xy-.5)*.004)+(a9.b-.5)*.0007*pl; }
+// mud wall: ochre clay with chopped straw
+void earth(vec2 uv, inout Mat m){
+  vec4 a1=na(uv,1.,43.), a3=na(uv,3.,44.), a8=na(uv,8.,45.), c1=nb(uv+(a3.rg-.5)*.03,1.,6.), b1=nb(uv,1.,2.); float st=0., sh=0.;
+  for(int l=0;l<3;l++){ float n=30.+13.*float(l); vec2 p=uv*n+float(l)*.37, i=floor(p), f=p-i-.5; vec3 h=h3(mod(i,n)+float(l)*19.); vec2 o=(h.xy-.5)*.5; float an=h.z*3.1416; vec2 q=f-o; q=vec2(cos(an)*q.x+sin(an)*q.y,cos(an)*q.y-sin(an)*q.x)*uSc.x/n; float s=step(.42,hs(mod(i,n)+float(l)*7.))*(1.-ins(abs(q.y),.0011+.001*h.x))*step(abs(q.x),.012+.018*h.y); st=max(st,s); sh+=s*h.x; }
+  float cr=(1.-ins(c1.g*.18,.0012))*ss(.48,.64,a1.r); vec3 c=mix(vec3(.560,.462,.345), vec3(.625,.535,.415), a1.g); c*=.86+.26*a3.b; c*=.93+.14*a8.b; c=mix(c,vec3(.400,.330,.250),ss(.50,.84,b1.b*.6+a1.r*.4)*.42); c*=1.-.42*cr; c=mix(c,vec3(.700,.625,.480)*(.75+.3*sh),st*.72);
+  m.c=c; m.r=.94; m.h=(a3.r-.5)*.006+(a1.g-.5)*.012+(a8.b-.5)*.0026+(a8.a-.5)*.0012+st*.0012-cr*.0022; }
+// Fitted boulders: a power diagram over a staggered, jittered lattice. d = metres to the joint, corners rounded by a soft minimum (radius 1/k), id = stone, loc = metres from its centre
+void boulders(vec2 uv, vec2 n, float jt, float sz, float k, float s, out float d, out vec2 id, out vec2 loc){
+  vec2 cl=uSc/n, p=uv*n, i=floor(p), mr=vec2(0), mg=vec2(0); float mw=0., md=1e9;
+  for(int y=-1;y<=1;y++)for(int x=-2;x<=2;x++){ vec2 g=vec2(x,y), c=mod(i+g,n); float o=.5*mod(c.y,2.)+.36*(hs(vec2(c.y,s))-.5); vec3 h=hash32(c+s); vec2 r=(g+vec2(o,0.)+.5+(h.xy-.5)*jt-(p-i))*cl; float w=sq(h.z*h.z*sz*min(cl.x,cl.y)), e=dot(r,r)-w; if(e<md){ md=e; mr=r; mg=g; mw=w; } }
+  float a=0.; for(int y=-2;y<=2;y++)for(int x=-2;x<=2;x++){ vec2 g=mg+vec2(x,y), c=mod(i+g,n); float o=.5*mod(c.y,2.)+.36*(hs(vec2(c.y,s))-.5); vec3 h=hash32(c+s); vec2 r=(g+vec2(o,0.)+.5+(h.xy-.5)*jt-(p-i))*cl; float w=sq(h.z*h.z*sz*min(cl.x,cl.y)); vec2 e=r-mr; float l=length(e); if(l>1e-3) a+=exp(-k*(dot(r,r)-w-md)/(2.*l)); }
+  d=-log(max(a,1e-9))/k; id=mod(i+mg,n); loc=-mr; }
+// castle wall: split boulders, faces roughly dressed and bulging, wedges in the corners between them, deep dark joints
+void rampart(vec2 uv, inout Mat m){
+  vec4 a1=na(uv,1.,46.), a3=na(uv,3.,47.), a6=na(uv,6.,48.), b1=nb(uv,1.,2.), a12=na(uv,12.,49.); vec2 w=(a3.rg-.5)*.018+(a6.rg-.5)*.007; float d,e; vec2 id,loc,jd,jl; boulders(uv+w,vec2(8.,8.),.50,1.10,34.,2.,d,id,loc); boulders(uv+w*1.6+.013,vec2(38.,30.),.8,.9,90.,31.,e,jd,jl);
+  vec3 v=h3(id+3.), u=h3(id+61.), t=h3(jd+9.); d-=.012+.022*u.z*u.z; d+=(a6.b-.5)*.012; float face=ins(d,.0), blg=1.-exp(-max(d,0.)/(.045+.05*v.z));
+  float h1=-.115+blg*(.100+.03*v.x)+dot(loc,(v.yz-.5))*.26*blg; float fc=(a3.r-.5)*.050+(a3.b-.5)*.014+(a6.b-.5)*.012+(rock(uv+w*.4,vec2(26.,22.),12.)-.45)*.085; h1+=fc*blg; h1+=blg*(.018*ss(.0,.5,length(loc))*-1.); 
+  float wf=ins(e,.004), h2=-.110+(1.-exp(-max(e-.004,0.)/.022))*(.026+.045*t.x)*step(.22,t.y); float up=ss(-.004,.004,h1-h2);
+  vec3 c=mix(vec3(.310,.304,.296), vec3(.475,.460,.436), v.x); c=mix(c,vec3(.440,.404,.360),ss(.55,1.,v.y)*.55); c=mix(c,vec3(.290,.293,.300),ss(.70,1.,v.z)*.6); vec3 c2=mix(vec3(.290,.280,.262),vec3(.400,.382,.352),t.z);
+  c=mix(c2*.80,c,up); c*=.80+.42*a6.b; c*=.86+.28*a12.b; c=mix(c,c*vec3(.60,.585,.57),ss(.60,.74,a12.a*.5+a6.g*.5)*.5);                                                                                     // mica and iron spots
+  c=mix(c,vec3(.520,.522,.475),ss(.655,.75,a6.b*.42+a3.g*.58)*.36*up); c=mix(c,vec3(.170,.165,.155),ss(.50,.84,b1.b*.64+a1.g*.40)*.52); c=mix(c,vec3(.200,.215,.125),ss(.56,.76,a1.r*.5+a6.b*.2+.30*(1.-ss(.0,.07,d)))*.45);     // lichen, rain, moss near the joints
+  float occ=ss(-.118,-.030,max(h1,h2)); c*=mix(.20,1.,occ); m.c=c; m.r=.88+.08*(a12.b-.5); m.ao=mix(.22,1.,occ); m.h=max(h1,h2)+(a12.b-.5)*.0060+(a12.a-.5)*.0026; }
+// cut granite: big blocks, pointed all over with a narrow smooth margin
+void stoneCut(vec2 uv, inout Mat m){
+  vec4 a1=na(uv,1.,50.), a4=na(uv,4.,51.), a9=na(uv,9.,52.), g3=na(uv,3.,53.), b1=nb(uv,1.,4.); vec2 id,f,sz; float d; bond(uv+(a4.rg-.5)*.0014,vec2(4.,6.),.5,.014,id,d,f,sz); vec3 v=h3(id+11.); d+=(a9.b-.5)*.006; float face=ins(d,.0050), mar=ss(.020,.036,d);
+  float sp=g3.a*.6+a1.a*.4; vec3 c=mix(vec3(.545,.530,.505),vec3(.655,.635,.600),v.x); c=mix(c,vec3(.620,.560,.485),v.y*.45); c*=.90+.20*a4.b; c=mix(c,vec3(.225,.220,.215),ss(.60,.72,sp)*.42); c=mix(c,vec3(.800,.780,.745),ss(.62,.74,1.-sp)*.40);                      // black mica, white feldspar
+  c=mix(c,vec3(.300,.285,.255),ss(.50,.84,b1.b*.60+a1.g*.42)*.50); c=mix(c,vec3(.340,.350,.240),ss(.58,.76,a1.r*.62+a4.g*.38)*.34); float pt=a9.b*.55+g3.a*.45;
+  m.c=mix(vec3(.200,.190,.165)*(.7+.6*a4.g),c,face); m.c*=mix(.62,1.,ss(.0,.022,d)); m.r=mix(.95,.84-.08*(1.-mar),face); m.ao=mix(.5,1.,face); m.h=face*.012*ss(.002,.020,d)+(pt-.5)*.0052*mar*face+(a9.b-.5)*.0010+(a4.r-.5)*.006*face+dot(f,v.yz-.5)*.020*face; }
+// worn stone paving: uneven rows of slabs, hollows where people walk, earth and moss in the joints
+void paving(vec2 uv, inout Mat m){
+  vec4 a1=na(uv,1.,54.), a4=na(uv,4.,55.), a9=na(uv,9.,56.), g3=na(uv,3.,57.); vec2 w=(a4.rg-.5)*.006; vec3 R=jc(uv.y*6.+w.y*6.,6.,4.,.55); float rx=R.x, H=uSc.y/6., W=uSc.x/4.; vec3 C=jc(uv.x*4.+w.x*4.+hs(vec2(rx,2.))*4.,4.,rx*5.3+2.,.75); vec2 lo=vec2(C.y*W,R.y*H), hi=vec2(C.z*W,R.z*H), q=min(lo,hi); vec3 v=h3(vec2(C.x,rx)+21.);
+  float rad=.028, d=min(q.x,q.y); vec2 e=max(rad-q,0.); d=min(d,rad-length(e))+(a9.b-.5)*.006+(a4.b-.5)*.008; float face=ins(d,.0075); vec2 f=(lo-hi)*.5; float worn=ss(.32,.70,a1.r);
+  float sp=g3.a*.6+a1.a*.4; vec3 c=mix(vec3(.455,.445,.430),vec3(.585,.565,.530),v.x); c=mix(c,vec3(.520,.460,.395),ss(.6,1.,v.y)*.6); c=mix(c,vec3(.375,.385,.395),ss(.72,1.,v.z)*.7); c*=.86+.28*a4.b; c*=.92+.16*sp; c=mix(c,c*1.10,worn*.6); c=mix(c,vec3(.300,.280,.245),ss(.52,.78,a1.g*.6+a4.r*.4)*.45);
+  vec3 jo=mix(vec3(.270,.225,.170),vec3(.235,.275,.120),ss(.42,.60,a1.g))*(.65+.7*a9.b); m.c=mix(jo,c*mix(.72,1.,ss(.0,.030,d)),face); m.r=mix(.96,mix(.86,.66,worn)+.10*(a4.b-.5),face); m.ao=mix(.55,1.,face);
+  m.h=face*.012*ss(.003,.026,d)+face*(dot(f,v.xy-.5)*.014-(1.-ss(.0,.35,length(f)))*.005*worn+(a9.b-.5)*.0030*(1.-.6*worn)+(a4.r-.5)*.006)+(1.-face)*(a9.b-.5)*.006; }
+#endif
+
 #if GROUP==2
-// --- ground --------------------------------------------------------------------------------------------------------------------------------
-void asphalt(vec2 uv, inout Mat m){
-  vec4 a1=na(uv,1.,27.), a3=na(uv,3.,28.), a7=na(uv,7.,29.), a2=na(uv,2.,30.); vec4 b1=nb(uv+(a3.rg-.5)*.02,1.,5.);
-  float gt=min(uSize,1024.); vec2 gi=floor(uv*gt); float g0=hs(gi), g1=hs(floor(uv*gt*.5)+91.); float gr=g0*.45+g1*.35+a1.a*.30-.05; float st=ss(.66,.90,gr), wear=ss(.38,.66,a1.r);
-  vec3 c=vec3(.232,.229,.228)*(.92+.16*a3.r); c=mix(c, mix(vec3(.36,.35,.335),vec3(.46,.43,.39),a7.b), st*(.30+.38*wear)); c*=.90+.20*a7.b; c=mix(c, c*vec3(1.17,1.13,1.06), wear*.35);
-  float cm=ss(.50,.60,a1.g); float cr=(1.-ins(b1.r*1.1,.005))*cm; float tar=(1.-ins(b1.r*1.1+(a3.b-.5)*.03,.024))*ss(.585,.61,a1.g);
-  float fine=(1.-ins(b1.g*.42,.0035))*ss(.60,.70,a1.r); cr=max(cr,fine*.8);
-  c=mix(c, vec3(.105,.10,.098), cr*.85); c=mix(c, vec3(.125,.122,.125), tar*.88);
-  float oil=ss(.70,.84,a2.g*.62+a3.b*.38+.04); c=mix(c, vec3(.12,.115,.112), oil*.60);
-  float slick=ss(.57,.74,a2.r*.65+a1.g*.35);
-  m.c=c; m.r=clamp(.86-.06*wear-.13*slick*(1.-st*.4)-.20*oil,.3,1.); m.r=mix(m.r,.42,tar*.9); m.r=mix(m.r,.95,cr*(1.-tar));
-  m.h=(gr-.5)*.0040*(1.-.65*tar)*(1.-.4*slick)+st*.0010-cr*(1.-tar)*.007+tar*.0022+(a1.r-.5)*.008+(a3.g-.5)*.002; }
-float gum(vec2 uv, float n, float prob, float s, vec4 a){ vec2 p=(uv+(a.gb-.5)*.006)*n, i=floor(p); vec3 h=h3(mod(i,n)+s); float w=uScale/n; vec2 e=(p-i-.5-(h.xy-.5)*.5)*vec2(1.,.75+.5*h.z); return step(1.-prob,hs(mod(i,n)+s*3.1))*(1.-ss(.6,1.,length(e)*w/(.012+.017*h.z))); }
-void sidewalk(vec2 uv, inout Mat m){
-  vec4 a1=na(uv,1.,31.), a4=na(uv,4.,32.), a9=na(uv,9.,33.), b2=nb(uv+(a4.rg-.5)*.012,1.,2.); vec2 p=uv*3., i=floor(p), f=(p-i-.5)*uScale/3.; vec3 v=h3(i+9.); vec2 q=uScale/6.-abs(f); float d=min(q.x,q.y)+(a9.b-.5)*.002; float face=ins(d,.0065), rim=ss(.075,.055,d);
-  vec3 c=mix(vec3(.545,.53,.50), vec3(.625,.61,.58), v.x); c=mix(c,c*vec3(1.02,.985,.93),v.y); c*=.88+.24*a4.r; c*=.93+.14*a9.b; c=mix(c, c*1.05, rim*.5); c*=.95+.10*a4.a;
-  float g=max(max(gum(uv,37.,.12,3.,a4), gum(uv+.37,23.,.10,8.,a4)), gum(uv+.13,61.,.06,5.,a4));
-  c=mix(c, vec3(.31,.30,.285), g*(.30+.45*a1.r)); c=mix(c, vec3(.36,.335,.30), ss(.54,.80,a1.g*.62+a4.b*.38)*.42);
-  float cr=(1.-ins(b2.r*.9,.0034))*step(.62,v.z)*ss(.40,.55,a1.r); c*=1.-.62*cr;
-  m.c=mix(vec3(.20,.185,.165)*(.7+.5*a4.g), c, face); m.c*=mix(.82,1.,ss(.0,.028,d)); m.r=mix(.95,.84-.10*a4.r-.18*g,face); m.ao=mix(.6,1.,face);
-  m.h=face*.008*ss(.004,.016,d)-cr*.004+g*.0012+(nb(uv.yx,3.,1.).a-.5)*.0014*(1.-rim)*face+(a9.a-.5)*.0012+(a4.b-.5)*.0018+dot(f,v.yz-.5)*.012; }
-// loose stones: two sizes of irregular, individually tilted polyhedra
-void stones(vec2 uv, float n, float s, out float d, out vec3 id, out vec2 loc){ vec2 p=uv*n, i=floor(p), f=p-i; float d1=9., d2=9.; id=vec3(0); loc=vec2(0);
-  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y), c=mod(i+g,n); vec2 h=hash22(c+s); vec2 r=g+.5+(h-.5)*.86-f; float an=h.x*6.283, k=.72+.5*h.y; vec2 q=vec2(cos(an)*r.x+sin(an)*r.y,(cos(an)*r.y-sin(an)*r.x)*k);
-    float e=max(max(abs(q.x)*1.02, abs(q.y)*1.06), (abs(q.x)+abs(q.y))*.76); e=mix(e,length(q),.38); if(e<d1){ d2=d1; d1=e; id=hash32(c+s*1.3+.7); loc=q; } else if(e<d2) d2=e; } d=d2-d1; }
-void ballast(vec2 uv, inout Mat m){
-  vec4 a1=na(uv,1.,34.), a5=na(uv,5.,35.); vec2 w=(a5.rb-.5)*.012; float d,e; vec3 v,u; vec2 l,k; stones(uv+w,36.,2.,d,v,l); stones(uv+w.yx+.31,58.,9.,e,u,k); 
-  float big=ss(.05,.16,d)*step(.16,v.z), hb=(.012+.022*v.z)*(1.-pow(saturate(1.-d*1.7),3.))+dot(l,v.xy-.5)*.030+abs(fract(dot(l,u.xy)*1.6+v.x)-.5)*.007, hs2=(.004+.010*u.z)*(1.-pow(saturate(1.-e*1.7),3.))+dot(k,u.xy-.5)*.014;
-  float up=ss(-.002,.003,hb*big-hs2*.75); vec3 t=up>.5?v:u;
-  vec3 c=mix(vec3(.35,.33,.31), vec3(.565,.54,.505), t.x*t.x); c=mix(c, vec3(.50,.415,.34), ss(.55,1.,t.y)*.6); c=mix(c, vec3(.60,.59,.58), step(.93,t.z)*.7); c*=.80+.4*a5.b; c*=.92+.16*na(uv,4.,1.).a; c=mix(c, vec3(.36,.245,.17), ss(.45,.72,a1.g)*.35);
-  float h=mix(hs2*.75,hb,up); m.h=h+(a5.b-.5)*.004; float occ=mix(ss(.0,.35,e)*.65,ss(.0,.28,d),up); m.c=c*mix(.30,1.,occ); m.r=.93; m.ao=mix(.35,1.,occ)*ss(-.006,.018,h+.002); }
-// --- timber ----------------------------------------------------------------------------------------------------------------------------------
-void woodTie(vec2 uv, inout Mat m){                                 // grain runs along u
-  vec2 r=uv.yx; vec4 a1=na(uv,1.,36.), a4=na(uv,4.,37.), b1=nb(r+vec2(a1.r*.05,0.),1.,3.), b2=nb(r+vec2(a1.g*.04,0.),2.,8.);
-  float gr=b1.a*.5+b1.b*.25+b2.a*.35-.05; float sp=ss(.70,.77,nb(r+vec2(a1.b*.012+a1.r*.02,0.),1.,11.).b)*ss(.44,.58,a1.g), sp2=ss(.74,.82,b2.b)*.7;
-  vec3 c=mix(vec3(.175,.135,.11), vec3(.395,.325,.265), ss(.25,.80,gr)); c=mix(c, vec3(.46,.425,.38), ss(.50,.72,a1.r*.5+gr*.5)*.45); c*=.84+.32*a4.b; c=mix(c, vec3(.10,.085,.08), ss(.56,.76,a1.g*.6+a4.r*.4)*.55);
-  c=mix(c, vec3(.36,.225,.15), ss(.58,.72,a4.g*.5+a1.b*.5)*.4); c*=1.-.72*max(sp,sp2*.6); m.c=c; m.r=.90-.22*ss(.60,.75,a1.g); m.ao=1.-.5*sp; m.h=(gr-.5)*.0040-sp*.009-sp2*.0025+(a4.b-.5)*.0016; }
-void woodPlank(vec2 uv, inout Mat m){                               // boards run along v
-  vec4 a1=na(uv,1.,38.), a4=na(uv,4.,39.); float n=10., x=uv.x*n, i=floor(x), f=(x-i-.5)*uScale/n; vec3 v=h3(vec2(i,5.)); vec2 q=vec2(uv.x+v.x+(a1.r-.5)*.03, uv.y+v.y); vec4 b1=nb(q,1.,0.), b2=nb(q,2.,4.);
-  float jy=abs(fract(uv.y+v.z)-.5)*uScale, je=uScale*.5-jy; float d=min(uScale/n*.5-abs(f), je*1.2+.0012); float face=ins(d,.0028);
-  float ring=.5+.5*sin((f*70.+(na(vec2(uv.x*1.+v.x,uv.y*1.+v.y),1.,0.).r-.5)*22.+v.x*9.)); float gr=b1.a*.5+b2.a*.35+ring*.22-.05; float kn; { vec2 k=vec2(f+(v.x-.5)*.05, (fract(uv.y+v.y*.7)-.5)*uScale*.55); kn=ss(.022,.008,length(k))*step(.45,v.z); }
-  vec3 c=mix(vec3(.335,.235,.165), vec3(.605,.475,.345), ss(.15,.9,gr)); c=mix(c,vec3(.53,.485,.42),(.20+.40*v.x)*ss(.3,.8,a1.g+.15)); c*=.82+.34*v.y; c*=.92+.16*a4.b; c=mix(c,vec3(.17,.11,.08),kn*.7);
-  vec2 nl=vec2(abs(f)-.045, min(je-.03, 9.)); float nail=1.-ins(length(nl),.0042); c=mix(c,vec3(.16,.13,.115),nail); c=mix(c,c*vec3(.55,.5,.47),ss(.06,.0,je)*.25);
-  m.c=mix(vec3(.055,.045,.04),c,face); m.r=.80+.12*a4.b; m.ao=mix(.4,1.,face); m.h=face*.006*ss(.0,.007,d)+(v.z-.5)*.003+(gr-.5)*.0017-nail*.001+f*(v.x-.5)*.05; }
-void roofTar(vec2 uv, inout Mat m){
-  vec4 a1=na(uv,1.,40.), a3=na(uv,3.,41.), a7=na(uv,7.,42.); float n=4., x=uv.x*n+(a1.r-.5)*.05, i=floor(x), f=(x-i)*uScale/n; vec3 v=h3(vec2(mod(i,n),8.)); float seam=1.-ss(.012,.040,abs(f-.05)+(a3.r-.5)*.03), step1=ins(f,.045);
-  float gr=na(uv,2.,3.).a*.6+a1.a*.4; vec3 c=vec3(.345,.335,.325)*(.90+.18*v.x); c*=.82+.34*a1.r; c*=.90+.20*a3.b; c*=.74+.52*gr;
-  float pond=ss(.53,.58,a1.g), ring=ss(.50,.535,a1.g)*(1.-pond); c=mix(c, vec3(.45,.43,.395), pond*.42); c=mix(c, vec3(.53,.51,.47), ring*.34); float moss=ss(.63,.76,a3.g*.6+a1.r*.4); c=mix(c,vec3(.275,.285,.20),moss*.4);
-  float stn=ss(.64,.76,na(uv,3.,9.).a)*ss(.47,.62,a3.r); c=mix(c, mix(vec3(.46,.44,.41),vec3(.62,.60,.57),a7.b), stn*.8);
-  float cr=(1.-ins(nb(uv,1.,3.).g*.3,.004))*ss(.54,.64,a1.r); c*=1.-.5*cr; c=mix(c, vec3(.125,.12,.12), seam*.75); m.c=c; m.r=mix(.93-.10*pond,.48,seam); m.h=step1*.0045+(gr-.5)*.0044+stn*.0035-cr*.003+seam*.0016+(a1.g-.5)*-.014+(a3.r-.5)*.005; }
+// ==================================================== GROUND, NATURE, PAINT, CITY OF TOMORROW ====================================================
+void ground(vec2 uv, inout Mat m){
+  vec4 a1=na(uv,1.,60.), a4=na(uv,4.,61.), a8=na(uv,8.,62.); float r1,r2; vec2 w=(a4.gb-.5)*.01; float p1=dots(uv+w,60.,.30,.05,.32,2.,r1), p2=dots(uv+w.yx,31.,.12,.06,.30,9.,r2); float tr=ss(.36,.66,a1.r*.7+a4.r*.3);
+  vec3 c=mix(vec3(.350,.300,.245),vec3(.470,.415,.345),tr); c*=.82+.34*a4.b; c*=.88+.24*a8.b; c*=.94+.12*na(uv,2.,3.).a; c=mix(c,vec3(.310,.250,.190),ss(.54,.76,a1.g*.65+a4.g*.35)*.5); c=mix(c,mix(vec3(.40,.375,.34),vec3(.66,.63,.58),r1),p1*.75); c=mix(c,mix(vec3(.38,.36,.33),vec3(.62,.59,.54),r2),p2*.8);
+  m.c=c; m.r=.95-.10*tr; m.h=(a1.r-.5)*.014+(a4.b-.5)*.006+(a8.b-.5)*.0045*(1.-.5*tr)+p1*.0035+p2*.006+(a4.a-.5)*.0014; }
+void moss(vec2 uv, inout Mat m){
+  vec4 a1=na(uv,1.,63.); vec2 w=(a1.gb-.5)*.34+(na(uv,2.,61.).rg-.5)*.12; vec4 a4=na(uv+w,4.,64.), a9=na(uv-w.yx*.6,9.,65.), g2=na(uv,2.,66.);          // bent, or the four repeats inside the tile show as a grid
+  float cl=a4.b*.55+a9.b*.45, tip=ss(.45,.75,a9.b*.5+g2.a*.5); vec3 c=mix(vec3(.105,.116,.066),vec3(.205,.220,.120),ss(.25,.75,cl)); c=mix(c,vec3(.290,.292,.172),tip*.55*ss(.35,.65,a1.r)); c*=.80+.4*a4.r; c=mix(c,vec3(.320,.270,.170),ss(.60,.76,a1.g*.6+a4.r*.4)*.55);
+  m.c=c; m.r=.96; m.ao=.55+.45*ss(.3,.65,cl); m.h=(a4.r-.5)*.030+(a4.b-.5)*.009+(a9.b-.5)*.008+(g2.a-.5)*.006+(a1.r-.5)*.03; }
+// cliff: beds of rock that dip a little and break off in blocks at different depths; ledges, water streaks, lichen, moss where earth can lie
+void cliff(vec2 uv, inout Mat m){
+  vec4 a1=na(uv,1.,67.), a3=na(uv,3.,68.), a7=na(uv,7.,69.), a14=na(uv,14.,70.), b1=nb(uv,1.,5.); vec2 w=(a1.rg-.5)*.13+(a3.rg-.5)*.045+(a14.rg-.5)*.006; float y=(uv.y+w.y*.62)*10.+.28*sin(6.2832*uv.x); vec3 L=jc(y,10.,6.,.9); vec3 v=h3(vec2(L.x,44.));
+  vec3 J=jc((uv.x+w.x)*6.+v.x*6.,6.,L.x+3.,.9), J2=jc((uv.x+w.y*.7)*15.+v.y*15.,15.,L.x*3.+floor(L.y*2.)*.5+7.,.9); vec3 k=h3(vec2(J.x,L.x)+5.), k2=h3(vec2(J2.x,L.x+31.*floor(L.y*2.)));
+  float r1=rock(uv+w*.6,vec2(6.,9.),3.), r2=rock(uv+w.yx*.5,vec2(17.,26.),8.), r3=rock(uv+w*.4,vec2(46.,60.),5.); float led=ss(.45,.0,L.z)*step(.3,v.y);
+  float h=(a1.g-.5)*.30+(v.y-.5)*.26+(k.x-.5)*.20+(k2.x-.5)*.07+r1*.24+r2*.075+r3*.024+(a7.b-.5)*.012+(L.y-.5)*.10*(v.z-.4)+dot(vec2(J.y-J.z,L.y-L.z),k.yz-.5)*.10;
+  float fac=ss(-.05,.8,r1*.45+r2*.35+r3*.2); vec3 c=mix(vec3(.300,.290,.280),vec3(.430,.405,.375),v.x*.6+k.y*.4); c=mix(c,vec3(.410,.345,.280),ss(.55,1.,v.z)*.55); c*=.66+.56*fac; c*=.84+.30*a7.b; c*=.90+.20*a14.b;
+  c=mix(c,vec3(.150,.145,.140),ss(.48,.82,b1.b*.60+a1.g*.44)*.60); c=mix(c,vec3(.500,.500,.460),ss(.64,.76,a7.b*.45+a3.g*.55)*.35*fac); c=mix(c,vec3(.175,.200,.105),ss(.52,.76,a1.r*.40+a3.b*.24+led*.42)*.55);
+  m.c=c; m.r=.90; m.ao=1.; m.h=h; }
+void snow(vec2 uv, inout Mat m){
+  vec4 a1=na(uv,1.,71.), a3=na(uv,3.,72.), a9=na(uv,9.,73.), g2=na(uv,2.,74.); vec3 c=vec3(.945,.952,.965)*(.985+.03*a3.b); c*=.985+.03*g2.a; m.c=c; m.r=.62+.14*a3.b; m.h=(a1.r-.5)*.040+(a3.g-.5)*.010+(a9.b-.5)*.0022+(g2.a-.5)*.0016; }
+// urushi: many polished coats. Dust and hair scratches only show in the reflection
+void lacquer(vec2 uv, inout Mat m){
+  vec4 a1=na(uv,1.,75.), a4=na(uv,4.,76.); float s1=nb(vec2(uv.x+uv.y,uv.y-uv.x),1.,1.).a, s2=nb(vec2(uv.y*2.-uv.x,uv.x*2.+uv.y),1.,5.).a, sc=ss(.77,.86,s1)*ss(.45,.6,a4.r)+ss(.80,.88,s2)*ss(.5,.65,a1.g), q; float du=dots(uv,60.,.10,.02,.07,3.,q);
+  m.c=vec3(.880)*(.965+.05*a1.r)+.05*du; m.r=clamp(.075+.075*ss(.40,.80,a1.g*.7+a4.r*.3)+.06*saturate(sc)+.25*du,.05,.5); m.h=(a1.r-.5)*.0012+(a4.r-.5)*.00010-saturate(sc)*.00002; }
+// painted timber (vermilion, black, white: the vertex colour): grain stands through the paint, chips show grey wood, sun side is chalky
+void vermilion(vec2 uv, inout Mat m){
+  vec4 a1=na(uv,1.,77.), a4=na(uv,4.,78.), b1=nb(uv+vec2((a1.r-.5)*.02,0.),1.,6.), b2=nb(uv,2.,9.); float fb=b1.a*.55+b2.a*.45; float k=na(vec2(uv.x*2.,uv.y),2.,79.).r*.34+na(vec2(uv.x*2.,uv.y),6.,80.).g*.26+a4.b*.20+a1.g*.22+(fb-.5)*.08; float chip=ss(.815,.830,k), rim=ss(.790,.815,k)*(1.-chip), ck=ss(.70,.90,nb(vec2(uv.x*2.,uv.y),2.,12.).a)*ss(.56,.70,a1.r)*.45;          // cracks as fine as the grain, never slits
+  vec3 c=vec3(.905,.885,.875)*(.93+.12*a1.g); c*=.955+.09*fb; c=mix(c,vec3(.95,.94,.93),ss(.45,.75,a1.r)*.35); c=mix(c,c*vec3(.55,.52,.52),ss(.52,.84,b1.b*.6+a4.g*.4)*.42); c*=1.-.25*rim; c*=1.-.5*ck; float dk=ss(.62,.76,a4.r*.5+a1.b*.5); c*=1.-.14*dk;
+  vec3 u=mix(vec3(.225,.180,.145),vec3(.380,.335,.285),fb)*(.8+.4*a4.g); m.c=c; m.u=u; m.t=(1.-chip)*(1.-.75*ck); m.r=mix(.46+.18*ss(.35,.75,a1.r)+.08*(fb-.5),.90,chip); m.h=(1.-chip)*.0007+rim*.0004+(fb-.5)*(.0007+.0010*chip)-ck*.0009+(a1.g-.5)*.002; }
+void concrete(vec2 uv, inout Mat m){                                 // fair-faced: panels 1.8 x .9 m, tie holes, cloudy skin
+  vec4 a1=na(uv,1.,12.), a4=na(uv,4.,13.), a8=na(uv,8.,14.), b1=nb(uv,1.,5.); vec2 id,f,sz; float d; bond(uv,vec2(2.,4.),0.,.001,id,d,f,sz); vec3 v=h3(id+2.); float jn=1.-ins(d,.0030); vec2 t=abs(f)-sz*vec2(.25,.25); float th=length(t), hole=1.-ins(th,.0135), cone=1.-ss(.0135,.0165,th);
+  vec3 c=vec3(.610,.608,.600)*(.95+.10*v.x); c*=.87+.25*a1.r; c*=.94+.13*a4.b; c*=.97+.06*a8.a; float q; float bug=max(dots(uv+a4.gb*.02,48.,.24,.05,.15,2.,q),dots(uv+a4.br*.02,21.,.16,.04,.10,7.,q)); c=mix(c,vec3(.360,.350,.335),ss(.52,.86,b1.b*.62+a1.g*.42)*.40); c=mix(c,vec3(.74,.735,.725),ss(.60,.78,a1.g*.5+a4.r*.5)*.22);
+  c*=1.-.42*bug; c*=1.-.40*jn; c*=1.-.45*hole; m.c=c; m.r=.70+.16*(a4.b-.5)+.10*a1.g; m.ao=1.-.35*hole; m.h=-jn*.004-hole*.012-(cone-hole)*.004-bug*.0035+(a1.r-.5)*.005+(a4.b-.5)*.0009+dot(f,v.yz-.5)*.0018+(a8.a-.5)*.0004; }
+void panel(vec2 uv, inout Mat m){                                    // painted sheet-metal cassettes 1.2 x .6 m, open joints, screw heads
+  vec4 a1=na(uv,1.,15.), a4=na(uv,4.,16.), b1=nb(uv,1.,8.); vec2 id,f,sz; float d; bond(uv,vec2(2.,4.),0.,.012,id,d,f,sz); vec3 v=h3(id+2.); float face=ins(d,.005); vec2 s=abs(f)-sz*.5+vec2(.045); float sr=length(s), scw=1.-ins(sr,.0065); float k=na(uv,2.,50.).r*.40+na(uv,7.,51.).g*.34+a4.b*.20+a1.g*.16-.02*ss(.0,.05,d); float chip=ss(.775,.785,k)*face;
+  vec3 c=vec3(.880)*(.955+.07*v.x); c*=.93+.13*a1.r; c=mix(c,vec3(.50,.48,.45),ss(.50,.84,b1.b*.62+a1.g*.40)*.34); c*=1.-.25*(1.-ss(.0,.012,d))*face; m.c=mix(vec3(.10),c,face); m.u=mix(vec3(.055),vec3(.40,.27,.19)*(.7+.5*a4.a),chip); m.t=face*(1.-chip); m.c*=1.-.35*scw;
+  m.r=mix(.9,.36+.16*a1.g+.10*(a4.b-.5)+.35*chip,face); m.ao=mix(.4,1.,face); m.h=face*.0035*ss(.004,.012,d)+scw*.0012+(a1.g-.5)*.0028+dot(f,v.yz-.5)*.004-chip*.0004+(a4.b-.5)*.0002; }
 #endif
+
 #if GROUP==3
-// --- metal ---------------------------------------------------------------------------------------------------------------------------------
-void steelRoof(vec2 uv, inout Mat m){                               // stainless sheet, brushed along v
-  vec4 a1=na(uv,1.,43.), a3=na(uv,3.,44.), a8=na(uv,8.,45.), b1=nb(uv,1.,0.), b2=nb(uv,2.,3.);
-  float br=b1.a*.55+b2.a*.45; float dirt=ss(.42,.86,a1.g*.55+a3.g*.18+b1.b*.27), spot=ss(.68,.80,a8.b)*ss(.50,.68,a1.r); float lv=a1.r*.75+a3.r*.25, rg=abs(fract(lv*7.)-.5)*2.; float tide=ss(.90,.985,rg)*ss(.50,.62,a3.g+.08);
-  float sc=ss(.735,.80,nb(uv,2.,6.).a)*ss(.48,.62,a3.r), scuff=ss(.60,.70,a3.b)*ss(.55,.68,a1.g)*ss(.4,.65,nb(vec2(uv.x,uv.y*2.),1.,5.).a);
-  vec3 c=vec3(.80,.80,.805)*(.965+.07*br); c=mix(c,vec3(.80,.785,.755),a1.r*.6); c=mix(c, vec3(.62,.60,.57), dirt*.30); c=mix(c, vec3(.70,.685,.66), tide*.32); c=mix(c, vec3(.66,.645,.62), spot*.22); c=mix(c,vec3(.87),sc*.35); c=mix(c,vec3(.58,.565,.55),scuff*.3);
-  m.c=c; m.r=clamp(.225+.075*(a1.r-.5)*2.+.09*(br-.5)+.10*dirt+.05*tide+.06*spot+.08*scuff-.04*sc,.13,.75);
-  m.h=(a1.g-.5)*.0036+(a3.r-.5)*.00045+(br-.5)*.00010-sc*.00004; }
-void steelFluted(vec2 uv, inout Mat m){                             // ribs run along u, stacked in v
-  vec4 a1=na(uv,1.,46.), a4=na(uv,4.,47.); vec4 b1=nb(uv.yx,1.,2.), bv=nb(uv,1.,4.); float n=20., y=fract(uv.y*n), s=abs(y-.5)*2.; float rib=sqrt(max(1.-sq(min(s/.74,1.)),0.)); float gv=ss(.70,.95,s);
-  float dirt=saturate(gv*.7+ss(.42,.9,a1.g*.5+bv.b*.5)*.34); vec3 c=vec3(.81,.81,.815)*(.965+.07*b1.a); c=mix(c, vec3(.42,.385,.34), dirt*.62); c=mix(c, c*vec3(1.,.96,.9), a1.r*.4);
-  m.c=c; m.r=clamp(.20+.10*(a1.r-.5)*2.+.08*(b1.a-.5)+.24*dirt,.12,.8); m.ao=mix(1.,.45,gv); m.h=rib*.0085+(a1.g-.5)*.0022+(b1.a-.5)*.00007; }
-void steelBrushed(vec2 uv, inout Mat m){
+// ==================================================== METAL, STRAW, CLOTH, PAPER, BAMBOO =========================================================
+void gold(vec2 uv, inout Mat m){                                     // leaf in squares of 11 cm: every sheet a little different, wrinkles, seams where two sheets overlap, tiny holes to the red lacquer below
+  vec4 a1=na(uv,1.,81.), a4=na(uv,4.,82.), a9=na(uv,9.,83.); vec2 n=vec2(9.), p=uv*n+(a4.rg-.5)*.10+(a9.rg-.5)*.03, i=floor(p), f=p-i; vec3 v=h3(mod(i,n)+7.); float e=min(min(f.x,f.y),min(1.-f.x,1.-f.y)), seam=ss(.050,.030,e)*.6+ss(.012,.0,e)*.4; float wr=nb(vec2(uv.x*2.+uv.y,uv.y*2.-uv.x)+v.xy,1.,3.).g*.5+nb(uv+v.yz,2.,3.).g*.5, wk=ss(.05,.0,wr); float hl=ss(.735,.755,a9.b*.55+a4.b*.35+.12*ss(.04,.0,e));
+  vec3 c=mix(vec3(1.,.755,.470),vec3(.990,.725,.425),v.x); c*=.965+.045*v.y; c=mix(c,vec3(1.,.845,.500),seam*.45); c=mix(c,vec3(.820,.560,.260),ss(.50,.80,a1.g*.7+a4.r*.3)*.30); c=mix(c,vec3(.42,.17,.09),hl*.8); m.c=c;
+  m.r=clamp(.25+.045*v.z+.07*(a1.r-.5)*2.+.08*wk-.03*seam+.35*hl,.12,.8); m.h=seam*.00006+wk*.00010+(a4.b-.5)*.00022+(a1.g-.5)*.0009+dot(f-.5,v.xy-.5)*.00026-hl*.0001; }
+void bronze(vec2 uv, inout Mat m){                                   // brown bronze, verdigris where the rain stands and runs (the shader makes the green parts non-metal)
+  vec4 a1=na(uv,1.,84.), a4=na(uv,4.,85.), a9=na(uv,9.,86.), b1=nb(uv,1.,2.); float p=ss(.50,.76,b1.b*.20+a1.g*.42+a4.b*.38+(a9.b-.5)*.10), hi=ss(.58,.75,a1.r*.6+a4.r*.4);
+  vec3 c=mix(vec3(.370,.285,.215),vec3(.520,.405,.290),hi); c*=.82+.34*a4.b; vec3 g=mix(vec3(.265,.355,.315),vec3(.400,.505,.455),a9.b*.7+a4.g*.3); c=mix(c,g,p*.85); c=mix(c,vec3(.165,.140,.120),ss(.56,.78,a4.g*.55+a1.b*.45)*.55*(1.-p)); m.c=c; m.r=clamp(.42+.12*(a4.b-.5)+.10*(1.-hi)+.34*p,.2,.95); m.h=(a4.b-.5)*.0016+(a9.b-.5)*.0010+p*.0005+(a1.g-.5)*.004; }
+void iron(vec2 uv, inout Mat m){                                     // forged: overlapping hammer marks, black scale, a little rust in the hollows
+  vec4 a1=na(uv,1.,87.), a4=na(uv,4.,88.), a9=na(uv,9.,89.); vec2 p=uv*30., i=floor(p), f=p-i; float md=9., m2=9.; vec2 id=vec2(0); for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y), h=hash22(mod(i+g,30.)+4.), r=g+.5+(h-.5)*.8-f; float d=dot(r,r)*(.8+.5*h.x); if(d<md){ m2=md; md=d; id=mod(i+g,30.); } else if(d<m2) m2=d; } float ham=min(sqrt(md),.75), rdg=ss(.10,.0,sqrt(m2)-sqrt(md)); vec3 v=h3(id);
+  vec3 c=vec3(.235,.230,.230)*(.85+.3*v.x); c=mix(c,vec3(.345,.340,.340),rdg*.55); c*=.84+.32*a4.b; float ru=ss(.62,.80,a1.g*.55+a4.r*.35+a9.b*.10); c=mix(c,vec3(.300,.200,.140)*(.7+.6*a9.b),ru*.75); m.c=c; m.r=clamp(.40+.10*v.y+.12*(a4.b-.5)-.08*rdg+.38*ru,.2,.95); m.h=ham*ham*.0030+(v.z-.5)*.0006+(a9.b-.5)*.0004+ru*.0004; }
+void brass(vec2 uv, inout Mat m){                                    // turned and hand-rubbed, tarnish in clouds
+  vec4 a1=na(uv,1.,90.), a4=na(uv,4.,91.), a9=na(uv,9.,92.), b1=nb(uv,1.,1.), b2=nb(uv,3.,7.); float br=b1.a*.6+b2.a*.4, ta=ss(.42,.82,a1.g*.62+a4.r*.38), sc=ss(.73,.82,nb(vec2(uv.x+uv.y,uv.y-uv.x),1.,3.).a)*ss(.46,.6,a1.r), sp=ss(.72,.80,a9.b*.6+a4.b*.4);
+  vec3 c=mix(vec3(.955,.735,.470),vec3(.905,.660,.385),a1.r); c*=.96+.08*br; c=mix(c,vec3(.700,.475,.275),ta*.30); c=mix(c,vec3(.350,.235,.125),sp*.35); c=mix(c,vec3(1.,.870,.580),sc*.35); m.c=c; m.r=clamp(.23+.08*(br-.5)+.17*ta-.05*sc+.22*sp,.10,.8); m.h=(br-.5)*.00016+(a1.g-.5)*.0009-sc*.00005+(a4.b-.5)*.00025; }
+void steel(vec2 uv, inout Mat m){
   vec4 a1=na(uv,1.,48.), a4=na(uv,4.,49.), b1=nb(uv,1.,1.), b2=nb(uv,3.,7.); float br=b1.a*.6+b2.a*.4, dirt=ss(.44,.88,a1.r*.7+a4.r*.3), sc=ss(.72,.80,nb(vec2(uv.x+uv.y,uv.y-uv.x),1.,3.).a)*ss(.46,.6,a1.g);
-  vec3 c=vec3(.765,.765,.77)*(.95+.10*br); c=mix(c,vec3(.59,.57,.54),dirt*.26); c=mix(c,vec3(.86),sc*.3); m.c=c; m.r=clamp(.29+.07*(a1.g-.5)*2.+.08*(br-.5)+.13*dirt-.05*sc,.16,.8); m.h=(br-.5)*.00016+(a1.g-.5)*.0008-sc*.00006; }
-vec3 rustCol(float k, float n){ vec3 c=mix(vec3(.215,.135,.10), vec3(.385,.225,.14), ss(.25,.58,k)); c=mix(c, vec3(.555,.34,.19), ss(.58,.84,k)); return c*(.78+.44*n); }
-float chipF(vec2 uv){ return na(uv,2.,50.).r*.40+na(uv,7.,51.).g*.34+na(uv,5.,52.).b*.20+na(uv,1.,53.).g*.16; }
-void painted(vec2 uv, inout Mat m){
-  vec4 a1=na(uv,1.,53.), a5=na(uv,5.,54.), b1=nb(uv,1.,6.); float k=chipF(uv), chip=ss(.765,.775,k), rim=ss(.74,.767,k)*(1.-chip); float bl=0.; for(int i=1;i<=3;i++) bl+=ss(.755,.795,chipF(uv+vec2((a5.b-.5)*.006,float(i)*(.013+.008*a5.r))))*(.62-.14*float(i)); bl*=ss(.30,.65,b1.b);
-  vec3 c=vec3(.805,.80,.79)*(.945+.09*a1.g); c*=.975+.05*a5.b; c=mix(c, vec3(.52,.485,.43), ss(.52,.86,b1.b*.6+a1.g*.4)*.32); c*=1.-.30*rim;
-  vec3 r=rustCol(a5.g*.6+a5.b*.4,a5.a); float stn=saturate(bl)*.62; m.t=(1.-chip)*(1.-stn); m.c=c; m.u=mix(vec3(.40,.22,.12), r, chip); m.r=mix(.40+.16*a1.r+.12*(a5.b-.5)+.18*stn,.88,chip);
-  m.h=(1.-chip)*.0006+rim*.0003+(a5.b-.5)*.0005*(1.+chip*2.)+(a1.g-.5)*.0040+(a5.a-.5)*.00022; }
-void riveted(vec2 uv, inout Mat m){                                  // painted plates: vertical seams every 0.5 m, horizontal every 1 m
-  vec4 a1=na(uv,1.,55.), a5=na(uv,5.,56.), b1=nb(uv,1.,2.); vec2 cell=vec2(.5,1.), P=uv*uScale, i=floor(P/cell), f=P-(i+.5)*cell; vec3 v=h3(mod(i,uScale/cell)+4.); vec2 q=cell*.5-abs(f);
-  float pit=.0833, lx=q.x-.038, ly=q.y-.038; vec2 rv=vec2(lx, abs(fract(P.y/pit)-.5)*pit), rh=vec2(ly, abs(fract(P.x/pit)-.5)*pit); float r=min(length(rv),length(rh)); float R=.0145; float dome=sqrt(max(1.-sq(r/R),0.)), sh=ss(.028,.013,r);
-  float seam=1.-ins(min(q.x,q.y),.0022); float strap=1.-ins(q.y,.076);                          // cover strap on the horizontal joints
-  float wear=a1.r*.45+a5.g*.30+a5.b*.18+sh*.05+ss(.03,.0,min(q.x,q.y))*.05; float chip=ss(.715,.735,wear); float st=ss(.30,.70,b1.b)*ss(.70,.0,fract(P.y))*ss(.44,.62,a1.g);
-  vec3 c=vec3(.80,.795,.785)*(.955+.07*v.x); c*=.93+.12*a5.b; c=mix(c,vec3(.50,.455,.395),ss(.52,.84,b1.b*.55+a1.g*.45)*.35); c*=1.-.34*sh*(1.-ss(.0,.5,dome)); m.t=(1.-chip)*(1.-st*.34);
-  m.c=c*(1.-.65*seam); m.u=mix(vec3(.36,.20,.12),rustCol(a5.r*.6+a5.b*.4,a5.a),chip)*(1.-.65*seam); m.ao=(1.-.35*sh*(1.-ss(.0,.4,dome)))*(1.-.5*seam); m.r=mix(.50+.16*a1.g,.9,chip);
-  m.h=dome*.0085+strap*.004-seam*.005+(1.-chip)*.0005+(a5.b-.5)*.0010+(a1.g-.5)*.0040+(v.y-.5)*.002; }
-void rust(vec2 uv, inout Mat m){
-  vec4 a1=na(uv,1.,57.), a3=na(uv,3.,58.), a7=na(uv,7.,59.), b1=nb(uv,1.,7.); float k=a1.r*.45+a3.b*.35+a7.g*.25-.02; vec3 c=rustCol(k,a7.b); c=mix(c, vec3(.155,.115,.105), ss(.56,.70,a3.r*.6+a7.b*.4)*.7); c=mix(c, vec3(.56,.34,.19), ss(.56,.82,b1.b)*.35); c*=.86+.28*a7.a;
-  float fl=ss(.50,.53,a3.g*.6+a7.r*.4); m.c=c*(.92+.12*fl); m.r=.90-.10*fl; m.h=fl*.0009+(a7.b-.5)*.0026+(a3.b-.5)*.0026+(a7.a-.5)*.0010; }
-void rubber(vec2 uv, inout Mat m){ vec4 a1=na(uv,1.,60.), a5=na(uv,5.,61.); vec3 c=vec3(.74)*(.90+.20*a1.r); c=mix(c,vec3(.96,.93,.87),ss(.40,.90,a1.g*.7+a5.r*.3)*.30); float sc=ss(.72,.80,nb(uv,1.,4.).a); m.c=mix(c,vec3(.95),sc*.2); m.r=.70+.18*a1.g-.10*sc; m.h=(a5.a-.5)*.0003+(a5.b-.5)*.0004+(a1.r-.5)*.002; }
-void grille(vec2 uv, inout Mat m){                                   // bars along u, stacked in v; cross rods every quarter tile
-  vec4 a1=na(uv,1.,62.), a5=na(uv,5.,63.); float n=15., y=(fract(uv.y*n)-.5)*uScale/n, bar=1.-ins(abs(y),.0085); float x=(fract(uv.x*4.)-.5)*uScale/4., rod=1.-ins(abs(x),.0075); float top=ss(.0085,.004,abs(y));
-  vec3 c=vec3(.52,.515,.505)*(.82+.35*a1.r); c=mix(c,vec3(.33,.275,.225),ss(.5,.75,a5.r)*.5); vec3 dk=vec3(.045,.043,.042); m.c=mix(mix(dk,c*.35,rod*.8),c*(.72+.28*top),bar); m.r=mix(.9,.46+.2*a5.b,bar); m.ao=mix(.16+.25*rod,1.,bar); m.h=bar*.010*(.6+.4*top)+rod*(1.-bar)*.004; }
-void diamond(vec2 uv, inout Mat m){
-  vec4 a1=na(uv,1.,64.), a4=na(uv,4.,65.); float n=20.; vec2 p=uv*n, i=floor(p), f=p-i-.5; float s=mod(i.x+i.y,2.)*2.-1.; vec2 q=vec2(f.x+s*f.y, f.y-s*f.x)*.7071; float e=1.-(sq(q.x/.50)+sq(q.y/.165)); float lz=ss(.0,.75,e); float dirt=ss(.36,.95,a1.g*.7+a4.r*.3)*.7*(1.-lz);
-  vec3 c=vec3(.70,.70,.70)*(.93+.12*a4.r); c=mix(c,vec3(.36,.33,.295),saturate(dirt*.8+(1.-lz)*.18)); c=mix(c,vec3(.82),lz*.45); m.c=c; m.r=clamp(.44+.18*(a4.b-.5)+.25*dirt-.14*lz,.2,.9); m.ao=mix(.85,1.,lz); m.h=lz*.0021+(a4.b-.5)*.0004+(a1.r-.5)*.002; }
+  vec3 c=vec3(.765,.768,.775)*(.95+.10*br); c=mix(c,vec3(.59,.575,.555),dirt*.26); c=mix(c,vec3(.86),sc*.3); m.c=c; m.r=clamp(.29+.07*(a1.g-.5)*2.+.08*(br-.5)+.13*dirt-.05*sc,.16,.8); m.h=(br-.5)*.00016+(a1.g-.5)*.0008-sc*.00006; }
+// single straws: thin round stalks along +x of q (metres), w = thickness. returns x: roundness 0..1, y: random number of the stalk
+vec2 stalk(float y, float along, float n, float s){ float i=floor(y), f=y-i-.5; float k=hs(vec2(mod(i,n),s)); f+=(k-.5)*.3; return vec2(sqrt(max(1.-sq(f*2.05),0.)), k); }
+void rope(vec2 uv, inout Mat m){                                     // twisted at 45 degrees, so it is right on a tube (u round) as well as on a strip (u along)
+  vec4 a1=na(uv,1.,93.), a4=na(uv,4.,94.); float n=8., x=(uv.x+uv.y)*n+(a4.r-.5)*.10, i=floor(x), f=x-i-.5; vec3 v=h3(vec2(mod(i,n),4.)); float s=sqrt(max(1.-sq(f*2.),0.)); float al=(uv.x-uv.y); vec2 st=stalk((uv.x+uv.y)*n*9.+sin(al*6.2832*4.+v.x*6.)*.9,al,n*9.,3.); vec2 s2=stalk((uv.x+uv.y)*n*6.+sin(al*6.2832*3.+v.y*6.+2.)*1.6,al,n*6.,8.); float r=max(st.x*.9,s2.x*s2.y);
+  vec3 c=mix(vec3(.480,.400,.275),vec3(.690,.615,.455),st.y*.6+s2.y*.4); c*=.62+.45*r; c*=mix(.34,1.,ss(.0,.75,s)); c=mix(c,c*vec3(.76,.74,.72),ss(.45,.75,a1.g)*.6); c=mix(c,vec3(.38,.29,.18),ss(.66,.78,a4.b)*.4); m.c=c; m.r=.86; m.ao=mix(.35,1.,ss(.0,.8,s)); m.h=s*.018+r*.0016+(a4.b-.5)*.002-.012; }
+void straw(vec2 uv, inout Mat m){                                    // woven mat of whole rice straw (stalks along u) over cords every 10 cm
+  vec4 a1=na(uv,1.,95.), a4=na(uv,4.,96.), a9=na(uv,9.,97.); float n=8., cx=uv.x*n, ci=floor(cx), cf=(cx-ci-.5)*uSc.x/n; float N=96.; float y=uv.y*N+(a4.g-.5)*1.6+(a1.r-.5)*3.; vec2 st=stalk(y,uv.x,N,5.+0.*ci); float i=floor(y), odd=mod(i+ci,2.); float bul=cos(cf/(uSc.x/n)*3.1416); vec4 lg=nb(vec2(uv.y*1.,uv.x)+st.y,1.,3.);
+  float cord=(1.-ss(.0022,.0040,abs(cf)))*step(.5,odd); vec3 c=mix(vec3(.480,.405,.280),vec3(.700,.630,.470),st.y); c=mix(c,vec3(.530,.515,.350),step(.86,fract(st.y*7.3))*.6); c*=.50+.55*st.x; c*=.86+.26*lg.a; c*=.85+.28*a4.b; c=mix(c,vec3(.415,.320,.190),ss(.56,.78,a1.g*.6+a4.r*.4)*.45); c=mix(c,vec3(.500,.390,.220),cord*.7); c*=mix(.72,1.,ss(.0,.010,abs(cf)));
+  m.c=c; m.r=.86; m.ao=.6+.4*st.x; m.h=st.x*.0030+cord*.0022-(1.-bul)*.0+(1.-ss(.0,.012,abs(cf)))*-.002+(a1.r-.5)*.012+(a4.b-.5)*.003; }
 void fabric(vec2 uv, inout Mat m){
   vec4 a1=na(uv,1.,66.), a4=na(uv,4.,67.); float n=96.; vec2 p=uv*n+(a4.rg-.5)*.5, i=floor(p), f=p-i-.5; float o=mod(i.x+i.y,2.); float wa=cos(f.x*3.1416)*(o>.5?1.:.45), we=cos(f.y*3.1416)*(o>.5?.45:1.); float w=max(wa,we); float th=hs(vec2(mod(i.x,n),1.))*.5+hs(vec2(2.,mod(i.y,n)))*.5;
-  m.c=vec3(.80)*(.80+.20*w)*(.93+.13*th)*(.94+.12*a1.r)*(.95+.10*a4.b); m.r=.92; m.ao=.82+.18*w; m.h=w*.00055+(a4.b-.5)*.0009+(a1.g-.5)*.0080+(a1.r-.5)*.006; }
-void gold(vec2 uv, inout Mat m){
-  vec4 a1=na(uv,1.,68.), a4=na(uv,4.,69.); float s1=nb(vec2(uv.x+uv.y,uv.y-uv.x),1.,1.).a, s2=nb(vec2(uv.y*2.-uv.x,uv.x*2.+uv.y),1.,5.).a, s3=nb(uv.yx,1.,9.).a; float sc=ss(.70,.80,s1)*.8+ss(.72,.82,s2)+ss(.74,.84,s3)*.7; float tar=ss(.45,.85,a1.g*.7+a4.r*.3);
-  vec3 c=mix(vec3(1.,.80,.43), vec3(.97,.74,.36), a1.r); c=mix(c,vec3(.88,.64,.31),tar*.22); m.c=c; m.r=clamp(.20+.05*(a1.r-.5)*2.+.05*tar+.07*saturate(sc),.1,.6); m.h=-saturate(sc)*.00004+(a1.g-.5)*.0003+(a4.b-.5)*.00005; }
-void terracotta(vec2 uv, inout Mat m){                               // moulded ornament: 0.5 m coffers with a rosette, bead rows between them
-  vec4 a1=na(uv,1.,70.), a5=na(uv,5.,71.), b1=nb(uv,1.,8.); vec2 p=uv*4., i=floor(p), f=(p-i-.5)*2.; vec3 v=h3(i+6.); float bx=max(abs(f.x),abs(f.y)); float r=length(f), th=atan(f.y,f.x);
-  float fr=ss(.98,.94,bx)*ss(.74,.78,bx), fr2=ss(.70,.68,bx)*ss(.60,.63,bx); float pet=abs(cos(th*4.)), pet2=abs(sin(th*4.)); float R1=.20+.26*pow(pet,.7), R2=.24+.36*pow(pet2,1.3);
-  float o2=ss(R2,R2-.10,r)*(.55+.45*ss(.0,.5,r)), o1=ss(R1,R1-.09,r), bs=sqrt(max(1.-sq(r/.115),0.)); vec2 cn=abs(f)-.52; float leaf=ss(.12,.03,abs(cn.x-cn.y)+max(0.,.0-min(cn.x,cn.y))*1.5)*ss(-.13,.0,min(cn.x,cn.y))*ss(.13,.05,max(cn.x,cn.y));
-  float t2=bx==abs(f.x)?f.y:f.x; float bead=sqrt(max(1.-sq((bx-.86)/.07)-sq((fract(t2*5.)-.5)/.42),0.)); float gr=ins((1.-bx)*uScale/8.,.003);
-  float h=fr*.008+bead*.007+fr2*.006+o2*.010*(1.-.35*pow(1.-pet2,2.))+o1*.009+bs*.010+leaf*.009; m.h=h*gr+(a5.b-.5)*.0012+(a1.r-.5)*.003;
-  vec3 c=mix(vec3(.735,.625,.50), vec3(.80,.71,.59), v.x); c*=.90+.18*a5.b; c*=mix(.58,1.04,ss(.0,.014,h)); c=mix(c,vec3(.38,.335,.28),ss(.50,.84,b1.b*.6+a1.g*.4)*.42*(1.2-ss(.0,.02,h))); c*=mix(.5,1.,gr); m.c=c; m.r=.50+.22*a5.b+.15*(1.-ss(.0,.012,h)); m.ao=mix(.55,1.,ss(.0,.011,h)); }
-void shutter(vec2 uv, inout Mat m){                                  // interlocking slats 7.5 cm, along u
-  vec4 a1=na(uv,1.,72.), a5=na(uv,5.,73.), b1=nb(uv,1.,4.); float n=16., y=uv.y*n+(a1.r-.5)*.05, i=floor(y), f=fract(y); vec3 v=h3(vec2(mod(i,n),3.)); float prof=ss(.0,.12,f)*(1.-ss(.70,1.,f)*.85)*(.85+.15*sin(f*3.14)), gap=ss(.10,.02,f)+ss(.96,1.,f); float k=chipF(uv.yx+.3), chip=ss(.765,.775,k);
-  vec3 c=vec3(.79,.785,.775)*(.96+.07*v.x); c*=.92+.14*a1.g; c=mix(c,vec3(.47,.44,.395),saturate(ss(.5,.85,b1.b*.6+a1.g*.4)*.42+gap*.4)); c*=1.-.45*gap; m.t=1.-chip; m.c=c; m.u=rustCol(a5.g,a5.a); m.ao=1.-.45*gap; m.r=mix(.46+.18*a1.r,.88,chip); m.h=prof*.012+(a1.g-.5)*.008+(a5.b-.5)*.0003+(1.-chip)*.0004; }
-void copper(vec2 uv, inout Mat m){                                    // verdigris sheet, standing seams every 0.5 m along v
-  vec4 a1=na(uv,1.,74.), a4=na(uv,4.,75.), a7=na(uv,7.,76.), b1=nb(uv,1.,1.), b2=nb(uv,2.,6.); float x=(fract(uv.x*4.)-.5)*uScale/4., q=uScale/8.-abs(x), i=floor(uv.x*4.); vec3 v=h3(vec2(i,2.)); float seam=ss(.016,.010,q), lap=1.-ins(abs(fract(uv.y*2.+v.x)-.5)*uScale/2.,.004);
-  vec3 c=mix(vec3(.335,.545,.465), vec3(.50,.70,.605), a1.r*.55+a4.b*.45); c=mix(c, vec3(.62,.775,.69), ss(.55,.80,b1.b)*.45); c=mix(c, vec3(.235,.285,.235), ss(.50,.86,b2.b*.55+a1.g*.45)*.42); float bare=ss(.60,.84,b1.b*.62+a4.g*.38); c=mix(c, vec3(.30,.235,.17), bare*.42); c*=.93+.14*a7.b; c*=.95+.08*v.y; c*=1.-.4*lap; c*=mix(1.,.80,ss(.03,.016,q)*(1.-seam));
-  m.c=c; m.r=.74+.16*a4.b-.14*bare; m.h=seam*.012+lap*.001+(a4.b-.5)*.0014+(a1.g-.5)*.010+(a7.a-.5)*.0003; }
+  m.c=vec3(.860)*(.80+.20*w)*(.92+.15*th)*(.94+.12*a1.r)*(.95+.10*a4.b); m.r=.92; m.ao=.82+.18*w; m.h=w*.00050+(a4.b-.5)*.0007+(a1.g-.5)*.0026+(a1.r-.5)*.0016; }
+void paper(vec2 uv, inout Mat m){                                    // mulberry paper: long fibres, cloudy thickness
+  vec4 a1=na(uv,1.,98.), a4=na(uv,4.,99.), a9=na(uv,9.,100.); float fb=0.; for(int l=0;l<3;l++){ float L=float(l); vec2 w=(na(uv,3.,40.+L).rg-.5)*.05; vec2 q=l==0 ? vec2(uv.x+uv.y,uv.y-uv.x) : l==1 ? vec2(uv.y*2.-uv.x,uv.x*2.+uv.y) : vec2(uv.x-uv.y*3.,uv.y+uv.x*3.); fb+=ss(.72,.86,nb(q+w,1.,L*3.+2.).a)*ss(.40,.62,na(uv,2.,L*5.+8.).g); }
+  vec3 c=vec3(.900,.885,.845)*(.95+.09*a4.b); c*=.965+.07*a1.g; c=mix(c,vec3(.965,.955,.925),saturate(fb)*.55); c=mix(c,vec3(.70,.63,.50),ss(.70,.80,a9.b)*.25); m.c=c; m.r=.88; m.h=saturate(fb)*.00018+(a4.b-.5)*.0003+(a1.r-.5)*.002+(a9.b-.5)*.00012; }
+void bamboo(vec2 uv, inout Mat m){                                   // poles along u, 6 cm thick, side by side
+  float n=8., y=uv.y*n, i=floor(y), f=y-i-.5; vec3 v=h3(vec2(i,3.)), k=h3(vec2(i,17.)); vec4 a1=na(uv,1.,101.), a4=na(uv,4.,102.); float s=sqrt(max(1.-sq(f*2.02),0.)); float xn=uv.x*7.+v.x*7.; vec3 J=jc(xn,7.,i*3.+2.,.45); float nd=min(J.y,J.z)*uSc.x/7.; float sgn=J.y<J.z?1.:-1.; float ridge=ss(.007,.0,nd), scar=ss(.0035,.0010,abs(nd-.0060))*step(0.,sgn), pow_=ss(.05,.0,nd)*step(sgn,0.); vec4 g=nb(vec2(uv.y*3.+v.y,uv.x),1.,2.);
+  vec3 c=mix(vec3(.520,.455,.310),vec3(.640,.580,.425),v.y); c=mix(c,vec3(.430,.440,.275),ss(.62,1.,v.z)*.7); c=mix(c,vec3(.400,.315,.215),ss(.78,1.,k.x)*.7); c*=.88+.22*g.a; c*=.86+.26*a1.g; c=mix(c,vec3(.300,.215,.130),ss(.60,.76,a4.b*.5+a1.r*.5)*.45); c=mix(c,vec3(.86,.83,.72),pow_*.45); c=mix(c,vec3(.270,.195,.120),scar*.8); c*=mix(.20,1.,ss(.0,.55,s));
+  m.c=c; m.r=.42+.18*a1.r+.10*(a4.b-.5)+.25*(1.-ss(.1,.6,s)); m.ao=mix(.3,1.,ss(.0,.65,s)); m.h=s*.026-.026+ridge*.0030-scar*.002+(g.a-.5)*.0004+(k.y-.5)*.006; }
+void reed(vec2 uv, inout Mat m){                                     // blind of split reeds along u, tied with dark thread
+  float N=80.; vec4 a1=na(uv,1.,103.), a4=na(uv,4.,104.); vec2 st=stalk(uv.y*N+(a1.r-.5)*.8,uv.x,N,6.); float cx=(fract(uv.x*4.+.5)-.5)*uSc.x/4., th=1.-insu(abs(cx),.0024), hg=ss(.012,.004,abs(cx)); float nd=ss(.006,.0,abs(fract(uv.x*2.+st.y*7.)-.5)*uSc.x/2.); vec4 g=nb(vec2(uv.y+st.y,uv.x),1.,3.);
+  vec3 c=mix(vec3(.420,.355,.258),vec3(.625,.565,.440),st.y); c*=mix(.22,1.,ss(.0,.6,st.x)); c*=.86+.24*g.a; c*=.86+.28*a1.g; c=mix(c,vec3(.36,.27,.16),nd*.4); c=mix(c,vec3(.150,.140,.130)*(.7+.5*st.x),th); c*=1.-.15*hg*(1.-th); m.c=c; m.r=.68+.12*a4.b; m.ao=mix(.4,1.,ss(.0,.7,st.x)); m.h=st.x*.0032+th*.0014+(a1.g-.5)*.004; }
 #endif
 
 void material(int id, vec2 uv, inout Mat m){
   #if GROUP==0
-    if(id==0){ vec4 a=na(uv,1.,77.); m.c=vec3(.955)*(.985+.03*a.r); m.r=.60+.08*(a.g-.5); m.h=(a.b-.5)*.0003; }
-    else if(id==5) limestone(uv,m); else brick(id,uv,m);
+    if(id==1) woodDark(uv,m); else if(id==2) woodCedar(uv,m); else if(id==3) woodBeam(uv,m); else if(id==4) woodDeck(uv,m); else if(id==5) shingle(uv,m); else if(id==6) thatch(uv,m); else if(id==30) bark(uv,m);
+    else { vec4 a=na(uv,1.,77.); m.c=vec3(.955)*(.985+.03*a.r); m.r=.60+.08*(a.g-.5); m.h=(a.b-.5)*.0003; }
   #elif GROUP==1
-    if(id==9) granite(uv,m); else if(id==6) concrete(uv,m); else if(id==7) panel(uv,m); else if(id==8) stucco(uv,m); else if(id==10) vaultTile(uv,m); else subway(uv,m);
+    if(id==7) kawara(uv,m); else if(id==8) tileSkin(uv,m); else if(id==9) plaster(uv,m); else if(id==10) namako(uv,m); else if(id==11) earth(uv,m); else if(id==12) rampart(uv,m); else if(id==13) stoneCut(uv,m); else paving(uv,m);
   #elif GROUP==2
-    if(id==12) asphalt(uv,m); else if(id==13) sidewalk(uv,m); else if(id==14) ballast(uv,m); else if(id==15) woodTie(uv,m); else if(id==16) woodPlank(uv,m); else if(id==17) roofTar(uv,m);
+    if(id==15) ground(uv,m); else if(id==16) moss(uv,m); else if(id==17) cliff(uv,m); else if(id==18) snow(uv,m); else if(id==19) lacquer(uv,m); else if(id==20) vermilion(uv,m); else if(id==33) concrete(uv,m); else if(id==34) panel(uv,m);
     else { vec4 a=na(uv,1.,80.), b=nb(uv,1.,4.), a2=na(uv,2.,83.); m.c=vec3(a.r, ss(.42,.95,b.b*.62+a.g*.42), a2.g); m.t=a.b; m.r=.5; }        // MACRO: large-scale variation maps (raw values)
   #else
-    if(id==18) steelRoof(uv,m); else if(id==19) steelFluted(uv,m); else if(id==20) steelBrushed(uv,m); else if(id==21) painted(uv,m); else if(id==22) riveted(uv,m); else if(id==23) rust(uv,m); else if(id==24) rubber(uv,m);
-    else if(id==25) grille(uv,m); else if(id==26) diamond(uv,m); else if(id==27) fabric(uv,m); else if(id==28) gold(uv,m); else if(id==29) terracotta(uv,m); else if(id==30) shutter(uv,m); else copper(uv,m);
+    if(id==21) gold(uv,m); else if(id==22) bronze(uv,m); else if(id==23) iron(uv,m); else if(id==24) brass(uv,m); else if(id==25) rope(uv,m); else if(id==26) straw(uv,m); else if(id==27) fabric(uv,m); else if(id==28) paper(uv,m); else if(id==29) bamboo(uv,m); else if(id==31) reed(uv,m); else steel(uv,m);
   #endif
 }
 `;
 // which program bakes which layer
-export const SURF_GROUP_OF = id => id <= 5 ? 0 : id <= 11 ? 1 : id <= 17 || id === 32 ? 2 : 3;
+export const SURF_GROUP_OF = id => id <= 6 || id === 30 ? 0 : id <= 14 ? 1 : id <= 20 || (id >= 32 && id <= 34) ? 2 : 3;

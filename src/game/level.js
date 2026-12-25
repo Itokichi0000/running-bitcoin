@@ -4,44 +4,45 @@
 // It lays a "golden path": a sequence of roofs that can always be run without a hit (hops over short gaps, or a change to a
 // neighbouring roof with a generous overlap), then fills the other lanes with boats and decorates with obstacles and coins.
 //
-// The path knows the city. The lanes roll through the ring while he runs, so a place S in the city meets the runner at a known
+// The path knows the canal. The boats drift along the ring while he runs, so a place S on the bank meets the runner at a known
 // distance s (travel()); the player keeps that appointment by nudging the speed of the boats (player.js). So the generator can put a
-// set piece at a place: slide under a board into the tunnel portal, fly out of the tunnel over the gap between two boats when the
-// music drops, a long clear roof with a coin ribbon on the bridge, slide under the last board into the square, hop over the lap line.
+// set piece at a place: slide under the last lintel of the festival into the avenue of gates, jump a cargo between the wheels of the mill, fly out of
+// the vault over the gap between two boats when the music drops, a long clear roof with a ribbon of koban through the gorge, slide out of the castle moat into the neon town, hop over the lap line.
 // Every step tries a handful of possible next boats and keeps the one that leaves room for what comes (_score).
 //
-// Coordinates: s = metres along the boat frame, S = metres along the city ring, lane 0..2.
+// Coordinates: s = metres along the boat frame, S = metres along the ring of the canal, lane 0..2.
 // ---------------------------------------------------------------------------
 import { makeRng, mod } from '../util.js';
 import { T, runSpeed, rollSpeed } from './tuning.js';
 import { LANES, CAR_PITCH, BOAT, LOOP, ZONES } from '../config.js';
 
 const LEN = n => n * CAR_PITCH - BOAT.CAR_GAP;
-const TR = [0], DS = 10;                                       // table: city metres travelled when s metres of roof are behind him
+const TR = [0], DS = 10;                                       // table: metres of canal travelled when s metres of roof are behind him
 export function travel(s) { if (s <= 0) return s * (1 + T.ROLL0 / T.RUN0); const i = Math.floor(s / DS); while (TR.length <= i + 1) { const m = (TR.length - .5) * DS; TR.push(TR[TR.length - 1] + DS * (1 + rollSpeed(m) / runSpeed(m))); } return TR[i] + (TR[i + 1] - TR[i]) * (s / DS - i); }
 
 // Character of the zones: obst = chance of an obstacle at each slot, space = distance between slots, hop = share of gaps among the transitions, flank = how full the other lanes are,
-// full = how often both of them may carry a boat at the same time (otherwise the open track with its rails and sun patches lies on one side of him),
-// lane = the lane the path likes best here, and which stays mostly free of other boats: on the avenue the right one, with nothing but the street beside him
+// full = how often both of them may carry a boat at the same time (otherwise open water with its reflections lies on one side of him),
+// lane = the lane the path likes best here, and which stays mostly free of other boats: at the festival the right one, close to the stalls on the quay
+// spring wide and airy, much hopping | matsuri full of boats | torii quiet, the gates have to be seen | mill close and busy between the wheels | vault dark, few obstacles, all of them lit | gorge narrow, one side open water | castle dense, the hardest stretch | neon long roofs, much to look at
 const STYLE = {
   spring: { obst: .72, space: 1.10, hop: .30, flank: .20, full: .15 }, matsuri:  { obst: .80, space: 1.00, hop: .22, flank: .36, full: .2, lane: 2 },
   torii: { obst: .50, space: 1.15, hop: .15, flank: .45, full: .2 }, mill:    { obst: .85, space: .95,  hop: .20, flank: .35, full: .15 }, vault: { obst: .50, space: 1.15, hop: .15, flank: .35, full: .1 },
   gorge:  { obst: .74, space: 1.05, hop: .30, flank: .15, full: .1 }, castle: { obst: .92, space: .84,  hop: .14, flank: .30, full: .2 }, neon:  { obst: .62, space: 1.10, hop: .20, flank: .40, full: .2 },
 };
-// Set pieces, city metres. Gates stand on the golden path, hops are gaps with their middle at S, calm = no obstacle, long roofs side by side, coin ribbon; empty = nothing on the path but the gate that follows
-// (third value 1: on the other lanes neither, so that the arch of the tunnel stands free in the picture once he has slid under the last board of the avenue).
-// Third value of a calm stretch: this lane carries no boat there unless he runs on it (gorge: the shadows of the railing on the bare deck, and the river)
+// Set pieces, metres of the ring. Gates stand on the golden path: 628 slide out of the festival, 868 jump between the mill wheels, 1407 the last bend of the gorge, 1547 under the first bridge of the castle, 1791 out of the moat into the neon town.
+// Hops are gaps with their middle at S: 1061 from the mouth of the vault into the bright gorge, 2036 over the lap line. Calm = no obstacle, long roofs side by side, a ribbon of koban: 684 under the red gates, 1064 the first look into the gorge, 1806 the lights of the neon town;
+// its third value: this lane carries no boat there unless he runs on it (gorge: open water that mirrors the maples). Empty = nothing on the path but the gate that follows (third value 1: on the other lanes neither, so that the first of the red gates stands free in the picture once he has slid under the last lintel of the festival).
 export const GATES = [[628, 'lintel'], [868, 'cargo'], [1407, 'lintel'], [1547, 'lintel'], [1791, 'lintel']], HOPS = [1061, 2036], CALM = [[684, 742], [1064, 1236, 2], [1806, 1932]], EMPTY = [[1338, 1398], [634, 690, 1]];
 const HOP = 5.8, GAP = v => Math.min(3.5, Math.max(3, v * .175));   // gap of a set-piece hop; distance of the coins in a figure: far enough apart to read as single coins
 
 export class Level {
   constructor(seed = 1, S0 = 0, o) { this.reset(seed, S0, o); }
-  // S0 = where in the city the run starts; open: false skips the taught opening
+  // S0 = where on the ring the run starts; open: false skips the taught opening
   reset(seed = 1, S0 = 0, { open = true } = {}) {
     this.seed = seed; this.rng = makeRng(seed); this.boats = []; this.obstacles = []; this.coins = []; this.pickups = []; this.path = []; this.uid = 0; this.S0 = S0; this.end = [0, 0, 0]; this.nextPickup = 430; this.solo = 0; this.lastN = 0; this.xtra = false;
     if (open) this._opening(); else { this._boat(1, -34, 6, 0); this._boat(0, 8, 2); if (STYLE[this.zoneAt(110)].lane === 2) this._boat(2, 20, 8); else this._boat(2, 34, 2); this.g = 1; this.enter = 42; this.enterKind = 'switch'; this.solo = 45; this._row(LANES[1], 6, 45, 15.2); }      // first coins, then the first obstacle: one mistake can be paid for
   }
-  // --- city <-> lanes
+  // --- ring <-> lanes
   city(s) { return this.S0 + travel(s); }
   sAt(S) { let s = Math.max(0, (S - this.S0) / 1.5); for (let i = 0; i < 6; i++) s = Math.max(0, s + (S - this.city(s)) / 1.5); return s; }
   zoneAt(s) { const S = mod(this.city(s), LOOP); for (const z of ZONES) if (S < z.s1) return z.id; return 'spring'; }
@@ -86,7 +87,7 @@ export class Level {
     if (X) for (let n = 2; n < 9; n++) { const gap = X - LEN(n) - E; if (gap >= 4.4 && gap <= gmax) hop(gap, n); }
     return out;
   }
-  // how well does the next roof end where the city wants it? lower is better
+  // how well does the next roof end where the canal wants it? lower is better
   _score(o, E, v, X, st) {
     const e = o.end, z0 = e - this.overlap(e) - 6, z1 = e + v * .85; let p = this.rng() * 6;       // z0..z1: the stretch where he will be busy with the next transition
     p += (o.kind === 'hop' ? 1 - st.hop : st.hop) * 9; if (o.n === this.lastN) p += 2; if (o.kind === 'switch' && !o.fresh) p += 1.5; const like = STYLE[this.zoneAt((E + e) * .5 + 8)].lane; if (like !== undefined) { const l = o.kind === 'hop' ? this.g : o.l; p += Math.abs(l - like) * 24; if (l === like) p -= Math.min(24, Math.max(0, e - E - 40) * .4); }      // and stays there: long roofs
@@ -114,7 +115,7 @@ export class Level {
   _fill(l, upto, cap, c) {
     const r = this.rng; let guard = 0; while (this.end[l] < upto && guard++ < 9) { const st = STYLE[this.zoneAt(this.end[l] + 20)]; let s0 = this.end[l] + (st.lane === l ? r.range(40, 80) : r.chance(st.flank) ? r.range(4, 7) : r.range(18, 60)), n = st.lane === l ? 1 : r.int(1, 3);
       if (c && s0 < c[1] - 20 && s0 + 60 > c[0]) { if (c[2] === l) { if (c[1] > upto) break; this.end[l] = c[1]; continue; } n = Math.max(2, Math.min(7, Math.ceil((c[1] - s0) / CAR_PITCH))); if (s0 > c[0] + 8) s0 = Math.max(this.end[l] + 4, c[0] + 2); }
-      else if (!r.chance(st.full)) { const f = this._open(l, s0, s0 + LEN(n)); if (f > s0) { if (f > upto) break; this.end[l] = f; continue; } }      // both others lie there already: leave this track open
+      else if (!r.chance(st.full)) { const f = this._open(l, s0, s0 + LEN(n)); if (f > s0) { if (f > upto) break; this.end[l] = f; continue; } }      // both others lie there already: leave this lane open
       if (s0 > upto && s0 - upto > 30) break; while (n > 1 && s0 + LEN(n) > cap) n--; if (s0 + LEN(n) > cap) break; const t = this._boat(l, s0, n); this._sideObstacles(l, t.s0 + 8, t.s1 - 6); if (r.chance(n > 1 ? .5 : .25)) this._extra(l, t); }
   }
   // if both other lanes carry roofs over more than a third of [a,b]: the place where that ends, else a

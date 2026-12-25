@@ -1,4 +1,4 @@
-// RUNNING BITCOIN — boot sequence and main loop
+// からくり飛脚 (KARAKURI COURIER) — boot sequence and main loop
 import * as THREE from 'three';
 import { CAM, LOOP, ZONES, LANES, BOAT } from './config.js';
 import { G } from './gfx/uniforms.js';
@@ -11,8 +11,9 @@ import { Warm } from './gfx/warm.js';
 import { Sky } from './gfx/sky.js';
 import { Shadows } from './gfx/shadows.js';
 import { Probes, PROBES } from './gfx/probes.js';
+import { Daylight } from './gfx/daylight.js';
 import { Pipeline } from './gfx/pipeline.js';
-import { buildSignAtlas, bitcoinBadge } from './world/signs.js';
+import { buildSignAtlas, paintSigns, bitcoinB } from './world/signs.js';
 import { loadFonts } from './world/fonts.js';
 import { World } from './world/index.js';
 import { MODULES } from './modules.js';
@@ -28,8 +29,8 @@ addEventListener('pointerdown', () => { try { window.focus(); if (!document.acti
 addEventListener('wheel', e => e.preventDefault(), { passive: false }); addEventListener('gesturestart', e => e.preventDefault());
 addEventListener('keydown', e => { if (/^(Arrow|Space$|Page|Home$|End$)/.test(e.code) && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest?.('button')) e.preventDefault(); });      // from the first second on, the game itself listens later
 
-// Typical share of the loading time per step (ms on a laptop). The real times of this machine are remembered for the next visit, so the bar tells the truth.
-const COST = { ui: 20, audio: 5, fonts: 60, signs: 420, surfaces: 260, sky: 420, life: 260, boats: 160, props: 60, canal: 60, spring: 300, matsuri: 300, torii: 200, mill: 300, vault: 160, gorge: 300, castle: 300, neon: 300, horizon: 120, weather: 40, runner: 60, game: 40, textures: 300, shaders: 1500, probe0: 60, probe: 130, upload: 600, tour: 600, warmup: 200 };
+// Typical share of the loading time per step (ms on a laptop; the steps of the processor measured on a slow virtual machine and scaled, those of the graphics card estimated). The real times of this machine are remembered for the next visit, so the bar tells the truth.
+const COST = { ui: 20, audio: 5, fonts: 60, signs: 380, surfaces: 260, sky: 700, life: 450, boats: 130, props: 50, canal: 100, spring: 600, matsuri: 600, torii: 300, mill: 400, vault: 300, gorge: 400, castle: 400, neon: 500, horizon: 100, weather: 20, runner: 60, game: 30, textures: 300, shaders: 1500, probe0: 80, probe: 130, upload: 600, tour: 600, warmup: 200 };
 
 // Everything is drawn into half-float targets. EXT_color_buffer_float is the usual way to get them, some phones only have the half-float extension; what counts is whether a framebuffer is complete.
 function halfFloatTargets(gl) {
@@ -38,13 +39,20 @@ function halfFloatTargets(gl) {
   gl.bindTexture(gl.TEXTURE_2D, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(f); return ok || gl.isContextLost();
 }
 // iOS wants a bitmap for the home screen
-function homeIcon() { try { const c = document.createElement('canvas'), n = c.width = c.height = 180, x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, n); g.addColorStop(0, '#23324f'); g.addColorStop(.62, '#f3a65a'); g.addColorStop(.63, '#1a1412'); x.fillStyle = g; x.fillRect(0, 0, n, n); x.fillStyle = '#8fa0b5'; x.beginPath(); x.moveTo(82, 112); x.lineTo(98, 112); x.lineTo(146, n); x.lineTo(34, n); x.fill(); bitcoinBadge(x, 90, 70, 48); const l = document.createElement('link'); l.rel = 'apple-touch-icon'; l.href = c.toDataURL('image/png'); document.head.append(l); } catch {} }
+function homeIcon() {
+  try {
+    const c = document.createElement('canvas'), n = c.width = c.height = 180, x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, n); g.addColorStop(0, '#0f1c33'); g.addColorStop(1, '#2b3f63'); x.fillStyle = g; x.fillRect(0, 0, n, n);
+    x.fillStyle = '#c8371f'; x.fillRect(0, 142, n, 38); x.fillStyle = 'rgba(255,214,140,.8)'; x.fillRect(0, 139, n, 3);      // night blue, a strip of vermilion, a koban
+    const k = x.createLinearGradient(50, 20, 130, 160); k.addColorStop(0, '#ffe9a6'); k.addColorStop(.45, '#e9b64a'); k.addColorStop(1, '#a86d15'); x.fillStyle = k; x.beginPath(); x.ellipse(90, 88, 46, 68, 0, 0, 7); x.fill(); x.strokeStyle = '#8d5a10'; x.lineWidth = 3; x.beginPath(); x.ellipse(90, 88, 40, 62, 0, 0, 7); x.stroke();
+    x.fillStyle = '#6b4308'; bitcoinB(x, 90, 88, 58); const l = document.createElement('link'); l.rel = 'apple-touch-icon'; l.href = c.toDataURL('image/png'); document.head.append(l);
+  } catch {}
+}
 // a smaller copy of a canvas texture, the big canvas is given back at once
 function shrink(t, n) { const a = t.image, c = document.createElement('canvas'); c.width = n; c.height = Math.round(a.height * n / a.width); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(a, 0, 0, c.width, c.height); t.image = c; t.needsUpdate = true; a.width = a.height = 1; }
 // two frames later: whatever is in the document has been painted (a hidden tab has no frames: do not wait for one)
 const painted = () => new Promise(r => { if (manual || document.hidden) return r(); requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0))); setTimeout(r, 200); });
 
-// The graphics card can be taken away at any time (driver update, sleeping laptop, too many tabs), most likely while the city is built and the memory fills up. There is nothing
+// The graphics card can be taken away at any time (driver update, sleeping laptop, too many tabs), most likely while the world is built and the memory fills up. There is nothing
 // left to draw with then: say so, stop, and start again by ourselves as soon as it is back (once; if it happens again right away, the player decides)
 let lost = false; const GONE = new Error('graphics context lost');
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; window.RB?.ctx.mods.game?.togglePause?.(true); message('lost'); });
@@ -63,7 +71,7 @@ async function boot() {
   const camera = new THREE.PerspectiveCamera(CAM.FOV, 16 / 9, CAM.NEAR, CAM.FAR);
   const mats = createMaterials();
   const ctx = { renderer, scene, fxScene, camera, G, mats, SURF, quality, params, manual, THREE, mods: {} };
-  // The three lanes (boats, obstacles, coins) live in a frame that itself rolls through the city.
+  // The three lanes (boats, obstacles, coins) live in a frame that itself drifts down the canal.
   const boatFrame = ctx.boatFrame = new THREE.Group(); boatFrame.name = 'boatFrame'; boatFrame.matrixAutoUpdate = false; scene.add(boatFrame);
   const boatVel = ctx.boatVel = mats.boat.uniforms.uVel.value;      // world displacement of the frame during this tick
   ctx.moveBoatFrame = z => { boatVel.set(0, 0, z - boatFrame.position.z); boatFrame.position.z = z; boatFrame.updateMatrix(); boatFrame.matrixWorld.copy(boatFrame.matrix); };
@@ -75,28 +83,28 @@ async function boot() {
   const stage = async (name, fn, step) => { if (lost) throw GONE; const ms = cost(name), at = done; done += ms; if (!step) window.__progress?.(Math.min(1, done / total), name, ms); await breathe(ms); const t = performance.now(), part = (i, n) => window.__progress?.(Math.min(1, (at + ms * i / Math.max(n, 1)) / total), name, 120);      // step: the stage reports how far it is by itself
     try { const r = await fn(part); return r; } catch (e) { if (!lost) console.error(`[boot:${name}]`, e); } finally { tm[name] = Math.round(performance.now() - t); if (lost) throw GONE; } };
 
-  // UI first, so the loading screen is up while the city is built
+  // UI first, so the loading screen is up while the world is built
   homeIcon();
   const only = params.get('only')?.split(','); const mods = MODULES.filter(m => !only || only.includes(m.id) || m.always);
   const np = params.has('noprobe') ? 0 : PROBES.length; total = ['fonts', 'signs', 'surfaces', 'sky', 'textures', 'shaders', 'probe0', ...(params.has('warm') || !(manual || soft) ? ['upload', 'tour'] : []), 'warmup', ...mods.map(m => m.id), ...Array.from({ length: np }, (_, i) => 'probe' + (i + 1))].reduce((a, n) => a + cost(n), 0);
   for (const m of mods.filter(m => m.phase === 'ui')) await stage(m.id, async () => { ctx.mods[m.id] = await m.build(ctx); });
-  // the shaders that everybody needs go to the driver first: it compiles them on its own threads while the city is built here
-  const sky = ctx.sky = new Sky(renderer, quality.sky); sky.flops = quality.guess?.flops; scene.add(sky.dome); const surfaces = bakeSurfaces(renderer, quality.surf); warm.submit([sky.mat, ...surfaces.materials]); warm.submit([new THREE.Mesh(warm.geo, mats.surface), new THREE.Mesh(warm.geo, mats.surface2), sky.dome]);
+  // the shaders that everybody needs go to the driver first: it compiles them on its own threads while the world is built here
+  const sky = ctx.sky = new Sky(renderer, quality.sky); scene.add(sky.dome); const surfaces = bakeSurfaces(renderer, quality.surf); warm.submit([sky.mat, sky.mMix, ...surfaces.materials]); warm.submit([new THREE.Mesh(warm.geo, mats.surface), new THREE.Mesh(warm.geo, mats.surface2), sky.dome]);
   const beatNow = manual ? 0 : refreshPeriod(); await stage('fonts', async () => { await loadFonts(); ctx.period = await beatNow; });      // the page is idle here: the right moment to see how fast the display is
-  await stage('signs', () => { const t = buildSignAtlas(renderer, 4096); if (quality.sign < 4096) shrink(t, quality.sign); });      // the atlas is packed at full size, small cards get a reduced copy
+  await stage('signs', async part => { await paintSigns(part, 4096); const t = buildSignAtlas(renderer, 4096); if (quality.sign < 4096) shrink(t, quality.sign); }, true);      // the atlas is packed at full size, small cards get a reduced copy
   await stage('surfaces', () => surfaces.bake());
-  await stage('sky', () => sky.bake());
-  const shadows = ctx.shadows = new Shadows(renderer, quality.shadow); const pipeline = ctx.pipeline = new Pipeline(renderer, quality);
+  await stage('sky', part => sky.bakeAll(part, () => warm.fence()), true);      // the five lights of the day
+  const shadows = ctx.shadows = new Shadows(renderer, quality.shadow); const pipeline = ctx.pipeline = new Pipeline(renderer, quality); const daylight = ctx.daylight = new Daylight(ctx); daylight.update(20);
   const wm = mods.filter(m => m.phase !== 'ui'); const passes = o => Object.values(o).filter(m => m?.isMaterial); warm.submit(passes(pipeline));
   for (const m of wm) await stage(m.id, async () => { ctx.mods[m.id] = await m.build(ctx); warm.submit([...scene.children, ...fxScene.children]); });
   const probes = ctx.probes = new Probes(renderer, { size: quality.env, cube: quality.cube, samples: manual ? 24 : 40 }); warm.submit([probes.mat]); warm.submit(scene, shadows.mat, o => o.layers.isEnabled(1));
   await stage('textures', async part => { const T = warm.textures(ctx); for (let i = 0; i < T.length; i++) { renderer.initTexture(T[i]); await warm.fence(); part(i + 1, T.length); } }, true);
   await stage('shaders', part => warm.ready(part), true);
-  // bounce 0: sky-only probe everywhere, then capture the real scene per zone
-  await stage('probe0', async () => { const vis = world.root.visible; world.root.visible = false; probes.capture(0, scene, world, null); world.root.visible = vis; for (let i = 1; i < PROBES.length; i++) probes.filter(i); await warm.fence(); });      // every step waits for the card, otherwise the bar runs ahead and then stands still
+  // bounce 0: the open sky of its own light in every probe, then capture the real scene, zone by zone, each one in the light it will have (daylight.js)
+  await stage('probe0', () => { probes.seed(ctx); return warm.fence(); });      // every step waits for the card, otherwise the bar runs ahead and then stands still
   const want = params.get('probes')?.split(',').map(Number); ctx.hideForProbes?.(true);
-  for (let i = 0; i < np; i++) if (!want || want.includes(i)) await stage('probe' + (i + 1), () => { probes.capture(i, scene, world, shadows); return warm.fence(); });
-  ctx.hideForProbes?.(false); world.shift();
+  for (let i = 0; i < np; i++) if (!want || want.includes(i)) await stage('probe' + (i + 1), () => { probes.capture(i, ctx); return warm.fence(); });
+  ctx.hideForProbes?.(false); daylight.update(20); world.shift();
 
   const size = new THREE.Vector2(), resize = () => { const w = Math.max(innerWidth, 16), h = Math.max(innerHeight, 16), lite = pipeline.lite, [iw, ih, cw, ch] = renderSize(w, h, devicePixelRatio, quality, ctx.dynScale, lite); world.viewDist = quality.view * [1, .85, .68][lite];
     renderer.setPixelRatio(1); renderer.getSize(size); if (size.x !== cw || size.y !== ch) renderer.setSize(cw, ch, false); pipeline.setSize(iw, ih); camera.aspect = w / h; ctx.portrait = h > w; ctx.mods.game?.onResize?.(w, h); };
@@ -109,24 +117,26 @@ async function boot() {
     if (ctx.freeCam) ctx.freeCam(dt); else if (game) game.update(dt, time); else { camera.position.z -= 23 * dt; }
     // ring wrap: keep world z in [-LOOP, 0]
     if (camera.position.z < -LOOP) ctx.shiftWorld(LOOP);
+    daylight.update(-camera.position.z);               // sun, sky, lamps, air and exposure of this place
     world.update(dt, camera.position.z, time); for (const m of mods) ctx.mods[m.id]?.postUpdate?.(dt, time);
-    sky.update(dt, time, camera); renderer.info.reset(); pipeline.render(scene, fxScene, camera, shadows);
+    renderer.info.reset(); pipeline.render(scene, fxScene, camera, shadows);
   }
   ctx.shiftWorld = dz => { camera.position.z += dz; boatFrame.position.z += dz; boatFrame.updateMatrix(); boatFrame.updateMatrixWorld(true); pipeline.shift(dz); shadows.shift(dz); world.shift(); for (const m of mods) ctx.mods[m.id]?.shift?.(dz); };
 
   const RB = window.RB = { ctx, G, THREE, ZONES, ready: true, timing: tm, bootMs: 0,
-    // jump the whole game to city position S
+    // jump the whole game to the place S
     seek(S) { const dz = -mod(S, LOOP) - camera.position.z; if (game?.seek) game.seek(S); else camera.position.z += dz; pipeline.reset = true; world.shift(); for (const m of mods) if (m.id !== 'game') ctx.mods[m.id]?.seek?.(S); },
     // free camera: x,y offsets, S in ring metres, yaw/pitch in degrees; moves forward with `speed` m/s
     cam({ x = 0, y = BOAT.ROOF_Y + CAM.UP, S = 0, yaw = 0, pitch = CAM.PITCH, fov = CAM.FOV, speed = 0 } = {}) { let s = S; camera.fov = fov; camera.rotation.set(pitch * DEG, yaw * DEG, 0, 'YXZ'); camera.position.set(x, y, -s); pipeline.reset = true; world.shift(); ctx.freeCam = dt => { camera.position.z -= speed * dt; camera.position.x = x; }; },
     step(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) frame(dt); renderer.getContext().finish(); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, z: camera.position.z }; },
   };
-  // one real frame at every kind of place in the city (the station also from inside a light shaft): whatever a module only does when it comes into view is done now
+  // one real frame at every kind of place: town, change of the light, stalls, wide river and pagoda, gates, forest, mill, vault with its door, aqueduct, open gorge, sunset into dusk, ramparts, keep, neon, screens, the gate
+  // of the lap. Whatever a module only does when it comes into view is done now
   const start = () => { camera.fov = CAM.FOV; camera.position.set(0, BOAT.ROOF_Y + CAM.UP, 0); camera.rotation.set(CAM.PITCH * DEG, 0, 0, 'YXZ'); };
-  const tour = async part => { const P = [60, 300, 430, 620, 690, 740, 817.5, 870, 990, 1075, 1290, 1560, 1700, 1900, 1990]; for (let i = 0; i < P.length; i++) { RB.cam({ S: P[i] }); frame(1 / 60); await warm.fence(); part(i + 1, P.length); } ctx.freeCam = null; start(); pipeline.reset = true; world.shift(); for (const m of mods) if (m.id !== 'game') ctx.mods[m.id]?.seek?.(0); };
+  const tour = async part => { const P = [20, 150, 350, 450, 620, 700, 770, 815, 870, 950, 1005, 1075, 1290, 1495, 1580, 1700, 1800, 1880, 1990, 2020]; for (let i = 0; i < P.length; i++) { RB.cam({ S: P[i] }); frame(1 / 60); await warm.fence(); part(i + 1, P.length); } ctx.freeCam = null; start(); pipeline.reset = true; world.shift(); for (const m of mods) if (m.id !== 'game') ctx.mods[m.id]?.seek?.(0); };
   start();
   if (params.has('warm') || !(manual || soft)) { await stage('upload', part => warm.draw(ctx, part), true); await stage('tour', tour, true); }      // pointless in a software renderer
-  await stage('warmup', async () => { game?.warm?.(true); for (let i = 0; i < 2; i++) { frame(1 / 60); await warm.fence(); } game?.warm?.(false); frame(1 / 60); probes.prepare(ctx); if (manual) renderer.getContext().finish(); else await warm.fence(); window.__broken = warm.check(); if (!manual) window.__freed = warm.release(ctx); });
+  await stage('warmup', async () => { game?.warm?.(true); for (let i = 0; i < 2; i++) { frame(1 / 60); await warm.fence(); } game?.warm?.(false); frame(1 / 60); if (manual) renderer.getContext().finish(); else await warm.fence(); window.__broken = warm.check(); if (!manual) window.__freed = warm.release(ctx); });
   RB.bootMs = Math.round(performance.now() - T0); if (!only) try { localStorage.setItem('rb-boot', JSON.stringify(tm)); } catch {} ctx.mods.ui?.onReady?.(); game?.onReady?.();
   // for a switch in the menu: ctx.setQuality('low' | 'medium' | 'high' | 'ultra' | 'auto') keeps the choice and loads the page again (tiers are compiled into the shaders)
   ctx.setQuality = name => { choose(name); location.reload(); }; ctx.onTooHeavy = () => tooHeavy(quality);
@@ -140,7 +150,7 @@ async function boot() {
     if (lost) return; requestAnimationFrame(loop); let dt = (now - last) / 1000; last = now; if (document.hidden || dt <= 0) return; if (!sized) { sized = true; resize(); idle = Math.min(idle, 20); }
     // paused: the picture stands still, the anti-aliasing has settled after half a second, and from then on the card may rest
     if (game?.paused) { if (++idle > 40) return; } else { if (idle) auto.clear(); idle = 0; }
-    if (sky.job || probes.busy) auto.clear(); else if (!idle) auto.tick(dt); if (dt > .25) dt = 1 / 60;           // the change of the day is extra work for a few seconds, no reason to shrink the picture
+    if (!idle) auto.tick(dt); if (dt > .25) dt = 1 / 60;
     frame(Math.min(steady(dt), 1 / 12));
   };
   requestAnimationFrame(loop);

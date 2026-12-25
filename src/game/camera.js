@@ -4,12 +4,12 @@
 // Five framings, blended by critically damped springs so that nothing ever snaps:
 //   RUN   above and behind him: horizon at 30 % of the frame height, runner from 48 % to 90 %
 //   DUCK  while he slides (and until the camera itself is past the board): 1 m above the roof, looking level.
-//         He sits in the middle of the frame, his mirror image below him
-//   HERO  low and further back on long clear roofs at the show places (bridge, square)
-//   DEAD  after the last hit it falls back and sinks: he sits whole in the lower part of the picture, under the end panel
+//         He sits in the middle of the frame, the planks run away below him
+//   HERO  low and further back on long clear roofs at the show places (the leap into the gorge, the city of tomorrow)
+//   DEAD  after the last hit it falls back, sinks and turns away a little: he sits whole in the left half of the picture, beside the sheet with the result; upright below it
 //   air   the camera follows little more than half of a jump, so he climbs against the sky
 // Whatever the lens and the window, he never leaves the middle of the picture sideways (hold()).
-// Portrait windows see a narrow slice of the city and get their own numbers; everything between 4:3 and 3:4 is a mix of both.
+// Portrait windows see a narrow slice of the world and get their own numbers; everything between 4:3 and 3:4 is a mix of both.
 // ---------------------------------------------------------------------------
 import { CAM, BOAT } from '../config.js';
 import { clamp, damp, lerp, sat, smooth } from '../util.js';
@@ -19,6 +19,7 @@ const ROOF = BOAT.ROOF_Y;
 const RUN  = [[CAM.BACK, CAM.UP, CAM.PITCH, CAM.FOV], [4.55, 2.85, -10.4, 73]];
 const DUCK = [[3.95,     1.0,    -2.2,      CAM.FOV], [4.8, 1.0,  1.5,  73]];
 const HERO = [[4.55,     .96,    -2.4,      CAM.FOV], [5.0, 1.35, 2.6,  73]];
+const ASIDE = 9;      // degrees
 const DEAD = [[4.7,      1.95,   -7.0,      CAM.FOV], [5.3, 2.3, -7.0,  70]];
 // smooth-damp: critically damped spring, stable for every frame rate; s = [value, velocity]
 const spring = (s, goal, w, dt) => { const x = s[0] - goal, v = s[1], e = Math.exp(-w * dt), j = (v + w * x) * dt; s[0] = goal + (x + j) * e; s[1] = (v - w * j) * e; return s[0]; };
@@ -39,7 +40,7 @@ export class ChaseCam {
     spring(this.duck, run && (o.under || (P.slideT > 0 && !o.over)) ? 1 : 0, this.duck[0] < .5 && P.slideT > 0 ? 17 : 9, dt);
     const lowOk = run && o.low > 0 && !o.over && o.clear > 1.5 && h > -.5; spring(this.hero, lowOk ? o.low : 0, lowOk ? 2.6 : 5.5, dt); const d = sat(this.duck[0]), r = sat(this.hero[0]) * (1 - d); spring(this.end, run ? 0 : 1, 4.2, dt); const z = sat(this.end[0]);
     const mix = i => { const a = lerp(RUN[0][i], RUN[1][i], port), b = lerp(DUCK[0][i], DUCK[1][i], port), c = lerp(HERO[0][i], HERO[1][i], port), m = a + (b - a) * d + (c - a) * r; return m + (lerp(DEAD[0][i], DEAD[1][i], port) - m) * z; };
-    // follow: a good half of a jump; most of a fall onto the tracks. On the way down it hurries, or his feet would leave the picture on landing. When he goes up the front of a boat it is over the edge before he is
+    // follow: a good half of a jump; most of a fall into the water. On the way down it hurries, or his feet would leave the picture on landing. When he goes up the front of a boat it is over the edge before he is
     const goalY = h > 0 ? Math.max(0, h * lerp(.62, .45, d) + P.vy * (P.vy < 0 ? .05 : .03)) : h * .86; spring(this.sy, goalY, h > 0 || P.y > ROOF - .1 ? (P.vy > 0 ? 13 : 19) : P.vy > 2 ? 15 : 7, dt);
     spring(this.sx, P.x * lerp(.96, .9, port) + clamp(o.vx * .018, -.4, .4), lerp(11, 16, port), dt);
     // leaning into a lane change: look where he is going, roll with him
@@ -52,7 +53,7 @@ export class ChaseCam {
     const a = o.phase * Math.PI * 2, foot = P.grounded && P.slideT <= 0 && run ? sat(P.speed / 12) * calm : 0;
     q.x = this.sx[0] + sx * .16 + Math.sin(t * .83) * .03 * calm; q.y = ROOF + this.sy[0] + mix(1) + Math.max(-.22, this.dip) * calm + sy * .13 + Math.sin(t * 1.13 + 1) * .02 * calm - Math.cos(a * 2) * .017 * foot;
     q.dz = mix(0) - k * .12 + (P.bolt > 0 ? .25 * calm : 0); q.fov = mix(3) + this.fov + this.kick * 2.4 * calm;
-    q.pitch = mix(2) + this.pit[0] + this.dip * 7 * calm + sy * .7 + Math.sin(t * .67) * .10 * calm; q.yaw = this.yaw[0] + Math.sin(t * .51 + 2) * .12 * calm; q.roll = this.roll[0] + sx * .8 + Math.sin(t * .39) * .15 * calm + Math.sin(a) * .14 * foot;
+    q.pitch = mix(2) + this.pit[0] + this.dip * 7 * calm + sy * .7 + Math.sin(t * .67) * .10 * calm; q.yaw = this.yaw[0] - ASIDE * z * (1 - port) + Math.sin(t * .51 + 2) * .12 * calm; q.roll = this.roll[0] + sx * .8 + Math.sin(t * .39) * .15 * calm + Math.sin(a) * .14 * foot;
     // very wide windows: keep the horizontal angle below 112 degrees and step back by what the lens got longer
     if (o.aspect > 2) { const w = Math.tan(q.fov * Math.PI / 360), m = 1.4826 / o.aspect; if (w > m) { q.dz *= 1 + (w / m - 1) * .8; q.fov = Math.atan(m) * 360 / Math.PI; } }
     q.y = Math.max(q.y, P.y > ROOF - 1 ? ROOF + .72 : ROOF - 2.4); this.hold(P, q, o.aspect, lerp(.62, .56, port)); return q;
@@ -62,11 +63,13 @@ export class ChaseCam {
     const w = Math.tan(q.fov * Math.PI / 360) * aspect, yaw = q.yaw * Math.PI / 180, n = Math.tan(Math.atan2(P.x - q.x, q.dz) + yaw) / w, a = lim * .6, m = Math.abs(n); if (m <= a) return;
     q.x = P.x - q.dz * Math.tan(Math.atan(Math.sign(n) * (a + (lim - a) * Math.tanh((m - a) / (lim - a))) * w) - yaw);
   }
-  // title: low three-quarter view over his shoulder, he stands in the right third, the street runs away behind the letters; slowly drifting. `blend` 0..1 eases into the chase camera
-  title(P, aspect, time, calm) {
-    if (this.blend >= 1) return; const q = this.out, port = smooth(1.3, .72, aspect), b = smooth(0, 1, this.blend), a = time * .13 * (calm ? 0 : 1), T = TITLE[0].map((v, i) => lerp(v, TITLE[1][i], port));
-    q.x = lerp(P.x + T[0] + Math.sin(a) * .16, q.x, b); q.y = lerp(ROOF + T[1] + Math.sin(a * .7) * .08, q.y, b); q.dz = lerp(T[2] + Math.cos(a) * .2, q.dz, b); q.pitch = lerp(T[3], q.pitch, b); q.yaw = lerp(T[4] + Math.sin(a) * 1.2, q.yaw, b); q.roll = lerp(0, q.roll, b); q.fov = lerp(T[5], q.fov, b);
+  // title: he waits a little left of the middle, the canal and the town open up before him, the paper slip with the name hangs at the right; slowly drifting. `blend` 0..1 eases into the chase camera
+  // The first seconds after loading are one slow crane shot: from above the roofs down to his shoulders. since = seconds on the title
+  title(P, aspect, time, calm, since = 99) {
+    if (this.blend >= 1) return; const up = calm ? 0 : 1 - smooth(.4, CRANE, since), q = this.out, port = smooth(1.3, .72, aspect), b = smooth(0, 1, this.blend), a = time * .13 * (calm ? 0 : 1), T = TITLE[0].map((v, i) => lerp(v, TITLE[1][i], port));
+    q.x = lerp(P.x + T[0] + Math.sin(a) * .16, q.x, b); q.y = lerp(ROOF + T[1] + 6 * up + Math.sin(a * .7) * .08, q.y, b); q.dz = lerp(T[2] + 7 * up + Math.cos(a) * .2, q.dz, b); q.pitch = lerp(T[3] - 8 * up, q.pitch, b); q.yaw = lerp(T[4] + Math.sin(a) * 1.2, q.yaw, b); q.roll = lerp(0, q.roll, b); q.fov = lerp(T[5], q.fov, b);
   }
 }
+const CRANE = 9;      // seconds
 //               x     y     dz    pitch yaw  fov
-const TITLE = [[-1.05, .92, 3.05, 2.6, -1.8, 46], [-.35, 1.1, 5.0, -11.5, -1.5, 56]];
+const TITLE = [[.40, 1.9, 5.0, -3.4, -3.2, 45], [.25, 2.2, 6.4, -9.5, -4.5, 58]];

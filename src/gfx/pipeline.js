@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // Frame pipeline
-//   shadows -> planar mirror of the roof plane (low res) -> opaque MRT (HDR colour + ambient share | normal/rough/refl | motion) + depth
+//   shadows -> planar mirror of the canal (low res) -> opaque MRT (HDR colour + ambient share | normal/rough/refl | motion) + depth
 //   -> AO, reflections, sun shafts (half / quarter res) -> combine (+ air) -> transparent FX -> TAA -> motion blur -> bloom, metering -> grade
 //
 // Gameplay-driven parameters, ctx.pipeline.pp:
@@ -14,9 +14,9 @@ import { fsMaterial, fsPass } from './fs.js';
 import * as SH from './pipeline_glsl.js';
 import { GLSL_COMMON } from './glsl.js';
 import { sunDisk } from './probes.js';
-import { LOOP, BOAT, INDOOR } from '../config.js';
+import { LOOP, INDOOR } from '../config.js';
 
-const HALF = THREE.HalfFloatType, TILE = 32;
+const HALF = THREE.HalfFloatType, TILE = 32, MIR_FAR = 320, MIR_LOD = 14;      // MIR_*: see _mirror
 const rt = (w, h, o = {}) => new THREE.WebGLRenderTarget(w, h, { type: HALF, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, ...o });
 const NEAR = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }, RG = { ...NEAR, format: THREE.RGFormat };
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
@@ -28,14 +28,18 @@ export class Pipeline {
     this.renderer = renderer; this.q = quality; this.w = this.h = 0; this.frame = 0; this.reset = true; this.lite = 0;   // lite: set by AutoScale (quality.js) on machines where a lower resolution is not enough. 1 = no planar mirror (probes + SSR stay), far shadows less often, shorter view (main.js), smaller canvas. 2 = more of that, and no shafts, motion blur, ambient occlusion, screen-space reflections
     this.pp = { exposure: 1, blur: 1, flash: 0, tint: new THREE.Color(1, 1, 1), sat: 1, dead: 0, focus: 0 };
     // look: shared knobs, live-tweakable from the console (RB.ctx.pipeline.look)
-    this.look = { fog: .0016, river: .40, fogSun: 1.25, phase: .03, fogH: 1 / 70, dust: .0060, shaft: .00016, shutter: 1 / 84, bloom: .045, sharp: .6, veil: 1, local: .34, wb: .5, exposure: 1, key: .22, aeMin: .62, aeMax: 2.5, aeK: .65 };
+    // The values here are the defaults; every light of the day brings its own (PRESETS[..].look in sky.js) and gfx/daylight.js glides between them, so a change from the console lasts until the light changes
+    //   air: fog density, fogH 1/scale height, fogSun thicker towards the sun, phase glow around the sun, mist + mistH a second, low layer over the water, dust density inside the closed buildings, shaft + shaftIn sun shafts outside / inside
+    //   grade: s*/h* colour of shade and highlights, satur, toe depth of the blacks, wb share of automatic white balance, local local exposure, key/aeMin/aeMax/aeK automatic exposure
+    this.look = { fog: .0015, fogSun: 1.2, phase: .03, fogH: 1 / 70, mist: 0, mistH: 1 / 5, dust: .0050, shaft: .00016, shaftIn: 11, shutter: 1 / 84, bloom: .045, sharp: .6, veil: 1, local: .34, wb: .35, exposure: 1, key: .22, aeMin: .62, aeMax: 2.5, aeK: .65, sR: .88, sG: .96, sB: 1.14, hR: 1.02, hG: .995, hB: 1, satur: 1.12, toe: .0045 };
+    this.disc = new THREE.Vector3(0, 1, 0); this.freshSky = true;      // where sun or moon stand in the picture, and: the sky has changed since the last frame (both set by daylight.js)
     const q = quality, u = this.u = {
       uCam: T(new THREE.Vector3()), uInvVP: T(new THREE.Matrix4()), uVPj: T(new THREE.Matrix4()), uVPn: G.uVP, uPrevVP: G.uPrevVP, uV3: T(new THREE.Matrix3()), uPj: T(new THREE.Vector4()), uZp: T(new THREE.Vector2()), uProjPx: T(1),
       uRes: G.uRes, uFrame: G.uFrame, uTime: G.uTime, uDt: G.uDt, uReset: T(1), uSunDir: G.uSunDir, uSunColor: G.uSunColor, uShadowMap: G.uShadowMap, uShadowM: G.uShadowM, uShadowTexel: G.uShadowTexel, uShadowOn: G.uShadowOn,
-      uEnvTex: G.uEnvTex, uEnvInt: G.uEnvInt, uZoneLUT: G.uZoneLUT, uLoop: G.uLoop, uSkyTex: G.uSkyTex, tFogSky: T(), uTun: T(new THREE.Vector4(0, 0, INDOOR.HALF_W, INDOOR.HEIGHT)), uFog: T(new THREE.Vector4()), uPhase: T(.1), uShaft: T(1),
+      uEnvTex: G.uEnvTex, uEnvInt: G.uEnvInt, uZoneLUT: G.uZoneLUT, uLoop: G.uLoop, uSkyTex: G.uSkyTex, tFogSky: T(), uTun: T(new THREE.Vector4(0, 0, INDOOR.HALF_W, INDOOR.HEIGHT)), uFog: T(new THREE.Vector4()), uMist: T(new THREE.Vector3()), uPhase: T(.1), uShaft: T(1),
       tC: T(), tN: T(), tD: T(), tV: T(), tAO: T(), tRf: T(), tVol: T(), tMir: T(), tMirV: T(), tMirD: T(), uMir: T(new THREE.Vector4()), uMirVP: T(new THREE.Matrix4()), uMirIVP: T(new THREE.Matrix4()),
     };
-    this.airUniforms = { uCam: u.uCam, uSunDir: G.uSunDir, uSunColor: G.uSunColor, tFogSky: u.tFogSky, uTun: u.uTun, uFog: u.uFog, uPhase: u.uPhase, uEnvTex: G.uEnvTex, uEnvInt: G.uEnvInt, uZoneLUT: G.uZoneLUT, uLoop: G.uLoop };
+    this.airUniforms = { uCam: u.uCam, uSunDir: G.uSunDir, uSunColor: G.uSunColor, tFogSky: u.tFogSky, uTun: u.uTun, uFog: u.uFog, uMist: u.uMist, uPhase: u.uPhase, uEnvTex: G.uEnvTex, uEnvInt: G.uEnvInt, uZoneLUT: G.uZoneLUT, uLoop: G.uLoop };
     const M = (frag, own = {}, defines = {}, extra = {}) => fsMaterial(frag, { ...u, ...own }, { defines, ...extra }); const D = {};
     if (q.ao) D.USE_AO = 1; if (q.ssr || q.mirror) D.USE_RF = 1; if (q.vol) D.USE_VOL = 1;
     this.mFog = M(SH.FOGSKY); this.mCombine = M(SH.COMBINE, {}, D); this.mTAA = M(SH.TAA, { tC: T(), tH: T(), tH2: T(), tVel: T(), uAge: T(1), uJit: T(new THREE.Vector2()) }); this.mCopy = M(SH.COPY, { tC: T(), tH2: T() });
@@ -44,14 +48,12 @@ export class Pipeline {
     if (q.vol) { this.mVol = M(SH.VOL, {}, { VOL_STEPS: q.vol | 0 }); this.mVolB = M(SH.VOLBLUR, { tA: T() }); }
     if (q.blur) { const k = T(new THREE.Vector2()), mx = T(TILE), tl = q.name !== 'low' ? { TILES: 1 } : {}; this.uK = k; this.mTile = M(SH.MBTILE, { tVel: T(), uK: k, uMax: mx }, { TILE }); this.mNb = M(SH.MBNEIGH, { tA: T() }); this.mMB = M(SH.MB, { tC: T(), tVel: T(), tN: T(), uK: k, uMax: mx }, { MB_TAPS: q.blur | 0, TILE, ...tl }); this.tiles = !!tl.TILES; }
     this.mDown = M(SH.DOWN, { tC: T(), uFirst: T(0) }); this.mUp = M(SH.UP, { tC: T(), uA: T(.6) }, {}, { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation });
-    this.mMeter = M(SH.METER, { tC: T(), tP: T(), uAE: T(new THREE.Vector4()) });
-    this.mFinal = M(SH.FINAL, { tC: T(), tB: T(), tE: T(), uOut: T(new THREE.Vector2(1, 1)), uSunS: T(new THREE.Vector4()), uTint: T(this.pp.tint), uExp: T(1), uFlash: T(0), uSat: T(1), uDead: T(0), uSharp: T(.5), uStreak: T(0), uBloom: T(.05), uVeil: T(1), uUp: T(0), uLocal: T(.2), uWB: T(.3) });
+    this.mMeter = M(SH.METER, { tC: T(), tP: T(), uAE: T(new THREE.Vector4()), uDiscDir: T(this.disc) });
+    this.mFinal = M(SH.FINAL, { tC: T(), tB: T(), tE: T(), uOut: T(new THREE.Vector2(1, 1)), uSunS: T(new THREE.Vector4()), uTint: T(this.pp.tint), uExp: T(1), uFlash: T(0), uSat: T(1), uDead: T(0), uSharp: T(.5), uStreak: T(0), uBloom: T(.05), uVeil: T(1), uUp: T(0), uLocal: T(.2), uWB: T(.3), uShT: T(new THREE.Vector3()), uHiT: T(new THREE.Vector3()), uToe: T(.0045) });
     this.fogSky = rt(64, 32); this.fogSky.texture.wrapS = THREE.RepeatWrapping; u.tFogSky.value = this.fogSky.texture;
     this.e0 = rt(1, 1, NEAR); this.e1 = rt(1, 1, NEAR);
-    if (q.mirror) { const c = this.mirCam = new THREE.PerspectiveCamera(); c.matrixAutoUpdate = c.matrixWorldAutoUpdate = false; this.hidden = []; }
+    if (q.mirror) { const c = this.mirCam = new THREE.PerspectiveCamera(); c.matrixAutoUpdate = c.matrixWorldAutoUpdate = false; this.hidden = []; this.shown = []; this.swapped = []; }
   }
-  // time of day: a sky preset may bring its own exposure / air targets (see PRESETS[..].look in sky.js); everything it does not name returns to the default
-  setDay(preset) { this.look0 ||= { ...this.look }; Object.assign(this.look, this.look0, preset.look); }
   // Allocates every size-dependent target. History survives a resolution change (dynamic resolution must not flicker).
   setSize(w, h) {
     w = Math.max(16, Math.round(w)); h = Math.max(16, Math.round(h)); if (w === this.w && h === this.h) return; this.w = w; this.h = h; G.uRes.value.set(w, h);
@@ -75,29 +77,42 @@ export class Pipeline {
     if (had) { this.mCopy.uniforms.tC.value = old.texture; this.mCopy.uniforms.tH2.value = old.textures[1]; fsPass(r, this.mCopy, this.h0); } else this.reset = true; old?.dispose(); this.resetRf = true; r.setRenderTarget(null);
   }
 
-  // --- planar mirror ---------------------------------------------------------------------------------------------------
-  // meshes of `o` that never rise above the mirror plane (cached per object)
+  // --- planar mirror of the canal (y = 0) -------------------------------------------------------------------------------
+  // What stands above the water is drawn a second time, seen from below the surface, at reduced size. Only the water reads it (gfx/water_glsl.js); wet floors, lacquer and roofs have the
+  // screen-space reflections of REFLECT. The price is kept down here:
+  //   never      mesh or group with userData.noMirror, everything whose top is lower than .45 m (paving seen from below, the water itself), chunks that start further than MIR_FAR away
+  //              (unless userData.mirrorFar is set on the chunk object: landmarks on the axis)
+  //   lod        from MIR_LOD on a chunk shows its lod version in the water, whatever the camera sees
+  //   swap       a chunk object may bring userData.mirror = on => {}: called with true before and false after the mirror pass, to show something cheaper there (flat instead of modelled roof tiles)
+  //   small      single meshes that would cover less than about 3 pixels of the mirror picture
+  // meshes of `o` that never rise above the water: [never drawn, others with their radius] (cached per object, built when it is first seen)
   _low(o) {
-    let l = o.userData.mirLow; if (l) return l; l = o.userData.mirLow = [];
-    o.traverse(m => { if (!m.isMesh || m.isSkinnedMesh || m.name === 'sky') return; const im = m.isInstancedMesh, bb = im ? m.boundingBox : (m.geometry.boundingBox || (m.geometry.computeBoundingBox(), m.geometry.boundingBox)); if (!bb || (im && o.name !== 'x' && o.parent?.name === 'boatFrame')) return; if (_b.copy(bb).applyMatrix4(m.matrixWorld).max.y < BOAT.ROOF_Y + .45) l.push(m); });
-    return l;
+    let l = o.userData.mirSet; if (l) return l; l = o.userData.mirSet = { hide: [], near: [] };
+    const walk = m => { if (m.name === 'sky') return; if (m.userData.noMirror) { l.hide.push(m); return; } if (m.isMesh && !m.isSkinnedMesh) { const im = m.isInstancedMesh, bb = im ? m.boundingBox : (m.geometry.boundingBox || (m.geometry.computeBoundingBox(), m.geometry.boundingBox));
+        if (bb && !bb.isEmpty()) { _b.copy(bb).applyMatrix4(m.matrixWorld); if (_b.max.y < .45) { l.hide.push(m); if (!m.children.length) return; } else { _b.getSize(_v); l.near.push({ m, r: _v.length() * .5, z: (_b.max.z + _b.min.z) * .5 - o.matrixWorld.elements[14] }); } } } for (const c of m.children) walk(c); };
+    walk(o); return l;
   }
   _mirror(scene, camera) {
-    const u = this.u, y = BOAT.ROOF_Y, on = camera.position.y > y + .6; u.uMir.value.set(on ? 1 : 0, y, 0, 0); if (!on) return;
+    const u = this.u, y = 0, on = camera.position.y > y + .3; u.uMir.value.set(on ? 1 : 0, y, 0, 0); if (!on) return;
     // mirrored camera (a proper rotation: x is negated, so triangle winding stays intact; look-ups are projective in world space)
     const c = this.mirCam, e = camera.matrixWorld.elements, P = c.projectionMatrix.copy(camera.projectionMatrix), p = P.elements;
     c.matrixWorld.set(-e[0], e[4], e[8], e[12], e[1], -e[5], -e[9], 2 * y - e[13], -e[2], e[6], e[10], e[14], 0, 0, 0, 1); c.position.set(e[12], 2 * y - e[13], e[14]); c.matrix.copy(c.matrixWorld); c.matrixWorldInverse.copy(c.matrixWorld).invert();
     P.elements[8] = P.elements[9] = 0;
     // oblique near plane = mirror plane
-    const n = _q.set(0, 1, 0, -(y + .012)); n.applyMatrix4(_m.copy(c.matrixWorldInverse).invert().transpose());
+    const n = _q.set(0, 1, 0, -(y + .01)); n.applyMatrix4(_m.copy(c.matrixWorldInverse).invert().transpose());
     _c.set((Math.sign(n.x) + p[8]) / p[0], (Math.sign(n.y) + p[9]) / p[5], -1, (1 + p[10]) / p[14]); n.multiplyScalar(2 / n.dot(_c)); p[2] = n.x; p[6] = n.y; p[10] = n.z + 1; p[14] = n.w; c.projectionMatrixInverse.copy(P).invert();
-    u.uMirVP.value.multiplyMatrices(P, c.matrixWorldInverse); u.uMirIVP.value.copy(u.uMirVP.value).invert(); u.uMir.value.z = this.mir.height * p[5] * .5;
-    const H = this.hidden, camZ = camera.position.z; H.length = 0; const hide = o => { if (o.visible) { o.visible = false; H.push(o); } };
-    const world = this.world ||= scene.getObjectByName('world'), tf = this.tf ||= scene.getObjectByName('boatFrame');
-    if (world) for (const ch of world.children) if (ch.visible) { if (ch.position.z < camZ - 330 || ch.name === 'track') hide(ch); else for (const m of this._low(ch)) hide(m); }
-    if (tf) for (const ch of tf.children) if (ch.visible) for (const m of this._low(ch)) hide(m);
-    const r = this.renderer, d = sunDisk(scene, 0); r.setRenderTarget(this.mir); r.clear(true, true, false); r.render(scene, c); sunDisk(scene, d);
-    for (const o of H) o.visible = true;
+    u.uMirVP.value.multiplyMatrices(P, c.matrixWorldInverse); u.uMirIVP.value.copy(u.uMirVP.value).invert(); const px = u.uMir.value.z = this.mir.height * p[5] * .5;
+    const H = this.hidden, S = this.shown, camZ = camera.position.z, hide = o => { if (o.visible) { o.visible = false; H.push(o); } }, W = this.swapped; H.length = S.length = W.length = 0;
+    const thin = o => { const L = this._low(o), z0 = o.matrixWorld.elements[14]; for (const m of L.hide) hide(m); for (const q of L.near) { const d = camZ - z0 - q.z; if (d - q.r > 12 && q.r * px < 1.6 * d) hide(q.m); } };
+    const world = this.world ||= scene.getObjectByName('world'), tf = this.tf ||= scene.getObjectByName('boatFrame'), list = world?.userData.chunks, far = MIR_FAR * (this.q.view / 660);
+    if (list) for (const k of list) { if (!k.on || k.name === 'canal') { if (k.object.visible) hide(k.object); continue; } const o = k.object, d = camZ - k.z; if (d > far && !o.userData.mirrorFar) { hide(o); if (k.lod) hide(k.lod); continue; }
+        if (k.lod && d > MIR_LOD && o.visible) { hide(o); k.lod.visible = true; S.push(k.lod); thin(k.lod); } else { const v = o.visible ? o : k.lod || o; if (v.userData.mirror) { v.userData.mirror(true); W.push(v); } thin(v); } }
+    else if (world) for (const ch of world.children) if (ch.visible) { if (ch.position.z < camZ - far || ch.name === 'canal') hide(ch); else thin(ch); }
+    if (tf) for (const ch of tf.children) if (ch.visible) thin(ch);
+    const r = this.renderer, d = sunDisk(scene, 0), i0 = r.info.render.triangles, i1 = r.info.render.calls; r.setRenderTarget(this.mir); r.clear(true, true, false); r.render(scene, c);
+    if (this.mirFx?.children.length) r.render(this.mirFx, c);      // glowing things of the fx scene that must show in the water (fireworks): their shaders write zero into the second and third target
+    this.mirCost = [r.info.render.triangles - i0, r.info.render.calls - i1]; sunDisk(scene, d); for (const o of H) o.visible = true; for (const o of S) o.visible = false; for (const o of W) o.userData.mirror(false);
+    const t = this.mir.textures; u.tMir.value = t[0]; u.tMirV.value = t[2]; u.tMirD.value = this.mir.depthTexture;
   }
 
   // scene: opaque; fxScene: transparent/additive (no MRT outputs, plain HDR colour)
@@ -107,10 +122,10 @@ export class Pipeline {
     G.uVP.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); if (V) G.uPrevVP.value.copy(G.uVP.value);
     const [jx, jy] = JIT[f % 16], P = camera.projectionMatrix.elements; P[8] += jx * 2 / w; P[9] += jy * 2 / h; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     u.uVPj.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); u.uInvVP.value.copy(u.uVPj.value).invert(); u.uV3.value.setFromMatrix4(camera.matrixWorldInverse); u.uPj.value.set(1 / P[0], 1 / P[5], P[8], P[9]); u.uZp.value.set(P[10], P[14]); u.uProjPx.value = P[5] * h * .5;
-    u.uReset.value = V ? 1 : (K.dbgT || 0) * .1; { const S = ((-camera.position.z % LOOP) + LOOP) % LOOP, ss = THREE.MathUtils.smoothstep, r = ss(S, 980, 1060) * (1 - ss(S, 1410, 1530)); this.fogK = 1 - (1 - K.river) * r; }      // the air over the river is clearer than in the streets: the haze starts at the far bank and leaves the water, the quay and the boats alone
-    u.uFog.value.set(K.fog * this.fogK, K.fogH, K.dust, K.fogSun); u.uPhase.value = K.phase; u.uShaft.value = K.shaft;
-    { const cz = camera.position.z, k = Math.ceil((-cz - INDOOR.S1 - 40) / LOOP) * LOOP; u.uTun.value.x = -(INDOOR.S0 + 1 + k); u.uTun.value.y = -(INDOOR.S1 - 1 + k); }   // nearest tunnel copy that is not behind us
-    if (V || (f % 60 === 0) || this.fogTex !== G.uSkyTex.value) { this.fogTex = G.uSkyTex.value; fsPass(r, this.mFog, this.fogSky); }
+    u.uReset.value = V ? 1 : (K.dbgT || 0) * .1;
+    u.uFog.value.set(K.fog, K.fogH, K.dust, K.fogSun); u.uMist.value.set(K.mist, K.mistH, K.shaftIn); u.uPhase.value = K.phase; u.uShaft.value = K.shaft;
+    { const cz = camera.position.z, k = Math.ceil((-cz - INDOOR.S1 - 40) / LOOP) * LOOP; u.uTun.value.x = -(INDOOR.S0 + 1 + k); u.uTun.value.y = -(INDOOR.S1 - 1 + k); }   // the copy of the closed buildings (mill and vault) that is not behind us
+    if (V || this.freshSky) { this.freshSky = false; fsPass(r, this.mFog, this.fogSky); }
 
     scene.updateMatrixWorld(); const au = scene.matrixWorldAutoUpdate; scene.matrixWorldAutoUpdate = false; r.autoClear = false;
     if (shadows) { shadows.lite = this.lite; shadows.render(scene, camera, V || shadows.dirty); }
@@ -142,10 +157,10 @@ export class Pipeline {
     const up = this.mUp.uniforms; for (let i = n - 2; i >= 0; i--) { up.tC.value = B[i + 1].texture; up.uA.value = .62; fsPass(r, this.mUp, B[i]); }
 
     const o = this.mFinal.uniforms; o.tC.value = src; o.tB.value = B[0].texture; o.tE.value = this.e0.texture; r.getDrawingBufferSize(_s2); o.uOut.value.copy(_s2); o.uUp.value = w < _s2.x * .97 ? 1 : 0;
-    _q.set(_v.copy(G.uSunDir.value).multiplyScalar(1e3).add(u.uCam.value).x, _v.y, _v.z, 1).applyMatrix4(G.uVP.value); const s = o.uSunS.value; if (_q.w > 0) s.set(_q.x / _q.w * .5 + .5, _q.y / _q.w * .5 + .5, THREE.MathUtils.smoothstep(_q.w, 100, 500), 0); else s.set(.5, 2, 0, 0);
-    o.uExp.value = pp.exposure * K.exposure; o.uFlash.value = pp.flash; o.uSat.value = pp.sat; o.uDead.value = pp.dead; o.uTint.value = pp.tint; o.uSharp.value = K.sharp; o.uStreak.value = this.mb && src === this.mb.texture ? 1 : 0; o.uBloom.value = q.bloom ? K.bloom : 0; o.uVeil.value = K.veil; o.uLocal.value = K.local; o.uWB.value = K.wb; fsPass(r, this.mFinal, null);
+    _q.set(_v.copy(this.disc).multiplyScalar(1e3).add(u.uCam.value).x, _v.y, _v.z, 1).applyMatrix4(G.uVP.value); const s = o.uSunS.value; if (_q.w > 0) s.set(_q.x / _q.w * .5 + .5, _q.y / _q.w * .5 + .5, THREE.MathUtils.smoothstep(_q.w, 100, 500), 0); else s.set(.5, 2, 0, 0);
+    o.uExp.value = pp.exposure * K.exposure; o.uFlash.value = pp.flash; o.uSat.value = pp.sat * K.satur; o.uShT.value.set(K.sR, K.sG, K.sB); o.uHiT.value.set(K.hR, K.hG, K.hB); o.uToe.value = K.toe; o.uDead.value = pp.dead; o.uTint.value = pp.tint; o.uSharp.value = K.sharp; o.uStreak.value = this.mb && src === this.mb.texture ? 1 : 0; o.uBloom.value = q.bloom ? K.bloom : 0; o.uVeil.value = K.veil; o.uLocal.value = K.local; o.uWB.value = K.wb; fsPass(r, this.mFinal, null);
     if (this.dbg) this._debug();
-    G.uPrevVP.value.copy(G.uVP.value); this.reset = false; if (shadows) shadows.dirty = false; this.after?.();
+    G.uPrevVP.value.copy(G.uVP.value); this.reset = false; if (shadows) shadows.dirty = false;
   }
   // dev: RB.ctx.pipeline.dbg = 'ao' | 'rf' | 'rfraw' | 'mir' | 'vol' | 'vel' | 'nrm' | 'rough' | 'refl' | 'amb' | 'bloom' | 'fogsky' | 'raw' shows a buffer
   _debug() {

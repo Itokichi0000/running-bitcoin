@@ -1,9 +1,10 @@
 // Gameplay numbers (metres, seconds) shared by the level generator, the player and the headless test-bot.
 export const T = {
   RUN0: 15, RUN1: 28, RUN_RAMP: 4600,          // running speed relative to the boats: start, limit, distance constant
-  ROLL0: 8, ROLL1: 12,                          // speed of the boats through the city
+  ROLL0: 8, ROLL1: 12, MOOR: 0.8,               // speed of the boats down the canal; MOOR: on the title they lie nearly still at the quay
+  LAUNCH: 1.8,                                  // seconds in which they gather way after the start
   GRAV: 29.5, JUMP_V: 10.8,                     // ~0.73 s airtime, 2 m apex
-  VAULT_V: 16.6,                                // jump from the track bed: reaches a roof
+  VAULT_V: 16.6,                                // jump from the water: reaches a roof
   FASTFALL: 26, SLIDE_T: 0.66, LANE_T: 0.2, COYOTE: 0.11, BUFFER: 0.16,
   INVULN: 1.5, LOSS0: 5, LOSS_M: 0.028, LOSS_FRONT: 1.6,        // price of a hit in coins: grows with the distance; running into the front of a boat costs more
   ROOF: 3.8, BED: -0.16, SNAP: 1.05, TRIP: 0.28,  // how far below a roof edge the runner still scrambles up: SNAP after a jump or a lane change, TRIP when he just ran off the edge (a gap never carries him over by itself)

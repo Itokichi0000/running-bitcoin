@@ -1,4 +1,5 @@
 // GLSL building blocks shared by materials and post passes.
+import { INDOOR } from '../config.js';
 export const GLSL_COMMON = /* glsl */`
 #define PI 3.14159265359
 #define saturate(x) clamp(x, 0.0, 1.0)
@@ -36,13 +37,13 @@ vec3 envLayer(vec3 d, float layer){
   vec2 uv = octEnc(d)*.5+.5; uv = (uv*(sz-2.)+1.)/sz;
   return textureLod(uEnvTex, vec3(uv, layer), 0.).rgb;
 }
-struct ZoneInfo { float a, b, t; float indoorW, indoorH, ambient, fog; float occH; };   // occH: typical height of the buildings at |x| = 15
+struct ZoneInfo { float a, b, t; float indoorW, indoorH, occH; vec3 ta, tb; };   // a, b: probes, t: mix   occH: typical height of the houses at |x| = 15 (indoors: of the ceiling)   ta, tb: light of the moment / light in which the probe was captured (a zone of the day seen from the dawn must not glow)
 ZoneInfo zoneAt(float worldZ){
   float S = mod(-worldZ, uLoop);
   int i = int(S/uLoop*float(textureSize(uZoneLUT,0).x));
   vec4 p = texelFetch(uZoneLUT, ivec2(i,0), 0), q = texelFetch(uZoneLUT, ivec2(i,1), 0);
   ZoneInfo z; z.a = p.x; z.b = p.y; z.t = smoothstep(p.z, p.w, S);
-  z.indoorW = q.x; z.indoorH = q.y; z.ambient = q.z; z.fog = q.w; z.occH = texelFetch(uZoneLUT, ivec2(i,2), 0).x; return z;
+  z.indoorW = q.x; z.indoorH = q.y; z.occH = q.z; z.ta = texelFetch(uZoneLUT, ivec2(i,2), 0).rgb; z.tb = texelFetch(uZoneLUT, ivec2(i,3), 0).rgb; return z;
 }
 vec3 envSpec1(vec3 d, float rough, float probe){
   float l = 5.*pow(saturate(rough), .6667); float l0 = floor(l);
@@ -50,18 +51,18 @@ vec3 envSpec1(vec3 d, float rough, float probe){
   return l0 >= 5. ? a : mix(a, envLayer(d, probe*ENV_STRIDE+l0+1.), l-l0);
 }
 vec3 envSpec(vec3 d, float rough, ZoneInfo z){
-  vec3 c = envSpec1(d, rough, z.a);
-  if (z.t > .001 && z.b != z.a) c = mix(c, envSpec1(d, rough, z.b), z.t);
-  return c*uEnvInt*z.ambient;
+  vec3 c = envSpec1(d, rough, z.a)*z.ta;
+  if (z.t > .001 && z.b != z.a) c = mix(c, envSpec1(d, rough, z.b)*z.tb, z.t);
+  return c*uEnvInt;
 }
 vec3 envDiff(vec3 n, ZoneInfo z){
-  vec3 c = envLayer(n, z.a*ENV_STRIDE+6.);
-  if (z.t > .001 && z.b != z.a) c = mix(c, envLayer(n, z.b*ENV_STRIDE+6.), z.t);
-  return c*uEnvInt*z.ambient*(z.indoorW > 0. ? vec3(1.) : vec3(.96,1.10,1.30));            // = irradiance / PI. Outdoors the share of open sky is lifted: 128 px probes at deck height see too much brick and too little blue
+  vec3 c = envLayer(n, z.a*ENV_STRIDE+6.)*z.ta;
+  if (z.t > .001 && z.b != z.a) c = mix(c, envLayer(n, z.b*ENV_STRIDE+6.)*z.tb, z.t);
+  return c*uEnvInt*(z.indoorW > 0. ? vec3(1.) : vec3(.97,1.04,1.13));            // = irradiance / PI. Outdoors the share of open sky is lifted: a small probe between houses sees too little blue
 }
-// Parallax-corrected lookup: treats a zone as a street canyon (or a vault) that is invariant along the track, probe at (0, 7.5)
+// Parallax-corrected lookup: treats a zone as a street of water between houses (or a hall) that is invariant along the canal, probe at (0, 7.5)
 vec3 envParallax(vec3 wp, vec3 R, ZoneInfo z){
-  float ind = step(.5, z.indoorW), W = ind > .5 ? 16. : 16.5, H = ind > .5 ? 14. : z.occH;
+  float ind = step(.5, z.indoorW), W = ind > .5 ? 15. : 16.5, H = z.occH;
   if (H < 1.) return R;
   float t = max((sign(R.x)*W-wp.x)/(abs(R.x) < 1e-3 ? 1e-3*(R.x<0.?-1.:1.) : R.x), .5);
   if (ind > .5 && R.y > 1e-3) t = min(t, max((H-wp.y)/R.y, .5));
@@ -70,7 +71,7 @@ vec3 envParallax(vec3 wp, vec3 R, ZoneInfo z){
   return normalize(mix(R, normalize(h), k*step(abs(wp.x), W)));
 }
 // Boat roofs. A probe belongs to a whole zone, so what it shows sharply stands still on the screen while the roof rushes past: a white scribble that follows the runner. Up here the
-// probe only gives the soft glow, at the same roughness in the material and in the combine pass (which takes it out again), and the planar mirror draws the picture that moves.
+// probe only gives the soft glow, at the same roughness in the material and in the combine pass (which takes it out again), and what moves on it are the lamps, the sun and the screen-space reflections.
 float roofPlane(vec3 wp, vec3 N){ return smoothstep(.72,.9,N.y)*(1.-smoothstep(.12,.4,abs(wp.y-3.8))); }
 float probeRough(vec3 wp, vec3 N, float r){ return max(r, .32*roofPlane(wp, N)); }
 vec2 dfgApprox(float NoV, float rough){
@@ -106,9 +107,9 @@ float sunShadow(vec3 wp, vec3 Ng, vec2 fragCoord){
   float fade = 1.; if (c == 3) { vec2 a = abs(q.xy-.5); fade = saturate((.488-max(a.x,a.y))*9.); }       // the outermost map ends in a gradient: a dithered end would leave stipple on far facades
   float texel = uShadowTexel[c], half_ = float(textureSize(uShadowMap,0).x>>1);
   float rw = max(c==0 ? .03 : c==1 ? .055 : c==2 ? .11 : .25, texel*1.15);       // penumbra radius in metres
-  // Street level: most edges there come from cornices and roof tanks 30 to 150 m away, and the disk of the sun blurs those over a metre and more. Is something at least 30 m nearer to the sun
-  // cutting through a wide kernel? Then use that kernel. Shadows of cars and people stay as they are
-  if (c > 0 && wp.y < -3.) { vec3 g = (uShadowM[c]*vec4(wp+Ng*.8, 1.)).xyz; g.z -= .0273; float R = .8/texel/half_, f = 0.; for (int i=0;i<4;i++){ float a = n*6.2831853+float(i)*1.5708; f += shadowTap(vec3(g.xy+vec2(cos(a),sin(a))*R*(i>1?.5:1.), g.z), c); } if (f > .05 && f < 3.95) rw = .8; }
+  // Quays and water: most edges there come from eaves, trees and ramparts 30 to 150 m away, and the disk of the low sun blurs those over a metre and more. Is something at least 30 m nearer to the sun
+  // cutting through a wide kernel? Then use that kernel. Shadows of boats and people stay as they are
+  if (c > 0 && wp.y < 2.2) { vec3 g = (uShadowM[c]*vec4(wp+Ng*.8, 1.)).xyz; g.z -= .0273; float R = .8/texel/half_, f = 0.; for (int i=0;i<4;i++){ float a = n*6.2831853+float(i)*1.5708; f += shadowTap(vec3(g.xy+vec2(cos(a),sin(a))*R*(i>1?.5:1.), g.z), c); } if (f > .05 && f < 3.95) rw = .8; }
   q = (uShadowM[c]*vec4(wp + Ng*(rw+texel*.8), 1.)).xyz;                          // offset that exactly clears a plane for any light angle
   float ang = n*6.2831853, rad = rw/max(texel,1e-4)/half_, s = 0.;
   for (int i=0;i<8;i++){ float r = sqrt((float(i)+.5)/8.)*rad, a = ang + float(i)*2.39996; s += shadowTap(vec3(q.xy+vec2(cos(a),sin(a))*r, q.z), c); }
@@ -130,7 +131,7 @@ vec3 skyColor(vec3 d){
 
 // PBR shading used by every surface.
 export const GLSL_SHADE = /* glsl */`
-uniform vec3 uSunDir, uSunColor; uniform float uNoMirror;
+uniform vec3 uSunDir, uSunColor; uniform vec4 uGlint;      // uGlint: direction of the disc one sees, strength of its highlight (the moon hangs lower than the light that serves as moonlight comes from)
 struct Surf {
   vec3 albedo; float metal; float rough; vec3 N; vec3 Ng; vec3 emissive;
   float ao;        // baked occlusion (affects ambient only)
@@ -145,8 +146,6 @@ Surf surfInit(){ Surf s; s.albedo=vec3(.5); s.metal=0.; s.rough=.7; s.N=vec3(0,1
 float D_GGX(float NoH, float a){ float a2=a*a; float d=(NoH*a2-NoH)*NoH+1.; return a2/(PI*d*d+1e-7); }
 float V_Smith(float NoV, float NoL, float a){ float k=a*.5; return .25/((NoV*(1.-k)+k)*(NoL*(1.-k)+k)); }
 vec3 F_Sch(vec3 f0, float u){ return f0+(max(vec3(0),1.-f0))*pow(1.-u,5.); }
-// without the planar mirror the roof shows the probe itself: dust and brushing grey the sky in it exactly as REFLECT does (pipeline_glsl.js), else the roofs of 'low' are blue paint
-vec3 roofSky(vec3 c, float k){ float b = clamp(1.-c.r/max(c.b,1e-4),0.,1.), l = luma(c); return mix(c, mix(mix(vec3(l),c,.9)*vec3(.97,1.,1.06), mix(vec3(l),c,.32)*vec3(1.40,1.25,1.17)*(1.+b*vec3(.46,.28,.04)), smoothstep(.10,.42,b)), k); }
 vec3 gFa;            // hue of the env-specular weight of the last shade() call (metal colour), stored for the reflection pass
 // returns lit colour; ambRatio = share of ambient light (post AO is applied only to that share); refl = env-specular weight for SSR
 vec3 shade(Surf s, vec3 wp, vec3 V, vec2 fragCoord, out float ambRatio, out float refl){
@@ -154,36 +153,39 @@ vec3 shade(Surf s, vec3 wp, vec3 V, vec2 fragCoord, out float ambRatio, out floa
   vec3 N = s.N; float NoV = clamp(dot(N,V), 1e-3, 1.);
   vec3 L = uSunDir; float NoLr = dot(N,L); float NoL = saturate(NoLr);
   float sun = 1.;
-  if (zi.indoorW > 0. && abs(wp.x) < zi.indoorW && wp.y < zi.indoorH) sun = 0.;
-  if (sun > 0. && (NoL > 0. || s.trans > 0.)) { sun *= sunShadow(wp, dot(s.Ng,L) < 0. ? -s.Ng : s.Ng, fragCoord);
-    float far = smoothstep(300., 420., length(wp.xz-cameraPosition.xz));            // beyond the last cascade: analytic street-canyon shadow
-    if (far > 0. && zi.occH > 1. && abs(wp.x) < 15.) sun *= mix(1., smoothstep(zi.occH*.7, zi.occH*1.25, wp.y+L.y*(15.-wp.x*sign(L.x))/max(abs(L.x),.05)), far); }
-  // low sun, long way through the haze: a kilometre out the lit side of a tower is only a shade lighter than the mist, and its glancing highlight is gone (no white outlines on the far city)
-  float md = length(wp-cameraPosition); sun *= mix(1., .30, smoothstep(320., 900., md));
+  bool in_ = zi.indoorW > 0. && abs(wp.x) < zi.indoorW && wp.y < zi.indoorH;            // closed buildings: only what the shadow map lets in (skylights, portals), nothing beyond its reach
+  if ( (NoL > 0. || s.trans > 0.)) { sun *= sunShadow(wp, dot(s.Ng,L) < 0. ? -s.Ng : s.Ng, fragCoord);
+    float far = smoothstep(300., 420., length(wp.xz-cameraPosition.xz));            // beyond the last cascade: the shadow of a row of houses of the usual height of the zone
+    if (in_) sun *= 1.-far; else if (far > 0. && zi.occH > 1. && abs(wp.x) < 15.) sun *= mix(1., smoothstep(zi.occH*.7, zi.occH*1.25, wp.y+L.y*(15.-wp.x*sign(L.x))/max(abs(L.x),.05)), far); }
+  // long way through the haze: a kilometre out the lit side of a house is only a shade lighter than the mist, and its glancing highlight is gone (no white outlines on the far town)
+  float md = length(wp-cameraPosition); sun *= mix(1., .55, smoothstep(320., 900., md));
   vec3 F0 = mix(vec3(s.f0), s.albedo, s.metal);
   vec3 dif = s.albedo*(1.-s.metal);
   float a = max(s.rough*s.rough, .003);
   { vec3 dx = dFdx(N), dy = dFdy(N); a = sqrt(a*a+min(.35*(dot(dx,dx)+dot(dy,dy)), .16)); }      // specular anti-aliasing: normals that vary inside the pixel widen the sun highlight (direct light only, reflections stay sharp)
-  vec3 H = normalize(L+V); float NoH = saturate(dot(N,H)), VoH = saturate(dot(V,H));
+  vec3 Lg = uGlint.xyz; float NoLg = saturate(dot(N,Lg)); vec3 H = normalize(Lg+V); float NoH = saturate(dot(N,H)), VoH = saturate(dot(V,H));
   vec3 F = F_Sch(F0, VoH);
-  vec3 spec = D_GGX(NoH, max(a,.012))*V_Smith(NoV, NoL, a)*F*(1.-.9*smoothstep(240., 700., md));
-  vec3 direct = (dif/PI*(1.-F) + spec)*NoL*uSunColor*sun;
+  vec3 spec = D_GGX(NoH, max(a,.012))*V_Smith(NoV, NoLg, a)*F*NoLg*uGlint.w*(1.-.9*smoothstep(240., 700., md));
+  vec3 direct = (dif/PI*(1.-F)*NoL + spec*step(1e-4,NoL))*uSunColor*sun;
   if (s.trans > 0.) direct += s.transCol*s.trans*saturate(-NoLr*.8+.2)*uSunColor*sun/PI*(1.+3.*pow(saturate(dot(-V,L)),6.));
-  if (s.coat > 0.) { float cs = D_GGX(NoH,.012)*V_Smith(NoV,NoL,.01)*(.04+.96*pow(1.-VoH,5.)); direct += cs*s.coat*NoL*uSunColor*sun; }
+  if (s.coat > 0.) { float cs = D_GGX(NoH,.012)*V_Smith(NoV,NoLg,.01)*(.04+.96*pow(1.-VoH,5.)); direct += cs*s.coat*NoLg*uGlint.w*step(1e-4,NoL)*uSunColor*sun; }
   // ambient
   vec3 irr = envDiff(N, zi);
   vec2 dfg = dfgApprox(NoV, s.rough);
   vec3 Fa = F0*dfg.x+dfg.y;
   vec3 R = reflect(-V, N); R = normalize(mix(R, N, sq(s.rough)*.6));
   float so = s.specOcc*saturate(pow(NoV+s.ao, exp2(-16.*s.rough-1.))-1.+s.ao);
-  float rp = roofPlane(wp, N), pr = probeRough(wp, N, s.rough); vec3 es = envSpec(envParallax(wp, R, zi), pr, zi); if (rp*uNoMirror > 0. && zi.indoorW < 1.) es = roofSky(es, rp);
+  float rp = roofPlane(wp, N), pr = probeRough(wp, N, s.rough); vec3 es = envSpec(envParallax(wp, R, zi), pr, zi);
   vec3 amb = dif*irr*s.ao*(1.-Fa) + es*Fa*so;
   if (s.sheen > 0.) { float sh = pow(1.-NoV, 3.)*s.sheen; amb += irr*sh*s.albedo*1.5*s.ao; direct += s.albedo*sh*uSunColor*sun*saturate(NoLr*.5+.5)*.25; }
   float coatF = 0.;
-  if (s.coat > 0.) { coatF = (.04+.96*pow(1.-NoV,5.))*s.coat; vec3 Rc = reflect(-V, s.Ng); vec3 ec = envSpec(envParallax(wp,Rc,zi), mix(.04,pr,rp), zi); if (rp*uNoMirror > 0. && zi.indoorW < 1.) ec = roofSky(ec, rp); amb = amb*(1.-coatF)+ec*coatF*s.ao; direct *= 1.-coatF; }
+  if (s.coat > 0.) { coatF = (.04+.96*pow(1.-NoV,5.))*s.coat; vec3 Rc = reflect(-V, s.Ng); vec3 ec = envSpec(envParallax(wp,Rc,zi), mix(.04,pr,rp), zi); amb = amb*(1.-coatF)+ec*coatF*s.ao; direct *= 1.-coatF; }
   vec3 c = direct+amb+s.emissive;
   ambRatio = saturate(luma(amb)/(luma(c)+1e-4));
   refl = saturate(luma(Fa)*so + coatF); gFa = Fa*so + coatF;
   return c;
 }
+// Closed halls know no time of day: from the gate of the mill to the gate of the storehouse every lamp burns at full strength, although it is noon outside. All surface shaders come after this line, so for them uLamp is the value of the place
+float lampsAt(vec3 p){ float S = mod(-p.z,uLoop); return abs(p.x) < ${INDOOR.HALF_W + 1}. && p.y < ${INDOOR.HEIGHT + 1}. ? mix(uLamp, 1., smoothstep(${INDOOR.S0}.,${INDOOR.S0 + 16}.,S)*(1.-smoothstep(${INDOOR.S1 - 16}.,${INDOOR.S1}.,S))) : uLamp; }
+#define uLamp lampsAt(vWPos)
 `;

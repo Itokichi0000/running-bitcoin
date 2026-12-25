@@ -1,37 +1,47 @@
-// Skeleton of the hero. Own tiny FK/IK (no scene graph): every joint has a local quaternion expressed in ANATOMICAL axes
+// Skeleton of ICHI, the clockwork courier. Own tiny FK/IK (no scene graph): every joint has a local quaternion expressed in ANATOMICAL axes
 // (neutral = standing, arms hanging, all frames parallel to the model axes; he faces -z, his right is +x):
 //   +rx = flexion of hip / shoulder / elbow, extension of the spine; -rx = knee flexion;  y = axial twist;  z = abduction (sign * side).
-// The mesh is modelled in the BIND pose (half-flexed limbs = the middle of the range used while running, which halves skinning errors).
+// The mesh is modelled in the BIND pose (half-flexed limbs = the middle of the range used while running, which halves skinning errors of his clothes; wood, lacquer and brass are rigid on their bone).
+// Beside the joints there are turning parts (gears, key: set every frame by the animator) and the two tails of the scarf (written by the cloth, runner_scarf.js).
 
 const R = [], IDX = {};
 const bone = (name, parent, x, y, z) => { IDX[name] = R.length; R.push({ name, parent: parent === null ? -1 : IDX[parent], o: [x, y, z] }); };
-export const LEG = { THIGH: .432, SHIN: .418, HIP_X: .092, ANKLE_Y: .110 };
-export const ARM = { UPPER: .292, FORE: .258, SHO_X: .200 };
+export const LEG = { THIGH: .432, SHIN: .418, HIP_X: .088, ANKLE_Y: .110 };
+export const ARM = { UPPER: .275, FORE: .250, SHO_X: .182 };
 export const HIP_Y = LEG.THIGH + LEG.SHIN + LEG.ANKLE_Y;           // .960
 export const FINGERS = [ // MCP in hand space (right hand; fingers point to -y, palm faces -x, thumb side is -z), length, base radius, splay (rad about x)
-  { n: 'ix', p: [-.002, -.090, -.029], l: .078, r: .0096, s: -.10 },
-  { n: 'mi', p: [.000, -.094, -.0085], l: .087, r: .0098, s: -.02 },
-  { n: 'ri', p: [-.001, -.090, .0120], l: .080, r: .0092, s: .05 },
-  { n: 'pi', p: [-.004, -.081, .0310], l: .062, r: .0082, s: .14 },
+  { n: 'ix', p: [-.001, -.084, -.0285], l: .076, r: .0088, s: -.08 },
+  { n: 'mi', p: [.001, -.088, -.0095], l: .086, r: .0090, s: -.02 },
+  { n: 'ri', p: [.000, -.085, .0095], l: .079, r: .0087, s: .04 },
+  { n: 'pi', p: [-.003, -.078, .0280], l: .062, r: .0078, s: .11 },
 ];
-export const THUMB = { p: [-.008, -.030, -.026], l: .092, r: .0125 };
+export const THUMB = { p: [-.010, -.026, -.030], l: .080, r: .0100 };
+// the lacquer box in the frame of the chest: centre and half sizes. Everything that must keep clear of it (scarf, arms, light) reads it from here
+export const BOX = { c: [0, -.035, .224], h: [.180, .200, .120], lid: .130 };
+export const HAT = { y: .112, z: -.004, R: .262, H: .128 };          // rim plane above the head joint, radius, height
+export const SCARF = { N: 11, W: .118, SEG: [.120, .096] };          // two tails (right long, left short): bones along, width, spacing
 
 bone('hips', null, 0, HIP_Y, 0);
-bone('spine1', 'hips', 0, .095, .014); bone('spine2', 'spine1', 0, .120, .004); bone('chest', 'spine2', 0, .125, .002);
-bone('neck', 'chest', 0, .208, .026); bone('head', 'neck', 0, .098, -.030);
+bone('spine1', 'hips', 0, .085, .010); bone('spine2', 'spine1', 0, .105, .004); bone('chest', 'spine2', 0, .110, .002);
+bone('neck', 'chest', 0, .190, .006); bone('head', 'neck', 0, .078, -.012);
 for (const [s, k] of [['R', 1], ['L', -1]]) {
-  bone('clav' + s, 'chest', k * .03, .158, -.012); bone('arm' + s, 'clav' + s, k * (ARM.SHO_X - .03), -.004, .008);
+  bone('clav' + s, 'chest', k * .03, .146, -.008); bone('arm' + s, 'clav' + s, k * (ARM.SHO_X - .03), -.004, .008);
   bone('fore' + s, 'arm' + s, 0, -ARM.UPPER, 0); bone('hand' + s, 'fore' + s, 0, -ARM.FORE, 0);
   for (const f of FINGERS) { bone(f.n + s, 'hand' + s, k * f.p[0], f.p[1], f.p[2]); bone(f.n + '2' + s, f.n + s, 0, -f.l * .47, 0); }
   bone('th' + s, 'hand' + s, k * THUMB.p[0], THUMB.p[1], THUMB.p[2]); bone('th2' + s, 'th' + s, 0, -THUMB.l * .55, 0);
   bone('thigh' + s, 'hips', k * LEG.HIP_X, 0, 0); bone('shin' + s, 'thigh' + s, 0, -LEG.THIGH, 0); bone('foot' + s, 'shin' + s, 0, -LEG.SHIN, 0); bone('toe' + s, 'foot' + s, 0, -.082, -.125);
 }
-bone('hood', 'chest', 0, .205, .070);
+// turning parts: three meshing gears behind the windows of the box (one bone drives the pair left and right), the key at the lower back, the gear at the hip joints
+export const GEARS = [{ y: -.022, z: .014, r: .055, n: 22 }, { y: .050, z: -.036, r: .035, n: 14 }, { y: .038, z: .062, r: .025, n: 10 }];      // in the box frame
+GEARS.forEach((g, i) => bone('g' + i, 'chest', 0, BOX.c[1] + g.y, BOX.c[2] + g.z));
+bone('key', 'hips', 0, -.012, .128); bone('hipg', 'hips', 0, -.004, .002);
 export const NJ = R.length;                                        // animated joints
 // helpers: half-rotation joints that keep volume at bends, and a forearm twist
 const H = [];
 const helper = (name, a, b, t = .5) => { IDX[name] = R.length; R.push({ name, parent: -2, o: [0, 0, 0] }); H.push([IDX[name], IDX[a], IDX[b], t]); };
 for (const s of ['R', 'L']) { helper('sho' + s, 'clav' + s, 'arm' + s, .5); helper('elb' + s, 'arm' + s, 'fore' + s, .5); helper('wri' + s, 'fore' + s, 'hand' + s, .5); helper('hip' + s, 'hips', 'thigh' + s, .5); helper('knee' + s, 'thigh' + s, 'shin' + s, .5); helper('ank' + s, 'shin' + s, 'foot' + s, .5); }
+export const NF = R.length;                                        // everything after this is written by the cloth
+for (let t = 0; t < 2; t++) for (let i = 0; i < SCARF.N; i++) { IDX['sc' + t + '_' + i] = R.length; R.push({ name: 'sc' + t + '_' + i, parent: -3, o: [0, 0, 0] }); }
 export const B = IDX, NB = R.length, BONES = R;
 const PARENT = new Int16Array(R.map(b => b.parent)), OFF = new Float64Array(R.flatMap(b => b.o));
 
@@ -82,7 +92,7 @@ const NONE = {};
 
 // World transforms (model space) for all NB bones
 export class Frames {
-  constructor() { this.q = new Float64Array(NB * 4); this.p = new Float64Array(NB * 3); }
+  constructor() { this.q = new Float64Array(NB * 4); this.p = new Float64Array(NB * 3); for (let i = 0; i < NB; i++) this.q[i * 4 + 3] = 1; }
   fkRange(pose, from, to) {
     const { q, p } = this;
     for (let i = from; i < to; i++) { const a = PARENT[i]; if (a < 0) { q.set(pose.q.subarray(0, 4), 0); p[0] = pose.p[0]; p[1] = pose.p[1]; p[2] = pose.p[2]; continue; }
@@ -93,6 +103,8 @@ export class Frames {
   // point given in the bone's own frame -> model space
   toWorld(b, x, y, z, out) { qrot(out, 0, this.q, b * 4, x, y, z); out[0] += this.p[b * 3]; out[1] += this.p[b * 3 + 1]; out[2] += this.p[b * 3 + 2]; return out; }
   pos(b) { return [this.p[b * 3], this.p[b * 3 + 1], this.p[b * 3 + 2]]; }
+  // rest position of the scarf bones: two straight ribbons hanging beside the model, x across, -y along
+  bindScarf() { for (let t = 0; t < 2; t++) for (let i = 0; i < SCARF.N; i++) { const b = B['sc' + t + '_' + i] * 3; this.p[b] = t ? -.9 : .9; this.p[b + 1] = 1.5 - i * SCARF.SEG[t]; this.p[b + 2] = 0; } return this; }
 }
 
 export const BIND = { armFlex: .17, armAbd: .60, elbow: 1.05, thigh: .31, thighAbd: .06, knee: .70 };
@@ -101,3 +113,4 @@ export function bindPose() {
   for (const s of [1, -1]) { p.arm(s, BIND.armFlex, BIND.armAbd, 0, BIND.elbow); p.fingers(s, .42, .55, 0, .4); p.leg(s, BIND.thigh, BIND.thighAbd, 0, BIND.knee, 0, 0); }
   return p;
 }
+export const bindFrames = () => new Frames().compute(bindPose()).bindScarf();

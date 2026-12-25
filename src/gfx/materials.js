@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // Material system. Everything solid in the world is drawn with the "surface"
 // uber-material: geometry carries, per vertex, WHICH surface it is (aMat.x),
-// so a whole city block is a single draw call.
+// so a whole row of houses is a single draw call.
 //
 // Vertex attributes (all produced by GeoBuilder, see geo.js):
 //   position f32x3 | normal i16x3n | uv f32x2 (metres, unless noted) |
@@ -13,15 +13,17 @@
 //     vertexDeform : GLSL statements that may edit  vec3 p, vec3 n  (object space)
 //     surf         : GLSL statements that fill      Surf s   (see glsl.js/GLSL_SHADE)
 //        available: vWPos, vUv, vCol (linear rgb tint, ao), vMat, vSeed, V (to camera), Ng (geometric normal), s.N preset
+//        vRel = vWPos - cameraPosition: take dFdx / dFdy of this one. vWPos has steps of .1 mm at the far end of the ring, its derivatives turn into noise there
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { G } from './uniforms.js';
 import { GLSL_COMMON, GLSL_ENV, GLSL_SHADOW, GLSL_SHADE } from './glsl.js';
 import { SPECIAL_PARS } from './special.js';
 import { SURF_GLSL } from './surf_ids.js';
-import { GLSL_INDOOR } from '../world/indoor_light.js';      // the lamps of the station and the tunnels, evaluated per pixel
+import { INDOOR } from '../config.js';
+import { GLSL_INDOOR } from '../world/indoor_light.js';      // the lamps of the mill and the vault, evaluated per pixel
 
-const COMMON_KEYS = ['uTime', 'uDt', 'uFrame', 'uRes', 'uLoop', 'uSunDir', 'uSunColor', 'uNight', 'uShadowMap', 'uShadowM', 'uShadowTexel',
+const COMMON_KEYS = ['uTime', 'uDt', 'uFrame', 'uRes', 'uLoop', 'uSunDir', 'uSunColor', 'uGlint', 'uNight', 'uLamp', 'uShadowMap', 'uShadowM', 'uShadowTexel',
   'uShadowOn', 'uNoMirror', 'uEnvTex', 'uEnvInt', 'uZoneLUT', 'uSurfA', 'uSurfN', 'uSignTex', 'uLeafTex'];
 export function sharedUniforms(extra = {}) {
   const u = {}; for (const k of COMMON_KEYS) u[k] = G[k]; return Object.assign(u, extra);
@@ -38,7 +40,7 @@ flat out vec4 vInst;
 #endif
 uniform vec3 uVel;           // object displacement since last frame (world metres)
 uniform float uDt, uTime;
-out vec3 vWPos; out vec3 vN; out vec2 vUv; out vec4 vCol; flat out vec4 vMat; flat out float vSeed; out vec3 vVel; out vec3 vOPos;
+out vec3 vWPos, vRel; out vec3 vN; out vec2 vUv; out vec4 vCol; flat out vec4 vMat; flat out float vSeed; out vec3 vVel; out vec3 vOPos;
 #include <skinning_pars_vertex>
 ${GLSL_COMMON}
 ${pars}
@@ -73,26 +75,26 @@ void main(){
   vec4 wp = M*vec4(p,1.);
   vec3 sc = vec3(dot(M[0].xyz,M[0].xyz), dot(M[1].xyz,M[1].xyz), dot(M[2].xyz,M[2].xyz));
   vN = mat3(M)*(n/sc);
-  vWPos = wp.xyz; vUv = uv; vMat = aMat;
+  vWPos = wp.xyz; vRel = wp.xyz-cameraPosition; vUv = uv; vMat = aMat;
   vCol = vec4(toLin(aCol.rgb)*instCol.rgb, aCol.a);
   gl_Position = projectionMatrix*(viewMatrix*wp);
 }`;
 
 const LAMPS = /* glsl */`
   // indoors the zone probe is only the light that went round the room; the lamps themselves come from indoorLight()
-  if (abs(vWPos.x) < 26. && vWPos.y < 18.) { float zS = mod(-vWPos.z, uLoop); if (zS > 674. && zS < 1064. && vMat.x != 45.) {
-    vec3 sp, E = indoorLight(vWPos, s.N, reflect(-V, s.N), s.rough, sp), F0 = mix(vec3(s.f0), s.albedo, s.metal); float w = smoothstep(674.,686.,zS)*smoothstep(1064.,1050.,zS);
+  if (abs(vWPos.x) < 26. && vWPos.y < ${INDOOR.HEIGHT + 2}.) { float zS = mod(-vWPos.z, uLoop); if (zS > ${INDOOR.S0}. && zS < ${INDOOR.S1}. && vMat.x != 45.) {
+    vec3 sp, E = indoorLight(vWPos, s.N, reflect(-V, s.N), s.rough, sp), F0 = mix(vec3(s.f0), s.albedo, s.metal); float w = smoothstep(${INDOOR.S0}.,${INDOOR.S0 + 12}.,zS)*smoothstep(${INDOOR.S1}.,${INDOOR.S1 - 14}.,zS);
     float mir = smoothstep(.75,.9,s.N.y)*(1.-smoothstep(.2,.5,abs(vWPos.y-3.8)))*smoothstep(.62,.44,s.rough);              // roofs already mirror the lamps
-    s.emissive += (s.albedo*(1.-s.metal)*E + sp*(F0+(1.-F0)*pow(saturate(1.-dot(s.N,V)),5.)*(1.-s.rough))*(1.-.8*mir))*mix(s.ao,1.,.2)*w; s.ao *= mix(1., mix(zS < 800. ? .55 : zS < 940. ? .35 : .6, 1., s.metal), w); } }`;
+    s.emissive += (s.albedo*(1.-s.metal)*E + sp*(F0+(1.-F0)*pow(saturate(1.-dot(s.N,V)),5.)*(1.-s.rough))*(1.-.8*mir))*mix(s.ao,1.,.2)*w; s.ao *= mix(1., mix(zS < 940. ? .4 : .6, 1., s.metal), w); } }`;
 const FRAG = (pars, surf, lamps) => /* glsl */`
 layout(location=0) out vec4 oColor;    // rgb HDR, a = ambient ratio
 layout(location=1) out vec4 oNormal;   // oct normal, roughness, reflectance
 layout(location=2) out vec4 oVel;      // object motion (world metres since last frame), hue of the reflectance (packHue)
-in vec3 vWPos; in vec3 vN; in vec2 vUv; in vec4 vCol; flat in vec4 vMat; flat in float vSeed; in vec3 vVel; in vec3 vOPos;
+in vec3 vWPos, vRel; in vec3 vN; in vec2 vUv; in vec4 vCol; flat in vec4 vMat; flat in float vSeed; in vec3 vVel; in vec3 vOPos;      // vRel: position seen from the camera. 1600 m down the ring a float has steps of 0.1 mm, differences from pixel to pixel (tbn, pane) must come from here
 #ifdef INST_DATA
 flat in vec4 vInst;
 #endif
-uniform float uTime, uDt, uNight; uniform vec2 uRes;
+uniform float uTime, uDt, uNight, uLamp; uniform vec2 uRes;
 uniform mediump sampler2DArray uSurfA, uSurfN;
 uniform sampler2D uSignTex, uLeafTex;
 ${GLSL_COMMON}
@@ -109,18 +111,17 @@ mat3 tbn(vec3 N, vec3 p, vec2 uv){
 }
 // sample a library surface: fills albedo / normal / rough / ao. scale = metres covered by one tile.
 void surfLib(inout Surf s, int id, vec2 uvm, float bump){
-  float sc = SURF_SCALE[id];
-  vec2 uv = uvm/sc;
+  vec4 P = SURF_P[id]; vec2 uv = uvm*P.xy;
   vec4 a = texture(uSurfA, vec3(uv, float(id))), n = texture(uSurfN, vec3(uv, float(id)));
   s.albedo = toLin(a.rgb);
-  vec3 tn = vec3(n.xy*2.-1., 0.); tn.xy *= bump*SURF_BUMP[id]; tn.z = sqrt(max(1.-dot(tn.xy,tn.xy), .05));
-  s.N = normalize(tbn(s.N, vWPos, uvm)*tn);
-  s.rough = n.z; s.ao *= mix(1., n.w, .85); s.metal = SURF_METAL[id];
+  vec3 tn = vec3(n.xy*2.-1., 0.); tn.xy *= bump; tn.z = sqrt(max(1.-dot(tn.xy,tn.xy), .05));
+  s.N = normalize(tbn(s.N, vRel, uvm)*tn);
+  s.rough = n.z; s.ao *= mix(1., n.w, .85); s.metal = P.z;
 }
 ${pars}
 void main(){
   Surf s = surfInit();
-  vec3 V = normalize(cameraPosition - vWPos);
+  vec3 V = -normalize(vRel);
   vec3 Ng = normalize(vN);
   #ifdef DOUBLE_SIDED
     if (!gl_FrontFacing) Ng = -Ng;
@@ -163,22 +164,29 @@ const UBER_SURF = /* glsl */`
     s.albedo *= vCol.rgb;
     s.rough = clamp(s.rough + (vMat.z-128.)/128., .04, 1.);
     s.emissive = vCol.rgb*em;
+    #ifdef PLACE
+      settle(s, id, Ng, vec4(PLACE), OWN_SPACE);
+    #endif
+    if (id == 18) sparkle(s, vWPos.xz+vWPos.y*.37, 1.);
   } else {
     specialSurf(s, id, V, Ng, em);
   }
 `;
 
+// PLACE: how much snow, moss, wetness the place may put on things (settle() in special.js), OWN_SPACE: the pattern sticks to the object, not to the world (things that move).
+// The decks of the boats are trodden free and swept: only a third of the snow of the roofs beside them
+const STILL = { PLACE: '1.,1.,1.,0.', OWN_SPACE: 'false' }, MOVES = { PLACE: '.34,0.,1.,0.', OWN_SPACE: 'true' };
 export function createMaterials() {
-  const surface = makeMaterial({ name: 'surface', surf: UBER_SURF });
-  const surface2 = makeMaterial({ name: 'surface2', surf: UBER_SURF, side: THREE.DoubleSide });
-  const boat = makeMaterial({ name: 'surface', surf: UBER_SURF });      // everything parented to ctx.boatFrame (uVel driven by main.js)
-  const instVel = makeMaterial({ name: 'surface-iv', surf: UBER_SURF, defines: { INST_VEL: 1 } });
+  const surface = makeMaterial({ name: 'surface', surf: UBER_SURF, defines: STILL });
+  const surface2 = makeMaterial({ name: 'surface2', surf: UBER_SURF, defines: STILL, side: THREE.DoubleSide });
+  const boat = makeMaterial({ name: 'surface', surf: UBER_SURF, defines: MOVES });      // everything parented to ctx.boatFrame (uVel driven by main.js)
+  const instVel = makeMaterial({ name: 'surface-iv', surf: UBER_SURF, defines: { INST_VEL: 1, ...MOVES } });
   return {
-    surface,                       // static city geometry (city frame)
-    surface2,                      // same, double sided (foliage, flags, laundry, thin sheets)
-    boat,                         // geometry inside ctx.boatFrame (lane boats, lintels, cargos)
-    surfaceInstVel: instVel,       // InstancedMesh with an 'aInstVel' InstancedBufferAttribute(vec3 m/s) — traffic
-    surfaceMoving: () => makeMaterial({ name: 'surface', surf: UBER_SURF }), // own uVel uniform: set .uniforms.uVel.value = world displacement this frame
+    surface,                       // everything that stands still
+    surface2,                      // same, double sided (foliage, cloth, thin sheets)
+    boat,                          // geometry inside ctx.boatFrame (lane boats, lintels, cargos)
+    surfaceInstVel: instVel,       // InstancedMesh with an 'aInstVel' InstancedBufferAttribute(vec3 m/s): boats that drift by
+    surfaceMoving: () => makeMaterial({ name: 'surface', surf: UBER_SURF, defines: MOVES }), // own uVel uniform: set .uniforms.uVel.value = world displacement this frame
     make: makeMaterial,
   };
 }

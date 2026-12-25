@@ -4,8 +4,8 @@
 //   uSurfN : normal.xy (derived from the height field in real metres), roughness, ambient occlusion
 // Bake = noise atlas (2 passes) -> per layer: material (albedo, height in metres, roughness, ao) -> normals -> every mip level.
 // Mips are filtered from half-float sources: albedo in linear light, and the normal variance that a mip loses is
-// turned into roughness (Toksvig/LEAN style), so brick or brushed steel keeps its look at 60 m instead of sparkling.
-// Every layer TILES seamlessly (uv 0..1). Owner: "surfaces" module.
+// turned into roughness (Toksvig/LEAN style), so a tile roof or brushed steel keeps its look at 60 m instead of sparkling.
+// Every layer TILES seamlessly (uv 0..1); a tile may be longer one way than the other (SURF_SCALE = metres along u, v; uSc in the bake). Owner: "surfaces" module.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { fsMaterial, fsPass } from './fs.js';
@@ -43,9 +43,9 @@ void main(){ Mat m; m.c=m.u=vec3(.8); m.h=0.; m.r=.6; m.ao=1.; m.t=1.; material(
 
 // normal from height (metres), cavity AO from the height mips
 const NORMAL = /* glsl */`
-uniform sampler2D tS0, tS1; uniform float uSize, uScale, uCav; out vec4 o;
+uniform sampler2D tS0, tS1; uniform float uSize, uCav; uniform vec2 uSc; out vec4 o;
 float H(ivec2 p){ int n=int(uSize); return texelFetch(tS0, ivec2((p.x+n)%n,(p.y+n)%n), 0).a; }
-void main(){ ivec2 p=ivec2(gl_FragCoord.xy); float px=uScale/uSize;
+void main(){ ivec2 p=ivec2(gl_FragCoord.xy); vec2 px=uSc/uSize;
   float hx=(H(p+ivec2(1,0))-H(p-ivec2(1,0)))*.5+(H(p+ivec2(1,1))-H(p+ivec2(-1,1))+H(p+ivec2(1,-1))-H(p+ivec2(-1,-1)))*.25;
   float hy=(H(p+ivec2(0,1))-H(p-ivec2(0,1)))*.5+(H(p+ivec2(1,1))-H(p+ivec2(1,-1))+H(p+ivec2(-1,1))-H(p+ivec2(-1,-1)))*.25;
   vec2 g=-vec2(hx,hy)/(2.*px); vec2 n=g/sqrt(1.+dot(g,g)); float h=H(p);
@@ -66,10 +66,10 @@ export function bakeSurfaces(renderer, size = 512) {
   const opt = { type: T.UnsignedByteType, format: T.RGBAFormat, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, generateMipmaps: false, depthBuffer: false };
   const mk = () => { const t = new T.WebGLArrayRenderTarget(size, size, NUM_SURF_LAYERS, opt); t.texture.wrapS = t.texture.wrapT = T.RepeatWrapping; t.texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); return t; };
   const A = mk(), N = mk(), noise = new T.WebGLRenderTarget(size, size, { ...half, count: 2 }), src = new T.WebGLRenderTarget(size, size, { ...half, count: 2 }), nrm = new T.WebGLRenderTarget(size, size, half);
-  const v = value => ({ value }), uId = v(0), uSize = v(size), uScale = v(1), uLod = v(0), [n0, n1] = noise.textures, [s0, s1] = src.textures;
+  const v = value => ({ value }), uId = v(0), uSize = v(size), uSc = v(new T.Vector2(1, 1)), uLod = v(0), [n0, n1] = noise.textures, [s0, s1] = src.textures;
   const mNoise = fsMaterial(GLSL_COMMON + NOISE, { uSize });
-  const mMat = Array.from({ length: SURF_GROUPS }, (_, g) => fsMaterial(`#define GROUP ${g}\n` + GLSL_COMMON + SURF_LIB + MATERIAL, { uId, uSize, uScale, tNA: v(n0), tNB: v(n1) }));
-  const mNrm = fsMaterial(NORMAL, { uSize, uScale, uCav: v(90), tS0: v(s0), tS1: v(s1) });
+  const mMat = Array.from({ length: SURF_GROUPS }, (_, g) => fsMaterial(`#define GROUP ${g}\n` + GLSL_COMMON + SURF_LIB + MATERIAL, { uId, uSize, uSc, tNA: v(n0), tNB: v(n1) }));
+  const mNrm = fsMaterial(NORMAL, { uSize, uSc, uCav: v(90), tS0: v(s0), tS1: v(s1) });
   const mA = fsMaterial(OUT_A, { uId, uLod, uHmin: v(0), uHmax: v(1), uPaint: v(0), tS0: v(s0), tS1: v(s1) });
   const mN = fsMaterial(OUT_N, { uLod, tS1: v(s1), tN: v(nrm.texture) });
   const all = [mNoise, ...mMat, mNrm, mA, mN];
@@ -78,7 +78,7 @@ export function bakeSurfaces(renderer, size = 512) {
   A.texture.generateMipmaps = N.texture.generateMipmaps = true; fsPass(renderer, mA, A, 0); fsPass(renderer, mN, N, 0); A.texture.generateMipmaps = N.texture.generateMipmaps = false;
   const levels = Math.log2(size) + 1;
   for (let i = 0; i < NUM_SURF_LAYERS; i++) {
-    uId.value = i; uScale.value = SURF_SCALE[i] ?? 1; const [lo, hi, cav, paint] = SURF_RELIEF[i] ?? [0, 1, 0, 0];
+    uId.value = i; uSc.value.fromArray(SURF_SCALE[i]); const [lo, hi, cav, paint] = SURF_RELIEF[i] ?? [0, 1, 0, 0];
     mA.uniforms.uHmin.value = lo; mA.uniforms.uHmax.value = hi; mA.uniforms.uPaint.value = paint; mNrm.uniforms.uCav.value = cav;
     fsPass(renderer, mMat[SURF_GROUP_OF(i)], src); fsPass(renderer, mNrm, nrm);
     for (let l = 0; l < levels; l++) { const s = size >> l; uLod.value = l; A.viewport.set(0, 0, s, s); N.viewport.set(0, 0, s, s); fsPass(renderer, mA, A, i, l); fsPass(renderer, mN, N, i, l); }

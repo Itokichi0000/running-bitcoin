@@ -1,101 +1,175 @@
-// "Proof of Groove" — original disco-house tune, 120 BPM, A minor. Rendered once into looping stems of 16 bars
-// (A: bars 0-7 = running groove, B: bars 8-15 = the hook that drops when the boat leaves the tunnel).
-import { SR, TAU, hz, Track, svf, saw, sqr, ar, pink, pluck, nz, rnd, reseed } from './dsp.js';
-export const BPM = 120, BEAT = 60 / BPM, BAR = BEAT * 4, STEP = BEAT / 4, BARS = 16, LEN = BAR * BARS;
-const SW = .16; const at = (bar, step) => bar * BAR + step * STEP + (Math.floor(step) & 1 ? SW * STEP : 0);      // light 16th swing
-const { sin, exp, pow, tanh, min, max, abs, floor } = Math;
+// ---------------------------------------------------------------------------
+// "Kusari-bune" (chain of boats) — original score for a clockwork courier. 160 beats a minute, one bar = 1.5 s = 66150 samples, everything sits on D.
+// Three keys share the notes D G A, so parts can hand over to each other at any beat and the coins always fit:
+//   YO      D E G A B    spring: light, open                        (sub on G D E C | G D C D)
+//   MINYO   D F G A C    matsuri, gorge, neon: strong, folk         (hook over Bb C Am Dm | Gm C Eb D)
+//   MIYAKO  D Eb G A Bb  title, gates, storehouse, snow: old, still
+// Every stem is a seamless loop of 4, 8 or 16 bars; mixer.js says which of them sound in which place. One-shots of the score: iki (breath at the gates), riser and impact (the leap into the gorge).
+// HOOK (16 bars) is the tune that drops when he leaps out of the storehouse; the second half answers it an octave higher in the neon street.
+// ---------------------------------------------------------------------------
+import { SR, TAU, hz, Track, shot, svf, wave, sawTable, SINE, rnd, nz, reseed, burst } from './dsp.js';
+import { shamisen, koto, shakuhachi, shinobue, sho, odaiko, nagado, shime, ka, mokugyo, hyoshigi, kane, chappa, bell, gear, hammer, boom, crack, tick, kakegoe } from './instruments.js';
+export const BPM = 160, BEAT = 60 / BPM, BAR = BEAT * 4, STEP = BEAT / 4;
+export const KEY = { yo: [2, 4, 7, 9, 11], minyo: [2, 5, 7, 9, 0], miyako: [2, 3, 7, 9, 10] };
+export const ladder = key => { const s = KEY[key].map(n => (n + 10) % 12).sort((a, b) => a - b), o = []; for (const k of [-12, 0]) for (const n of s) o.push(n + k); return [...o, 12]; };       // semitones from the note of the koban (D)
+const at = (bar, step) => bar * BAR + step * STEP, { sin, exp, pow, min, max, tanh, floor, PI } = Math, hu = ms => nz() * ms / 1000;       // hu: nobody plays exactly on the grid
 
-//               bass  keys voicing                 upper triad for guitar / strings
-const C = { Am9: [33, [55, 59, 60, 64, 71], [72, 76, 79]], D9: [38, [54, 57, 60, 64, 69], [72, 74, 78]], F9: [29, [52, 57, 60, 64, 67], [72, 76, 81]], G13: [31, [53, 57, 59, 64, 69], [71, 74, 77]], Em7: [28, [55, 59, 62, 66, 71], [71, 74, 79]], E7: [28, [56, 59, 62, 67, 71], [71, 74, 80]], G6: [31, [55, 59, 62, 64, 69], [71, 74, 79]], Am7: [33, [55, 60, 64, 67, 72], [72, 76, 81]] };
-export const PROG = ['Am9', 'D9', 'Am9', 'D9', 'F9', 'G13', 'Em7', 'E7', 'F9', 'G6', 'Em7', 'Am7', 'F9', 'G6', 'Am7', 'E7'].map(k => C[k]);
+export const SUB_A = [31, 38, 28, 36, 31, 38, 36, 38], SUB_B = [38, 38, 36, 31], SUB_H = [34, 36, 33, 38, 31, 36, 39, 38];
+const CH = [[58, 62, 65, 69, 72], [60, 64, 67, 74], [57, 60, 64, 67, 72], [57, 62, 65, 69, 74], [58, 62, 65, 67, 74], [60, 64, 67, 72, 74], [58, 63, 67, 70, 75], [57, 62, 69, 74]];                      // the eight chords of the hook
 
-function drums() {
-  reseed(11); const kick = new Track(LEN / 4, true), top = new Track(LEN / 4, true); const bars = 4;
-  const K = (t, v = 1) => { let p = 0; kick.voice(t, .42, v, 0, T => { const f = 47 + 190 * exp(-T * 46) + 46 * exp(-T * 13); p += f / SR; const e = min(1, T * 900) * exp(-T * 7.2) * ar(T, .0005, .3, .12); return tanh((sin(TAU * p) * 1.35 + (T < .004 ? nz() * .35 * (1 - T / .004) : 0)) * e * 1.5); }); };
-  const clap = (t, v = 1) => { for (const [pan, sd] of [[-.35, 0], [.35, .0007]]) { const f = svf(1.1), h = svf(.7); f.set(1450); h.set(620); top.voice(t + sd, .34, v * .8, pan, T => { let e = 0; for (const d of [0, .0105, .0215]) if (T >= d) e = max(e, exp(-(T - d) * (d > .02 ? 15 : 260))); return h.hp(f.lp(nz()) * .6 + f.bp(nz()) * .9) * e; }); } let p = 0; top.voice(t, .16, v * .42, 0, T => { p += (185 + 60 * exp(-T * 60)) / SR; return sin(TAU * p) * exp(-T * 28); }); };
-  const metal = [205.3, 304.4, 369.6, 522.7, 800, 1141].map(f => f * 1.52); const hat = (t, v, open, pan = .18) => { const o = metal.map(f => sqr(f)), h = svf(.8), b = svf(1.2); h.set(7600); b.set(10400); const d = open ? 11 : 62 + rnd() * 14; top.voice(t, open ? .3 : .1, v * .3, pan, T => { let s = 0; for (const q of o) s += q(); s = s / 6 * .8 + nz() * .55; return h.hp(s * .55 + b.bp(s) * .8) * exp(-T * d) * min(1, T * 2500) * ar(T, 0, open ? .2 : .08, .08); }); };
-  const shaker = (t, v) => { const b = svf(1.3); b.set(6200); top.voice(t, .09, v * .34, -.4, T => b.bp(nz()) * min(1, T * 60) * exp(-T * 44)); };
-  const conga = (t, f, v, pan) => { let p = 0; top.voice(t, .28, v * .4, pan, T => { p += f * (1 + .5 * exp(-T * 70)) / SR; return (sin(TAU * p) + .3 * sin(TAU * p * 1.58) * exp(-T * 30)) * exp(-T * 15) + nz() * .16 * exp(-T * 300); }); };
-  for (let b = 0; b < bars; b++) {
-    for (let q = 0; q < 4; q++) K(at(b, q * 4)); clap(at(b, 4)); clap(at(b, 12)); if (b === 3) { clap(at(b, 15), .45); K(at(b, 14.98), .55); } if (b & 1) clap(at(b, 7), .16);
-    for (let s = 0; s < 16; s++) { if (s % 4 === 2) hat(at(b, s), .9, 1); else hat(at(b, s), [.55, .26, 0, .34][s % 4], 0); shaker(at(b, s), [.9, .4, .75, .5][s % 4]); }
-    for (const [s, f, v, p] of [[3, 196, .5, .5], [6, 262, .75, .55], [7, 262, .4, .55], [10, 196, .7, .5], [13, 262, .55, .55], [14, 330, .7, .6], ...(b === 3 ? [[11, 330, .6, .6], [15, 196, .8, .45]] : [])]) conga(at(b, s), f, v, p);
+// ================================================================ drums =====================================================================
+// the run: big drum, one player. Mono, 4 bars. "Don - - (do) - - don - DON - - do - - don -"
+const DON = [[[0, 1], [6, .62], [8, .9], [11, .4], [14, .66]], [[0, 1], [3, .42], [6, .7], [8, .92], [14, .55]], [[0, 1], [6, .62], [8, .9], [11, .4], [14, .66]], [[0, 1], [6, .7], [8, .9], [10, .6], [12, .8], [13, .5], [14, .95], [15, .6]]];
+function don() { reseed(11); const t = new Track(BAR * 4, false); DON.forEach((b, i) => b.forEach(([s, v]) => t.add(odaiko(s & 8 ? 1 : 0), at(i, s) + hu(2), v, 0, .5, .16))); return t.shelf(700, 6).level(.17).halve(); }
+// small high drums at a gallop (don-doko don-doko), rims and a few strokes of a tuned wooden block: goes with everything
+function tetsuke() {
+  reseed(12); const t = new Track(BAR * 4); const V = [.95, 0, .42, .5, .68, 0, .4, .46, .85, 0, .42, .5, .7, .3, .46, .55];
+  for (let b = 0; b < 4; b++) { for (let s = 0; s < 16; s++) { const v = V[s] * (b === 3 && s > 11 ? 1.25 : 1); if (v) t.add(shime(s & 1), at(b, s) + hu(3), v * .8, -.3); if (s % 4 === 2 || (s % 8 === 7 && b & 1)) t.add(ka(s & 1), at(b, s) + hu(4), .34, .42); }
+    for (const [s, k, v] of [[[3, 2, .5], [6, 0, .7], [11, 1, .5], [14, 0, .55]], [[3, 1, .5], [6, 0, .7], [10, 2, .6], [12, 2, .4]]][b & 1]) t.add(mokugyo(k), at(b, s) + hu(3), v * .6, .2); }
+  return t.shelf(3500, 2).reverb({ mix: .14, decay: .7, damp: 7000, low: 400, size: .6 }).level(.075);
+}
+// the clockwork inside him: gear teeth in sixteenths, the wooden block as pendulum. Mono, 4 bars
+function tokei() { reseed(13); const t = new Track(BAR * 4, false); for (let b = 0; b < 4; b++) for (let s = 0; s < 16; s++) { t.add(gear(s % 3), at(b, s) + hu(1.5), [.62, .22, .38, .26][s & 3]); if (s % 4 === 0) t.add(mokugyo([2, 0, 1, 0][(s >> 2) & 3]), at(b, s), s % 8 ? .34 : .5); if (b === 3 && s > 11) t.add(gear(s % 3), at(b, s + .5), .3); } return t.level(.05); }
+// summer festival: two big barrel drums, hand gong "chan-chiki", rims, a roll into the next round, men calling far behind. 4 bars
+function hayashi() {
+  reseed(14); const t = new Track(BAR * 4), far = new Track(BAR * 4);
+  for (let b = 0; b < 4; b++) {
+    for (let s = 0; s < 16; s++) { const g = s % 4; if (g === 0) t.add(kane(1, s >> 2 & 1), at(b, s) + hu(3), s % 8 ? .36 : .5, .5, .24, .05); else if (g > 1) t.add(kane(0, g & 1), at(b, s) + hu(4), g === 2 ? .34 : .42, .5); }
+    const D = [[[0, 0, 1], [2, 0, .5], [3, 0, .6], [4, 1, .8], [8, 0, .95], [10, 1, .5], [11, 1, .6], [12, 0, .8], [14, 2, .6]], [[0, 0, 1], [4, 1, .7], [6, 0, .6], [7, 0, .6], [8, 2, .8], [10, 2, .55], [12, 1, .9]], [[0, 0, 1], [2, 0, .5], [3, 0, .6], [4, 1, .8], [8, 0, .95], [11, 1, .6], [12, 2, .8], [14, 3, .7], [15, 3, .5]], [[0, 0, 1], [3, 1, .7], [6, 2, .8], [8, 0, .5], [9, 0, .5], [10, 1, .6], [11, 1, .6], [12, 2, .8], [13, 2, .7], [14, 3, .9], [15, 3, .8]]][b];
+    for (const [s, k, v] of D) { t.add(nagado(k), at(b, s) + hu(5), v * .72, k & 1 ? .3 : -.35, 0, 0, .0004); t.add(nagado(k), at(b, s) + .008 + hu(6), v * .3, k & 1 ? -.6 : .65); }
   }
-  top.reverb({ mix: .13, decay: .55, damp: 7500, low: 500, size: .55 }); kick.norm(.92); top.shelf(3000, 3).norm(.8); return { kick, top };
+  for (const [b, s, w, v] of [[1, 12, 'sore', .8], [3, 4, 'yoi', .75], [3, 12, 'ha', .9]]) far.add(kakegoe(w), at(b, s) - .02, v, .1);
+  far.reverb({ mix: .7, decay: 1.1, damp: 3200, low: 300, pre: .03 }).filter('lp', 3800); t.reverb({ mix: .16, decay: .9, damp: 6000, low: 300 }); return t.mix(far, VOICES).level(.12);
+}
+const VOICES = .34;         // 0 = nobody calls
+// the whole ensemble for the gorge: two big drums, barrel drums running across the stage, hand cymbals. 4 bars
+function kumi() {
+  reseed(15); const t = new Track(BAR * 4), top = new Track(BAR * 4);
+  for (let b = 0; b < 4; b++) {
+    for (const [s, v] of [[0, 1], [8, .95], ...(b === 1 ? [[14, .7]] : b === 3 ? [[12, .7], [14, .8]] : [])]) { t.add(odaiko(0), at(b, s) + hu(3), v, -.25, .8, .2); t.add(odaiko(1), at(b, s) + .006 + hu(4), v * .8, .35, .8, .2); }
+    const R = [[3, 0], [6, 1], [7, 1], [11, 2], [14, 1], [15, 0]], Q = [[2, 3], [3, 3], [5, 2], [6, 2], [10, 1], [11, 1], [13, 0], [14, 0], [15, 0]]; (b === 3 ? Q : R).forEach(([s, k], j) => t.add(nagado(k), at(b, s) + hu(4), .5 + .12 * (s % 2) + (b === 3 ? j * .035 : 0), [-.7, -.2, .25, .7][k]));
+    for (let s = 0; s < 16; s += 2) { const o = s === 0 && !(b & 1) || s === 8; top.add(chappa(o ? 1 : 0, s >> 1 & 1), at(b, s) + hu(4), o ? .5 : s % 4 === 2 ? .4 : .24, .25, o ? .5 : 0, .1); } top.add(ka(1), at(b, 4), .5, -.5); top.add(ka(0), at(b, 12), .5, -.5); if (b & 1) top.add(ka(0), at(b, 7), .35, -.5);
+    top.add(shime(0), at(b, 8), .6, -.15); top.add(shime(1), at(b, 8) + .011, .5, .2);
+  }
+  top.shelf(4000, 4); return t.mix(top, 1.35).reverb({ mix: .2, decay: 1.2, damp: 5200, low: 220 }).level(.13);
+}
+// electronic kit of the last street, 4 bars
+function denko() {
+  reseed(16); const t = new Track(BAR * 4); for (let b = 0; b < 4; b++) { for (const [s, v] of b & 1 ? [[0, 1], [7, .6], [10, .92]] : [[0, 1], [10, .95]]) t.add(boom(), at(b, s), v); for (const s of [4, 12]) t.add(crack(), at(b, s), 1, .05); if (b === 3) for (const [s, v] of [[13, .3], [14, .42], [15, .55]]) t.add(crack(), at(b, s), v, .1, .07, .02);
+    for (let s = 0; s < 16; s++) t.add(tick(s % 8 === 6 ? 1 : 0, s & 1), at(b, s), [.34, .16, .3, .2][s & 3], s & 1 ? .4 : -.3); } return t.reverb({ mix: .07, decay: .5, damp: 7000, low: 500, size: .6 }).level(.16);
+}
+// the great mill: hammers fall in time, wooden teeth, a ratchet, the wheels lift water every half bar, all of it over the hum of the shafts. 4 bars
+function suisha() {
+  reseed(17); const t = new Track(BAR * 4); for (let b = 0; b < 4; b++) { for (const [s, v, p] of [[0, 1, -.3], [8, .9, .3], [6, .4, .5], [14, .45, -.5]]) t.add(hammer(p > 0 ? 1 : 0), at(b, s) + hu(3), v, p); for (const [s, v, p] of [[4, .55, .6], [5, .35, .6], [12, .55, -.6], [13, .35, -.6]]) t.add(mokugyo(s < 8 ? 2 : 1), at(b, s) + hu(3), v, p);
+    for (let s = 0; s < 32; s++) t.add(gear(s % 3), at(b, s / 2) + hu(1.5), (s % 8 === 0 ? .7 : s % 2 ? .2 : .36), sin(s * .8) * .8); if (b & 1) for (let k = 0; k < 7; k++) t.add(ka(k & 1), at(b, 9 + k * .5), .12 + k * .04, .7 - k * .1);
+    for (const h of [0, 1]) t.add(burst(.7, 'bp', T => 500 + 1500 * sin(PI * T / .7), .7, T => sin(PI * min(1, T / .7)) ** 2), at(b, h * 8 + 2), .22, h ? .7 : -.7); }
+  const hum = wave([1, .5, .7, .3, .24, .3, .1, .14, .06]); for (const [m, g, p] of [[26, .2, 0], [38, .13, -.5], [45, .07, .5]]) t.osc(0, BAR * 4 + .5, hz(m), hum, g, p, T => min(1, T * 2, (BAR * 4 + .5 - T) * 2) * (.75 + .25 * sin(TAU * T / BAR * 2)));
+  return t.reverb({ mix: .34, decay: 2.2, damp: 3600, low: 160, pre: .02 }).level(.12);
+}
+// snow: one big drum, muffled, and the string of a bass under it. Mono, 4 bars
+function yuki() { reseed(18); const t = new Track(BAR * 4, false); for (let b = 0; b < 4; b++) { t.add(odaiko(0), at(b, 0), 1, 0, .9, .3); t.add(odaiko(1), at(b, 3), .45, 0, .6, .2); if (b & 1) t.add(odaiko(1), at(b, 11), .35, 0, .6, .2); } t.filter('lp', 1100, .6); [38, 38, 31, 38].forEach((m, b) => t.osc(at(b, 0), BAR, hz(m), SINE, .22, 0, T => min(1, T * 30) * exp(-T * 1.1) * min(1, (BAR - T) * 20))); return t.level(.16).halve(); }
+
+// ================================================================= bass =====================================================================
+// sine with a little grit so that small loudspeakers have something to hold on to. Notes [step, length, octave up, strength]
+const ROUND = wave([1, .22, .16, .07, .05, .03]);
+function sub(roots, pat, seed) { reseed(seed); const t = new Track(BAR * roots.length, false); roots.forEach((r, b) => { const nx = roots[(b + 1) % roots.length]; for (const [s, l, o, v] of pat[b % pat.length]) { const m = o === 9 ? nx + (nx > r ? -2 : 2) : r + o * 12 + (r < 30 ? 0 : 0), d = l * STEP; t.osc(at(b, s), d + .03, hz(m), ROUND, v, 0, T => min(1, T * 160) * (.78 + .22 * exp(-T * 9)) * (T < d ? 1 : max(0, 1 - (T - d) / .03))); } }); return t.drive(1.5).filter('lp', 900, .6).level(.2).halve(); }
+const run = [[0, 5, 0, 1], [6, 1.7, 0, .8], [8, 2.6, 0, .95], [11, 1.6, 1, .6], [14, 1.8, 0, .8]], run2 = [[0, 2.7, 0, 1], [3, 1.6, 1, .6], [6, 1.7, 0, .85], [8, 5, 0, .95], [14, 1.8, 1, .55]];
+const subA = () => sub(SUB_A, [run, run2], 21), subB = () => sub(SUB_B, [[[0, 1.7, 0, 1], [2, .8, 0, .6], [3, .8, 0, .7], [4, 1.8, 0, .9], [8, 1.7, 0, 1], [10, .8, 0, .6], [11, .8, 0, .7], [12, 1.8, 1, .7]]], 22);
+const subH = () => sub(SUB_H, [[[0, 7, 0, 1], [8, 3.6, 0, .95], [12, 1.7, 1, .6], [14, 1.7, 0, .85]], [[0, 5.5, 0, 1], [6, 1.7, 1, .6], [8, 3.6, 0, .95], [12, 1.7, 0, .8], [14, 1.8, 1, .6]]], 23);
+
+// ================================================================= koto =====================================================================
+// spring: a tune of the morning, broken chords of the left hand, ripples up and down the thirteen strings. 8 bars, YO. [bar, step, midi, strength, bend]
+const HARU = [[0, 0, 74, 1], [0, 3, 76, .8], [0, 6, 79, 1, 'half'], [0, 10, 76, .7], [0, 12, 74, .85], [0, 14, 71, .7], [1, 0, 69, .95], [1, 3, 71, .75], [1, 6, 74, 1, 'yuri'], [1, 12, 69, .7], [1, 14, 71, .75], [2, 0, 67, .9], [2, 3, 69, .7], [2, 6, 71, .85], [2, 8, 74, .9], [2, 10, 76, .8], [2, 12, 79, .95], [3, 0, 76, 1, 'yuri'],
+  [4, 0, 74, 1], [4, 3, 76, .8], [4, 6, 79, 1], [4, 10, 81, .8], [4, 12, 83, 1, 'yuri'], [5, 0, 81, .95], [5, 3, 79, .75], [5, 6, 76, .95, 'push'], [5, 12, 74, .75], [5, 14, 76, .7], [6, 0, 79, .95], [6, 3, 76, .75], [6, 6, 74, .9], [6, 8, 71, .7], [6, 10, 74, .8], [6, 12, 76, .85], [7, 0, 74, 1, 'yuri']];
+const YO = [50, 52, 55, 57, 59, 62, 64, 67, 69, 71, 74, 76, 79, 81, 83, 86], LEFT = [[43, 55, 59, 62], [50, 57, 62, 66], [52, 59, 64, 67], [48, 55, 60, 64], [43, 55, 59, 62], [50, 57, 62, 69], [48, 55, 60, 67], [50, 57, 62, 64]];
+function haru() {
+  reseed(31); const t = new Track(BAR * 8); for (const [b, s, m, v, w] of HARU) { t.add(koto(m, w || 0, s & 1), at(b, s) + hu(4), v * .8, .12); if (v > .95) t.add(koto(m - 12), at(b, s) + .012, v * .42, -.1); }
+  LEFT.forEach((c, b) => { [[0, 0, .7], [2, 1, .4], [4, 2, .45], [6, 3, .4], [8, 1, .5], [10, 2, .38], [12, 3, .45], [14, 2, .34]].forEach(([s, k, v]) => t.add(koto(c[k] === 66 ? 67 : c[k], 0, 1), at(b, s) + hu(5), v * .72, -.45 + k * .12, .9, .2)); });
+  for (let k = 0; k < 11; k++) t.add(koto(YO[15 - k]), at(3, 8) + k * .042 + k * k * .0016, .5 - .012 * k, .5 - k * .08); for (let k = 0; k < 13; k++) t.add(koto(YO[3 + k] ?? 86), at(7, 9.5) + k * .046, .26 + .028 * k, -.5 + k * .08);
+  return t.shelf(3200, 4).reverb({ mix: .2, decay: 1.6, damp: 6000, low: 260 }).level(.085);
+}
+// gorge and neon: the chords as running sixteenths, always one hand higher at the end of the bar. 8 bars, over CH
+function nagare() { reseed(32); const t = new Track(BAR * 8); CH.forEach((c, b) => { const n = [...c, ...c.map(m => m + 12)].filter(m => m < 87), P = [0, 2, 1, 3, 2, 4, 3, 5, 4, 3, 5, 4, 6, 5, 7, 6]; for (let s = 0; s < 16; s++) t.add(koto(n[P[s] % n.length], 0, s >> 1 & 1), at(b, s) + hu(3), [.62, .3, .46, .36][s & 3], s & 1 ? .45 : -.45, .6, .12); }); return t.filter('hp', 180).shelf(3200, 4).delay(STEP * 3, .3, .2, 4200).reverb({ mix: .16, decay: 1.4, damp: 6500, low: 400 }).level(.06); }
+// stillness: single strings and the time between them. 8 bars, MIYAKO
+const SABI = [[0, 0, 62, .9], [0, 4, 69, .75], [0, 8, 70, .9, 'half'], [0, 14, 69, .55], [1, 4, 67, .7], [1, 8, 63, .8], [1, 12, 62, .8, 'yuri'], [2, 4, 57, .6], [2, 6, 62, .6], [2, 8, 67, .7], [2, 12, 69, .9, 'yuri'], [3, 8, 74, .85, 'yuri'], [4, 0, 75, .8, 'pull'], [4, 6, 74, .6], [4, 8, 70, .75], [4, 14, 69, .6], [5, 0, 67, .8], [5, 6, 70, .7], [5, 8, 69, .85, 'yuri'], [6, 4, 63, .8], [6, 8, 62, .75], [6, 14, 57, .5], [7, 0, 62, .8, 'yuri'], [7, 1, 50, .7]];
+function sabi() { reseed(33); const t = new Track(BAR * 8); for (const [b, s, m, v, w] of SABI) { t.add(koto(m, w || 0), at(b, s) + hu(9), v, (m - 66) / 24); } [74, 70, 69, 67, 63].forEach((m, k) => t.add(koto(m), at(3, 11) + k * .07, .34, .3 - k * .1)); return t.delay(STEP * 6, .3, .16, 2600).reverb({ mix: .42, decay: 3.2, damp: 4200, low: 200, pre: .03 }).level(.07); }
+
+// =============================================================== shamisen ====================================================================
+// each bar 16 places: note, or note + 's' upstroke, 'h' left hand; '.' rest, '_' the thick open string
+const RIFF_A = [['55', '.', '67s', '67', '.', '.', '69', '.', '55', '.', '67s', '71', '.', '.', '69', '67h'], ['50', '.', '69s', '69', '.', '.', '71', '.', '50', '.', '69s', '67', '.', '64s', '62', '.'], ['52', '.', '64s', '64', '.', '.', '67', '.', '52', '.', '71', '69h', '.', '.', '67', '.'], ['55', '.', '64s', '67', '.', '.', '64', '.', '55', '.', '67', '69s', '71', '.', '69', '71s'],
+  ['55', '.', '67s', '67', '.', '.', '74', '.', '55', '.', '71s', '71', '.', '.', '69', '67h'], ['50', '.', '69s', '69', '.', '.', '71', '.', '50', '.', '74', '71h', '.', '69s', '67', '.'], ['55', '.', '67s', '67', '.', '.', '64', '.', '55', '.', '64', '67s', '69', '.', '71', '.'], ['50', '.', '62s', '69', '.', '62s', '69', '.', '50', '62', '62s', '62', '64s', '67', '69s', '71']];
+const RIFF_B = [['74', '74s', '72h', '69', '72', '69s', '67h', '65', '67', '67s', '69', '72s', '69', '62s', '_', '62s'], ['74', '74s', '77', '74s', '72', '74s', '72h', '69', '67', '69s', '67h', '65', '62', '_', '62s', '_'], ['69', '69s', '72', '69s', '67', '69s', '67h', '65', '67', '65s', '62h', '60', '62', '65s', '67', '69s'], ['72', '69s', '67h', '69', '67', '65s', '62h', '65', '62', '62s', '_', '62s', '62', '.', '_', '.']];
+function strings(t, bars, k = 1) { bars.forEach((bar, b) => bar.forEach((c, s) => { if (c === '.') return; const m = c === '_' ? 50 : parseInt(c), how = /[sh]$/.exec(c)?.[0] || 'u', v = (how === 'u' ? (s % 4 ? .66 : .95) : how === 's' ? .5 : .52) * k; let n = 1; while (n < 5 && bar[s + n] === '.') n++; t.add(shamisen(m, how, b & 1), at(b, s) + hu(3.5), v, .28, n * STEP * 1.05, .02); })); return t; }
+const shaA = () => { reseed(41); return strings(new Track(BAR * 8), RIFF_A).filter('hp', 150).shelf(3500, 3).reverb({ mix: .1, decay: .8, damp: 6000, low: 300, size: .7 }).level(.075); };
+const shaB = () => { reseed(42); return strings(new Track(BAR * 4), RIFF_B).filter('hp', 150).shelf(3500, 3).reverb({ mix: .12, decay: .9, damp: 6000, low: 300, size: .7 }).level(.085); };
+
+// the tune: [bar, step, length in steps, midi]
+export const HOOK = [[0, 0, 3, 74], [0, 3, 3, 77], [0, 6, 6, 81], [0, 12, 4, 79], [1, 0, 6, 79], [1, 6, 2, 77], [1, 8, 4, 74], [1, 12, 4, 72], [2, 0, 3, 72], [2, 3, 3, 74], [2, 6, 6, 69], [2, 12, 4, 72], [3, 0, 12, 74], [3, 12, 2, 69], [3, 14, 2, 72],
+  [4, 0, 3, 74], [4, 3, 3, 77], [4, 6, 6, 79], [4, 12, 4, 81], [5, 0, 6, 84], [5, 6, 2, 81], [5, 8, 4, 79], [5, 12, 4, 81], [6, 0, 4, 79], [6, 4, 4, 77], [6, 8, 4, 75], [6, 12, 4, 70], [7, 0, 10, 74], [7, 10, 2, 81], [7, 12, 2, 84], [7, 14, 2, 86],
+  [8, 0, 3, 86], [8, 3, 3, 89], [8, 6, 6, 86], [8, 12, 4, 84], [9, 0, 6, 84], [9, 6, 2, 81], [9, 8, 4, 79], [9, 12, 4, 81], [10, 0, 3, 84], [10, 3, 3, 81], [10, 6, 6, 79], [10, 12, 4, 81], [11, 0, 3, 77], [11, 3, 3, 79], [11, 6, 10, 81],
+  [12, 0, 3, 82], [12, 3, 3, 81], [12, 6, 6, 79], [12, 12, 4, 74], [13, 0, 3, 79], [13, 3, 3, 81], [13, 6, 6, 84], [13, 12, 4, 86], [14, 0, 6, 87], [14, 6, 2, 86], [14, 8, 4, 82], [14, 12, 4, 79], [15, 0, 14, 81]];
+// the thick-necked shamisen of the north carries the tune an octave lower and fills every sixteenth: the tone again on the upstroke, the open string between
+function shaH() {
+  reseed(43); const t = new Track(BAR * 16); for (const [b, s, l, m0] of HOOK) { const m = m0 - 12, R = SUB_H[b & 7], low = R + (R < 34 ? 24 : 12) + (R === 34 || R === 36 ? 0 : 0); for (let k = 0; k < l; k++) { const S = s + k, a = at(b, S) + hu(3), up = l < 6 ? 1 : .72 + .5 * k / l;      /* a long tone is struck again and again, softly first */ if (k === 0) { t.add(shamisen(m, 'u', b & 1), a, S % 4 ? .85 : 1, .3, STEP * 1.9, .03); if (S % 8 === 0) t.add(shamisen(max(50, low), 'u', 1), a - .006, .5, .3, .3, .04); } else if (k & 1) t.add(shamisen(m, 's', S & 2 ? 1 : 0), a, .42 * up, .3, STEP * 1.1, .02); else t.add(shamisen(k % 4 ? m : [62, 57][b & 1], k % 4 ? 'u' : 'h', 1), a, (k % 4 ? .52 : .4) * up, .3, STEP * 1.1, .02); } }
+  return t.filter('hp', 150).shelf(3500, 3).reverb({ mix: .12, decay: 1, damp: 6000, low: 300, size: .8 }).level(.085);
 }
 
-function bass() {
-  reseed(5); const t = new Track(LEN, false); const f = svf(1.7); let ph1 = 0, sp = 0;
-  const note = (bar, s, len, m, v = 1, slide = 0) => { const o = saw(hz(m), 0), q = sqr(hz(m), .25, .42), d = len * STEP * .94, f0 = hz(m), flt = svf(1.55); sp = 0; t.voice(at(bar, s), d + .05, v, 0, (T, i) => { const b = slide ? 2 ** (slide * max(0, 1 - T / .05) / 12) : 1; sp += f0 * b / SR; if (!(i & 15)) flt.set(min(5200, 130 + f0 * 1.6 + (900 + 1500 * v) * exp(-T * 13) + 260 * exp(-T * 3))); const e = min(1, T * 420) * (.72 + .28 * exp(-T * 9)) * (T < d ? 1 : max(0, 1 - (T - d) / .05)); return tanh((flt.lp(o(b) * .62 + q(b) * .34) * 1.25 + sin(TAU * sp) * .62) * 1.35) * e * .8; }); };
-  for (let b = 0; b < BARS; b++) { const R = PROG[b][0], nx = PROG[(b + 1) % BARS][0], r = R < 31 ? R : R; const O = r + 12;
-    if (b < 8) { // syncopated funk line
-      note(b, 0, 2.6, r); note(b, 3, 1, O, .75); note(b, 5, 1, r, .6); note(b, 6, 1.6, O, .95, -2); note(b, 8, 1.4, r, .85); note(b, 10, 1, r + 7, .8); note(b, 11, 1, O, .9); if (b & 1) { note(b, 13, 1, O - 2, .8); note(b, 14, 1, r + 7, .8); note(b, 15, 1, nx + (nx > r ? -1 : 1), .85); } else { note(b, 13, .8, O, .6); note(b, 14, 1.8, r + 10, .9, -1); }
-    } else for (let q = 0; q < 8; q++) { const last = q > 5; const m = q & 1 ? O : r; if (last && b % 4 === 3) note(b, q * 2, 1.7, [r + 7, nx + 11][q - 6] ?? r, .95); else note(b, q * 2, q & 1 ? 1.5 : 1.8, m, q & 1 ? .88 : 1); if (q === 3 || q === 6) note(b, q * 2 + 1, .8, O, .55); }
-  } return t.norm(.9);
+// ================================================================ flutes =====================================================================
+// the hook: shakuhachi with all its air, a koto an octave above it that marks every attack
+function fueH() {
+  reseed(51); const t = new Track(BAR * 16); let last = 0; for (const [b, s, l, m] of HOOK) { const d = l * STEP * .96, near = last && Math.abs(last - m) < 4, big = l >= 6; t.add(shakuhachi(m, d, { from: near && l < 4 ? last : 0, scoop: near ? .25 : big ? 1.1 : .6, grace: big && !near ? 3 : 0, vib: big ? .42 : .18, wait: big ? .2 : .1, hard: big ? .9 : .45, breath: .42, sigh: l > 8 ? 1.2 : 0, rel: l < 4 ? .035 : .08 }), at(b, s) - .012, 1, -.14); t.add(koto(m, big ? 'yuri' : 0, s & 1), at(b, s), .30, .35, d + .3, .15); last = m; }
+  return t.filter('hp', 260).delay(STEP * 6, .28, .15, 2600).reverb({ mix: .24, decay: 1.9, damp: 5000, low: 350, pre: .02 }).level(.1);
+}
+// festival flute, 8 bars, MINYO. The left hand hits the holes instead of the tongue: short upper notes inside repeated tones
+const MATSURI = [[0, 0, 2, 81], [0, 2, 2, 84], [0, 4, 4, 86], [0, 8, 2, 86], [0, 10, 2, 84], [0, 12, 4, 81], [1, 0, 2, 79], [1, 2, 2, 81], [1, 4, 2, 84], [1, 6, 2, 81], [1, 8, 2, 79], [1, 10, 2, 77], [1, 12, 4, 74], [2, 0, 2, 77], [2, 2, 2, 79], [2, 4, 4, 81], [2, 8, 2, 84], [2, 10, 2, 81], [2, 12, 2, 79], [2, 14, 2, 77], [3, 0, 6, 79], [3, 6, 2, 81], [3, 8, 7, 79],
+  [4, 0, 4, 86], [4, 4, 2, 89], [4, 6, 2, 86], [4, 8, 2, 84], [4, 10, 2, 86], [4, 12, 4, 81], [5, 0, 2, 84], [5, 2, 2, 86], [5, 4, 2, 84], [5, 6, 2, 81], [5, 8, 2, 79], [5, 10, 2, 81], [5, 12, 4, 84], [6, 0, 2, 81], [6, 2, 2, 79], [6, 4, 2, 77], [6, 6, 2, 79], [6, 8, 2, 81], [6, 10, 2, 84], [6, 12, 2, 81], [6, 14, 2, 79], [7, 0, 2, 77], [7, 2, 2, 79], [7, 4, 9, 74]];
+function fueM() {
+  reseed(52); const t = new Track(BAR * 8); let last = 0; for (const [b, s, l, m] of MATSURI) { const d = l * STEP * .97, again = m === last; for (const [dt, det, pan, g] of [[0, 0, -.3, 1], [.011, .07, .5, .5]]) t.add(shinobue(m + det, d, { grace: again || (l > 3 && s % 8 === 4) ? 3 : 0, from: !again && last ? last : 0, scoop: again ? 0 : .3, vib: l > 3 ? .16 : .04 }), at(b, s) + dt + hu(3), g, pan); if (l >= 4) t.add(shinobue(m, .05, { grace: 0, scoop: -2.5, vib: 0 }), at(b, s + 2), .5, -.3); last = m; }
+  return t.filter('hp', 400).delay(STEP * 3, .22, .1, 4200).reverb({ mix: .18, decay: 1.1, damp: 6200, low: 500 }).level(.075);
+}
+// the gates: one big drum, one long breath. One-shot of 5.4 s, MIYAKO
+function iki() {
+  reseed(53); const t = shot(5.6); t.add(odaiko(0), .01, .9, 0); t.add(odaiko(1), .76, .4, 0); t.add(hyoshigi(0), .01, .22, .5); let x = .04; for (const [m, d, o] of [[69, 1.55, { hard: 1.9, scoop: 2.4, vib: .55, wait: .35 }], [70, .34, { from: 69, hard: .1, scoop: .1 }], [69, .26, { from: 70, hard: .1, scoop: .1 }], [67, .42, { hard: .5, grace: 2, vib: .2 }], [63, .36, { from: 67, hard: .2 }], [62, 1.7, { from: 63, hard: .3, vib: .6, wait: .3, rate: 4.4, sigh: 1.6, rel: .16 }]]) { t.add(shakuhachi(m, d, { breath: .72, ...o }), x, .5, -.1); x += d; }
+  return t.reverb({ mix: .46, decay: 3, damp: 4000, low: 160, pre: .035 }).fade(.001, .9).norm(.8);
 }
 
-function keys() {
-  reseed(21); const t = new Track(LEN), st = new Track(LEN);
-  const rhodes = (time, len, ms, v) => ms.forEach((m, j) => { const f = hz(m), w = TAU * f / SR, d = len * STEP; let p = rnd() * 6; const dt = 1 + (rnd() - .5) * .0016; t.voice(time + j * .004, d + .16, v * .22, (j - 2) * .22, T => { p += w * dt; const I = (.35 + 1.5 * v) * exp(-T * 5) + .28; return (sin(p + I * sin(p)) + .11 * v * sin(p * 14) * exp(-T * 24)) * min(1, T * 600) * exp(-T * 1.9) * (T < d ? 1 : exp(-(T - d) * 26)); }); });
-  const stab = (time, len, ms, v, fc) => ms.forEach((m, j) => { for (const s of [-1, 1]) { const o = saw(hz(m) * (1 + s * .0036)), q = saw(hz(m) * (1 - s * .0061)), f = svf(1.5), d = len * STEP; st.voice(time, d + .12, v * .1, s * .75, (T, i) => { if (!(i & 15)) f.set(fc * (.35 + 1.1 * exp(-T * 11))); return f.lp(o() + q()) * min(1, T * 350) * (T < d ? 1 : exp(-(T - d) * 40)); }); } });
-  for (let b = 0; b < BARS; b++) { const v = PROG[b][1]; const sweep = 900 + 2600 * (.5 - .5 * Math.cos(TAU * b / 8));
-    if (b < 8) { rhodes(at(b, 0), 3, v, .9); rhodes(at(b, 6), 1.2, v, .65); rhodes(at(b, 11), 3.4, v, .85); if (b & 1) rhodes(at(b, 15), .8, v, .5); for (const [s, l, k] of [[2, 1, .8], [5, .8, .55], [9, 1, .9], [10, .6, .4], [14, 1.1, .85]]) stab(at(b, s), l, v.slice(1), k, sweep); }
-    else { rhodes(at(b, 0), 5.5, v, .95); rhodes(at(b, 6), 5, v, .8); rhodes(at(b, 12), 3, v, .7); for (const s of [2, 6, 10, 14]) stab(at(b, s), 1.5, v, 1, sweep * 1.3 + 700); for (const s of [5, 13]) stab(at(b, s), .7, v, .5, sweep + 500); } }
-  t.chorus(.0016, .6, .5).filter('hp', 170); st.filter('hp', 330).delay(STEP * 3, .32, .2, 3200); t.each((x, i, c) => x * (1 + .16 * sin(TAU * i / SR * 2.5 + c * Math.PI))); return t.mix(st, .95).shelf(1400, 7).reverb({ mix: .16, decay: 1.1, damp: 5200, low: 300 }).norm(.85);
+// ============================================================ held sounds and bells ============================================================
+// mouth organ: a cluster that breathes in and out every two bars. Only D, G and A, therefore good for every key. 8 bars
+function shoA() { reseed(61); const t = new Track(BAR * 8); [[69, 74, 81, 86], [69, 74, 79, 81], [67, 74, 79, 86], [69, 74, 81, 86]].forEach((c, k) => c.forEach((m, j) => { for (const s of [-1, 1]) t.osc(k * 2 * BAR - .25 + j * .06, BAR * 2 + .7, hz(m) * (1 + s * .0011), sho, .1, s * (.25 + j * .18), T => { const D = BAR * 2 + .7; return min(1, T / .7, (D - T) / .8) * (.55 + .45 * sin(PI * T / D) ** 2); }); })); return t.filter('lp', 5200, .6).reverb({ mix: .4, decay: 2.8, damp: 5200, low: 300, pre: .02 }).level(.07).halve(); }
+// warm wide chords under the hook. 8 bars
+function kasumi() { reseed(62); const t = new Track(BAR * 8); CH.forEach((c, b) => [c[0] - 12, ...c].forEach((m, j) => { const tb = sawTable(hz(m), 1500 + (b & 1) * 250, 1.2); for (const s of [-1, 0, 1]) t.osc(b * BAR - .02, BAR + .16, hz(m) * (1 + s * .0046), tb, .1, s * .85, T => min(1, T / .05, (BAR + .16 - T) / .15), T => 1 + .0016 * sin(TAU * 4.7 * T + j + s)); })); return t.filter('hp', 130).chorus(.0024, .5, .5).reverb({ mix: .22, decay: 1.8, damp: 5200, low: 300 }).level(.1).halve(); }
+// cold storage: glass, a very high reed cluster, a drop of time. 4 bars, MIYAKO
+function kori() {
+  reseed(63); const t = new Track(BAR * 4), G = [[1, 1, 2.6], [2.32, .34, 4], [4.25, .2, 6.5], [6.63, .1, 10]]; [[0, 86, .8], [3, 93, .5], [6, 87, .7], [10, 82, .6], [14, 81, .45], [16, 98, .4], [19, 86, .7], [22, 91, .5], [27, 87, .65], [30, 93, .4], [32, 86, .8], [35, 82, .5], [38, 94, .5], [43, 81, .6], [46, 87, .5], [48, 86, .8], [52, 99, .35], [54, 93, .5], [58, 87, .7], [61, 86, .5]].forEach(([s, m, v]) => t.modal(at(0, s) + hu(6), G.map(([r, a, d]) => [hz(m) * r, a, d]), v * .3, nz() * .8));
+  for (const [m, g] of [[86, .05], [87, .035], [93, .04], [94, .022]]) for (const s of [-1, 1]) t.osc(0, BAR * 4 + 1, hz(m) * (1 + s * .0014), sho, g, s * .8, T => min(1, T, BAR * 4 + 1 - T) * (.6 + .4 * sin(TAU * T / BAR / 2 + m)));
+  for (const s of [0, 1, 2, 3]) t.osc(at(s, 0), 1.2, hz(38), ROUND, .2, 0, T => min(1, T * 90) * exp(-T * 3.2)); return t.delay(STEP * 5, .5, .4, 5200).reverb({ mix: .5, decay: 3.6, damp: 6500, low: 220, pre: .04 }).level(.06);
+}
+// his own music box: a steel comb plucked by pins, with the tick of the governor. 8 bars, MIYAKO
+const ORGEL = [[0, 0, 86], [0, 4, 81], [0, 6, 82], [0, 8, 81], [0, 12, 79], [1, 0, 81], [1, 4, 79], [1, 6, 75], [1, 8, 74], [2, 0, 79], [2, 4, 81], [2, 6, 82], [2, 8, 86], [2, 12, 87], [3, 0, 86], [3, 8, 82], [3, 12, 81], [4, 0, 86], [4, 4, 87], [4, 6, 86], [4, 8, 82], [4, 12, 81], [5, 0, 79], [5, 4, 81], [5, 6, 82], [5, 8, 81], [5, 10, 79], [5, 12, 75], [6, 0, 74], [6, 4, 79], [6, 6, 81], [6, 8, 82], [6, 12, 79], [7, 0, 81], [7, 6, 74], [7, 8, 81], [7, 10, 86]];
+export const TINE = [[1, 1, 3.4], [2.01, .1, 5], [6.27, .3, 17], [11.6, .07, 40]];
+function orgel() { reseed(64); const t = new Track(BAR * 8), pin = (a, m, v, p) => { t.modal(a, TINE.map(([r, k, d]) => [hz(m) * r, k, d * (m > 80 ? 1.2 : .8)]), v, p); t.add(gear(m % 3), a - .004, v * .22, p); }; for (const [b, s, m] of ORGEL) pin(at(b, s) + hu(5), m, .5, .25); [[62, 69], [62, 67], [55, 70], [63, 70], [62, 69], [55, 67], [58, 67], [57, 69]].forEach((c, b) => { pin(at(b, 0) + .006, c[0], .4, -.35); pin(at(b, 8) + hu(5), c[1], .28, -.2); pin(at(b, 12) + hu(5), c[0] + 12, .18, -.3); }); for (let s = 0; s < 128; s += 2) t.add(gear(s % 3), s * STEP, .035, .4); return t.chorus(.0007, .7, .3).reverb({ mix: .3, decay: 2.6, damp: 5600, low: 300, pre: .02 }).level(.07); }
+// neon: the chords as a hard sixteenth pattern that opens and closes over 8 bars
+function denshi() {
+  reseed(65); const t = new Track(BAR * 8), pat = [0, 2, 1, 3, 2, 4, 1, 3], sq = m => (SQ[m] ??= wave(Array.from({ length: 40 }, (_, k) => k & 1 ? .12 / (k + 1) : 1 / (k + 1)))), SQ = {};
+  CH.forEach((c, b) => { const n = [...c.slice(1), c[1] + 12, c[2] + 12]; for (let s = 0; s < 16; s++) { const m = n[pat[(s + (b & 1 ? 3 : 0)) % 8] % n.length] + 12, v = [1, .55, .8, .6][s & 3]; t.osc(at(b, s), .2, hz(m), sq(m), v * .2, s & 1 ? .55 : -.55, T => min(1, T * 500) * exp(-T * 15)); t.osc(at(b, s), .1, hz(m - 12) * 1.004, sq(m), v * .12, s & 1 ? -.3 : .3, T => min(1, T * 500) * exp(-T * 24)); } });
+  return t.filter('lp', T => 1300 + 3600 * (.5 - .5 * Math.cos(TAU * T / (BAR * 8))), 1.6).filter('hp', 400).delay(STEP * 3, .42, .32, 4600).reverb({ mix: .16, decay: 1.4, damp: 7000, low: 500 }).level(.06);
 }
 
-function guitar() {
-  reseed(33); const t = new Track(LEN); const wah = svf(2.6);
-  const strum = (time, ms, len, v, mute) => ms.forEach((m, j) => { const p = pluck(hz(m) * (1 + (rnd() - .5) * .002), mute ? .25 : .75, mute ? .93 : .9945), d = len * STEP; t.voice(time + j * .0035, d + .05, v * .3, .55, T => p() * (T < d ? 1 : exp(-(T - d) * 90))); });
-  for (let b = 0; b < BARS; b++) { const u = PROG[b][2]; const hits = b < 8 ? [[0, 1.1, .8, 0], [2, .4, .5, 1], [3, .4, .6, 1], [4, 1.3, .9, 0], [6, .4, .5, 1], [7, .9, .85, 0], [9, .4, .5, 1], [10, 1.2, .9, 0], [12, .4, .55, 1], [13, .9, .8, 0], [15, .5, .65, 1]] : [[0, .5, .6, 1], [2, 1.4, 1, 0], [3, .5, .5, 1], [5, .7, .7, 0], [6, 1.4, 1, 0], [8, .5, .5, 1], [10, 1.4, 1, 0], [11, .5, .5, 1], [13, .7, .7, 0], [14, 1.5, 1, 0]]; for (const [s, l, v, m] of hits) strum(at(b, s), u, l, v, m); }
-  const dry = new Track(LEN).mix(t); t.filter('bp', T => 1050 + 750 * sin(TAU * T / BEAT * .5) + 350 * sin(TAU * T / BAR * .25), 1.6); return t.mix(dry, .35).filter('hp', 380).chorus(.0012, .8, .35).shelf(1800, 8).reverb({ mix: .12, decay: .8, damp: 6000, low: 400 }).norm(.8);
+// ============================================================= the leap into the gorge ==========================================================
+export const RISE = 4;      // seconds; ends exactly where the silence before the leap begins
+function riser() { // the spring is wound up: a ratchet that gets faster, drums that close up, wind, reeds sliding upwards
+  reseed(71); const D = RISE, t = shot(D); for (const s of [-1, 1]) t.voice(0, D, .42, s * .8, (() => { const f = svf(2); return (T, i) => { const x = T / D; if (!(i & 31)) f.set(300 * pow(24, x)); return f.bp(nz()) * x * x; }; })());
+  for (const [m, g] of [[62, .1], [69, .09], [74, .09], [81, .07]]) for (const s of [-1, 1]) t.osc(0, D, hz(m), sho, g, s * .6, T => (T / D) ** 1.6, T => 2 ** ((12 * (T / D) ** 2 + s * .08) / 12));
+  for (let x = 0; x < D - .02;) { const k = x / D, v = .2 + .8 * k * k; t.add(nagado(k > .66 ? 3 : k > .33 ? 2 : 1), x + hu(3), v * .6, sin(x * 7) * .5); t.add(shime(0), x + hu(3), v * .5, -sin(x * 7) * .5); x += k < .375 ? BEAT / 2 : k < .75 ? BEAT / 4 : BEAT / 8; }
+  for (let x = .3, g = .19; x < D - .01; x += g) { g = max(.022, .19 * (1 - x / D) ** .8); t.add(gear(floor(x * 97) % 3), x, .16 + .4 * x / D, .3); } return t.reverb({ mix: .25, decay: 1.4, low: 260 }).fade(.02, .004).norm(.85);
 }
+function impact() { // the first beat after the silence: every drum at once, a bronze bell on D, cymbals, a fall into the depth
+  reseed(72); const t = shot(3.4); let p = 0; t.voice(0, 1.7, .85, 0, T => { p += (32 + 92 * exp(-T * 9)) / SR; return tanh(sin(TAU * p) * 1.6) * exp(-T * 2.9) * min(1, T * 900); }); t.add(odaiko(0), 0, .9, -.3); t.add(odaiko(1), .007, .8, .3); t.add(nagado(0), .003, .5, -.6); t.add(nagado(2), .012, .4, .6); t.add(chappa(1, 0), 0, .8, -.7); t.add(chappa(1, 1), .009, .8, .7); t.add(hyoshigi(0), 0, .5, 0); t.add(bell(50, 6), 0, .3, 0);
+  t.voice(0, 3.2, .26, 0, (() => { const h = svf(.7); h.set(4200); return T => h.hp(nz()) * exp(-T * 1.9); })()); return t.reverb({ mix: .22, decay: 2.4, low: 200 }).fade(.0004, .6).norm(.9);
+}
+// the breath of the side chain: everything but the drums steps back on 1 and 3. A control signal, half a bar
+function duck() { const t = new Track(BAR / 2, false); for (let i = 0; i < t.n; i++) { const x = i / t.n; t.L[i] = -(1 - min(1, x / .55) ** 1.4) * min(1, i / 60); } return t; }
 
-// hook: [bar, step, length in steps, midi]
-const HOOK = [[8, 0, 2.6, 76], [8, 3, 2.6, 74], [8, 6, 1.8, 72], [8, 8, 2.6, 74], [8, 11, 4.4, 76], [9, 0, 2.6, 79], [9, 3, 2.6, 76], [9, 6, 1.8, 74], [9, 8, 5.4, 71], [9, 14, 1.8, 72], [10, 0, 2.6, 74], [10, 3, 2.6, 76], [10, 6, 1.8, 74], [10, 8, 2.6, 71], [10, 11, 4.4, 67], [11, 0, 5.4, 69], [11, 8, 1.8, 72], [11, 10, 1.8, 74], [11, 12, 3.6, 76],
-  [12, 0, 2.6, 76], [12, 3, 2.6, 74], [12, 6, 1.8, 72], [12, 8, 2.6, 76], [12, 11, 4.4, 81], [13, 0, 2.6, 79], [13, 3, 2.6, 81], [13, 6, 1.8, 79], [13, 8, 5.4, 76], [13, 14, 1.8, 74], [14, 0, 2.6, 72], [14, 3, 2.6, 74], [14, 6, 1.8, 76], [14, 8, 7, 81], [15, 0, 2.6, 79], [15, 3, 2.6, 76], [15, 6, 3.6, 74], [15, 11, 4, 71]];
-const BRASS = [[1, 10, 1.2], [1, 13, 1], [1, 14, 1.6], [3, 10, 1.2], [3, 13, 1], [3, 14, 1.6], [5, 0, 1], [5, 3, 1], [5, 6, 2], [7, 0, 1.4], [7, 3, 1.4], [7, 6, 1.4], [7, 8, 6]];
-function lead() {
-  reseed(44); const t = new Track(LEN);
-  const brass = (time, len, m, v, pan) => { const f0 = hz(m), a = [saw(f0), saw(f0 * 1.0045), saw(f0 * .9952)], f = svf(1.05), d = len * STEP * .92; let vib = 0; t.voice(time, d + .12, v * .16, pan, (T, i) => { if (!(i & 15)) { f.set(min(9000, f0 * 1.4 + (f0 * 3.2 + 1300) * min(1, T / .035) * (.55 + .45 * exp(-T * 7)) * (.6 + .5 * v))); vib = T > .16 ? sin(TAU * 5.3 * T) * .0045 * min(1, (T - .16) * 5) : -.02 * exp(-T * 70); } const m1 = 1 + vib; return tanh(f.lp(a[0](m1) + a[1](m1) + a[2](m1)) * .7) * min(1, T * 90) * (T < d ? 1 : exp(-(T - d) * 45)); }); };
-  for (const [b, s, l, m] of HOOK) { brass(at(b, s), l, m, 1, -.22); brass(at(b, s), l, m - 12, .72, .28); const th = PROG[b][2].reduce((x, y) => y < m && y >= m - 9 ? max(x, y) : x, 0); if (th) brass(at(b, s), l, th, .5, .12); }
-  for (const [b, s, l] of BRASS) PROG[b][2].forEach((m, j) => brass(at(b, s), l, m - (j === 2 ? 12 : 0), .85, (j - 1) * .35));
-  return t.delay(STEP * 3, .3, .16, 2600).reverb({ mix: .2, decay: 1.5, damp: 5500, low: 350 }).shelf(2200, 5).norm(.85);
-}
-
-function strings() { // disco strings in B, soft swells in A
-  reseed(55); const t = new Track(LEN);
-  const S = (bar, len, m, v, a = .12) => { for (const s of [-1, 0, 1]) { const o = saw(hz(m) * (1 + s * .005)), f = svf(.8); f.set(min(8000, 1500 + hz(m) * 2.2)); const d = len * BAR; t.voice(bar * BAR, d + .3, v * .085, s * .8, T => f.lp(o(1 + .003 * sin(TAU * 5.6 * T + s))) * min(1, T / a) * (T < d ? 1 : exp(-(T - d) * 11))); } };
-  for (let b = 0; b < BARS; b++) { const u = PROG[b][2]; u.forEach((m, j) => S(b, 1, m + (b >= 8 ? (j === 0 ? 12 : 0) : 0), b >= 8 ? .95 : .55, b >= 8 ? .05 : .3)); }
-  const run = [69, 71, 72, 74, 76, 79, 81, 83]; run.forEach((m, i) => { const o = saw(hz(m + 5)), q = saw(hz(m + 5) * 1.006); t.voice(at(7, 8 + i), .15, .13, .3, T => (o() + q()) * min(1, T * 90) * exp(-T * 12)); });
-  return t.filter('hp', 420).chorus(.003, .5, .6).reverb({ mix: .28, decay: 2, damp: 5200, low: 400 }).shelf(2200, 6).norm(.8);
-}
-
-function pad() { // breakdown layer: warm analog pad + breathy choir + bell notes, no pulse
-  reseed(66); const t = new Track(LEN);
-  for (let b = 0; b < BARS; b += 1) { const [r, v] = PROG[b]; [r + 24, ...v.slice(0, 4)].forEach((m, j) => { for (const s of [-1, 1]) { const o = saw(hz(m) * (1 + s * .0032)), q = sqr(hz(m) * (1 - s * .002), rnd(), .5), f = svf(.9), g = svf(5), g2 = svf(6); g.set(620 + j * 40); g2.set(1150); t.voice(b * BAR - .12, BAR + .5, .075, s * .7, (T, i) => { if (!(i & 63)) f.set(420 + 520 * sin(Math.PI * min(1, T / BAR))); const x = o() + q() * .4; return (f.lp(x) + (g.bp(x) * .5 + g2.bp(x) * .3) * .6) * min(1, T / .35) * (T < BAR ? 1 : exp(-(T - BAR) * 6)); }); } }); }
-  for (let b = 0; b < BARS; b++) for (const [s, k] of [[0, 2], [6, 1], [12, 0]]) { const f = hz(PROG[b][2][k] + (s === 12 ? 12 : 0)); let p = 0; t.voice(at(b, s), 1.6, .12, (k - 1) * .6, T => { p += TAU * f / SR; return sin(p + 1.1 * exp(-T * 4) * sin(p * 3.5)) * exp(-T * 2.6) * min(1, T * 500); }); }
-  return t.delay(STEP * 6, .42, .3, 2400).reverb({ mix: .5, decay: 3.4, damp: 4200, low: 160, pre: .03 }).shelf(1200, 5).norm(.8);
-}
-
-function arp() { // glittering 16ths for the towers and for the lightning power-up
-  reseed(77); const t = new Track(LEN); const pat = [0, 2, 1, 3, 2, 4, 3, 1];
-  for (let b = 0; b < BARS; b++) { const u = PROG[b][2], n = [u[0], u[1], u[2], u[0] + 12, u[1] + 12]; for (let s = 0; s < 16; s++) { const m = n[pat[(s + (b & 1 ? 3 : 0)) % 8]] + (s % 8 === 7 ? 12 : 0), o = sqr(hz(m), 0, .3), q = saw(hz(m) * 1.004), f = svf(2.2); const v = [1, .55, .75, .6][s % 4]; t.voice(at(b, s), .2, v * .16, (s & 1 ? .5 : -.5), (T, i) => { if (!(i & 15)) f.set(700 + 4200 * v * exp(-T * 22)); return f.lp(o() * .7 + q() * .6) * min(1, T * 700) * exp(-T * 15); }); } }
-  return t.filter('hp', 500).delay(STEP * 3, .45, .35, 4200).reverb({ mix: .2, decay: 1.6, damp: 7000, low: 500 }).norm(.7);
-}
-
-function riser() { // 4 s, ends exactly at the drop
-  reseed(88); const D = 4, t = new Track(D); for (const s of [-1, 1]) { const f = svf(2.2); let g = 0; t.voice(0, D, .5, s * .8, (T, i) => { const x = T / D; if (!(i & 15)) f.set(300 * pow(28, x)); g = x * x; return f.bp(nz()) * g; }); }
-  for (const s of [-1, 0, 1]) { let p = rnd(); const f = svf(1.4); t.voice(0, D, .15, s * .6, (T, i) => { const x = T / D; const fr = 110 * pow(8, x) * (1 + s * .006); p += fr / SR; p -= floor(p); if (!(i & 15)) f.set(400 + 6500 * x * x); return f.lp(2 * p - 1) * x; }); }
-  let tt = 0; for (let i = 0; tt < D - .02; i++) { const x = tt / D, v = .12 + .5 * x * x; const b = svf(.9); b.set(1500 + 1200 * x); let p = 0; t.voice(tt, .12, v, 0, T => { p += (190 + 160 * x) / SR; return (b.bp(nz()) * 1.1 + sin(TAU * p) * .5) * exp(-T * 32); }); tt += x < .5 ? BEAT / 2 : x < .75 ? BEAT / 4 : BEAT / 8; }
-  return t.reverb({ mix: .25, decay: 1.4, loop: false, low: 300 }).fade(.02, .004).norm(.8);
-}
-function impact() { // sub drop + crash on the first beat after the silence
-  reseed(99); const t = new Track(3.2); let p = 0; t.voice(0, 1.6, .9, 0, T => { p += (34 + 95 * exp(-T * 9)) / SR; return tanh(sin(TAU * p) * 1.6) * exp(-T * 3) * min(1, T * 900); });
-  for (const s of [-1, 1]) { const h = svf(.7), m = [317, 421, 533, 798, 1123, 1571, 2217].map(f => sqr(f * 1.9 * (1 + s * .004))); h.set(3800); t.voice(0, 3.1, .5, s * .8, T => { let x = 0; for (const q of m) x += q(); return h.hp(x / 7 * .5 + nz() * .8) * exp(-T * 1.7) * min(1, T * 1500); }); }
-  return t.fade(.0005, .3).norm(.85);
-}
-// one duck envelope per beat, used as a control signal
-function duck() { const t = new Track(BEAT, false); for (let i = 0; i < t.n; i++) { const x = i / t.n; t.L[i] = -(1 - pow(min(1, x / .72), 1.5)) * min(1, i / 60); } return t; }
-
-export const STEMS = { drums, bass, keys, guitar, lead, strings, pad, arp, riser, impact, duck };
+export const STEMS = { don, tetsuke, tokei, hayashi, kumi, denko, suisha, yuki, subA, subB, subH, haru, nagare, sabi, shaA, shaB, shaH, fueM, fueH, shoA, kasumi, kori, orgel, denshi, iki, riser, impact, duck };
+// bars of the loops (the tests check them)
+export const BARS = { don: 4, tetsuke: 4, tokei: 4, hayashi: 4, kumi: 4, denko: 4, suisha: 4, yuki: 4, subA: 8, subB: 4, subH: 8, haru: 8, nagare: 8, sabi: 8, shaA: 8, shaB: 4, shaH: 16, fueM: 8, fueH: 16, shoA: 8, kasumi: 8, kori: 4, orgel: 8, denshi: 8 };

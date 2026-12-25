@@ -43,7 +43,7 @@ def main():
             for f in glob.glob(os.path.join(ROOT, 'src/**/*.' + ext), recursive=True): chars |= {c for c in open(f, encoding='utf8').read() if ord(c) > 0x2000 and ord(c) < 0xffff}
         text = ''.join(sorted(chars)); seen = os.path.join(OUT, 'glyphs.txt')
         if os.path.exists(seen) and '--force' not in sys.argv and set(open(seen, encoding='utf8').read()) >= chars - {'\n'}: print('nothing new,', len(text), 'characters'); return
-        opt = subset.Options(flavor='woff2', layout_features=['kern', 'palt'], notdef_outline=True, desubroutinize=True, hinting=False)
+        opt = subset.Options(flavor='woff2', layout_features=['kern', 'palt', 'vert', 'vrt2'], notdef_outline=True, desubroutinize=True, hinting=False)
         for name, src in FONTS.items():
             font = subset.load_font(fetch(*src), opt); s = subset.Subsetter(opt); s.populate(text=text); s.subset(font)
             out = os.path.join(OUT, name + '.woff2'); subset.save_font(font, out + '.tmp', opt); os.replace(out + '.tmp', out); print(f'{name:12} {os.path.getsize(out) // 1024} KB')

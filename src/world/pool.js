@@ -1,33 +1,44 @@
-// Global instance pools: ONE InstancedMesh per model for the whole city, refilled every frame from the
-// active chunks. Draw calls stay constant however many streets call the kit. No per-frame allocations.
+// Global instance pools: ONE InstancedMesh per model for the whole ring, refilled every frame from the
+// active chunks. Draw calls stay constant however many zones call the kit. No per-frame allocations.
 import * as THREE from 'three';
 
 // Argument slots of put(): plain function arguments that are fractions get boxed on the heap at every call, a few thousand times per frame.
-// 0-2 position, 3-4 cos/sin of the yaw, 5-7 scale, 8 rise per metre, 9-11 velocity, 12-15 data, 16-19 free for the caller
+// 0-2 position, 3-4 cos/sin of the yaw, 5-7 scale, 8 rise per metre, 9-11 velocity, 12-15 data, 16-17 free for the caller, 18-19 lean of the top in world x and z per metre of height
 export const A = new Float64Array(20);
 
+// One pool = one draw call per pass. Three ways to add an instance (always from A):
+//   put()   seen by the camera.
+//   late()  NOT drawn for the camera, only in the water mirror and in the shadow maps: the cheap stand-in of something that the camera sees in a better model, or that stands
+//           outside the picture but throws its shadow into it. The late ones are appended behind the others at end(); the passes only differ in how many instances they draw.
+//   push()  explicit arguments, returns the index (for data()/vel())
+// passes: which passes draw this pool: v camera, m water mirror, s shadow maps. The mirror pass is recognised by its oblique near plane, the shadow pass by its orthographic camera.
 export class Pool {
-  // layers: 'view' (camera only) | 'shadow' (shadow maps only) | 'both'
-  constructor(scene, geometry, material, cap, { layers = 'view', data = false, vel = false, name = 'pool' } = {}) {
-    const geo = geometry; this.cap = cap; this.n = 0;
-    const m = this.mesh = new THREE.InstancedMesh(geo, material, cap); m.name = name; m.frustumCulled = false; m.matrixAutoUpdate = false; m.count = 0; m.visible = false;
-    if (layers === 'shadow') m.layers.set(1); else if (layers === 'both') m.layers.enable(1);
-    // The street lies below the mirrored roof plane: draw nothing in the planar-mirror pass (recognised by its oblique near plane).
-    m.onBeforeRender = (r, sc, cam) => { if (cam.projectionMatrix.elements[2] !== 0) m.count = 0; }; m.onAfterRender = () => { m.count = this.n; };
+  constructor(scene, geometry, material, cap, { passes = 'v', data = false, vel = false, name = 'pool', lateCap = 0, layers } = {}) {
+    if (layers) passes = layers === 'both' ? 'vs' : layers === 'shadow' ? 's' : 'v';
+    const geo = geometry, full = cap + lateCap; this.cap = cap; this.lateCap = lateCap; this.n = this.nl = this.all = 0; this.passes = passes;
+    const m = this.mesh = new THREE.InstancedMesh(geo, material, full); m.name = name; m.frustumCulled = false; m.matrixAutoUpdate = false; m.count = 0; m.visible = false;
+    const v = passes.includes('v'), mi = passes.includes('m'), sh = passes.includes('s'); if (sh) { if (v || mi) m.layers.enable(1); else m.layers.set(1); }
+    m.onBeforeRender = (r, sc, cam) => { const e = cam.projectionMatrix.elements; m.count = cam.isOrthographicCamera ? (sh ? this.all : 0) : Math.abs(e[2]) + Math.abs(e[6]) > 1e-6 ? (mi ? this.all : 0) : v ? this.n : 0; if (m.count) Pool.draws++; };
+    m.onAfterRender = () => { m.count = this.all; };
     this.M = m.instanceMatrix.array; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.attrs = [[m.instanceMatrix, { start: 0, count: 0 }, 16]];
-    if (vel) { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aInstVel', a); this.V = a.array; this.attrs.push([a, { start: 0, count: 0 }, 3]); }
-    if (data) { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aInstData', a); this.D = a.array; this.attrs.push([a, { start: 0, count: 0 }, 4]); }
+    if (vel) { const a = new THREE.InstancedBufferAttribute(new Float32Array(full * 3), 3); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aInstVel', a); this.V = a.array; this.attrs.push([a, { start: 0, count: 0 }, 3]); }
+    if (data) { const a = new THREE.InstancedBufferAttribute(new Float32Array(full * 4), 4); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aInstData', a); this.D = a.array; this.attrs.push([a, { start: 0, count: 0 }, 4]); }
+    if (lateCap) { this.LM = new Float32Array(lateCap * 16); this.LV = vel ? new Float32Array(lateCap * 3) : null; this.LD = data ? new Float32Array(lateCap * 4) : null; }
     for (const [a, r] of this.attrs) { a.updateRanges = [r]; a.clearUpdateRanges = () => {}; }      // one range for good, only its length changes: refilling the list would allocate every frame
     scene.add(m);
   }
-  begin() { this.n = 0; }
-  // like push + vel + data, everything comes from A. Returns false when the pool is full
-  put() {
-    if (this.n >= this.cap) return false; const i = this.n++, M = this.M, V = this.V, D = this.D; let o = i * 16; const c = A[3], s = A[4], sx = A[5], sz = A[7];
-    M[o] = c * sx; M[o + 1] = 0; M[o + 2] = -s * sx; M[o + 4] = 0; M[o + 5] = A[6]; M[o + 6] = 0; M[o + 8] = s * sz; M[o + 9] = -A[8] * sz; M[o + 10] = c * sz; M[o + 12] = A[0]; M[o + 13] = A[1]; M[o + 14] = A[2]; M[o + 15] = 1;
-    if (V) { o = i * 3; V[o] = A[9]; V[o + 1] = A[10]; V[o + 2] = A[11]; } if (D) { o = i * 4; D[o] = A[12]; D[o + 1] = A[13]; D[o + 2] = A[14]; D[o + 3] = A[15]; } return true;
+  static draws = 0;                                    // draw calls of all pools since somebody set it to 0 (for tests)
+  begin() { this.n = this.nl = 0; }
+  // everything comes from A. Returns false when the pool is full
+  put() { if (this.n >= this.cap) return false; this._w(this.n++, this.M, this.V, this.D); return true; }
+  late() { if (this.nl >= this.lateCap) return false; this._w(this.nl++, this.LM, this.LV, this.LD); return true; }
+  // columns of the matrix: Rz(roll) is left out on purpose; A[8] is a shear (rise per metre towards the nose), A[16..17] a lean: how far the top moves in x and z per metre of height
+  _w(i, M, V, D) {
+    let o = i * 16; const c = A[3], s = A[4], sx = A[5], sz = A[7];
+    M[o] = c * sx; M[o + 1] = 0; M[o + 2] = -s * sx; M[o + 3] = 0; M[o + 4] = A[18] * A[6]; M[o + 5] = A[6]; M[o + 6] = A[19] * A[6]; M[o + 7] = 0; M[o + 8] = s * sz; M[o + 9] = -A[8] * sz; M[o + 10] = c * sz; M[o + 11] = 0; M[o + 12] = A[0]; M[o + 13] = A[1]; M[o + 14] = A[2]; M[o + 15] = 1;
+    if (V) { o = i * 3; V[o] = A[9]; V[o + 1] = A[10]; V[o + 2] = A[11]; } if (D) { o = i * 4; D[o] = A[12]; D[o + 1] = A[13]; D[o + 2] = A[14]; D[o + 3] = A[15]; }
   }
-  // yaw c/s = cos/sin; scale sx,sy,sz; k = rise per metre towards the nose (-z), for cars on a slope; returns instance index or -1 when full
+  // yaw c/s = cos/sin; scale sx,sy,sz; k = rise per metre towards the nose (-z); returns instance index or -1 when full
   push(x, y, z, c, s, sx, sy, sz, k = 0) {
     if (this.n >= this.cap) return -1; const i = this.n++, M = this.M, o = i * 16;
     M[o] = c * sx; M[o + 1] = 0; M[o + 2] = -s * sx; M[o + 4] = 0; M[o + 5] = sy; M[o + 6] = 0; M[o + 8] = s * sz; M[o + 9] = -k * sz; M[o + 10] = c * sz; M[o + 12] = x; M[o + 13] = y; M[o + 14] = z; M[o + 15] = 1; return i;
@@ -35,8 +46,10 @@ export class Pool {
   vel(i, x, y, z) { const V = this.V, o = i * 3; V[o] = x; V[o + 1] = y; V[o + 2] = z; }
   data(i, a, b, c, d) { const D = this.D, o = i * 4; D[o] = a; D[o + 1] = b; D[o + 2] = c; D[o + 3] = d; }
   end() {
-    const m = this.mesh, n = this.n; m.count = n; m.visible = n > 0; if (!n) return;
-    for (let j = 0; j < this.attrs.length; j++) { const q = this.attrs[j], a = q[0], r = q[1], k = q[2]; r.start = 0; r.count = n * k; a.needsUpdate = true; }
+    const m = this.mesh, n = this.n, nl = this.nl, all = this.all = n + nl; m.count = all; m.visible = all > 0; if (!all) return;
+    // copied by hand: subarray() would allocate a view per pool and frame
+    if (nl) { let M = this.M, L = this.LM, o = n * 16; for (let i = 0, e = nl * 16; i < e; i++) M[o + i] = L[i]; if (this.V) { M = this.V; L = this.LV; o = n * 3; for (let i = 0, e = nl * 3; i < e; i++) M[o + i] = L[i]; } if (this.D) { M = this.D; L = this.LD; o = n * 4; for (let i = 0, e = nl * 4; i < e; i++) M[o + i] = L[i]; } }
+    for (let j = 0; j < this.attrs.length; j++) { const q = this.attrs[j], a = q[0], r = q[1], k = q[2]; r.start = 0; r.count = all * k; a.needsUpdate = true; }
   }
 }
 

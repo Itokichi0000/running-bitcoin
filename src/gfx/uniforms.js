@@ -11,13 +11,15 @@ export const G = {
 
   uSunDir:     { value: new THREE.Vector3(0.5, 0.45, -0.7).normalize() }, // towards the sun
   uSunColor:   { value: new THREE.Color(9.5, 6.9, 4.4) },  // irradiance (linear)
-  uNight:      { value: 0 },                                // 0 = golden hour, 1 = night (drives lit windows / neon)
+  uGlint:      { value: new THREE.Vector4(0.5, 0.45, -0.7, 1) },  // direction of the visible disc, strength of its highlights: sun 1, moon less (gfx/daylight.js)
+  uNight:      { value: 0 },                                // how dark it is: 0 day .. 1 night (gfx/daylight.js)
+  uLamp:       { value: .55 },                              // how strongly lanterns and lit windows burn: dawn .55, day .12, sunset .6, dusk and night 1, inside the closed halls always 1 (lampsAt in glsl.js). LANTERN, SHOJI, LATTICE, SHOP and CABIN multiply their light by it
 
   uShadowMap:  { value: null },
   uShadowM:    { value: [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()] },
   uShadowTexel:{ value: new THREE.Vector4(1, 1, 1, 1) },    // world size of a shadow texel per cascade
   uShadowOn:   { value: 1 },
-  uNoMirror:   { value: 0 },                                // 1: no planar mirror in this frame (low, lite), the roofs live from the probe alone
+  uNoMirror:   { value: 0 },                                // 1: no planar mirror in this frame (low, lite), the water lives from the probe alone
 
   uEnvTex:     { value: null },                             // prefiltered octahedral probes (2D array)
   uEnvInt:     { value: 1 },

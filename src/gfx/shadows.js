@@ -6,7 +6,7 @@ import { createDepthMaterial } from './materials.js';
 const SPLIT = [[-6, 15], [-9, 48], [-12, 150], [-16, 420]];   // [behind, ahead] metres along the track
 const SPLIT_PROBE = [[-15, 15], [-50, 50], [-150, 150], [-320, 320]];   // centred version used while capturing probes
 const HALF_X = [7.5, 20, 46, 95];
-const Y_LO = [-7.5, -8, -9, -10], Y_HI = [6.5, 12, 26, 26];    // receivers inside this height range get the cascade
+const Y_LO = [-.6, -1, -6, -44], Y_HI = [7, 13, 26, 28];       // receivers inside this height range get the cascade: water, quays, roofs; the last one reaches down into the gorge
 // update interval in frames and the frame inside it, per lite level (pipeline.lite: the shadow maps are half of all triangles on small cards, and a lower resolution does not make them cheaper). Two of the far ones never fall on the same frame
 const EVERY = [[1, 1, 2, 6], [1, 2, 4, 12], [1, 3, 6, 24]], PHASE = [[0, 0, 0, 3], [0, 0, 1, 7], [0, 0, 1, 11]];
 const RANGE = 1100;                                            // depth range along the light
@@ -15,7 +15,7 @@ const kind = o => o.isInstancedMesh ? 1 : o.isSkinnedMesh ? 2 : 0, BY_KIND = (a,
 const _p = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _c = new THREE.Vector3(), _m = new THREE.Matrix4(), _b = new THREE.Matrix4();
 
 export class Shadows {
-  // every instance owns its atlas and matrices; bind() makes it the one the shaders read (probes re-light with a small private one while the game keeps running)
+  // every instance owns its atlas and matrices; bind() makes it the one the shaders read
   constructor(renderer, size = 2048, bind = true) {
     this.renderer = renderer; this.size = size; this.frame = 0; this.lite = 0; this.dirty = true;
     const depth = new THREE.DepthTexture(size * 2, size * 2, THREE.FloatType); depth.format = THREE.DepthFormat;
