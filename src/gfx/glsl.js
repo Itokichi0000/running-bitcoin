@@ -33,13 +33,13 @@ vec3 envLayer(vec3 d, float layer){
   vec2 uv = octEnc(d)*.5+.5; uv = (uv*(sz-2.)+1.)/sz;
   return textureLod(uEnvTex, vec3(uv, layer), 0.).rgb;
 }
-struct ZoneInfo { float a, b, t; float indoorW, indoorH, ambient, fog; };
+struct ZoneInfo { float a, b, t; float indoorW, indoorH, ambient, fog; float occH; };   // occH: typical height of the buildings at |x| = 15
 ZoneInfo zoneAt(float worldZ){
   float S = mod(-worldZ, uLoop);
   int i = int(S/uLoop*float(textureSize(uZoneLUT,0).x));
   vec4 p = texelFetch(uZoneLUT, ivec2(i,0), 0), q = texelFetch(uZoneLUT, ivec2(i,1), 0);
   ZoneInfo z; z.a = p.x; z.b = p.y; z.t = smoothstep(p.z, p.w, S);
-  z.indoorW = q.x; z.indoorH = q.y; z.ambient = q.z; z.fog = q.w; return z;
+  z.indoorW = q.x; z.indoorH = q.y; z.ambient = q.z; z.fog = q.w; z.occH = texelFetch(uZoneLUT, ivec2(i,2), 0).x; return z;
 }
 vec3 envSpec1(vec3 d, float rough, float probe){
   float l = 5.*pow(saturate(rough), .6667); float l0 = floor(l);
@@ -56,6 +56,16 @@ vec3 envDiff(vec3 n, ZoneInfo z){
   if (z.t > .001 && z.b != z.a) c = mix(c, envLayer(n, z.b*ENV_STRIDE+6.), z.t);
   return c*uEnvInt*z.ambient;            // = irradiance / PI
 }
+// Parallax-corrected lookup: treats a zone as a street canyon (or a vault) that is invariant along the track, probe at (0, 7.5)
+vec3 envParallax(vec3 wp, vec3 R, ZoneInfo z){
+  float ind = step(.5, z.indoorW), W = ind > .5 ? 16. : 16.5, H = ind > .5 ? 14. : z.occH;
+  if (H < 1.) return R;
+  float t = max((sign(R.x)*W-wp.x)/(abs(R.x) < 1e-3 ? 1e-3*(R.x<0.?-1.:1.) : R.x), .5);
+  if (ind > .5 && R.y > 1e-3) t = min(t, max((H-wp.y)/R.y, .5));
+  vec3 h = vec3(wp.x, wp.y-7.5, 0.)+R*t; h.x = clamp(h.x, -W, W);
+  float k = ind > .5 ? 1. : 1.-smoothstep(H, H*1.35, wp.y+R.y*t);
+  return normalize(mix(R, normalize(h), k*step(abs(wp.x), W)));
+}
 vec2 dfgApprox(float NoV, float rough){
   const vec4 c0 = vec4(-1.,-.0275,-.572,.022), c1 = vec4(1.,.0425,1.04,-.04);
   vec4 r = rough*c0+c1; float a004 = min(r.x*r.x, exp2(-9.28*NoV))*r.x+r.y;
@@ -71,7 +81,7 @@ uniform vec4 uShadowTexel;
 uniform float uShadowOn, uFrame;
 float shadowTap(vec3 q, int c){
   vec2 o = vec2(float(c&1), float(c>>1))*.5;
-  return texture(uShadowMap, vec3(q.xy*.5+o, q.z));
+  return textureLod(uShadowMap, vec3(q.xy*.5+o, q.z), 0.);
 }
 int shadowCascade(vec3 wp, out vec3 q){
   for (int c=0;c<4;c++){ q = (uShadowM[c]*vec4(wp,1.)).xyz; if (all(greaterThan(q, vec3(.012,.012,.0))) && all(lessThan(q, vec3(.988,.988,1.)))) return c; }
@@ -79,17 +89,19 @@ int shadowCascade(vec3 wp, out vec3 q){
 }
 // cheap single tap — volumetrics, particles
 float shadow1(vec3 wp){ vec3 q; int c = shadowCascade(wp, q); return c<0 ? 1. : shadowTap(q, c); }
+// 8 rotated Vogel taps (each a hardware 2x2 PCF); the noise is resolved by the TAA. Cascades cross-fade by dithering.
 float sunShadow(vec3 wp, vec3 Ng, vec2 fragCoord){
   if (uShadowOn < .5) return 1.;
-  vec3 q; int c = shadowCascade(wp, q); if (c < 0) return 1.;
-  float texel = uShadowTexel[c];
-  q = (uShadowM[c]*vec4(wp + Ng*(texel*1.6+.01), 1.)).xyz;
-  float ang = ign(fragCoord + mod(uFrame,32.)*5.588238)*6.2831853;
-  float rad = (c==0 ? .035 : c==1 ? .05 : .08)/max(texel, 1e-4)/float(textureSize(uShadowMap,0).x>>1);
-  rad = max(rad, 1.1/float(textureSize(uShadowMap,0).x>>1));
-  float s = 0.;
-  for (int i=0;i<6;i++){ float r = sqrt((float(i)+.5)/6.)*rad; float a = ang + float(i)*2.39996; s += shadowTap(vec3(q.xy+vec2(cos(a),sin(a))*r, q.z), c); }
-  return s/6.;
+  float n = ign(fragCoord + mod(uFrame,32.)*5.588238);
+  vec3 q; int c = -1; float m = .012+.05*n;
+  for (int k=0;k<4;k++){ q = (uShadowM[k]*vec4(wp,1.)).xyz; vec3 a = abs(q-.5); if (max(a.x,a.y) < .5-m && a.z < .5) { c = k; break; } }
+  if (c < 0) return 1.;
+  float texel = uShadowTexel[c], half_ = float(textureSize(uShadowMap,0).x>>1);
+  float rw = max(c==0 ? .03 : c==1 ? .055 : c==2 ? .11 : .25, texel*1.15);       // penumbra radius in metres
+  q = (uShadowM[c]*vec4(wp + Ng*(rw+texel*.8), 1.)).xyz;                          // offset that exactly clears a plane for any light angle
+  float ang = n*6.2831853, rad = rw/max(texel,1e-4)/half_, s = 0.;
+  for (int i=0;i<8;i++){ float r = sqrt((float(i)+.5)/8.)*rad, a = ang + float(i)*2.39996; s += shadowTap(vec3(q.xy+vec2(cos(a),sin(a))*r, q.z), c); }
+  return s/8.;
 }
 `;
 
@@ -129,7 +141,9 @@ vec3 shade(Surf s, vec3 wp, vec3 V, vec2 fragCoord, out float ambRatio, out floa
   vec3 L = uSunDir; float NoLr = dot(N,L); float NoL = saturate(NoLr);
   float sun = 1.;
   if (zi.indoorW > 0. && abs(wp.x) < zi.indoorW && wp.y < zi.indoorH) sun = 0.;
-  if (sun > 0. && (NoL > 0. || s.trans > 0.)) sun *= sunShadow(wp, s.Ng, fragCoord);
+  if (sun > 0. && (NoL > 0. || s.trans > 0.)) { sun *= sunShadow(wp, dot(s.Ng,L) < 0. ? -s.Ng : s.Ng, fragCoord);
+    float far = smoothstep(300., 420., length(wp.xz-cameraPosition.xz));            // beyond the last cascade: analytic street-canyon shadow
+    if (far > 0. && zi.occH > 1. && abs(wp.x) < 15.) sun *= mix(1., smoothstep(zi.occH*.7, zi.occH*1.25, wp.y+L.y*(15.-wp.x*sign(L.x))/max(abs(L.x),.05)), far); }
   vec3 F0 = mix(vec3(s.f0), s.albedo, s.metal);
   vec3 dif = s.albedo*(1.-s.metal);
   float a = max(s.rough*s.rough, .003);
@@ -145,11 +159,11 @@ vec3 shade(Surf s, vec3 wp, vec3 V, vec2 fragCoord, out float ambRatio, out floa
   vec3 Fa = F0*dfg.x+dfg.y;
   vec3 R = reflect(-V, N); R = normalize(mix(R, N, sq(s.rough)*.6));
   float so = s.specOcc*saturate(pow(NoV+s.ao, exp2(-16.*s.rough-1.))-1.+s.ao);
-  vec3 es = envSpec(R, s.rough, zi);
+  vec3 es = envSpec(envParallax(wp, R, zi), s.rough, zi);
   vec3 amb = dif*irr*s.ao*(1.-Fa) + es*Fa*so;
   if (s.sheen > 0.) { float sh = pow(1.-NoV, 3.)*s.sheen; amb += irr*sh*s.albedo*1.5*s.ao; direct += s.albedo*sh*uSunColor*sun*saturate(NoLr*.5+.5)*.25; }
   float coatF = 0.;
-  if (s.coat > 0.) { coatF = (.04+.96*pow(1.-NoV,5.))*s.coat; vec3 Rc = reflect(-V, s.Ng); amb = amb*(1.-coatF)+envSpec(Rc,.04,zi)*coatF*s.ao; direct *= 1.-coatF; }
+  if (s.coat > 0.) { coatF = (.04+.96*pow(1.-NoV,5.))*s.coat; vec3 Rc = reflect(-V, s.Ng); amb = amb*(1.-coatF)+envSpec(envParallax(wp,Rc,zi),.04,zi)*coatF*s.ao; direct *= 1.-coatF; }
   vec3 c = direct+amb+s.emissive;
   ambRatio = saturate(luma(amb)/(luma(c)+1e-4));
   refl = saturate(luma(Fa)*so + coatF);

@@ -1,0 +1,148 @@
+// Shading of the hero. One skinned surface shader; per region look-up of cloth / denim / skin / hair / shoe detail.
+// All detail lives in REST space (vOPos, vL) so it sticks to the cloth; its gradient is carried to world space with the skinned rest axes.
+import * as THREE from 'three';
+import { bitcoinB } from '../world/signs.js';
+import { HOODIE_HEM, PRINT } from './runner_body.js';
+
+export function printTexture() {
+  const n = 512, cv = document.createElement('canvas'); cv.width = cv.height = n; const c = cv.getContext('2d'); c.fillStyle = '#000'; c.fillRect(0, 0, n, n); c.fillStyle = '#fff'; bitcoinB(c, n / 2, n / 2, n * .70);
+  c.translate(n / 2, n / 2); c.rotate(.24); c.scale(n * .007, n * .007); for (const x of [-18, 2]) { c.fillRect(x, -52, 11, 6); c.fillRect(x, 46, 11, 6); }   // close the even-odd slits under the ticks
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; return t;
+}
+
+const VPARS = /* glsl */`
+in vec4 aLimb; uniform highp sampler2D uPrevBones; uniform float uWind; uniform vec4 uSway;   // uSway: cloth lag (rest-space metres) xyz, w = flutter clock
+out vec4 vL; out vec3 vAx, vAy, vAz;
+mat4 prevBone(float i){ int s = textureSize(uPrevBones,0).x, j = int(i)*4; ivec2 c = ivec2(j%s, j/s);
+  return mat4(texelFetch(uPrevBones,c,0), texelFetch(uPrevBones,c+ivec2(1,0),0), texelFetch(uPrevBones,c+ivec2(2,0),0), texelFetch(uPrevBones,c+ivec2(3,0),0)); }
+`;
+const VDEF = /* glsl */`
+  mat3 M3 = mat3(M);
+  mat4 pm = prevBone(skinIndex.x)*skinWeight.x + prevBone(skinIndex.y)*skinWeight.y + prevBone(skinIndex.z)*skinWeight.z + prevBone(skinIndex.w)*skinWeight.w;
+  vVel += M3*(p - (pm*vec4(position,1.)).xyz);
+  mat3 R = mat3(skinMatrix); vAx = M3*R[0]; vAy = M3*R[1]; vAz = M3*R[2]; vL = aLimb; n = normalize(n);
+  if (aMat.x < .5) {                                           // hoodie: travelling flutter + inertia of the loose body
+    float loose = smoothstep(.05, .16, aLimb.x)*(aMat.w < 64. ? smoothstep(1.42, 1.15, position.y) : aMat.w > 200. ? .7 : .55);
+    float w = uSway.w; float f = sin(position.y*31. - w*17. + position.x*19.)*.6 + sin(position.y*17. + position.z*23. + w*23.)*.4;
+    p += n*f*uWind*.0045*loose; p += R*uSway.xyz*loose*(aMat.w < 64. ? 1. : .3);
+  } else if (aMat.x > 4.5 && aMat.x < 5.5) {                   // hair locks
+    float t = uv.y*uv.y; p += R*(uSway.xyz*.9 + vec3(sin(uSway.w*21. + position.x*60.), sin(uSway.w*17. + position.z*50.)*.6, sin(uSway.w*19. + aMat.w))*uWind*.0045)*t;
+  }
+`;
+const FPARS = /* glsl */`
+in vec4 vL; in vec3 vAx, vAy, vAz; uniform sampler2D uPrint; uniform float uTwist, uWind; uniform vec4 uSway;
+float ridge(float n){ n = 1.-abs(n*2.-1.); return n*n; }
+// cloth relief (metres), soft creases that the mesh is too coarse for
+float hoodieH(vec3 q){ vec3 c = q*vec3(26.,17.,26.) + vec3(vnoise3(q*9.)*2.2); float h = ridge(vnoise3(c))*.0011; h += ridge(vnoise3(q*vec3(61.,43.,61.)+11.))*.0005; h += vnoise3(q*vec3(38.,22.,38.) + vec3(0., uSway.w*9., 0.))*.0016*uWind;
+  float tw = clamp(uTwist*2.6,-1.,1.); h += sin((q.y*1.05 + q.x*sign(q.z)*tw*.9)*78. + vnoise3(q*8.)*5.)*.0026*abs(tw)*smoothstep(.96,1.04,q.y)*smoothstep(1.34,1.20,q.y)*smoothstep(.24,.17,abs(q.x));   // torsion folds follow the counter-rotating trunk
+  return h; }
+float jeansH(vec3 q){ vec3 c = q*vec3(34.,24.,34.) + vec3(vnoise3(q*11.)*2.); return ridge(vnoise3(c))*.0021 + ridge(vnoise3(q*vec3(80.,55.,80.)+5.))*.0007; }
+vec3 bumpN(vec3 N, vec3 g){ vec3 w = vAx*g.x + vAy*g.y + vAz*g.z; return normalize(N - (w - N*dot(N,w))); }
+float line(float d, float w){ float f = fwidth(d)*.75; return 1.-smoothstep(w-f, w+f, abs(d)); }
+#define GRAD(F, q, e) (vec3(F(q+vec3(e,0,0)), F(q+vec3(0,e,0)), F(q+vec3(0,0,e))) - F(q))/e
+`;
+const SURF = /* glsl */`
+  int reg = int(vMat.x+.5); vec3 q = vOPos; float px = length(fwidth(q));            // px: metres per pixel
+  if (reg == 0) {
+    vec3 base = vec3(.93,.280,.017);
+    float kind = vSeed; float fold = vL.w*.01;
+    float ang = atan(vL.z, vL.y); bool sleeve = kind > .4 && kind < .6;
+    float rib = 1.-smoothstep(.049, .052, vL.x);
+    vec3 g = GRAD(hoodieH, q, .004)*(1.-rib);
+    s.N = bumpN(s.N, g);
+    float per = sleeve ? 44. : 172., rp = ang*per/6.28318*2.;                      // ribbing
+    float rfade = 1.-smoothstep(.25, .9, fwidth(rp)); float rv = cos(rp*3.14159);
+    vec3 tang = normalize(cross(s.N, vAy)); s.N = normalize(s.N + tang*sin(rp*3.14159)*.45*rib*rfade);
+    float heather = vnoise3(q*vec3(420.,300.,420.)), blot = vnoise3(q*7.);
+    vec3 c = base*(.90+.14*blot)*(.93+.14*heather);
+    c *= mix(1., .80+.20*rv, rib*rfade); c *= mix(1., .90, rib);
+    c *= 1. + clamp(fold*16., -.17, .09);                                            // worn ridges, dark valleys
+    // seams
+    float sm = line(vL.x-.0525, .0016);
+    float arm = kind < .3 || sleeve ? line(vUv.x, .0011)*step(fwidth(vUv.x), .03) : 0.; float armS = line(abs(vUv.x)-.006, .0006)*step(fwidth(vUv.x), .03);
+    float side = kind < .3 ? line(q.z-.004, .0013)*smoothstep(.10,.13,abs(q.x))*step(q.y, 1.28) : 0.;
+    float hs = kind > .8 ? line(q.x, .0012) : 0.;
+    float sew = max(max(sm, arm), max(side, hs)); c *= 1.-.30*sew; c *= 1.-.12*armS*(kind<.3||sleeve?1.:0.); s.ao *= 1.-.3*sew;
+    // chest print
+    s.rough = .93; s.sheen = .55;
+    if (kind < .3 && q.z > .03) { vec2 u = vec2(q.x, q.y-PRINT_Y)/PRINT_S+.5; if (all(greaterThan(u,vec2(0.)))&&all(lessThan(u,vec2(1.)))) {
+      float a = texture(uPrint, u).r; float aw = max(fwidth(a), .08); a = smoothstep(.5-aw*.6, .5+aw*.6, a); float cr = smoothstep(.80,.93, vnoise3(q*vec3(170.,120.,170.)))*.25 + (1.-smoothstep(-.35,.0,vL.w))*.10;
+      vec3 ink = vec3(1.,.965,.90)*(.96+.05*heather); c = mix(c, ink, a*(1.-cr)); s.rough = mix(s.rough, .62, a); s.sheen *= 1.-.7*a; } }
+    s.albedo = c*vCol.rgb; s.f0 = .035; s.trans = .06; s.transCol = base; s.specOcc = .55; s.N = normalize(s.N + uSunDir*.13);
+  } else if (reg == 1) {
+    float along = vL.x, th = atan(vL.z, vL.y);                                       // 0 = front of the leg
+    vec3 g = GRAD(jeansH, q, .0035); s.N = bumpN(s.N, g);
+    float front = smoothstep(.1, 1., cos(th)), seat = smoothstep(.80,.88,q.y)*smoothstep(.04,.09,q.z);
+    float knee = exp(-sq((along-.40)/.10))*front, thigh = smoothstep(.45,.60,along)*smoothstep(.88,.72,along)*front;
+    float slub = vnoise(vec2(th*46., along*7.))*.6 + vnoise(vec2(th*110., along*16.))*.4;
+    float tw = sin((along*1.+th*.06)*2600.); float twf = 1.-smoothstep(.0006,.0022,px);
+    float wear = clamp(.10 + .55*thigh + .50*knee + .34*seat + clamp(vL.w*1.5,-.35,.55) + (slub-.5)*.55 + (vnoise3(q*13.)-.5)*.35, 0., 1.);
+    vec3 dark = vec3(.031,.043,.066), light = vec3(.205,.256,.325);
+    vec3 c = mix(dark, light, wear*wear*.75+wear*.18); c *= 1.+tw*.18*twf; c *= .90+.2*vnoise3(q*vec3(500.,340.,500.));
+    float seam = max(line(abs(th)-1.5708, .010*1.), 0.)*step(along, .80); float pk = line(abs(abs(th)-1.5708)-.06, .03)*.5*(.5+.5*sin(along*230.));
+    c = mix(c, light*.8, pk*.25); c *= 1.-.45*seam;
+    float hemL = line(along-.021, .0008) + line(along-.0245, .0006); vec3 thr = vec3(.42,.20,.06);
+    c = mix(c, thr, clamp(hemL,0.,1.)*.75);
+    if (vUv.x < .09) { float d = vUv.x; c *= 1.-.40*line(d, .0014); c = mix(c, thr, .8*line(d+.004, .0006)); c = mix(c, light, .12*smoothstep(0.,-.01,d)); }
+    s.albedo = c*vCol.rgb; s.rough = .86; s.sheen = .25; s.f0 = .035; s.specOcc = .7;
+  } else if (reg == 2 || reg == 3) {
+    vec3 c = vec3(.68,.385,.255); float n1 = vnoise3(q*85.), n2 = vnoise3(q*330.);
+    c *= .93+.10*n1+.06*n2; float red = 0., eyeM = 0.;
+    if (reg == 2) { vec3 h = vec3(vL.x, vL.y, vL.z); float f = smoothstep(-.03,-.06,h.z);
+      red = .6*exp(-dot((h-vec3(0.,.056,-.105))*42.,(h-vec3(0.,.056,-.105))*42.)) + .10*exp(-dot((vec3(abs(h.x),h.yz)-vec3(.048,.048,-.066))*30.,(vec3(abs(h.x),h.yz)-vec3(.048,.048,-.066))*30.)) + vUv.x*.30;
+      float beard = f*smoothstep(.05,.02,h.y)*smoothstep(-.09,-.03,h.y); c = mix(c, vec3(.27,.17,.125), beard*.16*(.6+.8*n2));
+      float lip = f*smoothstep(.0115,.0075,abs(h.y-.0220))*smoothstep(.026,.019,abs(h.x)); c = mix(c, vec3(.50,.215,.165), lip*.6); s.rough = .5;
+      float bx = abs(h.x)-.0305; float brow = f*smoothstep(.0044,.0018,abs(h.y-.1085+bx*bx*11.-bx*.06))*smoothstep(.022,.013,abs(bx)); c = mix(c, vec3(.075,.040,.024), brow*(.55+.35*n2));
+      float ey = h.y-.0858-bx*.06, al = 1.-sq(bx/.0138); float up = .0050*al, dn = -.0036*al;            // painted eyes: almond, iris, lid shadow
+      float eye = f*step(0.,al)*smoothstep(-.0004,.0004,up-ey)*smoothstep(-.0004,.0004,ey-dn); float ir = length(vec2(h.x-sign(h.x)*.0300, ey-.0010));
+      vec3 ec = mix(vec3(.50,.47,.44), vec3(.085,.048,.024), smoothstep(.0050,.0044,ir)); ec = mix(ec, vec3(.006), smoothstep(.0023,.0018,ir)); ec *= mix(.35, 1., smoothstep(.0,.0032,up-ey)); 
+      float lid = f*step(0.,al+.12)*(smoothstep(.0013,.0004,abs(ey-up-.0003))*.85 + smoothstep(.0009,.0003,abs(ey-dn))*.25 + smoothstep(.0010,.0003,abs(ey-up*1.1-.0034))*.35); c = mix(c, vec3(.075,.038,.026), clamp(lid,0.,1.)); c = mix(c, ec, eye); eyeM = eye;
+      float nape = smoothstep(.045,.0,h.y)*smoothstep(.01,.05,h.z)*smoothstep(-.035,.012,h.y); c = mix(c, vec3(.10,.055,.032), nape*.42*(.4+vnoise3(q*vec3(600.,120.,600.))));
+    } else { red = vL.x*.55; c = mix(c, vec3(.68,.43,.33), vL.y*.6); }
+    c = mix(c, c*vec3(1.12,.70,.62), clamp(red,0.,1.));
+    s.N = normalize(s.N + (vec3(n2, vnoise3(q*330.+7.), vnoise3(q*330.+19.))-.5)*.10);
+    s.albedo = c*vCol.rgb; s.rough = .52; s.f0 = .032; s.N = normalize(s.N + uSunDir*.12); s.trans = .16; s.transCol = vec3(.62,.16,.07); s.sheen = .12; s.specOcc = .8; if (eyeM > 0.) { s.rough = mix(s.rough, .12, eyeM); s.trans *= 1.-eyeM; }
+  } else if (reg == 4 || reg == 5) {
+    vec3 T; float str, tip = 0.;
+    if (reg == 4) { T = normalize(vL.xyz); vec3 a = normalize(cross(T, vec3(.31,.2,.93))), b = cross(T, a); vec3 k = vec3(dot(q,a)*430., dot(q,b)*430., dot(q,T)*18.); str = vnoise3(k)*.5+vnoise3(k*vec3(.3,.3,.6)+9.)*.5; str = clamp((str-.5)*1.6+.5, 0., 1.); tip = .30; }
+    else { T = normalize(vL.xyz); str = fract(vSeed*7.13); tip = vUv.y; str = mix(str, .5+.5*vUv.x, .35); }
+    vec3 Tw = normalize(vAx*T.x + vAy*T.y + vAz*T.z);
+    vec3 side = normalize(cross(Tw, s.N)); s.N = normalize(s.N + side*(str-.5)*1.5 + Tw*(str-.5)*.5);
+    vec3 dk = vec3(.060,.030,.014), lt = vec3(.40,.215,.095);
+    s.albedo = mix(dk*.8, lt, clamp(tip*.60+(str-.38)*.95, 0., 1.))*vCol.rgb*1.05;
+    s.rough = .46; s.f0 = .046; s.trans = .10*tip; s.transCol = vec3(.5,.24,.09); s.sheen = .25; s.specOcc = .30; if (reg == 4) s.albedo = mix(s.albedo, vec3(.30,.17,.11), (1.-vUv.y)*.35);
+  } else if (reg == 6) {
+    vec3 h = vL.xyz; float v = vUv.y; float zf = h.z;                                 // foot space: x lateral+, y up from the ankle, z back+
+    vec3 white = vec3(.78,.775,.76), grey = vec3(.24,.245,.255), or = vec3(.90,.25,.02), blk = vec3(.035,.036,.04);
+    vec3 c = white; s.rough = .58; float side = abs(h.x);
+    if (v < 1.5) {
+      float heel = smoothstep(.042,.046, zf+(h.y+.06)*.45); c = mix(c, vec3(.36,.36,.37), heel);
+      float tab = smoothstep(.0085,.0070, side)*smoothstep(.060,.066,zf)*smoothstep(-.030,-.026,h.y); c = mix(c, or, tab);
+      float toeCap = smoothstep(-.150,-.154, zf-(h.y+.08)*.6); float mesh = 1.-toeCap;
+      float dots = .5+.5*sin(h.z*1300.)*sin(h.y*1300.+h.x*900.); c *= 1.-.18*dots*mesh*(1.-heel)*(1.-smoothstep(.0008,.0025,px));
+      float sw = h.y+.052 - (zf+.075)*.55; float band = smoothstep(.0085,.0070,abs(sw))*smoothstep(-.112,-.100,zf)*smoothstep(.034,.026,zf)*smoothstep(.018,.024,side); c = mix(c, or, band);
+      float b2 = smoothstep(.0045,.0035,abs(sw+.017))*smoothstep(-.112,-.100,zf)*smoothstep(.034,.026,zf)*smoothstep(.018,.024,side); c = mix(c, grey, b2);
+      c = mix(c, grey*.9, smoothstep(.93,.97,v)*step(-.05,zf));
+      float st1 = line(zf+(h.y+.06)*.45-.044, .0009) + line(zf-(h.y+.08)*.6+.152, .0009); c *= 1.-.45*clamp(st1,0.,1.);
+      float dirt = smoothstep(-.070,-.095,h.y)*(.25+.5*vnoise3(q*60.)); c *= 1.-.28*dirt; }
+    else c = mix(grey, white, .25);
+    s.albedo = c*vCol.rgb; s.f0 = .04; s.sheen = .1;
+  } else if (reg == 7) {
+    vec3 h = vL.xyz; float t = vL.w; vec3 c; float bottom = 1.-smoothstep(.9, 1.4, t);
+    vec3 mid = vec3(.74,.735,.715); mid *= 1.-.12*smoothstep(.4,.6,vnoise3(q*90.)); mid = mix(mid, vec3(.90,.25,.02), smoothstep(.034,.036,h.z)*smoothstep(1.6,1.75,t)*smoothstep(-.083,-.086,h.y)*.9);
+    // outsole: herringbone lugs, flex grooves, orange heel strike pad
+    vec3 oc = vec3(.030,.031,.034); float zig = abs(fract(h.x*42.)-.5)*.018; float lug = smoothstep(.15,.45,abs(fract((h.z+zig)*78.)-.5)*2.); float flex = max(line(h.z+.150,.0025), max(line(h.z+.118,.0025), line(h.z+.086,.0025)));
+    float arch = smoothstep(.030,.012,h.z)*smoothstep(-.062,-.044,h.z)*smoothstep(.030,.018,abs(h.x-.004)); float down = smoothstep(-.35,-.8, dot(normalize(vN), normalize(vAy)));
+    oc = mix(oc*(.45+.85*lug), vec3(.60,.17,.02)*(.55+.5*lug), smoothstep(.046,.050,h.z)); oc = mix(oc, vec3(.20,.20,.205), arch); oc *= 1.-.6*flex; oc = mix(oc, vec3(.17,.155,.14), .28*vnoise3(q*55.));
+    c = mix(mid, oc, bottom); s.N = normalize(s.N + vAz*(lug-.5)*.35*down);
+    s.albedo = c*vCol.rgb; s.rough = mix(.55, .78, bottom); s.f0 = .04;
+  } else if (reg == 8) { s.albedo = vec3(.80,.79,.77)*vCol.rgb; s.rough = .8; s.sheen = .2; }
+  else if (reg == 9) { float r = .5+.5*sin(atan(vL.x, vL.z+.0)*90.); s.albedo = mix(vec3(.62,.61,.59), vec3(.80,.24,.03), line(vL.y-.050,.004)+line(vL.y-.036,.002))*(.85+.15*r); s.rough = .9; s.sheen = .3; }
+  else if (reg == 10) { s.albedo = vec3(.80,.78,.74); s.rough = .8; }
+  else { float r = length(vL.xy); vec3 c = vec3(.70,.67,.64); c = mix(c, vec3(.075,.040,.020), smoothstep(.0060,.0054,r)); c = mix(c, vec3(.004), smoothstep(.0028,.0023,r)); s.albedo = c*.8; s.rough = .12; s.coat = .6; }
+`.replace(/PRINT_Y/g, PRINT.y.toFixed(4)).replace(/PRINT_S/g, (PRINT.h / .70 / 1.0).toFixed(4));
+
+export function runnerMaterial(ctx, skeleton) {
+  const u = { uPrint: { value: printTexture() }, uPrevBones: { value: skeleton.prev }, uTwist: { value: 0 }, uWind: { value: 0 }, uSway: { value: new THREE.Vector4() } };
+  return ctx.mats.make({ name: 'runner', uniforms: u, vertexPars: VPARS, vertexDeform: VDEF, fragmentPars: FPARS, surf: SURF });
+}

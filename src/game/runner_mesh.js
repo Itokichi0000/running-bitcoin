@@ -1,0 +1,103 @@
+// Mesh toolbox of the hero: sparse surface nets over a signed distance function, cloth folds, vertex accumulator, lofts.
+import * as THREE from 'three';
+
+export const smin = (a, b, k) => { const h = k - Math.abs(a - b); return h <= 0 ? (a < b ? a : b) : (a < b ? a : b) - h * h * .25 / k; };
+export const smax = (a, b, k) => { const h = k - Math.abs(a - b); return h <= 0 ? (a > b ? a : b) : (a > b ? a : b) + h * h * .25 / k; };
+export const st = (a, b, x) => { x = (x - a) / (b - a); x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
+export const ell = (x, y, z, cx, cy, cz, rx, ry, rz) => { x = (x - cx) / rx; y = (y - cy) / ry; z = (z - cz) / rz; const k0 = Math.sqrt(x * x + y * y + z * z), a = x / rx, b = y / ry, c = z / rz; return k0 * (k0 - 1) / (Math.sqrt(a * a + b * b + c * c) + 1e-9); };
+const ih = (x, y, z) => { let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 2147483647 ^ 0x5bd1e995); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+export function noise3(x, y, z) { const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z); let u = x - i, v = y - j, w = z - k; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); w = w * w * (3 - 2 * w);
+  const L = (a, b, t) => a + (b - a) * t; return L(L(L(ih(i, j, k), ih(i + 1, j, k), u), L(ih(i, j + 1, k), ih(i + 1, j + 1, k), u), v), L(L(ih(i, j, k + 1), ih(i + 1, j, k + 1), u), L(ih(i, j + 1, k + 1), ih(i + 1, j + 1, k + 1), u), v), w) * 2 - 1; }
+
+// piecewise curve through [t, v...] rows, monotone cubic (no overshoot), returns function(t) -> component c
+export function curve(rows, c = 1) {
+  const n = rows.length, x = rows.map(r => r[0]), y = rows.map(r => r[c]), d = [], m = new Array(n).fill(0);
+  for (let i = 0; i < n - 1; i++) d.push((y[i + 1] - y[i]) / (x[i + 1] - x[i])); m[0] = d[0]; m[n - 1] = d[n - 2];
+  for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : 2 * d[i - 1] * d[i] / (d[i - 1] + d[i]);
+  return t => { if (t <= x[0]) return y[0]; if (t >= x[n - 1]) return y[n - 1]; let i = 0; while (t > x[i + 1]) i++; const h = x[i + 1] - x[i], s = (t - x[i]) / h, s2 = s * s, s3 = s2 * s; return (2 * s3 - 3 * s2 + 1) * y[i] + (s3 - 2 * s2 + s) * h * m[i] + (3 * s2 - 2 * s3) * y[i + 1] + (s3 - s2) * h * m[i + 1]; };
+}
+// chain of round cones, nodes [x,y,z,r]
+export function chain(nodes) {
+  const n = nodes.length - 1, D = new Float64Array(n * 9); nodes.slice(0, n).forEach((a, i) => { const b = nodes[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2]; D.set([a[0], a[1], a[2], a[3], dx, dy, dz, b[3] - a[3], 1 / (dx * dx + dy * dy + dz * dz + 1e-12)], i * 9); });
+  const f = (x, y, z) => { let m = 1e9; for (let i = 0; i < n * 9; i += 9) { const px = x - D[i], py = y - D[i + 1], pz = z - D[i + 2]; let t = (px * D[i + 4] + py * D[i + 5] + pz * D[i + 6]) * D[i + 8]; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = px - D[i + 4] * t, ey = py - D[i + 5] * t, ez = pz - D[i + 6] * t, d = Math.sqrt(ex * ex + ey * ey + ez * ez) - D[i + 3] - D[i + 7] * t; if (d < m) m = d; } return m; };
+  // closest parameter (0..n) on the axis
+  f.param = (x, y, z) => { let m = 1e9, r = 0; for (let k = 0; k < n; k++) { const i = k * 9, px = x - D[i], py = y - D[i + 1], pz = z - D[i + 2]; let t = (px * D[i + 4] + py * D[i + 5] + pz * D[i + 6]) * D[i + 8]; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = px - D[i + 4] * t, ey = py - D[i + 5] * t, ez = pz - D[i + 6] * t, d = ex * ex + ey * ey + ez * ez; if (d < m) { m = d; r = k + t; } } return r; };
+  f.nodes = nodes; return f;
+}
+// limb axis A -> J -> C with a rounded bend; t = arc fraction. returns { at(t) -> [x,y,z], len, tj }
+export function bentAxis(A, J, C, round = .07) {
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], len = v => Math.hypot(...v), l1 = len(sub(J, A)), l2 = len(sub(C, J)), L = l1 + l2, u = sub(J, A).map(v => v / l1), w = sub(C, J).map(v => v / l2);
+  const on = s => s < l1 ? A.map((v, i) => v + u[i] * s) : J.map((v, i) => v + w[i] * (s - l1));
+  return { len: L, tj: l1 / L, u, w, at: t => { const s = t * L, d = s - l1; if (Math.abs(d) >= round) return on(s); const q = (d + round) / (2 * round), a = on(l1 - round), b = on(l1 + round); return a.map((v, i) => v * (1 - q) * (1 - q) + 2 * q * (1 - q) * J[i] + b[i] * q * q); } };
+}
+
+// ------------------------------------------------------------------------------------------------
+// Naive surface nets on a sparse grid. mirror: model is symmetric in x, only x >= 0 is evaluated, the other half is copied.
+export function surfaceNets(sdf, lo, hi, h, mirror = false, slack = 1.25) {
+  const x0 = mirror ? -h / 2 : lo[0], y0 = lo[1], z0 = lo[2], B = 4, up = v => Math.ceil(v / B) * B + 1, nx = up((hi[0] - x0) / h), ny = up((hi[1] - y0) / h), nz = up((hi[2] - z0) / h), nxy = nx * ny;
+  const F = new Float32Array(nxy * nz), R = .5 * B * h * 1.7321 * slack, act = [];
+  for (let k = 0; k < nz; k += B) for (let j = 0; j < ny; j += B) for (let i = 0; i < nx; i += B) {
+    const d = sdf(x0 + (i + 1.5) * h, y0 + (j + 1.5) * h, z0 + (k + 1.5) * h), sk = Math.abs(d) > R + .0, i1 = Math.min(i + B, nx), j1 = Math.min(j + B, ny), k1 = Math.min(k + B, nz);
+    if (!sk) act.push(i, j, k);
+    for (let c = k; c < k1; c++) for (let b = j; b < j1; b++) for (let a = i, o = i + nx * b + nxy * c; a < i1; a++, o++) F[o] = sk ? d : sdf(x0 + a * h, y0 + b * h, z0 + c * h);
+  }
+  const V = [], I = [], id = new Int32Array(nxy * nz).fill(-1), P = [];
+  const off = [0, 1, nx, nx + 1, nxy, nxy + 1, nxy + nx, nxy + nx + 1], E = [0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7];
+  // cells: active blocks plus one layer before them
+  const vert = (i, j, k) => { const o = i + nx * j + nxy * k; if (id[o] !== -1) return; let mask = 0; for (let q = 0; q < 8; q++) if (F[o + off[q]] < 0) mask |= 1 << q; if (mask === 0 || mask === 255) { id[o] = -2; return; }
+    let x = 0, y = 0, z = 0, n = 0; for (let e = 0; e < 24; e += 2) { const a = E[e], b = E[e + 1]; if (((mask >> a) & 1) === ((mask >> b) & 1)) continue; const fa = F[o + off[a]], fb = F[o + off[b]], t = fa / (fa - fb); x += (a & 1) + ((b & 1) - (a & 1)) * t; y += ((a >> 1) & 1) + (((b >> 1) & 1) - ((a >> 1) & 1)) * t; z += (a >> 2) + ((b >> 2) - (a >> 2)) * t; n++; }
+    id[o] = V.length / 3; V.push(mirror && i === 0 ? 0 : x0 + (i + x / n) * h, y0 + (j + y / n) * h, z0 + (k + z / n) * h); P.push(i, j, k); };
+  for (let a = 0; a < act.length; a += 3) { const i1 = Math.min(act[a] + B, nx - 1), j1 = Math.min(act[a + 1] + B, ny - 1), k1 = Math.min(act[a + 2] + B, nz - 1); for (let k = Math.max(act[a + 2] - 1, 0); k < k1; k++) for (let j = Math.max(act[a + 1] - 1, 0); j < j1; j++) for (let i = Math.max(act[a] - 1, 0); i < i1; i++) vert(i, j, k); }
+  const quad = (a, b, c, d, flip) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; if (flip) I.push(a, c, b, a, d, c); else I.push(a, b, c, a, c, d); };
+  for (let v = 0; v < P.length; v += 3) { const i = P[v], j = P[v + 1], k = P[v + 2], o = i + nx * j + nxy * k, s = F[o] < 0;
+    if (j > 0 && k > 0 && !(mirror && i === 0) && s !== (F[o + 1] < 0)) quad(id[o], id[o - nx], id[o - nx - nxy], id[o - nxy], !s);
+    if (i > 0 && k > 0 && s !== (F[o + nx] < 0)) quad(id[o], id[o - nxy], id[o - nxy - 1], id[o - 1], !s);
+    if (i > 0 && j > 0 && s !== (F[o + nxy] < 0)) quad(id[o], id[o - 1], id[o - 1 - nx], id[o - nx], !s); }
+  const m = { P: Float32Array.from(V), I };
+  project(m, sdf, h); project(m, sdf, h * .5);
+  if (mirror) { const n = V.length / 3, map = new Int32Array(n), P2 = [], N2 = []; let c = n; for (let i = 0; i < n; i++) { if (m.P[i * 3] <= 1e-6) { m.P[i * 3] = 0; m.N[i * 3] = 0; map[i] = i; } else { map[i] = c++; P2.push(-m.P[i * 3], m.P[i * 3 + 1], m.P[i * 3 + 2]); N2.push(-m.N[i * 3], m.N[i * 3 + 1], m.N[i * 3 + 2]); } }
+    const cat = (a, b) => { const r = new Float32Array(a.length + b.length); r.set(a); r.set(b, a.length); return r; }; m.P = cat(m.P, P2); m.N = cat(m.N, N2); const L = I.length; for (let i = 0; i < L; i += 3) I.push(map[I[i]], map[I[i + 2]], map[I[i + 1]]); }
+  return m;
+}
+// one Newton step to the surface; stores SDF normals
+function project(m, sdf, clampD) { const { P } = m, n = P.length, e = .002, N = m.N = new Float32Array(n); for (let i = 0; i < n; i += 3) { const x = P[i], y = P[i + 1], z = P[i + 2], d = sdf(x, y, z); let a = sdf(x + e, y, z) - d, b = sdf(x, y + e, z) - d, c = sdf(x, y, z + e) - d; const l = 1 / (Math.sqrt(a * a + b * b + c * c) + 1e-9); a *= l; b *= l; c *= l; const s = Math.max(-clampD, Math.min(clampD, d)); P[i] = x - a * s; P[i + 1] = y - b * s; P[i + 2] = z - c * s; N[i] = a; N[i + 1] = b; N[i + 2] = c; } }
+export function meshNormals(m) { const { P, I } = m, N = new Float32Array(P.length); for (let t = 0; t < I.length; t += 3) { const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; for (const q of [a, b, c]) { N[q] += x; N[q + 1] += y; N[q + 2] += z; } }
+  for (let i = 0; i < N.length; i += 3) { const l = 1 / (Math.hypot(N[i], N[i + 1], N[i + 2]) + 1e-20); N[i] *= l; N[i + 1] *= l; N[i + 2] *= l; } m.N = N; return m; }
+// Move vertices along their normals; fn(x,y,z,nx,ny,nz,i) -> metres. Keeps the displacement in m.H.
+export function displace(m, fn) { const { P, N } = m, n = P.length / 3, H = m.H = new Float32Array(n); for (let i = 0; i < n; i++) { const j = i * 3, d = H[i] = fn(P[j], P[j + 1], P[j + 2], N[j], N[j + 1], N[j + 2], i); P[j] += N[j] * d; P[j + 1] += N[j + 1] * d; P[j + 2] += N[j + 2] * d; } return meshNormals(m); }
+// drop triangles for which keep(i) is false for all three corners
+export function trim(m, keep) { const K = new Uint8Array(m.P.length / 3); for (let i = 0; i < K.length; i++) K[i] = keep(m.P[i * 3], m.P[i * 3 + 1], m.P[i * 3 + 2]) ? 1 : 0; const I = []; for (let t = 0; t < m.I.length; t += 3) if (K[m.I[t]] || K[m.I[t + 1]] || K[m.I[t + 2]]) I.push(m.I[t], m.I[t + 1], m.I[t + 2]); m.I = I; return m; }
+
+// Cloth folds: list of strokes laid on the surface. Each is a curve p0-p1-p2 with height amp (m, negative = groove) and half width sig.
+export class Folds {
+  constructor() { this.s = []; }
+  add(p0, p1, p2, amp, sig, val = .5) { const N = 6, pts = []; for (let i = 0; i <= N; i++) { const t = i / N, a = (1 - t) * (1 - t), b = 2 * t * (1 - t), c = t * t; pts.push(p0[0] * a + p1[0] * b + p2[0] * c, p0[1] * a + p1[1] * b + p2[1] * c, p0[2] * a + p1[2] * b + p2[2] * c); }
+    let mx = 0; const c = [pts[9], pts[10], pts[11]]; for (let i = 0; i <= N; i++) mx = Math.max(mx, Math.hypot(pts[i * 3] - c[0], pts[i * 3 + 1] - c[1], pts[i * 3 + 2] - c[2])); this.s.push({ pts: Float64Array.from(pts), c, r2: (mx + sig * 3.2) ** 2, amp, sig, val }); return this; }
+  at(x, y, z) { let h = 0; for (let q = 0; q < this.s.length; q++) { const f = this.s[q], cx = x - f.c[0], cy = y - f.c[1], cz = z - f.c[2]; if (cx * cx + cy * cy + cz * cz > f.r2) continue; const p = f.pts; let best = 1e9, bt = 0;
+      for (let i = 0; i < 18; i += 3) { const dx = p[i + 3] - p[i], dy = p[i + 4] - p[i + 1], dz = p[i + 5] - p[i + 2], ax = x - p[i], ay = y - p[i + 1], az = z - p[i + 2]; let t = (ax * dx + ay * dy + az * dz) / (dx * dx + dy * dy + dz * dz + 1e-12); t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = ax - dx * t, ey = ay - dy * t, ez = az - dz * t, d = ex * ex + ey * ey + ez * ez; if (d < best) { best = d; bt = (i / 3 + t) / 6; } }
+      const s = f.sig, u = Math.sqrt(best) / s; if (u > 3.2) continue; const e = 2 * bt - 1, tp = 1 - e * e * e * e, w = u - 1.9; h += f.amp * tp * (Math.exp(-u * u) - f.val * Math.exp(-w * w * 1.4)); } return h; }
+}
+
+// ------------------------------------------------------------------------------------------------
+// Vertex accumulator
+export class Acc {
+  constructor() { this.p = []; this.n = []; this.l = []; this.c = []; this.m = []; this.si = []; this.sw = []; this.i = []; this.uv = []; this.W = []; }
+  get count() { return this.p.length / 3; }
+  w(b, v) { if (v > 1e-3) { for (const e of this.W) if (e[0] === b) { e[1] += v; return; } this.W.push([b, v]); } }
+  // region id, sRGB tint 0..255, ao 0..1, limb vec4, weights previously given through w()
+  v(x, y, z, nx, ny, nz, reg, r, g, b, ao, lx, ly, lz, lw, rough = 128, seed = 0) {
+    this.p.push(x, y, z); this.n.push(nx, ny, nz); this.l.push(lx, ly, lz, lw); this.c.push(r, g, b, Math.max(0, Math.min(255, ao * 255))); this.m.push(reg, 0, rough, seed);
+    const W = this.W; W.sort((a, b) => b[1] - a[1]); W.length = Math.min(W.length, 4); let s = 0; for (const e of W) s += e[1]; for (let k = 0; k < 4; k++) { this.si.push(W[k] ? W[k][0] : 0); this.sw.push(W[k] ? W[k][1] / s : 0); } this.W = []; return this.count - 1;
+  }
+  mesh(m, fn) { const b = this.count, n = m.P.length / 3, map = new Int32Array(n).fill(-1); for (const q of m.I) { if (map[q] < 0) { map[q] = this.count; const j = q * 3; fn(this, m.P[j], m.P[j + 1], m.P[j + 2], m.N[j], m.N[j + 1], m.N[j + 2], q); } this.i.push(map[q]); } return b; }
+  geometry() { const g = new THREE.BufferGeometry(), f = (n, a, s) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, s)); f('position', this.p, 3); const nn = new Int16Array(this.n.length); for (let i = 0; i < nn.length; i++) nn[i] = Math.round(Math.max(-1, Math.min(1, this.n[i])) * 32767); g.setAttribute('normal', new THREE.BufferAttribute(nn, 3, true)); f('aLimb', this.l, 4); f('uv', this.uv, 2);
+    g.setAttribute('aCol', new THREE.BufferAttribute(Uint8Array.from(this.c), 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(Uint8Array.from(this.m), 4)); g.setAttribute('skinIndex', new THREE.BufferAttribute(Uint8Array.from(this.si), 4)); const w = new Uint8Array(this.sw.length); for (let i = 0; i < w.length; i += 4) { let s = 0; for (let k = 1; k < 4; k++) s += w[i + k] = Math.round(this.sw[i + k] * 255); w[i] = 255 - s; } g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4, true));
+    g.setIndex(this.count > 65535 ? new THREE.Uint32BufferAttribute(this.i, 1) : new THREE.Uint16BufferAttribute(this.i, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .95, 0), 1.6); g.boundingBox = new THREE.Box3(new THREE.Vector3(-1.3, -.3, -1.3), new THREE.Vector3(1.3, 2.3, 1.3)); return g; }
+}
+// Grid of rings -> mesh {P,N,I}. rings[j] = array of [x,y,z]; closed around, optional caps (single centre vertices).
+export function loftMesh(rings, { capA = false, capB = false } = {}) {
+  const m = rings[0].length, P = [], I = []; for (const r of rings) for (const p of r) P.push(p[0], p[1], p[2]);
+  for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < m; i++) { const a = j * m + i, b = j * m + (i + 1) % m, c = a + m, d = b + m; I.push(a, b, d, a, d, c); }
+  const cap = (r, base, flip) => { const c = [0, 0, 0]; for (const p of r) for (let k = 0; k < 3; k++) c[k] += p[k] / m; const q = P.length / 3; P.push(...c); for (let i = 0; i < m; i++) { const a = base + i, b = base + (i + 1) % m; if (flip) I.push(q, b, a); else I.push(q, a, b); } };
+  if (capA) cap(rings[0], 0, true); if (capB) cap(rings[rings.length - 1], (rings.length - 1) * m, false); return meshNormals({ P: Float32Array.from(P), I });
+}

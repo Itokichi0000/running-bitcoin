@@ -1,52 +1,89 @@
-// Procedural surface library, baked on the GPU into two texture arrays at load time.
-// Owner: "surfaces" module. Every layer must TILE seamlessly (uv 0..1).
+// ---------------------------------------------------------------------------
+// Procedural surface library, baked on the GPU into two texture arrays at load.
+//   uSurfA : albedo.rgb (gamma, see toLin) + a = height 0..1  (paint coverage for the painted layers, see SURF_PAINT in surf_ids.js)
+//   uSurfN : normal.xy (derived from the height field in real metres), roughness, ambient occlusion
+// Bake = noise atlas (2 passes) -> per layer: material (albedo, height in metres, roughness, ao) -> normals -> every mip level.
+// Mips are filtered from half-float sources: albedo in linear light, and the normal variance that a mip loses is
+// turned into roughness (Toksvig/LEAN style), so brick or brushed steel keeps its look at 60 m instead of sparkling.
+// Every layer TILES seamlessly (uv 0..1). Owner: "surfaces" module.
+// ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { fsMaterial, fsPass } from './fs.js';
 import { G } from './uniforms.js';
 import { GLSL_COMMON } from './glsl.js';
-import { NUM_SURF_LAYERS } from './surf_ids.js';
+import { NUM_SURF_LAYERS, SURF_SCALE, SURF_RELIEF } from './surf_ids.js';
+import { SURF_LIB, SURF_GROUPS, SURF_GROUP_OF } from './surfaces_lib.js';
 
-const LIB = /* glsl */`
-float ph(vec2 i, vec2 per){ return hash12(mod(i,per)+.5); }
-float pn(vec2 p, vec2 per){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(ph(i,per),ph(i+vec2(1,0),per),f.x),mix(ph(i+vec2(0,1),per),ph(i+vec2(1,1),per),f.x),f.y); }
-float pfbm(vec2 uv, float per){ float a=.5,s=0.; for(int k=0;k<6;k++){ s+=a*pn(uv*per+float(k)*vec2(0.),vec2(per)); per*=2.; a*=.5; } return s; }
-void brick(vec2 uv, vec2 n, float mortar, out vec2 id, out float m, out vec2 f){ vec2 p=uv*n; float row=floor(p.y); p.x+=.5*mod(row,2.); id=vec2(mod(floor(p.x),n.x),row); f=fract(p); vec2 d=min(f,1.-f)/n; m=smoothstep(mortar*.6,mortar,min(d.x,d.y)); }
-// h height 0..1, alb sRGB, r roughness, ao
-void surfaceFn(int id, vec2 uv, out vec3 alb, out float h, out float r, out float ao){
-  float n = pfbm(uv, 4.), n2 = pfbm(uv+.37, 16.), n3 = pfbm(uv+.71, 64.);
-  alb = vec3(.8); h=.5; r=.7; ao=1.;
-  if (id==0) { alb=vec3(1.); r=.6; }
-  else if (id<=4) { vec2 bi,f; float m; brick(uv, vec2(8.,24.), .0032, bi, m, f); float v=hash12(bi+3.7);
-    vec3 c = id==1?vec3(.55,.25,.19):id==2?vec3(.4,.24,.18):id==3?vec3(.72,.58,.42):vec3(.8,.77,.72);
-    c *= .75+.5*v; c = mix(c, c*vec3(.6,.55,.55), step(.86,v)); c*= .8+.4*n2; vec3 mo=vec3(.6,.56,.5)*(.7+.5*n);
-    alb=mix(mo,c,m); h=m*.7+n3*.2; r=mix(.95,.82,m); ao=mix(.55,1.,m); alb*=.82+.36*n; }
-  else if (id==5||id==9) { vec2 bi,f; float m; brick(uv, id==5?vec2(2.,4.):vec2(3.,6.), .004, bi, m, f); float v=hash12(bi);
-    alb=(id==5?vec3(.78,.71,.6):vec3(.56,.53,.48))*(.85+.25*v)*(.75+.5*n); h=m*.6+n2*(id==5?.12:.5); r=.85; ao=mix(.5,1.,m); }
-  else if (id==12) { alb=vec3(.2,.2,.21)*(.7+.5*n3)*(.8+.4*n); h=n3*.5; r=.82-.3*smoothstep(.45,.7,n); }
-  else if (id==13) { vec2 f=fract(uv*2.); vec2 d=min(f,1.-f); float m=smoothstep(.006,.012,min(d.x,d.y)); alb=vec3(.62,.6,.57)*(.8+.35*n)*mix(.5,1.,m); h=m*.5+n3*.1; r=.85; ao=mix(.6,1.,m); }
-  else if (id==14) { alb=vec3(.42,.39,.36)*(.4+1.*n3); h=n3; r=.95; ao=.4+.8*n3; }
-  else if (id==15||id==16) { float g=pn(uv*vec2(60.,4.),vec2(60.,4.))*.6+n3*.4; alb=vec3(.33,.25,.19)*(.6+.7*g); h=g; r=.88; }
-  else if (id==18||id==20) { float g=pn(uv*vec2(256.,2.),vec2(256.,2.)); alb=vec3(.72,.73,.75)*(.9+.14*g); h=.5; r=.24+.12*n+.08*g; }
-  else if (id==19) { float s=.5+.5*sin(uv.y*6.2831853*10.); alb=vec3(.74,.75,.77); h=s; r=.26+.1*n; ao=.6+.4*s; }
-  else if (id==25) { float s=smoothstep(.3,.5,abs(fract(uv.y*12.)-.5)); alb=mix(vec3(.03),vec3(.3),s); h=s; r=.5; ao=mix(.15,1.,s); }
-  else if (id==28) { alb=vec3(1.,.76,.33); r=.22+.15*n; }
-  else { alb=vec3(.78)*(.8+.4*n); h=n2; r=.6+.3*n; }
-}
+const NOISE = /* glsl */`
+layout(location=0) out vec4 oA; layout(location=1) out vec4 oB; uniform float uSize;
+vec2 gr(vec2 i, vec2 per, float s){ float a = 6.2831853*hash12(mod(i,per)+s); return vec2(cos(a),sin(a)); }
+float gn(vec2 p, vec2 per, float s){ vec2 i=floor(p), f=p-i; vec2 u=f*f*f*(f*(f*6.-15.)+10.);
+  return mix(mix(dot(gr(i,per,s),f), dot(gr(i+vec2(1,0),per,s),f-vec2(1,0)),u.x), mix(dot(gr(i+vec2(0,1),per,s),f-vec2(0,1)), dot(gr(i+vec2(1,1),per,s),f-vec2(1,1)),u.x), u.y)*1.5; }
+float fb(vec2 uv, vec2 per, int oct, float s){ float a=.5, r=0.; for(int k=0;k<8;k++){ if(k>=oct || per.x*2.>uSize) break; r+=a*gn(uv*per,per,s+float(k)*17.3); per*=2.; a*=.5; } return r; }
+// F2-F1 distance to the nearest cell border (0 on the border)
+float edge(vec2 uv, float per, float s){ vec2 p=uv*per, i=floor(p), f=p-i; vec2 mr,mg; float md=8.;
+  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y); vec2 r=g+hash22(mod(i+g,per)+s)-f; float d=dot(r,r); if(d<md){md=d;mr=r;mg=g;} }
+  md=8.; for(int y=-2;y<=2;y++)for(int x=-2;x<=2;x++){ vec2 g=mg+vec2(x,y); vec2 r=g+hash22(mod(i+g,per)+s)-f; vec2 e=r-mr; if(dot(e,e)>1e-5) md=min(md,dot(.5*(mr+r),normalize(e))); } return md; }
+void main(){ vec2 uv=vUv;
+  float c1=fb(uv,vec2(3),8,3.), c2=fb(uv,vec2(5),7,41.), m=fb(uv,vec2(22),5,87.), g=gn(uv*96.,vec2(96),5.)*.5+gn(uv*192.,vec2(192),9.)*.6+(hash12(floor(uv*uSize))-.5)*.35;
+  oA=vec4(c1*.95+.5, c2*.95+.5, m*1.05+.5, g*.75+.5);
+  vec2 w=vec2(c2,m)*.05+vec2(m,c1)*.02;
+  float s=gn(uv*vec2(48,3),vec2(48,3),11.)*.5+gn(uv*vec2(110,5),vec2(110,5),12.)*.35+gn(uv*vec2(21,2),vec2(21,2),13.)*.5;
+  float b=gn(uv*vec2(250,2),vec2(250,2),21.)*.45+gn(uv*vec2(140,3),vec2(140,3),22.)*.4+gn(uv*vec2(64,2),vec2(64,2),23.)*.35+gn(uv*vec2(190,9),vec2(190,9),24.)*.3;
+  oB=vec4(edge(uv+w,5.,3.), edge(uv+w*.6,13.,9.), s*.8+.5, b*.9+.5); }
 `;
-export function bakeSurfaces(renderer, size = 512) {
-  const opt = { type: THREE.UnsignedByteType, format: THREE.RGBAFormat, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping };
-  const mk = () => { const t = new THREE.WebGLArrayRenderTarget(size, size, NUM_SURF_LAYERS, opt); t.texture.wrapS = t.texture.wrapT = THREE.RepeatWrapping; t.texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); return t; };
-  const A = mk(), N = mk(); const u = { uId: { value: 0 }, uSize: { value: size } };
-  const mA = fsMaterial(GLSL_COMMON + LIB + /* glsl */`uniform int uId; out vec4 o; void main(){ vec3 a; float h,r,ao; surfaceFn(uId, vUv, a, h, r, ao); o=vec4(clamp(a,0.,1.),h); }`, u);
-  const mN = fsMaterial(GLSL_COMMON + LIB + /* glsl */`uniform int uId; uniform float uSize; out vec4 o; void main(){ vec3 a; float h,r,ao,hx,hy,t; float e=1./uSize;
-    surfaceFn(uId, vUv, a, h, r, ao); vec3 b; surfaceFn(uId, fract(vUv+vec2(e,0.)), b, hx, t, t); surfaceFn(uId, fract(vUv+vec2(0.,e)), b, hy, t, t);
-    vec3 n = normalize(vec3((h-hx)*2.2,(h-hy)*2.2,1.)); o=vec4(n.xy*.5+.5, clamp(r,0.,1.), clamp(ao,0.,1.)); }`, u);
+
+const MATERIAL = /* glsl */`
+layout(location=0) out vec4 o0; layout(location=1) out vec4 o1;
+void main(){ Mat m; m.c=m.u=vec3(.8); m.h=0.; m.r=.6; m.ao=1.; m.t=1.; material(uId, vUv, m);
+  vec3 c = uId==32 ? clamp(m.c,0.,1.) : toLin(clamp(m.c,0.,1.));
+  if (m.t<1. && uId!=32) c = (c*m.t*.22+toLin(clamp(m.u,0.,1.))*(1.-m.t))/(m.t*.22+1.-m.t);   // the shader returns c*(tint*t+1-t): exact for a mid-dark tint, close for the others
+  o0 = vec4(c, m.h); o1 = vec4(clamp(m.r,.05,1.), clamp(m.ao,0.,1.), m.t, 0.); }
+`;
+
+// normal from height (metres), cavity AO from the height mips
+const NORMAL = /* glsl */`
+uniform sampler2D tS0, tS1; uniform float uSize, uScale, uCav; out vec4 o;
+float H(ivec2 p){ int n=int(uSize); return texelFetch(tS0, ivec2((p.x+n)%n,(p.y+n)%n), 0).a; }
+void main(){ ivec2 p=ivec2(gl_FragCoord.xy); float px=uScale/uSize;
+  float hx=(H(p+ivec2(1,0))-H(p-ivec2(1,0)))*.5+(H(p+ivec2(1,1))-H(p+ivec2(-1,1))+H(p+ivec2(1,-1))-H(p+ivec2(-1,-1)))*.25;
+  float hy=(H(p+ivec2(0,1))-H(p-ivec2(0,1)))*.5+(H(p+ivec2(1,1))-H(p+ivec2(1,-1))+H(p+ivec2(-1,1))-H(p+ivec2(-1,-1)))*.25;
+  vec2 g=-vec2(hx,hy)/(2.*px); vec2 n=g/sqrt(1.+dot(g,g)); float h=H(p);
+  float cav=max(0.,textureLod(tS0,vUv,2.).a-h)+max(0.,textureLod(tS0,vUv,3.5).a-h)*.8;
+  vec4 s=texelFetch(tS1,p,0); o=vec4(n, dot(n,n), s.g*exp(-cav*uCav)); }
+`;
+const OUT_A = /* glsl */`uniform sampler2D tS0, tS1; uniform float uLod, uHmin, uHmax; uniform int uId, uPaint; out vec4 o;
+vec3 toG(vec3 c){ return clamp(1.055*pow(max(c,0.),vec3(.41666))-.055,0.,1.); }
+void main(){ vec4 a=textureLod(tS0,vUv,uLod); float t=textureLod(tS1,vUv,uLod).b;
+  o=vec4(uId==32?a.rgb:toG(a.rgb), uPaint==1||uId==32 ? t : clamp((a.a-uHmin)/max(uHmax-uHmin,1e-5),0.,1.)); }`;
+const OUT_N = /* glsl */`uniform sampler2D tS1, tN; uniform float uLod; out vec4 o;
+void main(){ vec4 n=textureLod(tN,vUv,uLod); float r=textureLod(tS1,vUv,uLod).r;
+  float var=max(n.z-dot(n.xy,n.xy),0.); float a=r*r; r=sqrt(sqrt(clamp(a*a+min(var*1.4,.2),0.,1.))); o=vec4(n.xy*.5+.5, r, n.w); }`;
+
+export async function bakeSurfaces(renderer, size = 512) {
+  const T = THREE, half = { type: T.HalfFloatType, format: T.RGBAFormat, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, generateMipmaps: true, depthBuffer: false, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping };
+  const opt = { type: T.UnsignedByteType, format: T.RGBAFormat, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, generateMipmaps: false, depthBuffer: false };
+  const mk = () => { const t = new T.WebGLArrayRenderTarget(size, size, NUM_SURF_LAYERS, opt); t.texture.wrapS = t.texture.wrapT = T.RepeatWrapping; t.texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); return t; };
+  const A = mk(), N = mk(), noise = new T.WebGLRenderTarget(size, size, { ...half, count: 2 }), src = new T.WebGLRenderTarget(size, size, { ...half, count: 2 }), nrm = new T.WebGLRenderTarget(size, size, half);
+  const v = value => ({ value }), uId = v(0), uSize = v(size), uScale = v(1), uLod = v(0), [n0, n1] = noise.textures, [s0, s1] = src.textures;
+  const mNoise = fsMaterial(GLSL_COMMON + NOISE, { uSize });
+  const mMat = Array.from({ length: SURF_GROUPS }, (_, g) => fsMaterial(`#define GROUP ${g}\n` + GLSL_COMMON + SURF_LIB + MATERIAL, { uId, uSize, uScale, tNA: v(n0), tNB: v(n1) }));
+  const mNrm = fsMaterial(NORMAL, { uSize, uScale, uCav: v(90), tS0: v(s0), tS1: v(s1) });
+  const mA = fsMaterial(OUT_A, { uId, uLod, uHmin: v(0), uHmax: v(1), uPaint: v(0), tS0: v(s0), tS1: v(s1) });
+  const mN = fsMaterial(OUT_N, { uLod, tS1: v(s1), tN: v(nrm.texture) });
+  const all = [mNoise, ...mMat, mNrm, mA, mN];
+  if (renderer.extensions.has('KHR_parallel_shader_compile')) { const sc = new T.Scene(), geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(new Float32Array(9), 3)); for (const m of all) sc.add(new T.Mesh(geo, m)); await renderer.compileAsync(sc, new T.Camera()); geo.dispose(); }   // compile in parallel
+  fsPass(renderer, mNoise, noise);
+  // allocate every mip level of both arrays once (contents are overwritten below)
+  A.texture.generateMipmaps = N.texture.generateMipmaps = true; fsPass(renderer, mA, A, 0); fsPass(renderer, mN, N, 0); A.texture.generateMipmaps = N.texture.generateMipmaps = false;
+  const levels = Math.log2(size) + 1;
   for (let i = 0; i < NUM_SURF_LAYERS; i++) {
-    u.uId.value = i;
-    // mipmaps are generated once, together with the last layer
-    A.texture.generateMipmaps = N.texture.generateMipmaps = i === NUM_SURF_LAYERS - 1;
-    fsPass(renderer, mA, A, i); fsPass(renderer, mN, N, i);
+    uId.value = i; uScale.value = SURF_SCALE[i] ?? 1; const [lo, hi, cav, paint] = SURF_RELIEF[i] ?? [0, 1, 0, 0];
+    mA.uniforms.uHmin.value = lo; mA.uniforms.uHmax.value = hi; mA.uniforms.uPaint.value = paint; mNrm.uniforms.uCav.value = cav;
+    fsPass(renderer, mMat[SURF_GROUP_OF(i)], src); fsPass(renderer, mNrm, nrm);
+    for (let l = 0; l < levels; l++) { const s = size >> l; uLod.value = l; A.viewport.set(0, 0, s, s); N.viewport.set(0, 0, s, s); fsPass(renderer, mA, A, i, l); fsPass(renderer, mN, N, i, l); }
   }
-  renderer.setRenderTarget(null); mA.dispose(); mN.dispose();
+  renderer.setRenderTarget(null); for (const m of all) m.dispose(); for (const t of [noise, src, nrm]) t.dispose();
+  A.viewport.set(0, 0, size, size); N.viewport.set(0, 0, size, size);
   G.uSurfA.value = A.texture; G.uSurfN.value = N.texture;
 }

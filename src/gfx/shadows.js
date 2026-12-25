@@ -1,45 +1,49 @@
-// 4-cascade sun shadow atlas. Cascades are boxes that follow the camera, snapped to shadow texels.
+// 4-cascade sun shadow atlas. Cascades are boxes that follow the camera, snapped to shadow texels (no shimmering while moving).
 import * as THREE from 'three';
 import { G } from './uniforms.js';
 import { createDepthMaterial } from './materials.js';
 
-const SPLIT = [[-7, 17], [-9, 52], [-12, 150], [-16, 420]];   // [behind, ahead] metres along the track
-const HALF_X = [9, 22, 46, 90];
-const EVERY = [1, 1, 2, 5];                                    // update interval in frames
+const SPLIT = [[-6, 15], [-9, 48], [-12, 150], [-16, 420]];   // [behind, ahead] metres along the track
+const SPLIT_PROBE = [[-15, 15], [-50, 50], [-150, 150], [-320, 320]];   // centred version used while capturing probes
+const HALF_X = [7.5, 20, 46, 95];
+const Y_LO = [-7.5, -8, -9, -10], Y_HI = [6.5, 12, 26, 26];    // receivers inside this height range get the cascade
+const EVERY = [1, 1, 2, 6], PHASE = [0, 0, 0, 3];              // update interval in frames (2 and 3 never fall on the same frame)
+const RANGE = 1100;                                            // depth range along the light
+const _p = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _c = new THREE.Vector3(), _m = new THREE.Matrix4(), _b = new THREE.Matrix4();
+
 export class Shadows {
   constructor(renderer, size = 2048) {
-    this.renderer = renderer; this.size = size; this.frame = 0;
+    this.renderer = renderer; this.size = size; this.frame = 0; this.dirty = true;
     const depth = new THREE.DepthTexture(size * 2, size * 2, THREE.FloatType); depth.format = THREE.DepthFormat;
     depth.compareFunction = THREE.LessEqualCompare; depth.minFilter = depth.magFilter = THREE.LinearFilter;
     this.rt = new THREE.WebGLRenderTarget(size * 2, size * 2, { format: THREE.RedFormat, type: THREE.UnsignedByteType, depthTexture: depth, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     renderer.initRenderTarget(this.rt); renderer.setRenderTarget(this.rt); renderer.clear(true, true, false); renderer.setRenderTarget(null);
     this.rt.scissorTest = true; G.uShadowMap.value = depth; this.mat = createDepthMaterial();
-    this.cams = SPLIT.map(() => { const c = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); c.layers.set(1); c.matrixAutoUpdate = false; return c; });
-    this.view = new THREE.Matrix4();
+    this.cams = SPLIT.map(() => { const c = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); c.layers.set(1); c.matrixAutoUpdate = c.matrixWorldAutoUpdate = false; return c; });
   }
-  render(scene, camera, force = false) {
-    const { renderer, size } = this, L = G.uSunDir.value; const f = this.frame++;
-    const right = new THREE.Vector3(0, 1, 0).cross(L).normalize(), up = L.clone().cross(right).normalize();
-    const p = new THREE.Vector3(), camZ = camera.position.z;
-    const om = scene.overrideMaterial, bg = scene.background; scene.overrideMaterial = this.mat; scene.background = null;
-    const ac = renderer.autoClear; renderer.autoClear = false;
+  // force: update every cascade now (camera cut); centered: symmetric cascades around `camera.position` (probe capture)
+  render(scene, camera, force = false, centered = false) {
+    const { renderer, size } = this, L = G.uSunDir.value, f = this.frame++, camZ = camera.position.z;
+    _r.set(0, 1, 0).cross(L).normalize(); _u.copy(L).cross(_r).normalize();
+    const om = scene.overrideMaterial, bg = scene.background, ac = renderer.autoClear; scene.overrideMaterial = this.mat; scene.background = null; renderer.autoClear = false;
     for (let c = 0; c < 4; c++) {
-      if (!force && f > 8 && f % EVERY[c] !== (c === 3 ? 2 : 0) % EVERY[c]) continue;
-      // bounding box of the slab in light space
-      const hx = HALF_X[c], zN = camZ - SPLIT[c][0], zF = camZ - SPLIT[c][1]; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-      const yLo = c < 2 ? -8 : -10, yHi = c === 0 ? 7 : c === 1 ? 12 : 26;
-      for (let i = 0; i < 8; i++) { p.set(i & 1 ? hx : -hx, i & 2 ? yHi : yLo, i & 4 ? zF : zN); const a = p.dot(right), b = p.dot(up); x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b); }
-      const w = Math.ceil(Math.max(x1 - x0, y1 - y0)), texel = w / size; let cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; cx = Math.round(cx / texel) * texel; cy = Math.round(cy / texel) * texel;
-      const cam = this.cams[c], center = new THREE.Vector3().addScaledVector(right, cx).addScaledVector(up, cy).addScaledVector(L, camZ * L.z);
-      cam.left = -w / 2; cam.right = w / 2; cam.top = w / 2; cam.bottom = -w / 2; cam.near = 0; cam.far = 1100; cam.updateProjectionMatrix();
-      cam.position.copy(center).addScaledVector(L, 550); cam.matrix.makeBasis(right, up, L).setPosition(cam.position); cam.matrixWorld.copy(cam.matrix); cam.matrixWorldInverse.copy(cam.matrixWorld).invert(); cam.matrixWorldAutoUpdate = false;
+      if (!force && f > 8 && f % EVERY[c] !== PHASE[c]) continue;
+      // bounding rectangle of the slab in light space; its size only depends on the sun, its centre is snapped to whole texels
+      const sp = (centered ? SPLIT_PROBE : SPLIT)[c], hx = HALF_X[c], zN = -sp[0], zF = -sp[1]; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      for (let i = 0; i < 8; i++) { _p.set(i & 1 ? hx : -hx, i & 2 ? Y_HI[c] : Y_LO[c], i & 4 ? zF : zN); const a = _p.dot(_r), b = _p.dot(_u); x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b); }
+      const w = Math.ceil(Math.max(x1 - x0, y1 - y0) * 1.03), texel = w / size;      // 3 % guard band: PCF radius + cascade dither
+      const cx = Math.round(((x0 + x1) / 2 + camZ * _r.z) / texel) * texel, cy = Math.round(((y0 + y1) / 2 + camZ * _u.z) / texel) * texel;
+      const cam = this.cams[c]; _c.set(0, 0, 0).addScaledVector(_r, cx).addScaledVector(_u, cy).addScaledVector(L, camZ * L.z + RANGE / 2);
+      cam.left = cam.bottom = -w / 2; cam.right = cam.top = w / 2; cam.near = 0; cam.far = RANGE; cam.updateProjectionMatrix();
+      cam.position.copy(_c); cam.matrix.makeBasis(_r, _u, L).setPosition(_c); cam.matrixWorld.copy(cam.matrix); cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
       const ox = (c & 1) * size, oy = (c >> 1) * size; this.rt.viewport.set(ox, oy, size, size); this.rt.scissor.set(ox, oy, size, size);
       renderer.setRenderTarget(this.rt); renderer.clear(true, true, false); renderer.render(scene, cam);
-      const bias = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5 - 0.00012, 0, 0, 0, 1);
-      G.uShadowM.value[c].copy(bias).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse); G.uShadowTexel.value.setComponent(c, texel);
+      // the acne-free offset along the normal is done in the shader (sunShadow); only a tiny depth bias here
+      _b.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5 - (.006 + texel * .5) / RANGE, 0, 0, 0, 1);
+      G.uShadowM.value[c].copy(_b).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse); G.uShadowTexel.value.setComponent(c, texel);
     }
-    renderer.autoClear = ac; scene.overrideMaterial = om; scene.background = bg; renderer.setRenderTarget(null);
+    renderer.autoClear = ac; scene.overrideMaterial = om; scene.background = bg; renderer.setRenderTarget(null); if (centered) this.dirty = true;
   }
   // floating-origin shift
-  shift(dz) { const t = new THREE.Matrix4().makeTranslation(0, 0, -dz); for (const m of G.uShadowM.value) m.multiply(t); }
+  shift(dz) { _m.makeTranslation(0, 0, -dz); for (const m of G.uShadowM.value) m.multiply(_m); }
 }
