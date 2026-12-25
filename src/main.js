@@ -11,6 +11,7 @@ import { Shadows } from './gfx/shadows.js';
 import { Probes, PROBES } from './gfx/probes.js';
 import { Pipeline } from './gfx/pipeline.js';
 import { buildSignAtlas } from './world/signs.js';
+import { loadFonts } from './world/fonts.js';
 import { World } from './world/index.js';
 import { MODULES } from './modules.js';
 import { mod, DEG } from './util.js';
@@ -42,6 +43,7 @@ async function boot() {
   // UI first, so the loading screen is up while the city is built
   const only = params.get('only')?.split(','); const mods = MODULES.filter(m => !only || only.includes(m.id) || m.always);
   for (const m of mods.filter(m => m.phase === 'ui')) await stage(m.id, 0.01, async () => { ctx.mods[m.id] = await m.build(ctx); });
+  await stage('fonts', 0.02, () => loadFonts());
   await stage('signs', 0.04, () => buildSignAtlas(renderer, quality.sign));
   await stage('surfaces', 0.10, () => bakeSurfaces(renderer, quality.surf));
   await stage('sky', 0.16, () => sky.bake());

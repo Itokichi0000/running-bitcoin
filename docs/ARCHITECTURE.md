@@ -26,7 +26,7 @@ haze, rim light, long shadows, sun glints on metal.
 * Shadows: objects on layer 1 cast (default in `finishMesh`; pass `{cast:false}` for tiny/flat things).
 * Chunks: `world.add({ s0, s1, object, lod?, lodDist?, update?, behind?, far?, name })`; model with local z = -(S - s0). 40–80 m chunks. `far` extends view distance for tall landmarks.
 * Transparent/additive things go in `ctx.fxScene` (plain ShaderMaterial, HDR colour, `depthWrite:false`).
-* `src/world/signs.js`: `registerSign(name,w,h,draw)` at import time, `signUV(name)` inside builders, `bitcoinB(ctx,x,y,capHeight)` draws the ₿ glyph as a path. Atlas 4096² shared by everybody: budget per module in your brief. Fonts: only generic families are guaranteed; bundled OFL fonts are declared in `src/world/fonts.js` if present.
+* `src/world/signs.js`: `registerSign(name,w,h,draw)` at import time, `signUV(name)` inside builders, `bitcoinB(ctx,x,y,capHeight)` draws the ₿ glyph as a path. Atlas 4096² shared by everybody: budget per module in your brief. Fonts available in canvas (bundled, OFL): `Anton, Abril, Alfa, Lobster, Oswald (600), Inter (500/800), Playfair (700), ShareMono` — see `src/world/fonts.js`; do not rely on system fonts.
 
 ## Budgets (tier "high", desktop GPU, 60 fps)
 Zone total (all its chunks): ≤ 90 draw calls, ≤ 1.0 M triangles counting instances; any 1 frame ≤ 350 calls / 2.5 M tris overall. Boot ≤ 6 s overall on a laptop (each module ≤ 400 ms here).
