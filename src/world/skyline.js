@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { GeoBuilder } from '../gfx/geo.js';
 import { makeRng } from '../util.js';
-import { LOOP } from '../config.js';
+import { LOOP, SUN_AZIMUTH } from '../config.js';
 import { F, building, facadeMaterial, beacon, pyramid } from './skyline_facade.js';
 import { buildRiver } from './skyline_river.js';
 
@@ -16,6 +16,8 @@ const ROWS = {
 };
 const zoneKind = S => S < 360 ? 'genesis' : S < 1060 ? 'avenue' : 'midtown';
 
+const SUN_K = Math.tan(SUN_AZIMUTH * Math.PI / 180);   // sideways metres per metre ahead, looking towards the sun
+
 export default function build(ctx) {
   const { world, mats, SURF } = ctx, mat = facadeMaterial(ctx, { fade: FAR }), dens = ctx.quality.density;
   const stats = { tris: 0 }; const put = (g, s0, s1, name, o = {}) => { const obj = new THREE.Group(); obj.add(g.mesh(mat, { cast: false, name })); stats.tris += g.tris; world.add({ s0, s1, object: obj, far: FAR, behind: 30, name, ...o }); return obj; };
@@ -24,7 +26,9 @@ export default function build(ctx) {
     if (s0 >= 1080 && s0 < 1500) continue; const g = new GeoBuilder(), r = makeRng(900 + s0); const kind = zoneKind(s0 + CH / 2), rows = ROWS[kind];
     g.set(F.GROUND, '#4b4742', { ao: .8 }); for (const sd of [-1, 1]) { const X = sd > 0 && s0 >= 1440 && s0 < 1800 ? 129 : 760; sd < 0 ? g.quad([-X, -7.25, 0], [-62, -7.25, 0], [-62, -7.25, -CH], [-X, -7.25, -CH]) : g.quad([62, -7.25, 0], [X, -7.25, 0], [X, -7.25, -CH], [62, -7.25, -CH]); }
     for (const sd of [-1, 1]) for (const k of 'ABCD') { const [x0, x1, step, ws, hs, types] = rows[k]; if (k === 'D' && dens < .6) continue; if (sd > 0 && k !== 'A' && s0 >= 1440 && s0 < 1800) continue; if (sd > 0 && (k === 'A' || k === 'B') && s0 >= 360 && s0 < 700) continue;   // the park side of the avenue is open to the sun   // keep the harbour side open: it is the view from the bridge
-      for (let z = r.range(0, step * .4); z < CH; z += step * r.range(.85, 1.25)) { const w = r.range(...ws), d = Math.min(step * .86, r.range(...ws)), h = hs[0] + (hs[1] - hs[0]) * Math.pow(r(), 1.5); if (r.chance(.07)) continue; building(g, r, r.pick(types), { x: sd * r.range(x0, x1), z: -Math.min(CH - d / 2, z + d / 2), w, d, h, near: k === 'A' }); } }
+      for (let z = r.range(0, step * .4); z < CH; z += step * r.range(.85, 1.25)) { const w = r.range(...ws), d = Math.min(step * .86, r.range(...ws)), X = r.range(x0, x1); let h = hs[0] + (hs[1] - hs[0]) * Math.pow(r(), 1.5); if (r.chance(.07)) continue;
+        if (sd > 0) { const cam = s0 + z - X / SUN_K; if (cam > 1030 && cam < 1440) h = Math.min(h, 5 + .115 * X / SUN_K); }   // keep the low sun visible from the whole bridge
+        building(g, r, r.pick(types), { x: sd * X, z: -Math.min(CH - d / 2, z + d / 2), w, d, h, near: k === 'A' }); } }
     // hill city standing on top of the tunnels, straight ahead of the avenue
     if (s0 >= 720 && s0 < 1060) { g.set(F.GROUND, '#5b5648').box(-62, 14, -CH, 62, 23.5, s0 === 720 ? -30 : 0, { skip: '-y' }); const hr = makeRng(77 + s0), L = [[-46, 26], [-20, 24], [6, 26], [33, 26]]; for (const [x, w] of L) for (let z = s0 === 720 ? 40 : 6; z < CH - 24; z += 44) building(g, hr, hr.pick(['prewar', 'deco', 'prewar', 'loft']), { x: x + hr.range(-3, 3), z: -(z + 14), w, d: 26, h: hr.range(26, 62) + (s0 - 720) * .12, y: 23, near: true }); }
     put(g, s0, s0 + CH, 'skyline');

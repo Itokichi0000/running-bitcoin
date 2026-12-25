@@ -75,8 +75,8 @@ export default function build(ctx) {
   // --- camera ---------------------------------------------------------------------------------------------------------------
   function frameCamera(dt) {
     const port = ctx.portrait, sl = P.slideT > 0 ? 1 : 0, k = sat((P.speed - 15) / 10); const h = P.y - ROOF; const follow = h > 0 ? h * .42 : h * .8;
-    cam.y = damp(cam.y, ROOF + follow, h < -1 ? 5 : 9, dt); cam.x = damp(cam.x, P.x * .86, 10, dt); cam.up = damp(cam.up, (port ? 4.1 : CAM.UP) - sl * .85, 8, dt); cam.back = damp(cam.back, (port ? 5.9 : CAM.BACK) - sl * .35 + k * .3 + (P.bolt > 0 ? .5 : 0), 5, dt);
-    cam.pitch = damp(cam.pitch, (port ? -17 : CAM.PITCH) + sl * 5.2 - sat(h / 2) * 1.4, 7, dt); cam.fov = damp(cam.fov, (port ? 74 : CAM.FOV) + k * 5 + (P.bolt > 0 ? 7 : 0), 4, dt); cam.roll = damp(cam.roll, -st.lean * 1.5, 8, dt); cam.shake = Math.max(0, cam.shake - dt * 3.2); cam.t += dt;
+    cam.y = damp(cam.y, ROOF + follow, h < -1 ? 5 : 9, dt); cam.x = damp(cam.x, P.x * .94, 10, dt); cam.up = damp(cam.up, (port ? 4.1 : CAM.UP) - sl * .72, 8, dt); cam.back = damp(cam.back, (port ? 5.9 : CAM.BACK) - sl * .35 + k * .3 + (P.bolt > 0 ? .5 : 0), 5, dt);
+    cam.pitch = damp(cam.pitch, (port ? -17 : CAM.PITCH) + sl * 3.6 - sat(h / 2) * 1.4, 7, dt); cam.fov = damp(cam.fov, (port ? 74 : CAM.FOV) + k * 5 + (P.bolt > 0 ? 7 : 0), 4, dt); cam.roll = damp(cam.roll, -st.lean * 1.5, 8, dt); cam.shake = Math.max(0, cam.shake - dt * 3.2); cam.t += dt;
     const e = cam.shake * cam.shake, t = cam.t, sx = (Math.sin(t * 61) + Math.sin(t * 97.3)) * .5 * e, sy = (Math.sin(t * 73.7 + 1) + Math.sin(t * 111.1)) * .5 * e; const bob = P.grounded && P.state === 'run' ? Math.sin(stepPhase * Math.PI * 2) * .018 : 0;
     const rz = trainFrame.position.z - P.s; let x = cam.x + sx * .16, y = cam.y + cam.up + sy * .13 + bob, z = rz + cam.back, pitch = cam.pitch + sy * .7, yaw = 0, fov = cam.fov;
     if (cam.blend < 1) { // title framing: low three-quarter view, slowly drifting; eases into the chase camera

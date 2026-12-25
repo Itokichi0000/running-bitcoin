@@ -24,9 +24,9 @@ const NC = 12, NB = 11;                               // clusters x blobs
 // All colours are linear HDR radiance. sun: irradiance on surfaces; cloudSun: radiance scale of lit cloud.
 export const PRESETS = {
   golden: {
-    az: SUN_AZIMUTH, el: SUN_ELEVATION, sun: [9.5, 6.9, 4.4], night: 0, env: 1.15, nd: .62, disk: 3.2, diskR: .0068,
-    zen: [.010, .052, .185], mid: [.045, .20, .455], horS: [.98, .70, .46], horA: [.36, .39, .47], glow: [1, .74, .42], glowK: [5.5, 1.7, .34],
-    cloudSun: [4.4, 3.0, 1.75], ambT: [.050, .066, .118], ambB: [.070, .056, .072], cirrusS: [1.75, 1.10, .52], cirrusA: [.70, .62, .60], cirrus: 1, haze: [.74, .575, .45], stars: 0, city: [0, 0, 0],
+    az: SUN_AZIMUTH, el: SUN_ELEVATION, sun: [9.5, 6.6, 3.9], night: 0, env: 1.15, nd: 1, disk: 9, diskR: .0075, skyK: [15, .085, 12, .66],
+    zen: [.006, .044, .125], mid: [.018, .128, .275], horS: [.64, .45, .30], horA: [.31, .35, .41], glow: [1, .72, .38], glowK: [8, .7, .03],
+    cloudSun: [4.1, 2.8, 1.62], ambT: [.056, .072, .100], ambB: [.074, .060, .066], cirrusS: [1.7, 1.08, .52], cirrusA: [.66, .60, .58], cirrus: 1, haze: [.74, .575, .45], stars: 0, city: [0, 0, 0],
   },
   dusk: {
     az: 27, el: 5.5, sun: [6.2, 2.25, .92], night: .72, env: 1.05, nd: .8, disk: 5, diskR: .0090,
@@ -88,7 +88,7 @@ void main(){ vec3 p=vec3(vUv,uZ);
 
 const SKY = /* glsl */`
 precision highp sampler3D;
-uniform vec3 uSunDir, uZen, uMid, uHorS, uHorA, uGlow, uGlowK, uCloudSun, uAmbT, uAmbB, uCirS, uCirA, uHaze, uCity; uniform float uCirrus, uStars, uNd;
+uniform vec3 uSunDir, uZen, uMid, uHorS, uHorA, uGlow, uGlowK, uCloudSun, uAmbT, uAmbB, uCirS, uCirA, uHaze, uCity; uniform float uCirrus, uStars, uNd; uniform vec4 uSkyK;   // x: how fast the horizon glow gives way to blue on the sun side, y: cirrus threshold, z: haze height on the sun side, w: haze strength
 uniform int uMode; uniform vec4 uFront;                       // 0 panorama, 1 inset (az half, el0, el1 rad)
 uniform sampler3D uN3; uniform vec4 uBlob[${NC * NB}]; uniform vec4 uBound[${NC}]; uniform vec4 uPar[${NC}];
 out vec4 o;
@@ -97,7 +97,7 @@ float hg(float c, float g){ float g2=g*g; return (1.-g2)/pow(1.+g2-2.*g*c,1.5); 
 vec3 clearSky(vec3 d, float mu){
   float y=max(d.y,0.); vec2 h=normalize(d.xz+1e-5); float sa=dot(h,normalize(uSunDir.xz))*.5+.5;
   vec3 hor=mix(uHorA,uHorS,pow(sa,2.6));
-  float k=1.-exp(-y*mix(12.5,6.,pow(sa,7.))); vec3 c=mix(hor,uMid,k); c=mix(c,uZen,smoothstep(.12,1.05,y));
+  float k=1.-exp(-y*mix(15.,uSkyK.x,pow(sa,7.))); vec3 c=mix(hor,uMid,k); c=mix(c,uZen,smoothstep(.12,1.05,y));
   float a=acos(clamp(mu,-1.,1.)); c+=uGlow*(uGlowK.x*exp(-a*17.)+uGlowK.y*exp(-a*5.2)+uGlowK.z*exp(-a*2.1));
   c+=uCity*exp(-y*9.);
   return c;
@@ -139,9 +139,9 @@ vec3 highClouds(vec3 d, vec3 c, float mu){
   // cirrus: strands on a high plane, combed along one wind direction
   vec2 p=d.xz/(y+.085); const mat2 R=mat2(.87,-.49,.49,.87); vec2 q=R*p;
   q+=(vec2(fbm(q*.45+3.),fbm(q*.45+17.))-.5)*vec2(1.1,.7);
-  float band=smoothstep(.44,.72,fbm(q*vec2(.30,.80)+5.)), st=fbm(q*vec2(.85,5.2)+11.), fine=fbm(q*vec2(2.6,21.)+vec2(st*2.,0.));
+  float band=smoothstep(.44+uSkyK.y,.72+uSkyK.y,fbm(q*vec2(.30,.80)+5.)), st=fbm(q*vec2(.85,5.2)+11.), fine=fbm(q*vec2(2.6,21.)+vec2(st*2.,0.));
   float a=band*smoothstep(.40,.74,st*.70+fine*.40)*(.35+.9*fine);
-  float pf=fbm(q*vec2(1.5,3.4)+31.)*.74+fbm(q*vec2(5.,13.)+9.)*.30, puff=smoothstep(.53,.74,pf)*smoothstep(.40,.60,fbm(q*vec2(.38,.6)+41.));      // altocumulus flecks
+  float pf=fbm(q*vec2(1.5,3.4)+31.)*.74+fbm(q*vec2(5.,13.)+9.)*.30, puff=smoothstep(.53,.74,pf)*smoothstep(.40+uSkyK.y,.60+uSkyK.y,fbm(q*vec2(.38,.6)+41.));      // altocumulus flecks
   float veil=smoothstep(.35,.8,fbm(q*vec2(.5,1.3)+77.))*.16*sa;
   a=max(max(a,puff*.95),veil)*uCirrus*smoothstep(.012,.10,y)*mix(.7,1.,sa);
   c=mix(c, lit*(.66+.5*smoothstep(.4,.8,pf)), saturate(a*1.15)*.9);
@@ -161,7 +161,7 @@ vec3 skyFn(vec3 d){
   if(d.y<.62){ vec3 L=vec3(0); float T=1.; vec3 air=clearSky(normalize(vec3(d.x,max(d.y,.03),d.z)),mu*.9); float jit=hash12(gl_FragCoord.xy);
     for(int i=0;i<${NC};i++){ cloud(i,d,mu,air,L,T,jit); if(T<.02) break; } c=c*T+L; }
   // ground haze swallows the horizon
-  float sn=pow(dot(normalize(d.xz+1e-5),normalize(uSunDir.xz))*.5+.5,8.), hz=exp(-max(d.y,0.)*mix(16.,6.,sn)); c=mix(c, mix(clearSky(normalize(vec3(d.x,.02,d.z)),mu),uHaze,.4), hz*.74);
+  float sn=pow(dot(normalize(d.xz+1e-5),normalize(uSunDir.xz))*.5+.5,8.), hz=exp(-max(d.y,0.)*mix(16.,uSkyK.z,sn)); c=mix(c, mix(clearSky(normalize(vec3(d.x,.02,d.z)),mu),uHaze,.4), hz*uSkyK.w);
   return c;
 }
 void main(){ float u,el;
@@ -185,7 +185,7 @@ export class Sky {
     this.pw = force ? force / 2 : soft ? 768 : size / 2; this.fw = force ? force : soft ? 1280 : size; this.fh = Math.round(this.fw * (FRONT.el1 - FRONT.el0) / (FRONT.az * 2) * 1.0 / 8) * 8;
     this.soft = soft; this.set = this._targets(); this.next = null; this.job = null;
     this._noise(soft ? 64 : 96);
-    const L = layoutClouds(), u = { uSunDir: { value: new THREE.Vector3() }, uMode: { value: 0 }, uFront: { value: new THREE.Vector4(FRONT.az * DEG, FRONT.el0 * DEG, FRONT.el1 * DEG, 0) }, uN3: { value: this.n3.texture }, uBlob: { value: L.blobs }, uBound: { value: L.bound }, uPar: { value: L.par }, uCirrus: { value: 1 }, uStars: { value: 0 }, uNd: { value: 1 } };
+    const L = layoutClouds(), u = { uSunDir: { value: new THREE.Vector3() }, uMode: { value: 0 }, uFront: { value: new THREE.Vector4(FRONT.az * DEG, FRONT.el0 * DEG, FRONT.el1 * DEG, 0) }, uN3: { value: this.n3.texture }, uBlob: { value: L.blobs }, uBound: { value: L.bound }, uPar: { value: L.par }, uCirrus: { value: 1 }, uStars: { value: 0 }, uNd: { value: 1 }, uSkyK: { value: new THREE.Vector4() } };
     for (const k in NAMES) u[k] = { value: new THREE.Vector3() };
     this.mat = fsMaterial(GLSL_COMMON + SKY, u);
     this.uFrontTex = { value: this.set.front.texture }; G.uSkyTex.value = this.set.pano.texture; this.uDisk = { value: 1 }; this.uDiskP = { value: new THREE.Vector2(3, .006) };   // uDisk: 0/1 switch (probes hide the disk)
@@ -217,7 +217,7 @@ export class Sky {
     for (let i = 0; i < n; i++) { u.uZ.value = (i + .5) / n; fsPass(this.renderer, m, rt, i); } m.dispose(); this.renderer.setRenderTarget(null);
   }
   // write a preset into the bake uniforms
-  _load(name) { const P = PRESETS[name], u = this.mat.uniforms, e = P.el * DEG, a = P.az * DEG; u.uSunDir.value.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); for (const k in NAMES) u[k].value.fromArray(P[NAMES[k]]); u.uCirrus.value = P.cirrus; u.uStars.value = P.stars; u.uNd.value = P.nd; }
+  _load(name) { const P = PRESETS[name], u = this.mat.uniforms, e = P.el * DEG, a = P.az * DEG; u.uSunDir.value.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); for (const k in NAMES) u[k].value.fromArray(P[NAMES[k]]); u.uCirrus.value = P.cirrus; u.uStars.value = P.stars; u.uNd.value = P.nd; u.uSkyK.value.fromArray(P.skyK || [6, 0, 6, .74]); }
   // write a preset into the global lighting uniforms
   _sun(name) { const P = PRESETS[name], e = P.el * DEG, a = P.az * DEG; G.uSunDir.value.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); G.uSunColor.value.setRGB(...P.sun); G.uNight.value = P.night; G.uEnvInt.value = P.env; this.uDiskP.value.set(P.disk, P.diskR); this.preset = name; }
   _strip(rt, mode, y0, y1) { rt.scissorTest = true; rt.scissor.set(0, y0, rt.width, y1 - y0); rt.viewport.set(0, 0, rt.width, rt.height); this.mat.uniforms.uMode.value = mode; fsPass(this.renderer, this.mat, rt); rt.scissorTest = false; }

@@ -29,7 +29,7 @@ float airOut(vec3 ro, vec3 rd, float a, float b){           // transmittance of 
 // returns in-scattered light, T = transmittance. inside only (sky pixels): the outside part is already in the sky
 vec3 air(vec3 ro, vec3 rd, float dist, bool sky, out float T){
   vec2 s = tunSpan(ro, rd, dist); vec3 c = vec3(0.); T = 1.;
-  vec3 hz = skyBlur(normalize(vec3(rd.x, max(rd.y,0.)*.7+.035, rd.z)))*mix(.5,.9,smoothstep(-.1,.85,dot(rd,uSunDir)))+uSunColor*phase(dot(rd,uSunDir))*uPhase; hz = mix(luma(hz)*vec3(1.035,.985,1.), hz, .68);   // city haze is a pinkish grey, only the forward scattering stays golden
+  vec3 hz = skyBlur(normalize(vec3(rd.x, max(rd.y,0.)*.7+.035, rd.z)))*mix(.5,.9,smoothstep(-.1,.85,dot(rd,uSunDir)))+uSunColor*phase(dot(rd,uSunDir))*uPhase; hz = mix(luma(hz)*vec3(1.03,.99,.97), hz, .8);   // city haze is a pinkish grey, only the forward scattering stays golden
   if (!sky) { float t = airOut(ro, rd, 0., s.x); c = hz*(1.-t); T = t; }
   if (s.y > s.x) {
     ZoneInfo z = zoneAt(clamp(ro.z+rd.z*min(mix(s.x,s.y,.5), s.x+45.), uTun.y+28., uTun.x-28.));
