@@ -27,7 +27,7 @@ const LEFT = [
   { s: 72.2, W: 7.4, D: 16, st: 'mustard', n: 5, seed: 4, fe: 'all', laundry: .9, shops: [sh('barber', null, '#23262e', { lamps: 1 })], blades: [{ x: .6, y: 9.6, sign: n('keys'), h: 4.6 }] },
   { s: 79.6, W: 8.4, D: 17, st: 'hotel', n: 5, seed: 6, fe: [1, 4], laundry: .8, shops: [sh('keys', aw.tan, '#2b2622')], art: [{ sign: 'gen-phoenix', d0: 1.2, d1: 11.6, y0: 13.1, y1: 25.1, lamps: 3 }], tower: [4, 4, 1.15, 1], over: { quoins: null }, flags: [{ x: 1, y: 10.8 }] },
   { s: 88, W: 8.2, D: 16, st: 'terra', n: 5, seed: 7, tint: '#f4b48c', shops: [sh('laundry', aw.blue, '#174a78')], laundry: .9, blades: [{ x: 7.8, y: 9.4, sign: n('noodles'), h: 5.4 }] },
-  { s: 96.2, W: 9.2, D: 16, st: 'iron', n: 4, seed: 8, fe: [1, 2], laundry: .6, shops: [sh('tools', null, '#2b2622', { lamps: 1 })], flags: [{ x: 1, y: 10.8 }, { x: 8.2, y: 10.8 }], tower: [3, 3.2, 1.1, 0] },
+  { s: 96.2, W: 9.2, D: 16, st: 'iron', n: 4, seed: 8, fe: [1, 2], laundry: .6, shops: [sh('tools', null, '#2b2622', { lamps: 1 })], flags: [{ x: 1, y: 10.8 }], tower: [3, 3.2, 1.1, 0] },
   { s: 105.4, W: 7.8, D: 16, st: 'quoinRed', n: 6, seed: 9, pat: 'a a a a', fe: 'all', laundry: .9, tint: '#f0beac', shops: [sh('saloon', aw.solid, '#3a1a16')], tower: [4, 4.4, 1, 2] },
   { s: 113.2, W: 8.4, D: 16, st: 'bayGreen', n: 5, seed: 10, shops: [sh('florist', aw.green, '#355a48')], lines: [[.4, 2.2, 13]] },
   { s: 121.6, W: 8, D: 16, st: 'redPlain', n: 5, seed: 11, laundry: .9, fe: 'all', shops: [sh('pizza', aw.red, '#5a1c18')], blades: [{ x: 7.4, y: 9, sign: n('books'), h: 4.6 }] },
@@ -35,7 +35,7 @@ const LEFT = [
   { s: 138, W: 10, D: 16, st: 'tan', n: 6, seed: 13, pat: 'a a a a a', tint: '#ecd0aa', laundry: .9, shops: [sh('laundry', aw.blue, '#174a78'), sh('keys', null, '#2b2622')], flags: [{ x: .8, y: 14 }] },
   // community garden 148-162
   { s: 162, W: 9.4, D: 19, st: 'whiteLoft', n: 5, seed: 14, fe: [1, 2], laundry: .8, shops: [sh('saloon', aw.dk, '#2a3a34', { lamps: 1 })], art: [{ sign: 'gen-vires', d0: 4.4, d1: 14.8, y0: 9, y1: 21.7, lamps: 3 }], sideSurf: S.BRICK_RED, sideTint: '#e6b8a4', sideWins: [2.2, 16.8], sideWin: { w: 1, h: 1.8, rise: .2, hood: 'arch', frame: '#33413b' }, corner: true, sideExtra: T => { if (!T.lod) K.ivy(T.c, -4.2, -.3, 0, 9, makeR(12)); }, tower: [4.6, 5, 1.15, 0], flags: [{ x: 1.2, y: 11.2 }] },
-  { s: 171.4, W: 9.4, D: 15, st: 'redPlain', n: 1, seed: 17, terrace: true, flags: [{ x: .9, y: 12.2 }, { x: 8.6, y: 12.2 }], fe: null, over: { fe: -1, cornT: '#3f6a5a' }, shops: [sh('cafe', aw.org, '#3a2418', { lamps: 1 })], roof: roofGarden, awn: aw.blue },
+  { s: 171.4, W: 9.4, D: 15, st: 'redPlain', n: 1, seed: 17, terrace: true, flags: [{ x: 8.6, y: 12.2 }], fe: null, over: { fe: -1, cornT: '#3f6a5a' }, shops: [sh('cafe', aw.org, '#3a2418', { lamps: 1 })], roof: roofGarden, awn: aw.blue },
   { s: 180.8, W: 8.8, D: 17, st: 'quoinRed', n: 6, seed: 18, pat: 'a a a a', fe: 'all', laundry: .9, shops: [sh('pizza', aw.red, '#6a1a16')], blades: [{ x: 8.2, y: 9, sign: n('diner'), h: 4.8 }], art: [{ sign: 'gen-merkle', d0: 1.3, d1: 10.6, y0: 14.8, y1: 27.2, lamps: 3 }], over: { quoins: null } },
   { s: 189.6, W: 7.6, D: 16, st: 'terra', n: 5, seed: 15, laundry: .9, fe: 'all', shops: [sh('florist', aw.green, '#2f5a3c')], blades: [{ x: 7.2, y: 9.2, sign: n('keys'), h: 4.4 }] },
   { s: 197.2, W: 8, D: 16, st: 'roman', n: 5, seed: 16, tint: '#e2b8a2', laundry: .8, shops: [sh('books', aw.dk, '#1c3a34')], tower: true },
@@ -46,15 +46,15 @@ const LEFT = [
   { s: 244, W: 9, D: 18, st: 'hotel', n: 6, seed: 23, tint: '#ecc4ac', fe: [1, 4], laundry: .8, art: [{ sign: 'gen-pizza', d0: 1.4, d1: 13.4, y0: 13.4, y1: 22.4, lamps: 3 }], shops: [sh('pizza', aw.red, '#6a1a16', { lamps: 1 })], blades: [{ x: 8.4, y: 9.4, sign: n('pizza'), h: 5 }], tower: [4, 3.4, 1.15, 1] },
   { s: 253, W: 9.4, D: 16, st: 'roman', n: 5, seed: 24, tint: '#e8c0a8', laundry: .8, shops: [sh('books', aw.dk, '#1c3a34')], flags: [{ x: 8.4, y: 11 }] },
   { s: 262.4, W: 8.4, D: 16, st: 'terra', n: 6, seed: 25, tint: '#f0c49c', laundry: .9, fe: 'all', shops: [sh('noodle', aw.org, '#a81f18')], tower: true },
-  { s: 270.8, W: 10.4, D: 16, st: 'iron', n: 5, seed: 26, fe: [1, 2], laundry: .7, shops: [sh('tools', null, '#3a1a16', { lamps: 1 })], flags: [{ x: 1, y: 11.4 }, { x: 9.4, y: 11.4 }] },
+  { s: 270.8, W: 10.4, D: 16, st: 'iron', n: 5, seed: 26, fe: [1, 2], laundry: .7, shops: [sh('tools', null, '#3a1a16', { lamps: 1 })] },
   { s: 281.2, W: 9, D: 16, st: 'quoinRed', n: 6, seed: 27, tint: '#e2b6a0', pat: 'a a a a', fe: 'all', laundry: .9, shops: [sh('laundry', aw.blue, '#174a78')], tower: [4, 3.2, 1.1, 0] },
   { s: 290.2, W: 9.6, D: 16, st: 'whiteLoft', n: 5, seed: 28, fe: [1, 2], laundry: .9, shops: [sh('grocer', aw.green, '#1c4a30', { lamps: 1 })], blades: [{ x: 9, y: 9.4, sign: n('node'), h: 5.2 }], flags: [{ x: 1, y: 11.2 }] },
   { s: 299.8, W: 8.6, D: 16, st: 'quoinRed', n: 5, seed: 29, tint: '#d0a898', pat: 'a a a a', fe: 'all', laundry: .9, shops: [sh('pizza', aw.red, '#6a1a16')], tower: true },
-  { s: 308.4, W: 10.4, D: 17, st: 'redPlain', n: 6, seed: 30, pat: 'a a a a a', fe: 'all', laundry: .9, shops: [sh('books', aw.dk, '#1c3a34'), sh('florist', aw.green, '#2f5a3c')], flags: [{ x: 1.6, y: 11 }, { x: 9, y: 11 }] },
+  { s: 308.4, W: 10.4, D: 17, st: 'redPlain', n: 6, seed: 30, pat: 'a a a a a', fe: 'all', laundry: .9, shops: [sh('books', aw.dk, '#1c3a34'), sh('florist', aw.green, '#2f5a3c')], flags: [{ x: 9, y: 11 }] },
   { s: 318.8, W: 8.6, D: 16, st: 'copper', n: 6, seed: 31, laundry: .8, fe: [0, 3], pat: 'aa aa', shops: [sh('barber', null, '#23262e')], tower: [4.2, 3.4, 1.1, 2] },
   { s: 327.4, W: 9.2, D: 16, st: 'roman', n: 5, seed: 32, fe: 'all', laundry: .8, shops: [sh('saloon', aw.solid, '#3a1a16')], blades: [{ x: 8.6, y: 9.4, sign: n('books'), h: 4.8 }] },
-  { s: 336.6, W: 8.6, D: 16, st: 'redPlain', n: 5, seed: 33, laundry: .8, fe: 'all', shops: [sh('noodle', aw.org, '#a81f18')], flags: [{ x: 1.2, y: 11 }] },
-  { s: 345.2, W: 14.8, D: 18, st: 'hotel', n: 6, seed: 34, tint: '#c9a690', pat: 'aa aa aa aa', awn: aw.red, shops: [sh('keys', aw.tan, '#2b2622'), sh('cafe', aw.red, '#3a2418')], blades: [{ x: .7, y: 11, sign: n('hotel'), h: 7.6 }], flags: [{ x: 3.4, y: 11 }, { x: 11.4, y: 11 }], roof: hotelSign },
+  { s: 336.6, W: 8.6, D: 16, st: 'redPlain', n: 5, seed: 33, laundry: .8, fe: 'all', shops: [sh('noodle', aw.org, '#a81f18')] },
+  { s: 345.2, W: 14.8, D: 18, st: 'hotel', n: 6, seed: 34, tint: '#c9a690', pat: 'aa aa aa aa', awn: aw.red, shops: [sh('keys', aw.tan, '#2b2622'), sh('cafe', aw.red, '#3a2418')], blades: [{ x: .7, y: 11, sign: n('hotel'), h: 7.6 }], roof: hotelSign },
 ].map(b => ({ side: 'L', x: -15 - (b.seed % 3) * .12, base: 'el', ...b }));
 
 const LOWS = [['noodle', aw.org, '#a81f18'], ['books', aw.dk, '#1c3a34'], ['pizza', aw.red, '#6a1a16'], ['cafe', aw.solid, '#3a2418'], ['laundry', aw.blue, '#174a78'], ['florist', aw.green, '#2f5a3c'], ['saloon', aw.red, '#3a1a16']], LOW = (i, k) => Array.from({ length: k }, (_, j) => sh(...LOWS[(i + j) % 7], { emit: .8 }));
@@ -89,7 +89,7 @@ const RIGHT = [
   { s: 305.4, W: 20.2, D: 17, x: 22, st: 'redPlain', n: 1, seed: 69, terrace: true, low: LOW(5, 3), fe: null, tint: '#ffd8c8', lit: .4, over: { fe: -1, cornT: '#d8ccb4', first: 'a a a a a a a' }, awn: aw.green, shops: [sh('florist', aw.solid, '#2f5a3c', { lamps: 1 }), sh('keys', aw.green, '#2b2622', { lamps: 1 }), sh('diner', aw.org, '#1c2c4a', { lamps: 1 })], roof: roofGarden },
   { s: 325.6, W: 9.6, D: 24, x: 22, st: 'tan', n: 6, seed: 70, tint: '#fff0d8', pat: 'aa aa aa', low: LOW(7, 1), fe: [1, 4], laundry: 1, shops: [sh('grocer', aw.green, '#1c4a30', { lamps: 1 })], art: [{ sign: 'gen-owl', d0: 1.7, d1: 14.1, y0: 13.6, y1: 27.1, lamps: 4, emit: .26, on: S.BRICK_BROWN, onTint: '#e6c6b4' }], sideTint: '#f0dcc8', sideSurf: S.BRICK_BROWN, blades: [{ x: 8.9, y: 12.4, sign: n('node'), h: 7 }], over: { quoins: '#f6ecd8' }, tower: [5, 3.2, 1.25, 1], sideWins: [16, 19, 22], corner: true },
   { s: 335.2, W: 13.2, D: 16, x: 22, st: 'whiteLoft', tint: '#e8dcc6', n: 5, seed: 72, pat: 'a a a a', low: LOW(8, 2), fe: 'all', laundry: 1, shops: [sh('saloon', aw.solid, '#3a1a16', { lamps: 1 })], tower: [4, 3, 1.15, 2], blades: [{ x: .9, y: 9, sign: n('saloon'), h: 5.4 }] },
-  { s: 348.4, W: 11.6, D: 17, x: 22, st: 'redPlain', n: 6, seed: 73, pat: 'a a a a a', fe: [1, 3], laundry: 1, low: LOW(10, 2), shops: [sh('books', aw.dk, '#1c3a34', { lamps: 1 }), sh('keys', aw.tan, '#2b2622', { lamps: 1 })], flags: [{ x: 1.4, y: 11.6 }, { x: 10.2, y: 11.6 }] },
+  { s: 348.4, W: 11.6, D: 17, x: 22, st: 'redPlain', n: 6, seed: 73, pat: 'a a a a a', fe: [1, 3], laundry: 1, low: LOW(10, 2), shops: [sh('books', aw.dk, '#1c3a34', { lamps: 1 }), sh('keys', aw.tan, '#2b2622', { lamps: 1 })], flags: [{ x: 10.2, y: 11.6 }] },
 ].map(b => ({ side: 'R', base: 'el', ...b }));
 
 // ---- one-off roof features -------------------------------------------------------------------------------------
@@ -110,16 +110,17 @@ const CUTS = [0, 58, 97, 148, 196, 250, 304, 360];
 // builders are recycled between chunks: their buffers are already grown, which halves the build time (geometry() copies the data out)
 const pool = {}, fresh = (key, tris) => { const g = pool[key] ||= new GeoBuilder(); g.P.n = 0; g.P.need(tris * 7); g.P.n = g.N.n = g.U.n = g.C.n = g.M.n = g.I.n = 0; return g.set(0).seed(0).identity(); };
 
-export default function build(ctx) {
+export default async function build(ctx) {
   const { world, mats, quality } = ctx, cloth = K.clothMaterial(ctx), block = genesisMaterial(ctx), dens = quality.density, stats = [];
   // The right-hand facades face away from the sun: only their silhouette can throw a shadow, so their detail never casts.
   // Per chunk: near = full detail (left / right separately, better culling); proxyR (right row, lots, sealed boxes behind every facade) and proxyL
   // (left row) = the cheap version: drawn far away AND the shadow casters. proxyL hands over to the detailed left row right in front of the camera.
-  for (let q = 0; q < CUTS.length - 1; q++) {
+  const pause = () => new Promise(r => setTimeout(r));      // breaths between the houses and the lots keep the loading bar moving
+  for (let q = 0; q < CUTS.length - 1; q++) { await pause();
     const s0 = CUTS[q], s1 = CUTS[q + 1], L = s1 - s0, near = new THREE.Group(), far = new THREE.Group(), live = new THREE.Group(); let end = s1; const detail = [];
     const c = fresh('c', 9e3), G = { L: fresh('L', 5e4), R: fresh('R', 5e4) }, F = { p: fresh('Fp', 2e4), q: fresh('Fq', 1.5e4), c: fresh('Fc', 2e3) };
-    for (const b of [...LEFT, ...RIGHT]) if (b.s >= s0 && b.s < s1) { const B = { ...b, k: b.s - s0 }; building({ g: G[b.side], c, density: dens }, B); const f = b.side === 'L' ? F.q : F.p; building({ g: f, c: F.c, b: F.p, lod: true, density: dens }, B); end = Math.max(end, b.s + b.W); }
-    const r = fresh('r', 6e3); lots(ctx, { g: G.R, gl: G.L, c, r, density: dens }, q, s0, L); lots(ctx, { g: F.p, gl: F.p, c: F.c, b: F.p, lod: true, density: dens }, q, s0, L);
+    for (const b of [...LEFT, ...RIGHT]) if (b.s >= s0 && b.s < s1) { const B = { ...b, k: b.s - s0 }; building({ g: G[b.side], c, density: dens }, B); const f = b.side === 'L' ? F.q : F.p; building({ g: f, c: F.c, b: F.p, lod: true, density: dens }, B); end = Math.max(end, b.s + b.W); if (b.side === 'L') await pause(); }
+    const r = fresh('r', 6e3); lots(ctx, { g: G.R, gl: G.L, c, r, density: dens }, q, s0, L); lots(ctx, { g: F.p, gl: F.p, c: F.c, b: F.p, lod: true, density: dens }, q, s0, L); await pause();
     for (const g of [G.L, G.R]) if (g.tris) { const o = g.mesh(block, { cast: false }); near.add(o); if (g === G.L) detail.push(o); } if (c.tris) { const o = c.mesh(cloth); near.add(o); detail.push(o); }
     if (F.c.tris) far.add(F.c.mesh(cloth, { cast: false })); if (r.tris) live.add(r.mesh(ctx.kit.roadMat || mats.surface, { cast: false }));
     const proxyR = F.p.mesh(block), proxyL = F.q.mesh(block); live.add(proxyR, proxyL); proxyR.layers.set(3); proxyL.layers.set(3); // 3 = parked (probes and cameras skip it)

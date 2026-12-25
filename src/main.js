@@ -4,7 +4,7 @@ import { CAM, LOOP, ZONES, LANES, TRAIN } from './config.js';
 import { G } from './gfx/uniforms.js';
 import { SURF } from './gfx/surf_ids.js';
 import { createMaterials } from './gfx/materials.js';
-import { pickQuality, refreshPeriod, AutoScale } from './gfx/quality.js';
+import { pickQuality, refreshPeriod, renderSize, choose, tooHeavy, AutoScale } from './gfx/quality.js';
 import { bakeSurfaces } from './gfx/surfaces.js';
 import { FORMAT } from './gfx/geo.js';
 import { Warm } from './gfx/warm.js';
@@ -44,6 +44,12 @@ function shrink(t, n) { const a = t.image, c = document.createElement('canvas');
 // two frames later: whatever is in the document has been painted (a hidden tab has no frames: do not wait for one)
 const painted = () => new Promise(r => { if (manual || document.hidden) return r(); requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0))); setTimeout(r, 200); });
 
+// The graphics card can be taken away at any time (driver update, sleeping laptop, too many tabs), most likely while the city is built and the memory fills up. There is nothing
+// left to draw with then: say so, stop, and start again by ourselves as soon as it is back (once; if it happens again right away, the player decides)
+let lost = false; const GONE = new Error('graphics context lost');
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; window.RB?.ctx.mods.game?.togglePause?.(true); message('lost'); });
+canvas.addEventListener('webglcontextrestored', () => { let ago = 1e9; try { ago = Date.now() - (+sessionStorage.getItem('rb-lost') || 0); sessionStorage.setItem('rb-lost', Date.now()); } catch { return; } if (ago > 60000) location.reload(); });
+
 async function boot() {
   await painted();                                     // the loading screen of the page itself comes first
   const attr = { antialias: false, alpha: false, stencil: false, depth: false, powerPreference: 'high-performance', preserveDrawingBuffer: manual }, context = canvas.getContext('webgl2', attr);
@@ -66,8 +72,8 @@ async function boot() {
   const T0 = performance.now(), tm = (window.__timing = {}); let known = {}; try { known = JSON.parse(localStorage.getItem('rb-boot')) || {}; } catch {} const cost = n => Math.min(8000, known[n] ?? COST[n] ?? (n.startsWith('probe') ? COST.probe : 200)); let done = 0, total = 1; const warm = ctx.warm = new Warm(renderer, scene, camera);
   // let the browser paint before a long step (a hidden tab has no frames: do not wait for one)
   const breathe = ms => new Promise(r => { if (manual || ms < 90 || document.hidden) return setTimeout(r, 0); requestAnimationFrame(() => setTimeout(r, 0)); setTimeout(r, 120); });
-  const stage = async (name, fn, step) => { const ms = cost(name), at = done; done += ms; if (!step) window.__progress?.(Math.min(1, done / total), name, ms); await breathe(ms); const t = performance.now(), part = (i, n) => window.__progress?.(Math.min(1, (at + ms * i / Math.max(n, 1)) / total), name, 120);      // step: the stage reports how far it is by itself
-    try { const r = await fn(part); return r; } catch (e) { console.error(`[boot:${name}]`, e); } finally { tm[name] = Math.round(performance.now() - t); } };
+  const stage = async (name, fn, step) => { if (lost) throw GONE; const ms = cost(name), at = done; done += ms; if (!step) window.__progress?.(Math.min(1, done / total), name, ms); await breathe(ms); const t = performance.now(), part = (i, n) => window.__progress?.(Math.min(1, (at + ms * i / Math.max(n, 1)) / total), name, 120);      // step: the stage reports how far it is by itself
+    try { const r = await fn(part); return r; } catch (e) { if (!lost) console.error(`[boot:${name}]`, e); } finally { tm[name] = Math.round(performance.now() - t); if (lost) throw GONE; } };
 
   // UI first, so the loading screen is up while the city is built
   homeIcon();
@@ -75,7 +81,7 @@ async function boot() {
   const np = params.has('noprobe') ? 0 : PROBES.length; total = ['fonts', 'signs', 'surfaces', 'sky', 'textures', 'shaders', 'probe0', ...(params.has('warm') || !(manual || soft) ? ['upload', 'tour'] : []), 'warmup', ...mods.map(m => m.id), ...Array.from({ length: np }, (_, i) => 'probe' + (i + 1))].reduce((a, n) => a + cost(n), 0);
   for (const m of mods.filter(m => m.phase === 'ui')) await stage(m.id, async () => { ctx.mods[m.id] = await m.build(ctx); });
   // the shaders that everybody needs go to the driver first: it compiles them on its own threads while the city is built here
-  const sky = ctx.sky = new Sky(renderer, quality.sky); scene.add(sky.dome); const surfaces = bakeSurfaces(renderer, quality.surf); warm.submit([sky.mat, ...surfaces.materials]); warm.submit([new THREE.Mesh(warm.geo, mats.surface), new THREE.Mesh(warm.geo, mats.surface2), sky.dome]);
+  const sky = ctx.sky = new Sky(renderer, quality.sky); sky.flops = quality.guess?.flops; scene.add(sky.dome); const surfaces = bakeSurfaces(renderer, quality.surf); warm.submit([sky.mat, ...surfaces.materials]); warm.submit([new THREE.Mesh(warm.geo, mats.surface), new THREE.Mesh(warm.geo, mats.surface2), sky.dome]);
   const beatNow = manual ? 0 : refreshPeriod(); await stage('fonts', async () => { await loadFonts(); ctx.period = await beatNow; });      // the page is idle here: the right moment to see how fast the display is
   await stage('signs', () => { const t = buildSignAtlas(renderer, 4096); if (quality.sign < 4096) shrink(t, quality.sign); });      // the atlas is packed at full size, small cards get a reduced copy
   await stage('surfaces', () => surfaces.bake());
@@ -92,8 +98,8 @@ async function boot() {
   for (let i = 0; i < np; i++) if (!want || want.includes(i)) await stage('probe' + (i + 1), () => { probes.capture(i, scene, world, shadows); return warm.fence(); });
   ctx.hideForProbes?.(false); world.shift();
 
-  const resize = () => { const w = Math.max(innerWidth, 16), h = Math.max(innerHeight, 16), dpr = Math.min(devicePixelRatio || 1, 2); let s = quality.scale * dpr * (ctx.dynScale ?? 1); const px = w * h * s * s; if (px > quality.maxPixels) s *= Math.sqrt(quality.maxPixels / px);
-    const sharp = Math.min(dpr, 1.5); renderer.setPixelRatio(1); renderer.setSize(Math.round(w * sharp), Math.round(h * sharp), false); pipeline.setSize(w * s, h * s); camera.aspect = w / h; ctx.portrait = h > w; ctx.mods.game?.onResize?.(w, h); };
+  const size = new THREE.Vector2(), resize = () => { const w = Math.max(innerWidth, 16), h = Math.max(innerHeight, 16), lite = pipeline.lite, [iw, ih, cw, ch] = renderSize(w, h, devicePixelRatio, quality, ctx.dynScale, lite); world.viewDist = quality.view * [1, .85, .68][lite];
+    renderer.setPixelRatio(1); renderer.getSize(size); if (size.x !== cw || size.y !== ch) renderer.setSize(cw, ch, false); pipeline.setSize(iw, ih); camera.aspect = w / h; ctx.portrait = h > w; ctx.mods.game?.onResize?.(w, h); };
   let sized = true; ctx.resize = resize; addEventListener('resize', () => { if (manual) resize(); else sized = false; }); resize();      // dragging a window edge fires many events: at most one new set of targets per frame
 
   // -------------------------------------------------------------------------
@@ -122,21 +128,21 @@ async function boot() {
   if (params.has('warm') || !(manual || soft)) { await stage('upload', part => warm.draw(ctx, part), true); await stage('tour', tour, true); }      // pointless in a software renderer
   await stage('warmup', async () => { game?.warm?.(true); for (let i = 0; i < 2; i++) { frame(1 / 60); await warm.fence(); } game?.warm?.(false); frame(1 / 60); probes.prepare(ctx); if (manual) renderer.getContext().finish(); else await warm.fence(); window.__broken = warm.check(); if (!manual) window.__freed = warm.release(ctx); });
   RB.bootMs = Math.round(performance.now() - T0); if (!only) try { localStorage.setItem('rb-boot', JSON.stringify(tm)); } catch {} ctx.mods.ui?.onReady?.(); game?.onReady?.();
+  // for a switch in the menu: ctx.setQuality('low' | 'medium' | 'high' | 'ultra' | 'auto') keeps the choice and loads the page again (tiers are compiled into the shaders)
+  ctx.setQuality = name => { choose(name); location.reload(); }; ctx.onTooHeavy = () => tooHeavy(quality);
   if (manual) return;
 
-  // The graphics card can be taken away at any time (driver update, sleeping laptop, too many tabs). There is nothing left to draw with then: say so, and
-  // start again by ourselves as soon as it is back (once; if it happens again right away, the player decides)
-  let lost = false; canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; game?.togglePause?.(true); message('lost'); });
-  canvas.addEventListener('webglcontextrestored', () => { let ago = 1e9; try { ago = Date.now() - (+sessionStorage.getItem('rb-lost') || 0); sessionStorage.setItem('rb-lost', Date.now()); } catch { return; } if (ago > 60000) location.reload(); });
-
-  const auto = ctx.auto = new AutoScale(ctx, { period: ctx.period }); let last = performance.now();
+  const auto = ctx.auto = new AutoScale(ctx, { period: ctx.period }); let last = performance.now(), idle = 0; for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => auto.wake(), { once: true });
   // Browsers report frame times with jitter although the picture changes at a steady beat. Use the beat (median of the last frames) and pay the difference back slowly.
   const buf = new Float32Array(31), srt = new Float32Array(31); let bn = 0, beat = 1 / 60, debt = 0;
   const steady = dt => { buf[bn++ % 31] = dt; if (bn % 31 === 0) { srt.set(buf); beat = srt.sort()[15]; } const n = Math.round(dt / beat); if (bn < 31 || n < 1 || n > 4 || Math.abs(dt - n * beat) > .25 * beat) { debt = 0; return dt; } debt += dt - n * beat; const p = debt * .1; debt -= p; return n * beat + p; };
   const loop = now => {
-    if (lost) return; requestAnimationFrame(loop); let dt = (now - last) / 1000; last = now; if (document.hidden || dt <= 0) return; if (dt > .25) dt = 1 / 60; else auto.tick(dt); if (!sized) { sized = true; resize(); }
+    if (lost) return; requestAnimationFrame(loop); let dt = (now - last) / 1000; last = now; if (document.hidden || dt <= 0) return; if (!sized) { sized = true; resize(); idle = Math.min(idle, 20); }
+    // paused: the picture stands still, the anti-aliasing has settled after half a second, and from then on the card may rest
+    if (game?.paused) { if (++idle > 40) return; } else { if (idle) auto.clear(); idle = 0; }
+    if (sky.job || probes.busy) auto.clear(); else if (!idle) auto.tick(dt); if (dt > .25) dt = 1 / 60;           // the change of the day is extra work for a few seconds, no reason to shrink the picture
     frame(Math.min(steady(dt), 1 / 12));
   };
   requestAnimationFrame(loop);
 }
-boot().catch(e => { console.error(e); window.__fatal = String(e?.stack || e); message('crash'); });
+boot().catch(e => { if (e === GONE) return; console.error(e); window.__fatal = String(e?.stack || e); message('crash'); });

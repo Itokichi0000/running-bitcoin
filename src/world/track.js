@@ -30,7 +30,7 @@ const STRIP = {
 export const AV = [370, 638];                                 // HODL AVENUE: here the deck ends at x = 8.1 on the right and there is no outer track
 const SK = { skip: '-y-z' };                                  // the camera always looks down -z: back faces are never seen
 
-export default function build(ctx) {
+export default async function build(ctx) {
   const { SURF, mats, world } = ctx; const IN = interior(ctx);
 
   // ---- parts ---------------------------------------------------------------------------------------------------------
@@ -52,31 +52,34 @@ export default function build(ctx) {
       g.tint('#cdbcab').box(x + s * .1 - .018, -.142, -z - .05, x + s * .1 + .018, -.118, -z - .014, { skip: '-y-z-x' });
     }
   }
-  function rails(g, X, L, lod, dirt = 1) {
+  // Anything thin and long runs in pieces of about 8 m: a 60 m sliver of a triangle that reaches behind the camera loses so much depth
+  // precision that single pixels of the rail shine through roofs and runner.
+  const cut = (L, f) => { const n = Math.ceil(L / 8); for (let i = 0; i < n; i++) f(-L * i / n, -L * (i + 1) / n); };
+  function rails(g, X, L, lod, dirt = 1) { const O = { segs: Math.ceil(L / 8) };
     for (const s of [-1, 1]) { const x = X + s * .7525; const at = r => r.map(([a, b]) => [a + x, b]);
-      if (lod) { g.set(SURF.STEEL_BRUSHED, '#c9c0b4', { rough: -.05 }).quad([x - .035, 0, 0], [x + .035, 0, 0], [x + .035, 0, -L], [x - .035, 0, -L]); g.set(SURF.RUST_METAL, '#8c98a4', { ao: .8 }); quadX(g, x - .036, -.16, 0, 0, -L, -1); quadX(g, x + .036, -.16, 0, 0, -L, 1); continue; }
-      g.set(SURF.RUST_METAL, '#93a0ac', { ao: .85 }); g.extrudeZ(at(RAIL.slice(0, 5)), 0, -L); g.extrudeZ(at(RAIL.slice(9)), 0, -L);
-      g.set(SURF.STEEL_BRUSHED, '#b5a695', { rough: .12 }); g.extrudeZ(at(RAIL.slice(4, 6)), 0, -L); g.extrudeZ(at(RAIL.slice(8, 10)), 0, -L);
-      g.set(SURF.STEEL_BRUSHED, '#e2dcd2', { rough: -.12 }); g.extrudeZ(at(RAIL.slice(5, 9)), 0, -L);
+      if (lod) { g.set(SURF.STEEL_BRUSHED, '#c9c0b4', { rough: -.05 }); cut(L, (a, b) => g.quad([x - .035, 0, a], [x + .035, 0, a], [x + .035, 0, b], [x - .035, 0, b])); g.set(SURF.RUST_METAL, '#8c98a4', { ao: .8 }); cut(L, (a, b) => { quadX(g, x - .036, -.16, 0, a, b, -1); quadX(g, x + .036, -.16, 0, a, b, 1); }); continue; }
+      g.set(SURF.RUST_METAL, '#93a0ac', { ao: .85 }); g.extrudeZ(at(RAIL.slice(0, 5)), 0, -L, O); g.extrudeZ(at(RAIL.slice(9)), 0, -L, O);
+      g.set(SURF.STEEL_BRUSHED, '#b5a695', { rough: .12 }); g.extrudeZ(at(RAIL.slice(4, 6)), 0, -L, O); g.extrudeZ(at(RAIL.slice(8, 10)), 0, -L, O);
+      g.set(SURF.STEEL_BRUSHED, '#e2dcd2', { rough: -.12 }); g.extrudeZ(at(RAIL.slice(5, 9)), 0, -L, O);
       for (let z = 7 + s * 1.5 + (X + 10) % 5; z < L; z += 12) { g.set(SURF.RUST_METAL, '#a08d80', { ao: .8 }).box(x - .045, -.13, -z - .3, x + .045, -.05, -z + .3, SK); g.set(SURF.RUBBER, '#1a1614').box(x - .038, -.02, -z - .006, x + .038, .0015, -z + .006, SK); }
     }
   }
   // protected third rail: steel rail on insulators under a pale cover board
   function thirdRail(g, x, L, cover, lod, ao = 1) {
-    g.set(SURF.WOOD_PLANK, cover, { ao }); const b = (y0, y1, x0, x1) => { g.quad([x1, y1, 0], [x1, y1, -L], [x0, y1, -L], [x0, y1, 0]); quadX(g, x0, y0, y1, 0, -L, -1); quadX(g, x1, y0, y1, 0, -L, 1); };
+    g.set(SURF.WOOD_PLANK, cover, { ao }); const b = (y0, y1, x0, x1) => cut(L, (p, q) => { g.quad([x1, y1, p], [x1, y1, q], [x0, y1, q], [x0, y1, p]); quadX(g, x0, y0, y1, p, q, -1); quadX(g, x1, y0, y1, p, q, 1); });
     b(.17, .21, x - .13, x + .13); if (lod) return;
-    g.set(SURF.STEEL_BRUSHED, '#8d8478', { ao: .5, rough: .1 }).box(x - .035, -.05, -L, x + .035, .07, 0, SK);
+    g.set(SURF.STEEL_BRUSHED, '#8d8478', { ao: .5, rough: .1 }); cut(L, (p, q) => g.box(x - .035, -.05, q, x + .035, .07, p, SK));
     for (let z = 1.2; z < L; z += 3) { g.set(SURF.PLAIN, '#c9b9a0', { ao: .6 }).box(x - .06, -.2, -z - .08, x + .06, -.05, -z + .08, SK); g.set(SURF.RUST_METAL, '#5a463a', { ao: .7 }).box(x + .1, -.2, -z - .03, x + .13, .17, -z + .03, SK).box(x - .13, .14, -z - .03, x + .13, .17, -z + .03, SK); }
     for (let z = 5; z < L; z += 5) g.set(SURF.WOOD_PLANK, '#3a322b').box(x - .131, .165, -z - .008, x + .131, .2115, -z + .008, SK);
   }
   function timber(g, x0, x1, y0, y1, L, tint, lod) {                          // long guard timber, grain along z
-    g.set(SURF.WOOD_PLANK, tint); g.quad([x0, y1, 0], [x1, y1, 0], [x1, y1, -L], [x0, y1, -L]); g.quad([x0, y0, -L], [x0, y0, 0], [x0, y1, 0], [x0, y1, -L], { ao: [.6, .6, 1, 1] }); g.quad([x1, y0, 0], [x1, y0, -L], [x1, y1, -L], [x1, y1, 0], { ao: [.6, .6, 1, 1] });
+    g.set(SURF.WOOD_PLANK, tint); cut(L, (p, q) => { g.quad([x0, y1, p], [x1, y1, p], [x1, y1, q], [x0, y1, q]); g.quad([x0, y0, q], [x0, y0, p], [x0, y1, p], [x0, y1, q], { ao: [.6, .6, 1, 1] }); g.quad([x1, y0, p], [x1, y0, q], [x1, y1, q], [x1, y1, p], { ao: [.6, .6, 1, 1] }); });
     if (!lod) for (let z = 2.5; z < L; z += 5) { g.set(SURF.WOOD_PLANK, '#453b32').box(x0 - .002, y1 - .03, -z - .01, x1 + .002, y1 + .002, -z + .01, SK); g.set(SURF.RUST_METAL, '#4a3a30'); for (const d of [-.25, .25]) g.box((x0 + x1) / 2 - .03, y1, -z + d - .03, (x0 + x1) / 2 + .03, y1 + .02, -z + d + .03, SK); }
   }
   function railing(g, c, x, L, y, tint, { h = 1.1, step = 1.5, lattice = false, kick = true } = {}, lod) {
     g.set(SURF.PAINTED_METAL, tint, { rough: -.1 });
     for (const [b, t] of [[g, 1], [c, 1]]) { if (!b) continue; if (b !== g) b.set(SURF.PAINTED_METAL, '#fff');
-      for (const k of lod ? [h] : [h, h * .66, h * .33]) beam(b, [x, y + k, 0], [x, y + k, -L], .055, .055); if (kick) beam(b, [x, y + .08, 0], [x, y + .08, -L], .02, .16);
+      const run = b === g ? cut : (L, f) => f(0, -L); for (const k of lod ? [h] : [h, h * .66, h * .33]) run(L, (p, q) => beam(b, [x, y + k, p], [x, y + k, q], .055, .055)); if (kick) run(L, (p, q) => beam(b, [x, y + .08, p], [x, y + .08, q], .02, .16));
       for (let z = step / 2; z < L; z += lod ? step * 2 : step) b.box(x - .035, y, -z - .03, x + .035, y + h, -z + .03, SK);
       if (lattice && !lod) for (let z = step / 2; z < L - step; z += step) { beam(b, [x, y + .16, -z], [x, y + h, -z - step], .02, .035); beam(b, [x, y + h, -z], [x, y + .16, -z - step], .02, .035); } }
   }
@@ -231,15 +234,16 @@ export default function build(ctx) {
 
   // ---- lay the ring ------------------------------------------------------------------------------------------------------
   const cache = new Map(), depth = mats.surface; let tris = 0;
-  const get = (th, L, v) => { const k = th + L + v; if (!cache.has(k)) { const p = piece(th, L, v), q = piece(th, L, v, true); cache.set(k, { near: p.g.geometry(), far: q.g.geometry(), cast: p.c && (th === 'el' || th === 'av' || th === 'bridge') ? p.c.geometry() : null, t: p.g.tris, tf: q.g.tris }); tris += p.g.tris; } return cache.get(k); };
-  const lay = (th, s0, s1, vars) => { let i = 0; for (let s = s0; s < s1 - 1; i++) { const L = Math.min(60, s1 - s), k = get(th, L, L < 60 ? 0 : vars[i % vars.length]); const ind = th === 'bed' || th === 'hall'; const m = ind ? IN.mat : IN.matSun, o = new THREE.Group(), f = new THREE.Group();
+  const pause = () => new Promise(r => setTimeout(r));      // a breath after every new piece keeps the loading bar moving
+  const get = async (th, L, v) => { const k = th + L + v; if (!cache.has(k)) { const p = piece(th, L, v), q = piece(th, L, v, true); cache.set(k, { near: p.g.geometry(), far: q.g.geometry(), cast: p.c && (th === 'el' || th === 'av' || th === 'bridge') ? p.c.geometry() : null, t: p.g.tris, tf: q.g.tris }); tris += p.g.tris; await pause(); } return cache.get(k); };
+  const lay = async (th, s0, s1, vars) => { let i = 0; for (let s = s0; s < s1 - 1; i++) { const L = Math.min(60, s1 - s), k = await get(th, L, L < 60 ? 0 : vars[i % vars.length]); const ind = th === 'bed' || th === 'hall'; const m = ind ? IN.mat : IN.matSun, o = new THREE.Group(), f = new THREE.Group();
       const a = finishMesh(new THREE.Mesh(k.near, m), { cast: false }), b = finishMesh(new THREE.Mesh(k.far, m), { cast: false }); IN.add(o, a); IN.add(f, b); if (!ind) { const c = casterOnly(finishMesh(new THREE.Mesh(k.cast, depth))); o.add(c); }
       if (s1 - s < 61 && th === 'bed' && s >= 1000) { a.material = IN.matSun; b.material = IN.matSun; }
       world.add({ s0: s, s1: s + L, object: o, lod: f, lodDist: 105, name: 'track' }); s += L; } };
-  lay('el', 0, 360, [0, 1, 2, 3]); lay('el', 360, AV[0], [0]); lay('av', AV[0], AV[1] - 28, [2, 3, 0, 1]); lay('av', AV[1] - 28, AV[1], [0]); lay('el', AV[1], 674, [0]);
+  await lay('el', 0, 360, [0, 1, 2, 3]); await lay('el', 360, AV[0], [0]); await lay('av', AV[0], AV[1] - 28, [2, 3, 0, 1]); await lay('av', AV[1] - 28, AV[1], [0]); await lay('el', AV[1], 674, [0]);
   { const e = new GeoBuilder(), b = new GeoBuilder(); deckEnd(e, 1, THEME.el); deckEnd(b, -1, THEME.el); for (const [s, k] of [[AV[1], e], [AV[0], b]]) { const o = new THREE.Group(); IN.add(o, finishMesh(new THREE.Mesh(k.geometry(), IN.matSun), { cast: false })); world.add({ s0: s, s1: s + 3, object: o, name: 'track-end' }); } }
-  lay('bed', 674, 680, [3]); lay('bed', 680, 800, [3]); lay('hall', 800, 940, [4]); lay('bed', 940, 1060, [5]);
-  lay('bridge', 1060, 1500, [6, 7]); lay('el', 1500, LOOP, [1, 3, 0, 2]);
+  await lay('bed', 674, 680, [3]); await lay('bed', 680, 800, [3]); await lay('hall', 800, 940, [4]); await lay('bed', 940, 1060, [5]);
+  await lay('bridge', 1060, 1500, [6, 7]); await lay('el', 1500, LOOP, [1, 3, 0, 2]);
   if (ctx.manual) console.info('[track]', [...cache].map(([k, v]) => `${k}:${v.t}/${v.tf}`).join(' '));
   return {};
 }

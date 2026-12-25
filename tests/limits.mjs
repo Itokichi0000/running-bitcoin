@@ -5,8 +5,10 @@
 // guarantees and what phones really have (16 samplers, 224 / 256 uniform vectors, 15 varyings, 16 attributes, 4 draw buffers).
 // While drawing: feedback loops, two sampler types on one texture unit, samplers without a texture, GL errors. After the start: programs, textures and
 // buffers that are created during play (each one is a hitch). Memory: live textures, render targets and buffers in MB per tier.
+// Emergency steps: lite 1 and 2 have to save triangles, draw calls or passes in every tier, otherwise AutoScale has nothing to fall back on where geometry is the limit.
 // Shader lint: implicit-gradient texture reads and derivatives inside loops (a D3D compiler has to unroll such loops), pow() of something that may be negative.
-import { createRequire } from 'node:module'; import { resolve } from 'node:path'; import { mkdirSync, writeFileSync } from 'node:fs'; const require = createRequire(import.meta.url); let chromium; try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require('/opt/node22/lib/node_modules/playwright')); }
+import { createRequire } from 'node:module'; import { resolve } from 'node:path'; import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'; if (/^--?(help|h)$/.test(process.argv[2] || '')) { console.log(readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1).filter((l, i, a) => a.slice(0, i + 1).every(x => x.startsWith('//'))).map(l => l.slice(3)).join('\n')); process.exit(0); }
+const require = createRequire(import.meta.url); let chromium; try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require('/opt/node22/lib/node_modules/playwright')); }
 const A = {}, pos = []; const av = process.argv.slice(2); for (let i = 0; i < av.length; i++) if (av[i].startsWith('--')) { const k = av[i].slice(2); A[k] = av[i + 1] === undefined || av[i + 1].startsWith('--') ? true : av[++i]; } else pos.push(av[i]);
 const html = resolve(pos[0] || 'index.html'), tiers = String(A.q || 'low,medium,high').split(','), W = +(A.w || 256), H = +(A.h || 144); let bad = 0; const fail = m => { bad++; console.log('FAIL', m); };
 const LIM = { fs: 16, vs: 16, comb: 32, vecF: 224, vecV: 256, vary: 15, attr: 16, out: 4 }, BUDGET = { low: 250, medium: 700, high: 1200, ultra: 2200 };      // MB at a 1080p window (a phone: 390 x 844 at dpr 2)
@@ -65,7 +67,7 @@ function lint(src) {
 const b = await chromium.launch({ args: ['--ignore-gpu-blocklist', '--allow-file-access-from-files'] }); const all = new Map(), mem = {};
 for (const q of tiers) {
   const p = await b.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 }); await p.addInitScript(spy); p.on('pageerror', e => fail(`${q}: pageerror ${e.message}`)); p.on('console', m => { if (/error|warning/.test(m.type()) && !/GPU stall|useProgram: program/.test(m.text())) fail(`${q}: console ${m.text().slice(0, 300)}`); });
-  await p.goto(`file://${html}?manual&dev&q=${q}&${A.query || ''}`); await p.waitForFunction(() => window.RB?.bootMs || window.__fatal, null, { timeout: 420000, polling: 300 }); if (await p.evaluate(() => window.__fatal)) { fail('fatal'); break; }
+  await p.goto(`file://${html}?manual&dev&warm&q=${q}&${A.query || ''}`); await p.waitForFunction(() => window.RB?.bootMs || window.__fatal, null, { timeout: 420000, polling: 300 }); if (await p.evaluate(() => window.__fatal)) { fail('fatal'); break; }
   const boot = await p.evaluate(() => { const X = window.__gl; X.live = true; for (const e of X.progs) e.name = /#define SHADER_NAME (\S+)/.exec(e.f)?.[1] || 'pass'; return { ms: RB.bootMs, timing: RB.timing, gl: RB.ctx.renderer.getContext().getError() }; }); const zones = await p.evaluate(() => RB.ZONES.map(z => [z.id, z.s0, z.s1]));
   // the walk: three places in every zone, a jump, a slide, a hit, a pick-up, the end screen; then the night and back
   for (const [id, s0, s1] of zones) for (const f of [.12, .5, .88]) await p.evaluate(([S]) => { RB.seek(S); __gl.check = false; RB.step(1); __gl.check = true; RB.step(1); __gl.check = false; const e = RB.ctx.renderer.getContext().getError(); if (e) __gl.errs['GL error ' + e + ' at S ' + S] = 1; }, [s0 + (s1 - s0) * f]);
@@ -75,6 +77,9 @@ for (const q of tiers) {
   for (const r of P) { const k = r.name + '|' + r.f.length + '|' + r.v.length; if (!all.has(k)) all.set(k, { ...r, q: [q] }); else all.get(k).q.push(q); if (!r.ok) fail(`${q}: ${r.name} not linked: ${r.log.slice(0, 200)}`); if (r.log) console.log(`note ${q} ${r.name}: ${r.log.slice(0, 200)}`); }
   mem[q] = { boot: boot.ms, progs: P.length, ...M }; console.log(`\n== ${q}: ${P.length} programs, boot ${boot.ms} ms, linked at ${(Math.min(...P.map(x => x.t)) / 1000).toFixed(1)} .. ${(Math.max(...P.map(x => x.t)) / 1000).toFixed(1)} s`); console.log('   boot steps', JSON.stringify(boot.timing));
   for (const [k, n] of Object.entries(M.errs)) fail(`${q}: ${k} (${n} x)`); const L = Object.entries(M.late); if (L.length) console.log(`   created after the start: ${L.map(([k, n]) => `${k}${n > 1 ? ' x' + n : ''}`).slice(0, 24).join(' | ')}`); if (Object.keys(M.up).length) console.log('   texture updates after the start:', JSON.stringify(M.up)); if (L.some(([k]) => k.startsWith('program'))) fail(`${q}: shaders are compiled during play`);
+  // what the emergency steps of AutoScale really save, averaged over 24 frames (one round of the slowest shadow map)
+  const lite = await p.evaluate(() => { const g = RB.ctx.mods.game, pl = RB.ctx.pipeline, r = RB.ctx.renderer; if (!g?.player) return null; const out = []; for (const l of [0, 1, 2]) { pl.lite = l; RB.ctx.resize(); RB.seek(60); RB.step(2); let c = 0, t = 0; for (let i = 0; i < 24; i++) { const s = RB.step(1); c += s.calls / 24; t += s.tris / 24; } out.push([Math.round(t), Math.round(c)]); } pl.lite = 0; RB.ctx.resize(); return out; });
+  if (lite) { console.log(`   lite 0 / 1 / 2 at S 60: ${lite.map(([t, c]) => `${(t / 1e6).toFixed(2)} M triangles, ${c} draws`).join(' | ')}`); for (const i of [1, 2]) if (lite[i][0] > lite[i - 1][0] * .97 && lite[i][1] > lite[i - 1][1] * .97) fail(`${q}: lite ${i} saves nothing`); }
   await p.close();
 }
 await b.close();

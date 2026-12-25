@@ -19,14 +19,14 @@ A photoreal endless runner on the roofs of moving trains, in **one HTML file**. 
 
 ## Quality
 
-The page picks a tier from the renderer name, the kind of device, its memory and a short speed test of the graphics card. During play the resolution follows the frame rate, at the refresh rate of the display (30 to 144 Hz). `?q=low|medium|high|ultra` in the address overrides the choice.
+The page picks a tier from the renderer name, the kind of device, its memory and a short speed test of the graphics card. During play the resolution follows the frame rate, at the refresh rate of the display (30 to 144 Hz). If the smallest picture is still too slow, effects, view distance and shadow updates are cut in two steps; a tier that stays too heavy even then is replaced by the next lower one at the next start (remembered for two weeks, for this graphics card only). `?q=low|medium|high|ultra` in the address, or `#q=…` where a frame of another site hides the address, overrides the choice.
 
-| tier | shaded pixels, at most | shadows | extras | typical device |
-|---|---|---|---|---|
-| low | 0.75 M | 4 x 1024² | no ambient occlusion, no screen-space reflections | phone, tablet |
-| medium | 1.5 M | 4 x 1536² | AO, reflections, roof mirror, sun shafts | laptop with integrated graphics |
-| high | 2.3 M | 4 x 2048² | the same with more samples | desktop graphics card |
-| ultra | 4.2 M | 4 x 3072² | only on request | fast desktop graphics card |
+| tier | shaded pixels, at most | canvas pixels, at most | shadows | extras | typical device |
+|---|---|---|---|---|---|
+| low | 0.75 M | 1.5 M | 4 x 1024² | no ambient occlusion, no screen-space reflections | phone, tablet |
+| medium | 1.5 M | 2.5 M | 4 x 1536² | AO, reflections, roof mirror, sun shafts | laptop with integrated graphics |
+| high | 2.3 M | 4 M | 4 x 2048² | the same with more samples | desktop graphics card |
+| ultra | 4.2 M | 8.3 M | 4 x 3072² | only on request | fast desktop graphics card |
 
 ## Build
 
@@ -44,12 +44,12 @@ The browser tests need Playwright with Chromium. They run on the software render
 |---|---|
 | `node tests/level.test.mjs` | an autopilot runs many kilometres of generated track and must never be hit |
 | `node tests/feel.test.mjs`, `balance.mjs` | jump, slide and lane timing; difficulty and coins |
-| `node tests/scale.test.mjs` | choice of the tier, resolution control at 30, 40, 60, 90, 120 and 144 Hz (simulated) |
+| `node tests/scale.test.mjs` | choice of the tier, picture sizes on HiDPI and 4K screens, resolution control at 30, 40, 60, 90, 120 and 144 Hz, from fast cards down to 500 ms per frame (simulated) |
 | `node tests/play.mjs [html]` | plays the real page: title, run, tunnel, pause, game over, restart |
 | `node tests/wrap.mjs [html]` | the end of the ring, touch input |
-| `node tests/robust.mjs [html]` | no WebGL 2, blocked storage, hidden tab, odd window sizes, lost graphics context |
+| `node tests/robust.mjs [html]` | no WebGL 2, blocked storage, hidden tab, odd window sizes, rest during the pause, graphics context lost while loading and during play |
 | `node tests/embed.mjs [html]` | `file://`, sandboxed frame with a strict content policy, no workers |
-| `node tests/limits.mjs [html] [--q low,medium]` | every shader against the limits of WebGL 2 and phones, feedback loops, shaders compiled too late, memory per tier |
+| `node tests/limits.mjs [html] [--q low,medium]` | every shader against the limits of WebGL 2 and phones, feedback loops, shaders compiled too late, what the emergency steps save, memory per tier (`--help` lists the options) |
 | `node tests/perf.mjs [html] [--night] [--boot]` | allocations and processor time per frame, longest steps of the change of the day, profile of the loading time |
 | `node tests/audio.mjs`, `mix.mjs` | renders every sound and checks levels |
 

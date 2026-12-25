@@ -7,7 +7,7 @@
 //
 //   ctx.sky.preset                    current preset name ('golden' | 'dusk' | 'night')
 //   ctx.sky.bake(name)                bake NOW (boot, loading screens)
-//   ctx.sky.transition(name, cb)      bake `name` in small strips over the next ~40 frames, then swap everything at once
+//   ctx.sky.transition(name, cb)      bake `name` in small strips over the next 40 to 200 frames, then swap everything at once
 //                                     (sun direction/colour, uNight, uEnvInt change at the swap: do it inside the tunnel)
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
@@ -120,18 +120,21 @@ float cloudSD(vec3 p, int c, int lod){
 void cloud(int c, vec3 d, float mu, vec3 air, inout vec3 L, inout float T, float jit){
   vec4 B=uBound[c]; float b=dot(B.xyz,d), det=b*b-dot(B.xyz,B.xyz)+B.w*B.w; if(det<0.||b<0.) return; det=sqrt(det);
   float w=uPar[c].y, t=b-det, t1=b+det; const float SIG=15.; float st0=.034*w; t+=st0*jit; vec3 acc=vec3(0); float Tc=1., wd=0., ws=0.;
-  float ph[4]; { float g=1.; for(int i=0;i<4;i++){ ph[i]=mix(hg(mu,.78*g), hg(mu,-.22*g), .42); g*=.62; } }
+  float back=smoothstep(.80,.965,mu); float ph[4]; { float g=1.; for(int i=0;i<4;i++){ ph[i]=mix(hg(mu,.78*g), hg(mu,-.22*g), .42); g*=.62; } }
   for(int i=0;i<72;i++){
     if(t>t1||Tc<.015) break; vec3 p=d*t; float sd=cloudSD(p,c,2);
     if(sd>0.){ t+=max(sd*.62, st0*.55); continue; }
+    // looking towards the sun: the water is not spread evenly. Where it is thin the light comes through in a wide band, where it is thick the edge is a hairline, and that breaks the even white outline of a paper cut-out
+    float wet=mix(1., mix(.22,2.6,sq(smoothstep(.36,.64,textureLod(uN3,(p+uPar[c].w)*(.30/w),0.).b))), back);
     float den=smoothstep(0.,.055*w,-sd)*SIG/w; float st=st0*(1.+1.6*(1.-Tc)); 
     // sun march
-    float tau=0., s=.028*w, ps=0.; for(int k=0;k<6;k++){ float m=ps+s*.5; float q=cloudSD(p+uSunDir*m,c,k<2?2:1); tau+=smoothstep(0.,.055*w,-q)*SIG/w*s; ps+=s; s*=1.95; if(tau>16.) break; }
+    float tau=0., s=.028*w, ps=0.; for(int k=0;k<6;k++){ float m=ps+s*.5; float q=cloudSD(p+uSunDir*m,c,k<2?2:1); tau+=smoothstep(0.,.055*w,-q)*SIG/w*s; ps+=s; s*=1.95; if(tau>16.) break; } tau*=wet;
     float up=cloudSD(p+vec3(0,.16*w,0)-d*.05*w,c,1), up2=cloudSD(p+vec3(0,.05*w,0)-d*.012*w,c,2); float open=exp(-max(-up,0.)*4.2/w)*(.62+.55*smoothstep(-.9,.9,(up2-sd)/(.05*w)));
     vec3 sun=vec3(0); float a=1., ex=1.; for(int k=0;k<4;k++){ sun+=a*ph[k]*exp(-tau*ex); a*=mix(.34,.52,smoothstep(.80,.99,mu)); ex*=.36; }
     sun*=uCloudSun*.62*(1.-.55*exp(-den*w*.9*max(-sd,0.)/w*8.-tau*2.)*(1.-saturate(mu)));
     float h=saturate((p.y-uPar[c].x)/(1.9*w)); sun*=smoothstep(.02,.30,(p.y-uPar[c].x)/w)*mix(.58,1.,smoothstep(.84,.975,mu));   // away from the sun the lit edge is cream, only the bank under the sun burns out
      vec3 amb=(uAmbT*(.25+.75*h)*open+uAmbB*(.30+.35*(1.-h))*mix(.45,1.1,open));
+    { float crest=smoothstep(-.35,1.1,(up2-sd)/(.05*w))*smoothstep(.10,.55,(p.y-uPar[c].x)/w); amb*=mix(1.,.62+.95*crest,back); amb+=uCloudSun*vec3(1.,.92,.80)*(.105*crest*back*exp(-max(-up,0.)*2.2/w)); }      // billows inside the shaded side: crests catch what comes round the edge, the folds between them stay warm grey
     float dT=exp(-den*st); acc+=(sun+amb)*Tc*(1.-dT); wd+=t*Tc*(1.-dT); ws+=Tc*(1.-dT); Tc*=dT; t+=st;
   }
   if(ws>0.){ float dist=wd/ws, sn=pow(saturate(dot(normalize(d.xz),normalize(uSunDir.xz))*.5+.5),7.), f=1.-exp(-dist*.013*(1.+7.*exp(-d.y*26.))*(1.+1.5*sn)); acc=mix(acc, mix(mix(uHaze,uHazeS,sn),air,.35)*ws, f); L+=T*acc; T*=Tc; }
@@ -231,11 +234,13 @@ export class Sky {
     for (const [rt, m] of [[this.set.pano, 0], [this.set.front, 1]]) { const N = this.soft ? 1 : 8; for (let i = 0; i < N; i++) { this._strip(rt, m, Math.floor(rt.height * i / N), Math.floor(rt.height * (i + 1) / N)); if (!this.soft) this.renderer.getContext().flush(); } }   // strips keep single draws short (no GPU watchdog)
     this.renderer.setRenderTarget(null);
   }
-  transition(name, cb) { if (!PRESETS[name]) return; this.next ||= this._targets(); this._load(name); this.job = { name, cb, k: 0, n: 40 }; }
+  // Strips by pixels, not by count: the front of `medium` has four times the pixels of `low`, and in 28 strips of it an integrated card would stand still for half a second. `flops`: speed
+  // measured at the start (quality.js, 0 = unknown). At most 200 frames: at 30 fps and running speed that is 160 m, the way through the tunnels is 300 m
+  transition(name, cb) { if (!PRESETS[name]) return; this.next ||= this._targets(); this._load(name); const px = Math.min(96e3, Math.max(20e3, (this.flops || 400) * 80)), a = this.pw * this.pw / 2, b = this.fw * this.fh, f = Math.min(1, 200 * px / (a + b)); this.job = { name, cb, k: 0, np: Math.max(12, Math.ceil(a / px * f)), nf: Math.max(28, Math.ceil(b / px * f)) }; }
   update() {
-    const j = this.job; if (!j) return; const np = 12, pano = j.k < np, rt = pano ? this.next.pano : this.next.front, i = pano ? j.k : j.k - np, n = pano ? np : j.n - np;
+    const j = this.job; if (!j) return; const np = j.np, pano = j.k < np, rt = pano ? this.next.pano : this.next.front, i = pano ? j.k : j.k - np, n = pano ? np : j.nf;
     this._strip(rt, pano ? 0 : 1, Math.floor(rt.height * i / n), Math.floor(rt.height * (i + 1) / n)); this.renderer.setRenderTarget(null);
-    if (++j.k >= j.n) { [this.set, this.next] = [this.next, this.set]; G.uSkyTex.value = this.set.pano.texture; this.uFrontTex.value = this.set.front.texture; this._sun(j.name); this.job = null; j.cb?.(j.name); }
+    if (++j.k >= np + j.nf) { [this.set, this.next] = [this.next, this.set]; G.uSkyTex.value = this.set.pano.texture; this.uFrontTex.value = this.set.front.texture; this._sun(j.name); this.job = null; j.cb?.(j.name); }
   }
 }
 export default ctx => ({});

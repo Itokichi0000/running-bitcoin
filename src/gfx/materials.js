@@ -22,7 +22,7 @@ import { SURF_GLSL } from './surf_ids.js';
 import { GLSL_INDOOR } from '../world/tunnel_light.js';      // the lamps of the station and the tunnels, evaluated per pixel
 
 const COMMON_KEYS = ['uTime', 'uDt', 'uFrame', 'uRes', 'uLoop', 'uSunDir', 'uSunColor', 'uNight', 'uShadowMap', 'uShadowM', 'uShadowTexel',
-  'uShadowOn', 'uEnvTex', 'uEnvInt', 'uZoneLUT', 'uSurfA', 'uSurfN', 'uSignTex', 'uLeafTex'];
+  'uShadowOn', 'uNoMirror', 'uEnvTex', 'uEnvInt', 'uZoneLUT', 'uSurfA', 'uSurfN', 'uSignTex', 'uLeafTex'];
 export function sharedUniforms(extra = {}) {
   const u = {}; for (const k of COMMON_KEYS) u[k] = G[k]; return Object.assign(u, extra);
 }

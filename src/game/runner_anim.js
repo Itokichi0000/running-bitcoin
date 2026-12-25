@@ -61,8 +61,8 @@ function apply(v, p, legs = true) {
 
 // ---------------------------------------------------------------- sprint: one leg, phase 0 = touch-down
 const F0 = .088;                                                       // canonical stance fraction
-const KEY = [ // phase, thigh, knee, foot pitch (toe down +), toe bend
-  [.088, -23, 20, 52, 46], [.15, -29, 36, 82, 18], [.22, -21, 72, 104, 0], [.30, -4, 108, 104, 0], [.39, 22, 124, 88, 0], [.49, 49, 117, 58, 0], [.59, 69, 97, 30, 0], [.68, 76, 77, 12, 0], [.77, 71, 55, 3, 4], [.86, 57, 32, -2, 8], [.94, 41, 19, 2, 6], [1.0, 30, 22, 5, 0]];
+const KEY = [ // phase, thigh, knee, foot pitch (toe down +), toe bend. The camera looks down on him from behind: a heel kicked up to the seat would point the lower leg straight at it and make it vanish, so the knee stops at 102 degrees
+  [.088, -23, 20, 52, 46], [.15, -29, 34, 80, 18], [.22, -21, 62, 96, 0], [.30, -4, 88, 94, 0], [.39, 22, 102, 78, 0], [.49, 48, 102, 54, 0], [.59, 67, 92, 29, 0], [.68, 74, 75, 12, 0], [.77, 71, 55, 3, 4], [.86, 57, 32, -2, 8], [.94, 41, 19, 2, 6], [1.0, 30, 22, 5, 0]];
 const cyc = c => { const a = KEY.map(k => [k[0], k[c]]); return curve([[KEY[KEY.length - 2][0] - 1, KEY[KEY.length - 2][c]], [0, KEY[KEY.length - 1][c]], ...a, [1 + F0, KEY[0][c]]]); };
 const kT = cyc(1), kK = cyc(2), kP = cyc(3), kB = cyc(4);
 const NT = 128, TAB = new Float64Array((NT + 1) * 4);                  // swing table over [F0,1]: ankle dy, dz relative to the hip joint, pitch, toe
@@ -190,7 +190,7 @@ export class Animator {
     v.fill(0); v[0] = RUN_Y + (1 - amp) * .025 - BOB * (.4 + .6 * amp) * cos(TAU * (2 * c0 - F0)) - sq * .215 - dp * .235; v[1] = lean * .05 - .012 * drop; v[2] = .015 + sq * .07; v[3] = 7 + 5 * amp + sq * 15; v[4] = 10 * sw * A - lean * 16; v[5] = -4.5 * drop * A + lean * 18 + dp * this.lead * 6;
     v[6] = 5 + 4 * amp + 2.5 * cos(TAU * 2 * (ph - .12)) + sq * 14; v[7] = -23 * sw * A + lean * 6; v[8] = 4.5 * drop * A - lean * 5; v[9] = 3 + sq * 8 + 1.5 * cos(TAU * 2 * (ph - .2)); v[10] = 2.5 * sw - lean * 7; v[11] = lean * 4;
     for (const s of [1, -1]) { const o = s > 0 ? 12 : 21, c = -s * sw, d = -s * sw2, bk = sat(-c * .5 + .5);                             // c = +1: this arm fully forward
-      v[o] = (-13 + 41 * c * A) - sq * 20; v[o + 1] = 14 + 14 * bk + 3 * s * lean * 4 + sq * 34 + 2 * d; v[o + 2] = 12 + 13 * c; v[o + 3] = (90 + 17 * c - 13 * d - 8 * Math.abs(c)) * (.55 + .45 * amp) * (1 - .38 * sq); v[o + 4] = 0; v[o + 5] = 8 + 8 * c; v[o + 6] = 5 + 9 * d; v[o + 7] = 82 - 6 * c; v[o + 8] = .05;
+      v[o] = (-13 + 41 * c * A) - sq * 20; v[o + 1] = 19 + 14 * bk + 3 * s * lean * 4 + sq * 34 + 2 * d; v[o + 2] = 12 + 13 * c; v[o + 3] = (90 + 17 * c - 13 * d - 8 * Math.abs(c)) * (.55 + .45 * amp) * (1 - .38 * sq); v[o + 4] = 0; v[o + 5] = 8 + 8 * c; v[o + 6] = 5 + 9 * d; v[o + 7] = 82 - 6 * c; v[o + 8] = .05;
       if (dp > .01) { const hi = s === -this.lead, k = dp * dp * (3 - 2 * dp), to = hi ? LANDHI : LANDLO; for (let i = 0; i < 9; i++) v[o + i] += (to[i] - v[o + i]) * k; } }      // one arm up for balance, the other low and wide
     apply(v, p, false);
     for (const s of [1, -1]) { const q = g(s > 0 ? ph : ph + .5); const t = footPath(q, f, amp), st = q < f; const x = s * (.096 + .004 * amp + dp * .035) + v[1] * .4 - lean * .10 + s * lean * .02; legIK(p, s, x + (st ? 0 : s * .030 * sin(Math.PI * (q - f) / (1 - f))), Math.max(t[0] - sq * .05 * (st ? 0 : 1), LEG.ANKLE_Y - .004), t[1] + v[2] * 0, t[2], -.05 + lean * s * .12, t[3], .10 + Math.max(0, s * lean) * .1 + dp * dp * .72); }

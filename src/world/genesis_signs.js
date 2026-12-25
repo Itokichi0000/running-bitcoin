@@ -18,13 +18,17 @@ function arcText(c, s, x, y, r, size, font, fill, track = 0, stroke, lw) {
 // letters with a stacked drop shade (sign-painter style)
 function shaded(c, s, x, y, w, font, max, fill, shade, dx, dy, n, o = {}) { let z; for (let i = n; i > 0; i--) z = fit(c, s, x + dx * i / n, y + dy * i / n, w, font, max, { ...o, fill: shade, stroke: shade, lw: o.out || 0 }); if (o.outline) fit(c, s, x, y, w, font, max, { ...o, stroke: o.outline, lw: o.out }); return fit(c, s, x, y, w, font, max, { ...o, fill, stroke: null }) || z; }
 // paint loss: noise blotches, vertical scratches, mortar lines and rain streaks punched out with destination-out
+// (thousands of specks: they are sorted into ten strengths first and every strength is painted as a few big paths, not speck by speck)
 function weather(c, w, h, k, seed, { course = 0, edge = 1 } = {}) {
-  const r = makeRng(seed); c.save(); c.globalCompositeOperation = 'destination-out';
-  for (let i = 0; i < 70 * k; i++) { const x = r() * w, y = r() * h, R = (.02 + .07 * r() * r()) * w, a = (.12 + .3 * r()) * Math.min(1, k); for (let j = 0; j < 16; j++) { const t = r() * TAU, q = R * Math.sqrt(r()); c.fillStyle = `rgba(0,0,0,${a * (.4 + r())})`; c.beginPath(); c.ellipse(x + Math.cos(t) * q * 1.3, y + Math.sin(t) * q * .8, R * (.05 + .16 * r()), R * (.03 + .08 * r()), r() * .5, 0, TAU); c.fill(); } }
-  for (let i = 0; i < 900 * k; i++) { c.fillStyle = `rgba(0,0,0,${.35 + .5 * r()})`; const s = w * (.0012 + .004 * r() * r()); c.fillRect(r() * w, r() * h, s * (1 + 3 * r()), s); }
-  for (let i = 0; i < 40 * k; i++) { c.fillStyle = `rgba(0,0,0,${.06 + .14 * r()})`; const x = r() * w, y = r() * h * .7; c.fillRect(x, y, w * (.002 + .006 * r()), h * (.08 + .3 * r())); }
-  if (course) for (let y = 0, j = 0; y < h; y += course, j++) { c.fillStyle = `rgba(0,0,0,${(.1 + .22 * r()) * Math.min(1, k)})`; c.fillRect(0, y, w, course * .13); for (let x = (j % 2) * course * 1.5; x < w; x += course * 3) if (r() < .06 * k) { c.fillStyle = `rgba(0,0,0,${.3 + .6 * r()})`; c.fillRect(x, y, course * 3, course); } }
-  if (edge) for (let i = 0; i < 90 * k; i++) { const t = r(), e = r.int(0, 3), q = .03 * r() * edge; const x = e < 2 ? t * w : e === 2 ? q * w : w - q * w, y = e === 0 ? q * h : e === 1 ? h - q * h : t * h; c.fillStyle = `rgba(0,0,0,${.3 + .6 * r()})`; c.beginPath(); c.ellipse(x, y, w * .02 * r(), h * .012 * r(), 0, 0, TAU); c.fill(); }
+  const r = makeRng(seed), N = 10, E = Array.from({ length: N }, () => []), Q = Array.from({ length: N }, () => []), slot = a => Math.max(0, Math.min(N - 1, a * N | 0)); c.save(); c.globalCompositeOperation = 'destination-out'; c.fillStyle = '#000';
+  for (let i = 0; i < 70 * k; i++) { const x = r() * w, y = r() * h, R = (.02 + .07 * r() * r()) * w, a = (.12 + .3 * r()) * Math.min(1, k); for (let j = 0; j < 16; j++) { const t = r() * TAU, q = R * Math.sqrt(r()); E[slot(a * (.4 + r()))].push(x + Math.cos(t) * q * 1.3, y + Math.sin(t) * q * .8, R * (.05 + .16 * r()), R * (.03 + .08 * r()), r() * .5); } }
+  for (let i = 0; i < 900 * k; i++) { const s = w * (.0012 + .004 * r() * r()); Q[slot(.35 + .5 * r())].push(r() * w, r() * h, s * (1 + 3 * r()), s); }
+  for (let i = 0; i < 40 * k; i++) { const x = r() * w, y = r() * h * .7; Q[slot(.06 + .14 * r())].push(x, y, w * (.002 + .006 * r()), h * (.08 + .3 * r())); }
+  if (course) for (let y = 0, j = 0; y < h; y += course, j++) { Q[slot((.1 + .22 * r()) * Math.min(1, k))].push(0, y, w, course * .13); for (let x = (j % 2) * course * 1.5; x < w; x += course * 3) if (r() < .06 * k) Q[slot(.3 + .6 * r())].push(x, y, course * 3, course); }
+  if (edge) for (let i = 0; i < 90 * k; i++) { const t = r(), e = r.int(0, 3), q = .03 * r() * edge; const x = e < 2 ? t * w : e === 2 ? q * w : w - q * w, y = e === 0 ? q * h : e === 1 ? h - q * h : t * h; E[slot(.3 + .6 * r())].push(x, y, w * .02 * r(), h * .012 * r(), 0); }
+  for (let l = 0; l < N; l++) { c.globalAlpha = (l + .5) / N; const e = E[l], q = Q[l];
+    for (let i = 0; i < e.length;) { c.beginPath(); for (const n = Math.min(e.length, i + 5 * 48); i < n; i += 5) { c.moveTo(e[i] + Math.cos(e[i + 4]) * e[i + 2], e[i + 1] + Math.sin(e[i + 4]) * e[i + 2]); c.ellipse(e[i], e[i + 1], e[i + 2], e[i + 3], e[i + 4], 0, TAU); } c.fill(); }
+    for (let i = 0; i < q.length; i += 4) c.fillRect(q[i], q[i + 1], q[i + 2], q[i + 3]); }
   c.restore();
 }
 // dirt wash on top of the paint

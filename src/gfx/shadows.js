@@ -7,7 +7,8 @@ const SPLIT = [[-6, 15], [-9, 48], [-12, 150], [-16, 420]];   // [behind, ahead]
 const SPLIT_PROBE = [[-15, 15], [-50, 50], [-150, 150], [-320, 320]];   // centred version used while capturing probes
 const HALF_X = [7.5, 20, 46, 95];
 const Y_LO = [-7.5, -8, -9, -10], Y_HI = [6.5, 12, 26, 26];    // receivers inside this height range get the cascade
-const EVERY = [1, 1, 2, 6], PHASE = [0, 0, 0, 3];              // update interval in frames (2 and 3 never fall on the same frame)
+// update interval in frames and the frame inside it, per lite level (pipeline.lite: the shadow maps are half of all triangles on small cards, and a lower resolution does not make them cheaper). Two of the far ones never fall on the same frame
+const EVERY = [[1, 1, 2, 6], [1, 2, 4, 12], [1, 3, 6, 24]], PHASE = [[0, 0, 0, 3], [0, 0, 1, 7], [0, 0, 1, 11]];
 const RANGE = 1100;                                            // depth range along the light
 // one depth material serves plain, instanced and skinned meshes. Every change between them makes three.js look the program up again (and allocate): keep each kind together
 const kind = o => o.isInstancedMesh ? 1 : o.isSkinnedMesh ? 2 : 0, BY_KIND = (a, b) => kind(a.object) - kind(b.object) || a.id - b.id;
@@ -16,7 +17,7 @@ const _p = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3
 export class Shadows {
   // every instance owns its atlas and matrices; bind() makes it the one the shaders read (probes re-light with a small private one while the game keeps running)
   constructor(renderer, size = 2048, bind = true) {
-    this.renderer = renderer; this.size = size; this.frame = 0; this.dirty = true;
+    this.renderer = renderer; this.size = size; this.frame = 0; this.lite = 0; this.dirty = true;
     const depth = new THREE.DepthTexture(size * 2, size * 2, THREE.FloatType); depth.format = THREE.DepthFormat;
     depth.compareFunction = THREE.LessEqualCompare; depth.minFilter = depth.magFilter = THREE.LinearFilter;
     this.rt = new THREE.WebGLRenderTarget(size * 2, size * 2, { format: THREE.RedFormat, type: THREE.UnsignedByteType, depthTexture: depth, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
@@ -31,7 +32,7 @@ export class Shadows {
     _r.set(0, 1, 0).cross(L).normalize(); _u.copy(L).cross(_r).normalize();
     const om = scene.overrideMaterial, bg = scene.background, ac = renderer.autoClear; scene.overrideMaterial = this.mat; scene.background = null; renderer.autoClear = false; renderer.setOpaqueSort(BY_KIND);
     for (let c = 0; c < 4; c++) {
-      if (only >= 0 && c !== only) continue; if (!force && f > 8 && f % EVERY[c] !== PHASE[c]) continue;
+      if (only >= 0 && c !== only) continue; if (!force && f > 8 && f % EVERY[this.lite][c] !== PHASE[this.lite][c]) continue;
       // bounding rectangle of the slab in light space; its size only depends on the sun, its centre is snapped to whole texels
       const sp = (centered ? SPLIT_PROBE : SPLIT)[c], hx = HALF_X[c], zN = -sp[0], zF = -sp[1]; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
       for (let i = 0; i < 8; i++) { _p.set(i & 1 ? hx : -hx, i & 2 ? Y_HI[c] : Y_LO[c], i & 4 ? zF : zN); const a = _p.dot(_r), b = _p.dot(_u); x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b); }

@@ -6,7 +6,7 @@
 const R = [], IDX = {};
 const bone = (name, parent, x, y, z) => { IDX[name] = R.length; R.push({ name, parent: parent === null ? -1 : IDX[parent], o: [x, y, z] }); };
 export const LEG = { THIGH: .432, SHIN: .418, HIP_X: .092, ANKLE_Y: .110 };
-export const ARM = { UPPER: .292, FORE: .258, SHO_X: .186 };
+export const ARM = { UPPER: .292, FORE: .258, SHO_X: .200 };
 export const HIP_Y = LEG.THIGH + LEG.SHIN + LEG.ANKLE_Y;           // .960
 export const FINGERS = [ // MCP in hand space (right hand; fingers point to -y, palm faces -x, thumb side is -z), length, base radius, splay (rad about x)
   { n: 'ix', p: [-.002, -.090, -.029], l: .078, r: .0096, s: -.10 },

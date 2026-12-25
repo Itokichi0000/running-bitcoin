@@ -11,7 +11,7 @@ const SW = 1024, SH = 640, R = { ad0: [8, 8, 320, 112], ad1: [344, 8, 320, 112],
 registerSign('kit-sheet', SW, SH, c => {
   const box = (k, bg, fn) => { const [x, y, w, h] = R[k]; c.save(); c.beginPath(); c.rect(x - 6, y - 6, w + 12, h + 12); c.clip(); if (bg) { c.fillStyle = bg; c.fillRect(x - 6, y - 6, w + 12, h + 12); } c.translate(x, y); c.textAlign = 'center'; c.textBaseline = 'middle'; fn(w, h); c.restore(); };
   const t = (s, x, y, f, col) => { c.font = f; c.fillStyle = col; c.fillText(s, x, y); };
-  box('ad0', '#f7931a', (w, h) => { bitcoinBadge(c, 56, h / 2, 44, '#fff', '#f7931a'); t('STACK SATS', 204, 42, '50px Anton', '#fff'); t('10 MIN. TO FINALITY', 204, 88, '600 21px Oswald', '#40210a'); });
+  box('ad0', '#f7931a', (w, h) => { bitcoinBadge(c, 56, h / 2, 44, '#fff', '#f7931a'); t('STACK SATS', 212, 42, '46px Anton', '#fff'); t('NEXT BLOCK IN 10 MIN.', 212, 88, '600 21px Oswald', '#40210a'); });
   box('ad1', '#10131c', (w, h) => { c.fillStyle = '#f7931a'; bitcoinB(c, 52, h / 2, 74); t('RUN A NODE', 200, 44, '46px Anton', '#ffd9a0'); t("DON'T TRUST, VERIFY", 202, 88, '600 21px Oswald', '#8fb4ff'); });
   box('door', null, (w, h) => { t('GENESIS', w / 2 - 14, 20, '30px Anton', '#181410'); t('BLOCK CAB CO.', w / 2, 52, '600 19px Oswald', '#181410'); c.fillStyle = '#181410'; bitcoinB(c, w - 16, 18, 24); });
   box('plate', '#e9e4d2', (w, h) => { t('21M·HODL', w / 2, 27, '600 24px Oswald', '#27324e'); });
@@ -20,13 +20,15 @@ registerSign('kit-sheet', SW, SH, c => {
   box('van1', null, (w, h) => { c.scale(1, .78); t('LIGHTNING', w / 2 + 34, 58, 'italic 54px Anton', '#5a2fb0'); t('LAUNDRY · INSTANT', w / 2 + 34, 112, '600 24px Oswald', '#3a3350'); c.fillStyle = '#ffc21f'; c.beginPath(); c.moveTo(52, 6); c.lineTo(10, 90); c.lineTo(36, 90); c.lineTo(20, 160); c.lineTo(76, 70); c.lineTo(46, 70); c.lineTo(74, 6); c.fill(); });
   box('only', null, (w, h) => { c.save(); c.translate(w / 2, h / 2); c.scale(1, .5); t('BUS', 0, 58, '96px Anton', '#fff'); t('ONLY', 0, -54, '84px Anton', '#fff'); c.restore(); });
   box('truck0', '#e8e1d0', (w, h) => { t('COLD STORAGE', w / 2, 70, '76px Anton', '#17324f'); t('MOVING & VAULTING CO.', w / 2, 130, '600 32px Oswald', '#17324f'); t('NOT YOUR KEYS, NOT YOUR COINS', w / 2, 200, '600 24px Oswald', '#c0641a'); c.fillStyle = '#c0641a'; c.fillRect(40, 158, w - 80, 6); });
-  box('truck1', '#1f3d33', (w, h) => { t('MERKLE TREE', w / 2 + 20, 56, '56px Alfa', '#f1dfae'); t('NURSERY · ROOTS SINCE BLOCK 0', w / 2 + 16, 116, '600 25px Oswald', '#e6b04a'); });
+  box('truck1', '#1f3d33', (w, h) => { t('MERKLE TREE', w / 2, 56, '50px Alfa', '#f1dfae'); t('NURSERY · ROOTS SINCE BLOCK 0', w / 2, 116, '600 25px Oswald', '#e6b04a'); });
   box('tour', '#b3130f', (w, h) => { t('SATOSHI SIGHTSEEING', w / 2 + 20, 36, 'italic 44px Anton', '#fff3d8'); c.fillStyle = '#ffb02e'; bitcoinB(c, 30, 34, 44); });
 });
 export const sheetUV = (name, W, H, [x, y, w, h]) => { const s = signUV(name), U = p => s[0] + (s[2] - s[0]) * p / W, V = p => s[3] - (s[3] - s[1]) * p / H; return [U(x), V(y + h), U(x + w), V(y)]; };
 export const uvK = k => sheetUV('kit-sheet', SW, SH, R[k]);
 
 const interp = (tab, z, k) => { for (let i = 1; i < tab.length; i++) if (z <= tab[i][0]) { const a = tab[i - 1], b = tab[i], t = (z - a[0]) / (b[0] - a[0] || 1); return lerp(a[k], b[k], Math.max(0, t)); } return tab[tab.length - 1][k]; };
+// same table as a smooth curve without overshoot (bonnet, waist line)
+const curve = (tab, z, k) => { let i = 1; while (i < tab.length - 1 && z > tab[i][0]) i++; const a = tab[i - 1], b = tab[i], h = b[0] - a[0], d = (b[k] - a[k]) / h, sl = (p, q) => p && q ? (q[k] - p[k]) / (q[0] - p[0]) : 0, m = (l, r) => l * r <= 0 ? 0 : 2 * l * r / (l + r); const da = i > 1 ? m(sl(tab[i - 2], a), d) : d, db = i < tab.length - 1 ? m(d, sl(b, tab[i + 1])) : d, t = Math.max(0, Math.min(1, (z - a[0]) / h)), t2 = t * t, t3 = t2 * t; return a[k] * (2 * t3 - 3 * t2 + 1) + da * h * (t3 - 2 * t2 + t) + b[k] * (3 * t2 - 2 * t3) + db * h * (t3 - t2); };
 const paint = (g, ao = 1, tint = '#fff') => g.set(SURF.CARPAINT, tint, { ao, seed: 0 });       // seed 0 = takes the instance paint colour, 1 = keeps its own tint
 const trim = (g, tint = '#1b1c1e', rough = 0) => g.set(SURF.PAINTED_METAL, tint, { ao: .8, rough });
 const glass = g => g.set(SURF.DARK_GLASS, '#8fa0a8', { ao: 1 });
@@ -46,16 +48,16 @@ const SUV = { L: 4.72, W: .945, H: 1.7, R: .36, ax: [-1.42, 1.38], top: [[-2.36,
   gh: { y0: 1.07, y1: 1.6, yr: 1.69, w0: .87, w1: .72, zf0: -1.12, zf1: -.42, zr0: 2.26, zr1: 1.92, pil: [.22, 1.12] }, door: [-1.0, .24, 1.2] };
 
 function car(spec, lod, { taxi = false } = {}) {
-  const g = new GeoBuilder(), { L, W, ax } = spec, h = L / 2, RA = spec.R + .055, yc = spec.R;
+  const g = new GeoBuilder(), { L, W, ax } = spec, h = L / 2, RA = spec.R + .055, yc = spec.R, gh0 = spec.gh.zf0;
   // stations
-  let zs = lod ? [-h, -h + .12, -h + .55, ax[0] - .42, ax[0], ax[0] + .42, 0, ax[1] - .42, ax[1], ax[1] + .42, h - .14, h] : [-h, -h + .05, -h + .16, -h + .36, -.62, -.1, .5, h - .3, h - .13, h - .04, h];
+  let zs = lod ? [-h, -h + .12, -h + .55, ax[0] - .42, ax[0], ax[0] + .42, 0, ax[1] - .42, ax[1], ax[1] + .42, h - .14, h] : [-h, -h + .03, -h + .08, -h + .16, -h + .27, -h + .42, gh0 - .22, gh0 + .05, -.62, -.1, .5, h - .3, h - .13, h - .04, h];
   if (!lod) for (const a of ax) for (let k = 0; k <= 8; k++) zs.push(a - Math.cos(k / 8 * Math.PI) * RA * 1.0001); zs = [...new Set(zs)].sort((a, b) => a - b);
   const arch = z => { let y = 0; for (const a of ax) { const d = Math.abs(z - a); if (d < RA) y = Math.max(y, yc + Math.sqrt(RA * RA - d * d)); } return y; };
-  const sec = z => { const e = Math.min(z + h, h - z), k = Math.pow(1 - Math.min(1, e / 1.0), 2.4), w = W - .2 * k, ys = interp(spec.top, z, 1), yt = interp(spec.top, z, 2), yb = Math.max(.2 + .1 * k, arch(z)), Y = y => Math.max(y, yb);
-    const mid = lerp(.2, ys, .55), pts = lod ? [[w - .02, yb], [w, Y(mid)], [w - .06, ys], [0, yt]] : [[w - .035, yb], [w - .012, Y(.3) + (yb > .3 ? .012 : 0)], [w, Math.max(Y(mid), yb + .03)], [w - .012, Math.max(ys - .13, yb + .05)], [w - .035, ys - .035], [w - .11, ys + .004], [w * .55, lerp(ys, yt, .75) + .004], [0, yt]];
+  const sec = z => { const e = Math.min(z + h, h - z), k = Math.pow(1 - Math.min(1, e / 1.0), 2.4), w = W - .2 * k, ys = curve(spec.top, z, 1), yt = curve(spec.top, z, 2), yb = Math.max(.2 + .1 * k, arch(z)), dome = f => ys + (yt - ys) * f + .004, Y = y => Math.max(y, yb);
+    const mid = lerp(.2, ys, .55), pts = lod ? [[w - .02, yb], [w, Y(mid)], [w - .06, ys], [0, yt]] : [[w - .035, yb], [w - .012, Y(.3) + (yb > .3 ? .012 : 0)], [w, Math.max(Y(mid), yb + .03)], [w - .012, Math.max(ys - .13, yb + .05)], [w - .035, ys - .035], [w - .11, dome(0)], [w * .78, dome(.42)], [w * .55, dome(.76)], [w * .28, dome(.94)], [0, dome(1)]];
     const l = pts.map(([x, y]) => [-x, y, z]), r = pts.slice(0, -1).reverse().map(([x, y]) => [x, y, z]); return [...l, ...r]; };
   const rows = zs.map(sec), nj = rows[0].length - 1, half = rows[0].length >> 1; const gh = spec.gh;
-  loft(g, rows, { crease: .5, mat: (i, j) => { const z = (zs[i] + zs[i + 1]) / 2, inner = Math.min(j, nj - 1 - j); if (inner >= half - 2 && !lod && z > gh.zf0 + .25 && z < gh.zr0 - .25) return false; const y = Math.min(rows[i][j][1], rows[i][j + 1][1]); paint(g, .45 + .55 * smooth(.2, .75, y)); } });
+  loft(g, rows, { crease: .5, mat: (i, j) => { const z = (zs[i] + zs[i + 1]) / 2, inner = Math.min(j, nj - 1 - j); if (inner >= half - 4 && !lod && z > gh.zf0 + .25 && z < gh.zr0 - .25) return false; const y = Math.min(rows[i][j][1], rows[i][j + 1][1]); paint(g, .45 + .55 * smooth(.2, .75, y)); } });
   // nose and tail caps
   for (const [z, s] of [[-h, -1], [h, 1]]) { const P = sec(z); for (let j = 0; j < half; j++) { const a = P[j], b = P[P.length - 1 - j], c = P[P.length - 2 - j], d = P[j + 1]; paint(g, .55 + .12 * j); s > 0 ? g.quad(a, b, c, d) : g.quad(b, a, d, c); } }
   // under-body: dark, fills the wheel wells
@@ -74,7 +76,8 @@ function car(spec, lod, { taxi = false } = {}) {
   // lights
   const yL = interp(spec.top, -h + .1, 1) - .08, yT = interp(spec.top, h - .06, 1) - .06, wE = W - .2;
   for (const s of [-1, 1]) {
-    g.set(SURF.LIGHT, '#fff2dc', { emit: 14 }).box(s * (wE - .34), yL - .11, -h - .012, s * (wE - .06), yL - .01, -h + .1, { skip: '+z' }); 
+    if (lod) g.set(SURF.LIGHT, '#fff2dc', { emit: 9 }).box(s * (wE - .32), yL - .1, -h - .012, s * (wE - .08), yL - .02, -h + .1, { skip: '+z' });
+    else { trim(g, '#0a0b0c', -.2).box(s * (wE - .42), yL - .15, -h - .01, s * (wE + .02), yL + .015, -h + .12, { skip: '+z' }); g.set(SURF.STEEL_BRUSHED, '#dfe3e6', { rough: -.2 }).box(s * (wE - .40), yL - .032, -h - .016, s * (wE - .02), yL - .012, -h, { skip: '+z' }); g.set(SURF.LIGHT, '#fff4e2', { emit: 10 }); for (const x of [.115, .30]) g.poly(Array.from({ length: 10 }, (_, i) => [s * (wE - x) - Math.cos(i * .6283) * .056, yL - .085 + Math.sin(i * .6283) * .046]).reverse(), -h - .017, -1); }
     g.set(SURF.LIGHT, '#ff1808', { emit: 3.2 }).box(s * (wE - .3), yT - .2, h - .1, s * (wE + .015), yT - .05, h + .014, { skip: '-z' }); if (!lod) { g.box(s * (wE + .02), yT - .19, h - .34, s * (wE + .105), yT - .07, h - .08, { skip: '-z' }); g.set(SURF.LIGHT, '#ffd9a0', { emit: 2 }).box(s * (wE - .22), yT - .24, h - .1, s * (wE - .05), yT - .2, h + .013, { skip: '-z' }); g.set(SURF.LIGHT, '#ffb347', { emit: 5 }).box(s * (wE - .04), yL - .1, -h - .008, s * (wE + .03), yL - .03, -h + .1, { skip: '+z' }); }
   }
   // grille, bumpers, plates
@@ -105,7 +108,7 @@ function shell(g, st, mat, lod, crease = .5) {
   return rows;
 }
 const sideQuad = (g, s, x0, x1, z0, z1, y0, y1, uv) => { const e = s * .006; const a = s > 0 ? [z1, z0] : [z0, z1]; return g.quad([s * x0 + e, y0, a[0]], [s * x0 + e, y0, a[1]], [s * x1 + e, y1, a[1]], [s * x1 + e, y1, a[0]], uv ? { uv } : {}); };
-const lamps = (g, h, w, y, s2 = .24) => { for (const s of [-1, 1]) { g.set(SURF.LIGHT, '#fff2dc', { emit: 14 }).box(s * (w - .1 - s2), y - .08, -h - .014, s * (w - .1), y + .08, -h + .05, { skip: '+z' }); } };
+const lamps = (g, h, w, y, s2 = .24) => { for (const s of [-1, 1]) { trim(g, '#0a0b0c', -.2).box(s * (w - .14 - s2), y - .12, -h - .012, s * (w - .05), y + .12, -h + .06, { skip: '+z' }); g.set(SURF.LIGHT, '#fff2dc', { emit: 10 }).box(s * (w - .1 - s2 * .8), y - .055, -h - .018, s * (w - .12), y + .05, -h + .05, { skip: '+z' }); } };
 const tails = (g, h, w, y, H = .3) => { for (const s of [-1, 1]) { g.set(SURF.LIGHT, '#ff1808', { emit: 3.2 }).box(s * (w - .2), y, h - .05, s * (w - .06), y + H, h + .014, { skip: '-z' }); g.set(SURF.LIGHT, '#ffa030', { emit: 2 }).box(s * (w - .2), y - .1, h - .05, s * (w - .06), y - .02, h + .014, { skip: '-z' }); } };
 
 function van(lod, sign) {
@@ -116,7 +119,7 @@ function van(lod, sign) {
     trim(g, '#0b0b0b').box(s * (W + .02), 1.42, -h + 1.02, s * (W + .24), 1.78, -h + 1.12); trim(g, '#101112').box(s * (W - .06), .28, -h + 1.5, s * (W + .012), .46, h - 1.6);
     g.set(SURF.SIGN, '#fff'); sideQuad(g, s, W, X(1.98), -h + 2.6, -h + 5.2, 1.0, 1.98, uvK(sign)); if (!lod) { g.set(SURF.PLAIN, '#0a0a0a', { ao: .5 }); for (const z of [-h + 1.02, -h + 2.1, -h + 2.4, h - 1.0]) { sideQuad(g, s, W, W, z, z + .016, .42, 1.4); sideQuad(g, s, W, X(2.38), z, z + .016, 1.4, 2.38); } g.set(SURF.PLAIN, '#17181a').box(s * W, 1.18, -h + 2.12, s * (W + .012), 1.24, h - .2); } }
   glass(g); for (const s of [-1, 1]) g.quad([s > 0 ? .06 : -.78, 1.5, h - .035], [s > 0 ? .78 : -.06, 1.5, h - .035], [s > 0 ? .74 : -.06, 2.15, h - .018 + .02], [s > 0 ? .06 : -.74, 2.15, h - .018 + .02]);
-  if (!lod) { g.set(SURF.PLAIN, '#0a0a0a').box(-.01, .5, h - .02, .01, 2.4, h + .006); const pu = uvK('plate'); g.set(SURF.SIGN, '#d8d4c8').quad([-.16, .62, h + .02], [.16, .62, h + .02], [.16, .74, h + .02], [-.16, .74, h + .02], { uv: pu }).quad([.16, .5, -h - .03], [-.16, .5, -h - .03], [-.16, .61, -h - .03], [.16, .61, -h - .03], { uv: pu }); trim(g, '#cfd1d2').box(-.7, 2.6, -.6, .7, 2.72, 1.2); }
+  if (!lod) { g.set(SURF.PLAIN, '#0a0a0a').box(-.01, .5, h - .02, .01, 2.4, h + .006); const pu = uvK('plate'); g.set(SURF.SIGN, '#d8d4c8').quad([-.16, .62, h + .02], [.16, .62, h + .02], [.16, .74, h + .02], [-.16, .74, h + .02], { uv: pu }).quad([.16, .5, -h - .03], [-.16, .5, -h - .03], [-.16, .61, -h - .03], [.16, .61, -h - .03], { uv: pu }); if (sign === 'van1') { trim(g, '#8d9194'); for (const s of [-1, 1]) g.box(s * .74, 2.72, -h + 1.9, s * .69, 2.77, h - .3); for (const z of [-.9, 0, .9, 1.8, 2.5]) g.box(-.78, 2.6, z, .78, 2.72, z + .05); g.set(SURF.WOOD_PLANK, '#b98c52'); for (const x of [-.45, -.08]) g.box(x, 2.77, -h + 2.2, x + .06, 2.86, h - .1); for (let z = -.6; z < 2.7; z += .32) g.box(-.42, 2.79, z, -.05, 2.83, z + .05); } else trim(g, '#cfd1d2').box(-.5, 2.6, -.4, .5, 2.7, .7); }
   trim(g, '#0e0f10').box(-W + .1, .3, -h - .02, W - .1, .52, -h + .1).box(-W + .06, .3, h - .1, W - .06, .52, h + .03); trim(g, '#0a0a0b').box(-.42, .62, -h - .012, .42, .8, -h + .05); lamps(g, h, W - .16, .76); tails(g, h, W - .04, .95, .4);
   for (const a of [-h + 1.02, h - 1.28]) for (const s of [-1, 1]) { const R = .37; trim(g, '#060606', .3); const x = s * (W + .004); const n = lod ? 5 : 9; for (let k = 0; k < n; k++) { const p = k / n * Math.PI, q = (k + 1) / n * Math.PI, P = (t, r) => [x, R + Math.sin(t) * r, a + Math.cos(t) * r]; const c = [x, R, a]; s > 0 ? g.quad(c, P(p, .44), P(q, .44), c) : g.quad(c, P(q, .44), P(p, .44), c); } wheel(g, s * (W + .012), R, a, R, .25, lod); }
   return g;
@@ -162,14 +165,14 @@ function bus(lod, deck) { // deck=false: 12 m city bus; true: open-top double de
 
 // name -> { len, wid, hgt, weight, colors (linear rgb), build(lod) }
 const hex = s => { const f = i => { const c = parseInt(s.slice(i, i + 2), 16) / 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; }; return [f(1), f(3), f(5)]; };
-const CARS = ['#0d0e10', '#17191c', '#8e9296', '#c9ccce', '#eceae4', '#eceae4', '#3a4048', '#5b1512', '#14305c', '#1e3b33', '#7a7f80', '#46362a', '#0d0e10', '#b8bbbd'].map(hex);
+const CARS = ['#0d0e10', '#17191c', '#8e9296', '#c9ccce', '#eceae4', '#dfdcd2', '#3a4048', '#6b1814', '#14305c', '#1e4238', '#7a7f80', '#54402f', '#0d0e10', '#b8bbbd', '#2f4a5e', '#8a7a5c'].map(hex);
 export const VEHICLES = {
   taxi: { len: 4.72, wid: 1.9, hgt: 1.75, box: .35, colors: [hex('#f5b400'), hex('#f2ab00'), hex('#f7ba0a')], build: l => car(SUV, l, { taxi: true }) },
   taxi2: { len: 4.78, wid: 1.86, hgt: 1.5, box: .3, colors: [hex('#f5b400'), hex('#efa600')], build: l => car(SEDAN, l, { taxi: true }) },
   sedan: { len: 4.78, wid: 1.86, hgt: 1.45, box: .3, colors: CARS, build: l => car(SEDAN, l) },
   suv: { len: 4.72, wid: 1.9, hgt: 1.7, box: .35, colors: CARS, build: l => car(SUV, l) },
-  van: { len: 5.9, wid: 2, hgt: 2.62, box: .8, colors: [hex('#eeece6')], build: l => van(l, 'van0') },
-  van2: { len: 5.9, wid: 2, hgt: 2.62, box: .8, colors: [hex('#eeece6'), hex('#cfd3d6')], build: l => van(l, 'van1') },
+  van: { len: 5.9, wid: 2, hgt: 2.62, box: .8, colors: ['#eeece6', '#e4dfd2', '#c9ccca', '#eeece6'].map(hex), build: l => van(l, 'van0') },
+  van2: { len: 5.9, wid: 2, hgt: 2.62, box: .8, colors: ['#eeece6', '#cfd3d6', '#b9c4c9', '#d9cfb4'].map(hex), build: l => van(l, 'van1') },
   truck: { len: 7.4, wid: 2.36, hgt: 3.45, box: 1, colors: [hex('#eeece6'), hex('#24466e'), hex('#8c1c14')], build: l => truck(l, 'truck0') },
   truck2: { len: 7.4, wid: 2.36, hgt: 3.45, box: 1, colors: [hex('#1f3d33')], build: l => truck(l, 'truck1') },
   bus: { len: 12, wid: 2.52, hgt: 3.1, box: 1, colors: [hex('#eceae4')], build: l => bus(l, false) },
@@ -182,8 +185,14 @@ export function vehicleMaterial(ctx) {
     float brake = step(1., vInst.w), rnd = fract(vInst.w);
     if (id == 47) {
       vec3 pc = vMat.w < .5 ? vInst.rgb : vCol.rgb; float dirt = (1.-smoothstep(.15,.95,vOPos.y))*(.35+.4*rnd);
-      s.albedo = mix(pc, vec3(.17,.145,.115), dirt*.7); s.coat = 1.-dirt*.8; s.rough = .42+.3*dirt; s.f0 = .045;
-    } else if (id == 46) { s.albedo = vec3(.012,.015,.016); s.rough = .05; s.f0 = .07; s.emissive = vec3(.012,.011,.009);
+      vec2 w = vOPos.zy*vec2(1.9,2.7)+rnd*31.; vec3 dent = vec3(vnoise(w)-.5, vnoise(w+17.)-.5, vnoise(w+41.)-.5);      // pressed sheet metal is never quite flat: the sky in the clear coat bends a little
+      float film = vnoise(vOPos.xz*3.1+rnd*9.)*.6+vnoise(vOPos.xz*11.+3.)*.4;
+      s.albedo = mix(pc*(.94+.10*film), vec3(.17,.145,.115), dirt*.7+.05*film); s.coat = 1.-dirt*.8; s.rough = .36+.12*film+.3*dirt; s.f0 = .045; s.N = normalize(s.N+dent*.055);
+    } else if (id == 46) { // behind the glass: a grey dashboard, headrests, on moving cars a driver, all under the reflected sky
+      vec3 rd = V; float up = smoothstep(-.2, .9, reflect(-V, s.N).y); vec2 p = vOPos.xy; float hi = vOPos.y > 1.75 ? 1. : 0., y0 = mix(1.0, 1.55, hi), y = p.y-y0, front = step(vOPos.z, -.15);
+      float dash = 1.-smoothstep(.05,.09,y), seat = 0.; vec2 a = vec2(abs(p.x)-.38, y-.20); seat = 1.-smoothstep(.10,.13,length(a*vec2(1.,.8))); vec2 b = vec2(p.x-.38, y-.27); float man = (1.-smoothstep(.075,.10,length(b*vec2(1.15,.9))))*step(0., vInst.w); man = max(man, (1.-smoothstep(.17,.2,abs(b.x)))*step(b.y,-.12)*step(0., vInst.w));
+      vec3 c = vec3(.014,.017,.019); c = mix(c, vec3(.050,.047,.043), dash); c = mix(c, vec3(.030,.029,.028), seat*(1.-dash)); c = mix(c, mix(vec3(.13,.075,.05), hash32(vec2(rnd*77.,3.))*.09+.015, step(b.y,-.10)), man*(1.-dash*.6)); c = mix(vec3(.016,.018,.019), c, front);
+      s.albedo = c; s.rough = .05; s.f0 = .075; s.emissive = c*.35+vec3(.045,.058,.075)*up*.55;
     } else if (id == 48) { // bus side glass: lit saloon with seated passengers
       vec3 rd = -V; float k = .5/max(abs(rd.x), .25); vec2 q = vec2(vUv.x + rd.z*k*sign(vOPos.x)*-1., vUv.y+rd.y*k+.03); float c = floor(q.x/.78), hs = hash11(c+rnd*97.);
       vec2 r = vec2((fract(q.x/.78)-.5)*.78, q.y-.1-.1*hs); float head = smoothstep(.12,.1,length(r-vec2(0.,.42))), body = smoothstep(.25,.22,abs(r.x))*step(r.y,.3); float p = max(head,body)*step(.35,hs);

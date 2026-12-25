@@ -25,11 +25,10 @@ const T = v => ({ value: v ?? null }), _v = new THREE.Vector3(), _q = new THREE.
 
 export class Pipeline {
   constructor(renderer, quality) {
-    this.renderer = renderer; this.q = quality; this.w = this.h = 0; this.frame = 0; this.reset = true; this.lite = 0;   // lite: set by AutoScale (quality.js) on machines where a lower resolution is not enough. 1 = no planar mirror (probes + SSR stay), 2 = also no shafts, no motion blur
-   
+    this.renderer = renderer; this.q = quality; this.w = this.h = 0; this.frame = 0; this.reset = true; this.lite = 0;   // lite: set by AutoScale (quality.js) on machines where a lower resolution is not enough. 1 = no planar mirror (probes + SSR stay), far shadows less often, shorter view (main.js), smaller canvas. 2 = more of that, and no shafts, motion blur, ambient occlusion, screen-space reflections
     this.pp = { exposure: 1, blur: 1, flash: 0, tint: new THREE.Color(1, 1, 1), sat: 1, dead: 0, focus: 0 };
     // look: shared knobs, live-tweakable from the console (RB.ctx.pipeline.look)
-    this.look = { fog: .0016, fogSun: 1.25, phase: .03, fogH: 1 / 70, dust: .0060, shaft: .00016, shutter: 1 / 84, bloom: .045, sharp: .6, veil: 1, local: .34, wb: .5, exposure: 1, key: .22, aeMin: .62, aeMax: 2.5, aeK: .65 };
+    this.look = { fog: .0016, river: .40, fogSun: 1.25, phase: .03, fogH: 1 / 70, dust: .0060, shaft: .00016, shutter: 1 / 84, bloom: .045, sharp: .6, veil: 1, local: .34, wb: .5, exposure: 1, key: .22, aeMin: .62, aeMax: 2.5, aeK: .65 };
     const q = quality, u = this.u = {
       uCam: T(new THREE.Vector3()), uInvVP: T(new THREE.Matrix4()), uVPj: T(new THREE.Matrix4()), uVPn: G.uVP, uPrevVP: G.uPrevVP, uV3: T(new THREE.Matrix3()), uPj: T(new THREE.Vector4()), uZp: T(new THREE.Vector2()), uProjPx: T(1),
       uRes: G.uRes, uFrame: G.uFrame, uTime: G.uTime, uDt: G.uDt, uReset: T(1), uSunDir: G.uSunDir, uSunColor: G.uSunColor, uShadowMap: G.uShadowMap, uShadowM: G.uShadowM, uShadowTexel: G.uShadowTexel, uShadowOn: G.uShadowOn,
@@ -64,7 +63,7 @@ export class Pipeline {
     this.hdr = rt(w, h, { count: 2 }); Object.assign(this.hdr.textures[1], NEAR);
     // second framebuffer over the SAME colour texture, plus the scene depth: used to blend transparents after the combine pass
     this.hdrFx = rt(w, h, { depthTexture: depth, depthBuffer: true }); this.hdrFx.texture = this.hdr.textures[0];
-    this.h0 = rt(w, h, { count: 2 }); this.h1 = rt(w, h, { count: 2 }); Object.assign(this.h0.textures[1], NEAR); Object.assign(this.h1.textures[1], NEAR); const hw = Math.ceil(w / 2), hh = Math.ceil(h / 2), all = [this.gb, this.hdr, this.hdrFx, this.h0, this.h1];
+    this.h0 = rt(w, h, { count: 2 }); this.h1 = rt(w, h, { count: 2 }); Object.assign(this.h0.textures[1], NEAR); Object.assign(this.h1.textures[1], NEAR); const hw = Math.ceil(w / 2), hh = Math.ceil(h / 2), all = [this.gb, this.hdr, this.hdrFx, this.h0, this.h1]; this.eco = false;
     if (q.ao) { this.ao0 = rt(hw, hh, RG); this.ao1 = rt(hw, hh, RG); all.push(this.ao0, this.ao1); }
     if (q.ssr || q.mirror) { this.rf = rt(hw, hh, { count: 2, ...NEAR }); this.rh0 = rt(hw, hh); this.rh1 = rt(hw, hh); all.push(this.rf, this.rh0, this.rh1); }
     if (q.vol) { const vw = Math.ceil(w / 4), vh = Math.ceil(h / 4); this.vol0 = rt(vw, vh, RG); this.vol1 = rt(vw, vh, RG); all.push(this.vol0, this.vol1); }
@@ -108,17 +107,20 @@ export class Pipeline {
     G.uVP.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); if (V) G.uPrevVP.value.copy(G.uVP.value);
     const [jx, jy] = JIT[f % 16], P = camera.projectionMatrix.elements; P[8] += jx * 2 / w; P[9] += jy * 2 / h; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     u.uVPj.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); u.uInvVP.value.copy(u.uVPj.value).invert(); u.uV3.value.setFromMatrix4(camera.matrixWorldInverse); u.uPj.value.set(1 / P[0], 1 / P[5], P[8], P[9]); u.uZp.value.set(P[10], P[14]); u.uProjPx.value = P[5] * h * .5;
-    u.uReset.value = V ? 1 : 0; u.uFog.value.set(K.fog, K.fogH, K.dust, K.fogSun); u.uPhase.value = K.phase; u.uShaft.value = K.shaft;
+    u.uReset.value = V ? 1 : (K.dbgT || 0) * .1; { const S = ((-camera.position.z % LOOP) + LOOP) % LOOP, ss = THREE.MathUtils.smoothstep, r = ss(S, 980, 1060) * (1 - ss(S, 1410, 1530)); this.fogK = 1 - (1 - K.river) * r; }      // the air over the river is clearer than in the streets: the haze starts at the far bank and leaves the water, the quay and the boats alone
+    u.uFog.value.set(K.fog * this.fogK, K.fogH, K.dust, K.fogSun); u.uPhase.value = K.phase; u.uShaft.value = K.shaft;
     { const cz = camera.position.z, k = Math.ceil((-cz - TUNNEL.S1 - 40) / LOOP) * LOOP; u.uTun.value.x = -(TUNNEL.S0 + 1 + k); u.uTun.value.y = -(TUNNEL.S1 - 1 + k); }   // nearest tunnel copy that is not behind us
     if (V || (f % 60 === 0) || this.fogTex !== G.uSkyTex.value) { this.fogTex = G.uSkyTex.value; fsPass(r, this.mFog, this.fogSky); }
 
     scene.updateMatrixWorld(); const au = scene.matrixWorldAutoUpdate; scene.matrixWorldAutoUpdate = false; r.autoClear = false;
-    if (shadows) shadows.render(scene, camera, V || shadows.dirty);
-    if (q.mirror) { if (this.lite < 1) this._mirror(scene, camera); else u.uMir.value.x = 0; }
+    if (shadows) { shadows.lite = this.lite; shadows.render(scene, camera, V || shadows.dirty); }
+    const eco = this.lite > 1; if (eco && !this.eco) for (const [t, c, a] of [[this.ao0, 0xffffff, 1], [this.rh0, 0, 0], [this.rh1, 0, 0]]) if (t) { r.setClearColor(c, a); r.setRenderTarget(t); r.clear(true, false, false); r.setClearColor(0, 1); } if (!eco && this.eco) this.resetRf = true; this.eco = eco;      // lite 2: no occlusion and no reflection is what the combine pass reads from now on, without another shader
+    G.uNoMirror.value = q.mirror && this.lite < 1 ? 0 : 1; if (q.mirror) { if (this.lite < 1) this._mirror(scene, camera); else u.uMir.value.x = 0; }
     r.setRenderTarget(this.gb); r.clear(true, true, false); r.render(scene, camera); scene.matrixWorldAutoUpdate = au;
     const [tC, tN, tV] = this.gb.textures; u.tC.value = tC; u.tN.value = tN; u.tV.value = tV; u.tD.value = this.gb.depthTexture;
-    if (q.ao) { fsPass(r, this.mAO, this.ao0); const b = this.mAOB.uniforms; b.tA.value = this.ao0.texture; b.uDir.value.set(1, 0); fsPass(r, this.mAOB, this.ao1); b.tA.value = this.ao1.texture; b.uDir.value.set(0, 1); fsPass(r, this.mAOB, this.ao0); u.tAO.value = this.ao0.texture; }
-    if (this.mRf) {
+    if (eco) { u.tAO.value = this.ao0?.texture ?? null; u.tRf.value = this.rh0?.texture ?? null; }
+    else if (q.ao) { fsPass(r, this.mAO, this.ao0); const b = this.mAOB.uniforms; b.tA.value = this.ao0.texture; b.uDir.value.set(1, 0); fsPass(r, this.mAOB, this.ao1); b.tA.value = this.ao1.texture; b.uDir.value.set(0, 1); fsPass(r, this.mAOB, this.ao0); u.tAO.value = this.ao0.texture; }
+    if (this.mRf && !eco) {
       if (q.mirror) { const t = this.mir.textures; u.tMir.value = t[0]; u.tMirV.value = t[2]; u.tMirD.value = this.mir.depthTexture; }
       fsPass(r, this.mRf, this.rf); const t = this.mRfT.uniforms; t.tR.value = this.rf.textures[0]; t.tR1.value = this.rf.textures[1]; t.tH.value = this.rh0.texture; const rs = u.uReset.value; if (this.resetRf) u.uReset.value = 1; fsPass(r, this.mRfT, this.rh1); u.uReset.value = rs; this.resetRf = false;
       [this.rh0, this.rh1] = [this.rh1, this.rh0]; u.tRf.value = this.rh0.texture;

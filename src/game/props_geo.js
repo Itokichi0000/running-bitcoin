@@ -33,11 +33,16 @@ function lamp(g, x, y, z, r, color, emit, seed) {
 // beacon dome on a small base, axis +y
 function beacon(g, x, y, z, r, h, color, emit, seed) { g.push().translate(x, y, z); steel(g).lathe([[r * 1.25, 0], [r * 1.25, h * .16], [r, h * .2]], 12); g.set(TS.BLINK, color, { emit, seed }).lathe([[r, h * .16], [r * .98, h * .6], [r * .72, h * .88], [r * .3, h * .985], [.001, h]], 12); g.pop(); }
 
-// sandbag lying on the roof: a sagging pillow with a tied end
+// Sandbag of old canvas lying flat: hollowed underneath, sewn shut at one end, the neck tied off at the other; folds run out from the neck, the side seam is a dark line all round. Long axis x, half length .30
+const BAG = [[-1, .90, .10], [-.93, .98, .34], [-.74, 1.02, .82], [-.40, 1.03, 1], [0, 1, .94], [.36, .97, .97], [.62, .82, .84], [.78, .50, .62], [.86, .21, .36], [.92, .30, .42], [1, .44, .30]];      // station, width, height
 function sandbag(g, x, y, z, ry, seed, k = 1) {
-  g.push().translate(x, y, z).rotateY(ry).scale(k); g.set(SURF.FABRIC, ['#d8cca8', '#e0d5b4', '#c9bc98'][seed % 3], { ao: 1, seed }); const n = 10, m = 5, R = []; const r = makeRng(seed * 7 + 3), lx = .25, lz = .15, h = .13;
-  for (let j = 0; j <= m; j++) { const v = j / m, row = [], e = Math.pow(Math.max(0, 1 - Math.pow(v, 2.2)), .5), yy = h * Math.pow(v, .8) * (1 + .05 * r()); for (let i = 0; i <= n; i++) { const t = (i % n) / n * 6.28319, C = Math.cos(t), S = Math.sin(t), q = Math.pow(Math.abs(C) ** 3 + Math.abs(S) ** 3, -1 / 3), w = 1 + .05 * Math.sin(t * 3 + seed) + (j ? .03 * Math.sin(t * 5 + j) : 0); row.push(g.v(C * q * lx * e * w, yy - .018 * Math.abs(C) ** 4 * v, S * q * lz * e * w, C * e * .8, .25 + v * 1.1, S * e * .8, C * lx, S * lz + v * .1, .5 + .5 * v)); } R.push(row); }
-  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) g.tri(R[j][i], R[j + 1][i], R[j + 1][i + 1]).tri(R[j][i], R[j + 1][i + 1], R[j][i + 1]);
+  g.push().translate(x, y, z).rotateY(ry).scale(k); const r = makeRng(seed * 7 + 3), n = 18, ph = r() * 6, tint = ['#dcc096', '#c9ae86', '#e6cda4'][seed % 3], P = [];
+  BAG.forEach(([u, w, h], j) => { const f = .025 + .085 * Math.max(0, u) ** 1.5, sk = .022 * Math.sin(u * 4 + ph), row = []; for (let i = 0; i < n; i++) { const t = i / n * 6.28319, C = Math.cos(t), S = Math.sin(t), fold = Math.sin(t * 5 + ph + u * 1.3), q = 1 + f * fold + .03 * Math.sin(u * 13 + ph + t * 2);
+    row.push([u * .30, .096 * h * (S > 0 ? S ** .75 * q + .10 : S * .10 + .10) + (u > .8 ? .012 : 0), sk + .150 * w * Math.sign(C) * Math.abs(C) ** .72 * q * (S > 0 ? 1 - .10 * S : 1), .80 + .20 * fold * Math.min(1, f * 14)]); } P.push(row); });
+  const m = P.length, ids = P.map((row, j) => row.map((p, i) => { const a = P[Math.max(0, j - 1)][i], b = P[Math.min(m - 1, j + 1)][i], c = row[(i + n - 1) % n], d = row[(i + 1) % n], X = b[0] - a[0], Y = b[1] - a[1], Z = b[2] - a[2], U = d[1] - c[1], V = d[2] - c[2], up = p[1] / .1;
+    const tie = j === 8, seam = i === 0 || i === n / 2; g.set(SURF.FABRIC, tie ? '#241f1a' : tint, { ao: 1, seed, rough: .1 }); return g.v(p[0], p[1], p[2], Y * V - Z * U, -X * V, X * U, p[0] * 1.6, i / n * .8, p[3] * (seam ? .50 : .55 + .45 * Math.min(1, up)) * (j === 0 ? .6 : 1)); }));
+  for (let j = 0; j < m - 1; j++) for (let i = 0; i < n; i++) { const i1 = (i + 1) % n; g.tri(ids[j][i], ids[j + 1][i], ids[j + 1][i1]).tri(ids[j][i], ids[j + 1][i1], ids[j][i1]); }
+  for (const [j, d] of [[0, -1], [m - 1, 1]]) { const c = g.v(P[j][0][0] - d * .012, .05 * BAG[j][2] + .01, .022 * Math.sin(BAG[j][0] * 4 + ph), d, .2, 0, 0, 0, .35); for (let i = 0; i < n; i++) d > 0 ? g.tri(c, ids[j][(i + 1) % n], ids[j][i]) : g.tri(c, ids[j][i], ids[j][(i + 1) % n]); }
   g.pop();
 }
 
@@ -47,11 +52,11 @@ export function gantry(k) {
   const g = new GeoBuilder(), X = 1.42, a = .066;
   for (const s of [-1, 1]) { const x0 = s * X - a, x1 = s * X + a;
     // shoe gripping the roof edge, post: stripes to 1.08 m, dark steel above, red-white collar beside the beam
-    g.set(TS.PAINT, '#3b4147', { ao: .85 }); g.bevelBox(s * X - .15, -.34, -.30, s * X + .12, -.10, .30, .018); g.set(SURF.STEEL_BRUSHED, '#8a8780'); for (const z of [-.22, .22]) g.cyl([s * X - .07, -.10, z], [s * X - .07, -.07, z], .026, .026, 6);
+    g.set(TS.PAINT, '#3b4147', { ao: .85 }); g.bevelBox(s * X - .15, -.34, -.30, s * X + .12, -.012, .30, .018); g.set(TS.PAINT, '#5d6266', { ao: .9, rough: -.05 }); g.bevelBox(s > 0 ? .80 : -1.53, -.014, -.47, s > 0 ? 1.53 : -.80, .012, .47, .008); g.set(SURF.STEEL_BRUSHED, '#8a8780'); for (const z of [-.42, .42]) for (const q of [.86, 1.47]) g.cyl([s * q, .010, z], [s * q, .032, z], .020, .020, 6);
     hazard(g, x0, -.12, -a, x1, 1.06, a, .06, 5); steel(g); g.box(x0 + .008, 1.06, -a + .008, x1 - .008, 3.18, a - .008, { skip: '-y' }); const col = (y0, y1, c) => { g.set(TS.PAINT, c, { rough: -.1 }); g.box(x0 - .010, y0, -a - .010, x1 + .010, y1, a + .010); }; col(1.40, 1.52, '#dcd8cc'); col(1.52, 1.65, '#b01f18'); col(1.65, 1.77, '#dcd8cc');
     // brace towards the rear
     steel(g); g.push(); { const p0 = [s * X, 1.02, -a], p1 = [s * X, -.04, -.62]; g.tube([p0, p1], .024, 6); g.tube([[s * X, .02, -a], [s * X, .02, -.66]], .020, 5); } g.pop();
-    for (const [dx, z, ry, q] of [[-.10, .27, .22, 0], [-.02, -.36, -.30, 1], [-.27, -.02, 1.45, 2], [-.08, .20, -.35, 3]]) sandbag(g, s * (X + dx), q === 3 ? .13 : q === 2 ? .0 : -.02, z, s * ry, k * 3 + q + (s > 0 ? 4 : 0), q === 3 ? 1.12 : 1.38);
+    for (const [x, z, ry, q] of [[1.165, .255, .10, 0], [1.175, -.27, -.13, 1]]) sandbag(g, s * x, .012, z, s > 0 ? ry + (q ? 0 : 3.14) : (q ? 3.14 : 0) - ry, k * 3 + q + (s > 0 ? 4 : 0), 1.06);        // two bags lie flat on the base plate, before and behind the post
     beacon(g, s * X, 3.18, 0, .062, .15, '#ff2012', 24, s < 0 ? 40 : 60);
   }
   // top truss: two chords with zig-zag lacing
@@ -89,14 +94,14 @@ const RC = .42, KC = .57;       // drawn at 42 cm, scaled to 24
 export function coinNear() {
   const g = new GeoBuilder(), n = 28, gold = (ao = 1, r = 0) => g.set(TS.COIN, '#ffffff', { emit: 1, ao, rough: r });
   g.scale(KC); const face = () => { // rings from the rim to the centre: [radius, z, normal r, normal z, ao]
-    const rows = [[RC - .012, .040, .8, .6, 1], [RC - .022, .050, .35, .95, 1], [RC - .036, .053, 0, 1, 1], [RC - .062, .052, -.2, 1, 1], [RC - .074, .044, -.85, .5, .8], [RC - .084, .034, -.3, 1, .25], [RC - .115, .032, 0, 1, .52], [RC - .15, .032, 0, 1, .60]]; let p = null;
+    const rows = [[RC, .036, .95, .35, 1], [RC - .010, .048, .75, .65, 1], [RC - .022, .055, .25, .97, 1], [RC - .046, .056, -.10, 1, 1], [RC - .060, .049, -.70, .72, .95], [RC - .074, .034, -.80, .60, .55], [RC - .084, .030, -.15, 1, .30], [RC - .112, .030, 0, 1, .54], [RC - .15, .030, 0, 1, .60]]; let p = null;
     for (const [r, z, nr, nz, ao] of rows) { gold(ao); const q = []; for (let i = 0; i <= n; i++) { const t = i / n * 6.283185, C = Math.cos(t), S = Math.sin(t); q.push(g.v(C * r, S * r, z, C * nr, S * nr, nz, C * r, S * r)); } if (p) for (let i = 0; i < n; i++) g.tri(p[i], p[i + 1], q[i + 1]).tri(p[i], q[i + 1], q[i]); p = q; }
-    gold(.60); const c = g.v(0, 0, .034, 0, 0, 1, 0, 0); for (let i = 0; i < n; i++) g.tri(c, p[i], p[i + 1]);
-    const k = .00415; g.push().rotateZ(-.24).scale(k, k, 1); gold(1, -.03); for (const s of bShapes()) g.addGeometry(new THREE.ExtrudeGeometry(s, { depth: .016, bevelEnabled: true, bevelThickness: .014, bevelSize: 3.4, bevelOffset: -3.0, bevelSegments: 1, curveSegments: 4 }).translate(0, 0, .030)); g.pop();
+    gold(.60); const c = g.v(0, 0, .030, 0, 0, 1, 0, 0); for (let i = 0; i < n; i++) g.tri(c, p[i], p[i + 1]);
+    const k = .00415; g.push().rotateZ(-.24).scale(k, k, 1); gold(1, -.03); for (const s of bShapes()) g.addGeometry(new THREE.ExtrudeGeometry(s, { depth: .012, bevelEnabled: true, bevelThickness: .020, bevelSize: 4.6, bevelOffset: -3.7, bevelSegments: 1, curveSegments: 5 }).translate(0, 0, .030)); g.pop();
   };
   face(); g.push().rotateY(Math.PI); face(); g.pop();
   // reeded edge
-  const m = 48; let p = null; for (let i = 0; i <= m * 2; i++) { const t = i / (m * 2) * 6.283185, r = RC - (i & 1 ? 0 : .009), C = Math.cos(t), S = Math.sin(t); gold(i & 1 ? 1 : .45); const q = [g.v(C * r, S * r, .040, C, S, .15, t, 0), g.v(C * r, S * r, -.040, C, S, -.15, t, 1)]; if (p) g.tri(p[0], p[1], q[1]).tri(p[0], q[1], q[0]); p = q; }
+  const m = 48; let p = null; for (let i = 0; i <= m * 2; i++) { const t = i / (m * 2) * 6.283185, r = RC - (i & 1 ? 0 : .009), C = Math.cos(t), S = Math.sin(t); gold(i & 1 ? 1 : .45); const q = [g.v(C * r, S * r, .037, C, S, .15, t, 0), g.v(C * r, S * r, -.037, C, S, -.15, t, 1)]; if (p) g.tri(p[0], p[1], q[1]).tri(p[0], q[1], q[0]); p = q; }
   return g.geometry();
 }
 export function coinFar() {

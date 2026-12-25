@@ -8,8 +8,10 @@ import { ZONES, LOOP, TUNNEL } from '../config.js';
 
 // probe positions (S) — blended linearly between neighbours over BLEND metres around zone borders
 // occH: typical building height at |x| = 15 (parallax correction of reflections + sun shadow beyond the last cascade); 0 = open
+// The probe stands in the middle of its zone, unless something big is hanging right in front of it there: every window of the zone would mirror that close-up (Hashrate Canyon: the white foot bridge at S 1659)
+const AT = { midtown: 1560 };
 const OCC = { genesis: 19, avenue: 26, tunnelA: 26, hall: 26, tunnelB: 26, bridge: 0, midtown: 70, square: 45 };
-export const PROBES = ZONES.map(z => ({ id: z.id, S: (z.s0 + z.s1) / 2, y: 7.5, ambient: 1, fog: 1, occH: OCC[z.id] ?? 20, indoor: z.s0 >= TUNNEL.S0 && z.s1 <= TUNNEL.S1 }));
+export const PROBES = ZONES.map(z => ({ id: z.id, S: AT[z.id] ?? (z.s0 + z.s1) / 2, y: 7.5, ambient: 1, fog: 1, occH: OCC[z.id] ?? 20, indoor: z.s0 >= TUNNEL.S0 && z.s1 <= TUNNEL.S1 }));
 const BLEND = { default: 50, tunnelA: 24, hall: 10, tunnelB: 10, bridge: 24 }; // blend length at the START border of that zone
 
 // set the intensity of the sky dome's sun disc, returns the previous one
@@ -65,7 +67,7 @@ export class Probes {
   }
   // --- time of day while the game runs ------------------------------------------------------------------------------------
   // ctx.setTimeOfDay('golden' | 'dusk' | 'night', cb) -> true if the preset exists. Installed at boot, needs no other call:
-  //   ~40 frames  the new sky is baked in strips, nothing changes on screen
+  //   40-200 frames  the new sky is baked in strips, nothing changes on screen
   //   1 frame     swap: sky, sun, shadows, lit windows (uNight), fog colour, exposure targets -> hide it, e.g. call it at the start of the tunnel
   //   ~120 frames probes: open sky everywhere first, then one real capture after the other, the ones ahead of the camera first
   // then cb(name). At most one shadow cascade, one 128 px cube face or a handful of filter quads per frame. Modules may expose onTimeOfDay(name, ctx).

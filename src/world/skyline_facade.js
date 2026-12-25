@@ -68,8 +68,15 @@ const SURF_GLSL_F = /* glsl */`
   } else { s.albedo*=.72+.4*vnoise(vUv*vec2(.8,.12)+sd*50.)+.1*(vnoise(vUv*2.3)-.5); s.emissive=tint*em; }
   { float back=uDeep*smoothstep(.10,-.25,dot(Ng,uSunDir))*(st==6?0.:1.); s.albedo*=1.-.42*back; s.ao*=1.-.40*back; }                          // uDeep: faces turned away from the low sun stay dark, so that sunlit edges and lamps carry the drawing
   #ifdef BACKDROP
-  if(st!=6||em<.01){ float hz=vMat.z/255.; hz=saturate(hz+.42*exp(-max(vWPos.y+7.,0.)/38.)); s.albedo*=1.-hz; s.f0*=1.-hz; s.ao*=1.-hz*.8; s.emissive=mix(s.emissive, hazeSky(normalize(vec3(-V.x,.03,-V.z)))*.92, hz); }   // stacked layers of haze, thickest in the streets
+  // a kilometre out a window is smaller than a pixel. What still draws a tower there: dark bays between piers, belt courses, the edge that faces the sun, single rooms with the light on
+  float hz=saturate(vMat.z/255.+.20*exp(-max(vWPos.y+7.,0.)/38.)); float lit=max(dot(Ng,uSunDir),0.); vec2 px=max(fwidth(vUv),vec2(1e-3));
+  if((st<5||st==11)&&Ng.y<.5){ float b0=mix(4.6,7.2,hash11(sd*53.+3.)), bay=pulse(vUv.x/b0+sd*9.,.0,st==1?.72:.5,px.x/b0), belt=pulse(vUv.y/33.+sd*5.,0.,.09,px.y/33.);
+    s.albedo*=mix(1.,.50,bay*(1.-.55*step(.1,lit)))*mix(1.,.72,belt); vec2 q=vUv/vec2(4.4,6.2), i=floor(q), f=q-i; float h=hash12(i+sd*611.), r=hash12(i*2.3+sd*77.);
+    float on=step(.965-.05*uNight,h)*step(abs(f.x-.5),.30)*step(abs(f.y-.5),.26); s.emissive+=mix(vec3(1.,.62,.30),vec3(1.,.84,.62),r)*on*(.4+1.2*r)*mix(1.5,2.6,uNight); }
+  if(st!=6) s.albedo*=mix(vec3(.84,.96,1.17),vec3(1.05,1.,.94),smoothstep(.0,.2,lit)); s.emissive+=s.albedo*(1.-s.metal)*uSunColor*(lit*3.2/PI);                            // shade cool, sunlit edge warm: shade() leaves only a third of the sun at this distance
+  { vec3 hc=hazeSky(normalize(vec3(-V.x,.03+max(-V.y,0.)*.6,-V.z)))*.92; float k=st==6&&em>8.?hz*.3:hz; s.albedo*=1.-k; s.f0*=1.-k; s.ao*=1.-k*.8; s.emissive=mix(s.emissive, hc, k); }      // stacked layers of haze, thickest in the streets; only the beacons burn through
   #else
+  if(st!=6){ float l=smoothstep(.12,.38,dot(Ng,uSunDir)); s.albedo*=mix(vec3(1.), min(1.,.21/max(luma(s.albedo),.02))*vec3(1.05,.98,.88), l*.85); s.rough=mix(s.rough,max(s.rough,.58),l); s.f0*=1.-.4*l; }                 // pale stone in the low sun: honey, never paper white; window bands glow instead of throwing the sun back as one white sheet
   if((vMat.z<127.5||vMat.z>128.5)&&st!=6){ float hs=vMat.z*1.6-7.+(hash11(floor(vWPos.z/13.+sd*7.)+sd*31.)-.5)*14.; float sh=1.-smoothstep(hs-2.5,hs+2.5,vWPos.y); s.N=normalize(s.N-uSunDir*(max(dot(s.N,uSunDir),0.)*sh)); s.ao*=mix(1.,.82,sh*(1.-smoothstep(0.,60.,vWPos.y))); }   // shade of the neighbours: turn the normal out of the sun
   #endif
   float k=smoothstep(uFade*.72,uFade,dist);                                     // dissolve into the sky at the end of the view distance
@@ -175,7 +182,7 @@ export const TYPES = {
   crane(g, r, o) { // building under construction with a tower crane
     const { x, z, w, d, h: H, y } = o; g.set(F.GLASS, '#7c8f98', { seed: o.seed }); tier(g, x, z, w, d, y, y + H * .62, [.55, 1]); g.set(F.PLAIN, '#9b948a'); for (let k = 0; k < 9; k++) { const Y = y + H * .62 + k * 3.9; g.box(x - w / 2, Y + 3.5, z - d / 2, x + w / 2, Y + 3.9, z + d / 2); } g.set(F.PLAIN, '#7f776c'); tier(g, x, z, w * .4, d * .4, y + H * .6, y + H * .62 + 38);
     for (const a of [-.48, -.16, .16, .48]) for (const b of [-.48, .48]) g.box(x + a * w - .4, y + H * .62, z + b * d - .4, x + a * w + .4, y + H * .62 + 35, z + b * d + .4, b0);
-    const X = x + w * .5 + 2.5, T = y + H * .62 + 58; g.set(F.METAL, '#c98a34').box(X - .8, y, z - .8, X + .8, T, z + .8); const s = o.x > 0 ? -1 : 1; g.box(X - 14 * s, T - 1, z - .6, X + 44 * s, T + .6, z + .6); pyramid(g, X - 1, z - 1, X + 1, z + 1, T, T + 9, .1); g.set(F.METAL, '#6b6b6b').cyl([X, T + 8.6, z], [X + 40 * s, T + .8, z], .14, .14, 4, { caps: false }).cyl([X, T + 8.6, z], [X - 13 * s, T + .8, z], .14, .14, 4, { caps: false }); g.set(F.PLAIN, '#77706a').box(X - 13 * s, T - 4, z - 1.1, X - 9.5 * s, T - 1, z + 1.1); beacon(g, X, T + 9.4, z, '#ff3b1f', 18, .45);
+    const X = x + w * .5 + 2.5, T = y + H * .62 + 58; g.set(F.METAL, '#c98a34').box(X - .8, y, z - .8, X + .8, T, z + .8); const s = o.side ?? (o.x > 0 ? -1 : 1); g.box(X - 14 * s, T - 1, z - .6, X + 44 * s, T + .6, z + .6); pyramid(g, X - 1, z - 1, X + 1, z + 1, T, T + 9, .1); g.set(F.METAL, '#6b6b6b').cyl([X, T + 8.6, z], [X + 40 * s, T + .8, z], .14, .14, 4, { caps: false }).cyl([X, T + 8.6, z], [X - 13 * s, T + .8, z], .14, .14, 4, { caps: false }); g.set(F.PLAIN, '#77706a').box(X - 13 * s, T - 4, z - 1.1, X - 9.5 * s, T - 1, z + 1.1); beacon(g, X, T + 9.4, z, '#ff3b1f', 18, .45);
   },
 };
 // o.sh (from cityShade) is written into aMat.z of everything the building adds

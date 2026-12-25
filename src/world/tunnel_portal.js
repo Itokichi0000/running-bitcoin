@@ -23,17 +23,17 @@ export function portal(SURF) {
   const A = tunnelProfile(W, SPRING, CROWN, -.35, n);
   { const to = A.map(p => { const [x, y] = p; if (y <= SPRING + .01) return [Math.sign(x) * XC, y]; const dy = y - 1, t = Math.min(XC / Math.max(Math.abs(x), 1e-3), (Y1 + .1 - 1) / Math.max(dy, 1e-3)); return [x * t, 1 + dy * t]; }); g.set(ST, STONE); band(g, A, to, 0, 1, .96, 1);
     for (const s of [-1, 1]) { let a = null, b = null; for (const p of to) { if (p[0] * s <= 0) continue; if (Math.abs(Math.abs(p[0]) - XC) < 1e-3 && (!a || p[1] > a[1])) a = p; if (Math.abs(p[1] - Y1 - .1) < 1e-3 && (!b || Math.abs(p[0]) > Math.abs(b[0]))) b = p; } if (a && b) { const i = [a, [s * XC, Y1 + .1], b].map(p => g.v(p[0], p[1], 0, 0, 0, 1, p[0], p[1])); s > 0 ? g.tri(i[0], i[1], i[2]) : g.tri(i[0], i[2], i[1]); } } }
-  // long voussoirs normal to the curve, a hand's breadth proud of the wall: single stones with a dressed bevel all round and a narrow joint; plain jamb stones below the springing
-  { const N = 37, H = CROWN - SPRING, P = t => { const c = Math.cos(t), s = Math.sin(t), nx = c / W, ny = s / H, l = Math.hypot(nx, ny); return [W * c, SPRING + H * s, nx / l, ny / l]; }, off = (p, r) => [p[0] + p[2] * r, p[1] + p[3] * r], z = .13;
+  // long voussoirs normal to the curve, flush with the wall and of its colour: only the thin shadowed joints and a regular step at the outer edge draw the ring; plain jamb stones below the springing
+  { const N = 37, H = CROWN - SPRING, P = t => { const c = Math.cos(t), s = Math.sin(t), nx = c / W, ny = s / H, l = Math.hypot(nx, ny); return [W * c, SPRING + H * s, nx / l, ny / l]; }, off = (p, r) => [p[0] + p[2] * r, p[1] + p[3] * r], z = .03;
     // equal arc length, not equal angle
     const arc = [0]; for (let i = 1; i <= 400; i++) { const a = P((i - 1) / 400 * Math.PI), b = P(i / 400 * Math.PI); arc.push(arc[i - 1] + Math.hypot(a[0] - b[0], a[1] - b[1])); } const at = u => { const L = u * arc[400]; let i = 1; while (arc[i] < L && i < 400) i++; return (i - 1 + (L - arc[i - 1]) / (arc[i] - arc[i - 1])) / 400 * Math.PI; };
-    for (let i = 0; i < N; i++) { const k = Math.abs(i - (N - 1) / 2); if (k < 1) continue; const len = (i % 2 ? 2.75 : 3.25) * (k > 13 ? .82 : 1), t0 = at((i + .017) / N), t1 = at((i + .983) / N), tm = at((i + .5) / N), v = rng.range(.86, 1.1), warm = rng.range(-.03, .03), e = .06, zb = z - .055;
-      g.set(ST, STONE, { seed: 20 + i }); g._rgb = g._rgb.map((q, k) => Math.min(255, q * v * 1.04 * (1 + (1 - k) * warm) | 0)); const a = P(t0), m = P(tm), b = P(t1), y0 = CROWN; const O = p => { const q = off(p, len); return q[1] > Y1 ? off(p, (Y1 - p[1]) / p[3]) : q; }, a1 = O(a), b1 = O(b), u = rng() * 9, f = (p, zz) => [p[0], p[1], zz];
+    for (let i = 0; i < N; i++) { const k = Math.abs(i - (N - 1) / 2); if (k < 1) continue; const len = i % 2 ? 2.55 : 2.95, t0 = at((i + .012) / N), t1 = at((i + .988) / N), tm = at((i + .5) / N), v = rng.range(.95, 1.03), warm = rng.range(-.015, .015), e = .03, zb = .008;
+      g.set(ST, STONE, { seed: 20 + i }); g._rgb = g._rgb.map((q, k) => Math.min(255, q * v * (1 + (1 - k) * warm) | 0)); const a = P(t0), m = P(tm), b = P(t1), y0 = CROWN; const O = p => { const q = off(p, len); return q[1] > Y1 ? off(p, (Y1 - p[1]) / p[3]) : q; }, a1 = O(a), b1 = O(b), u = rng() * 9, f = (p, zz) => [p[0], p[1], zz];
       const tl = Math.hypot(b[0] - a[0], b[1] - a[1]), tx = (b[0] - a[0]) / tl * e, ty = (b[1] - a[1]) / tl * e, rx = m[2] * e, ry = m[3] * e, Q = [a1, b1, b, a], I = [[a1[0] + tx - rx, a1[1] + ty - ry], [b1[0] - tx - rx, b1[1] - ty - ry], [b[0] - tx + rx, b[1] - ty + ry], [a[0] + tx + rx, a[1] + ty + ry]];
       g.quad(f(I[0], z), f(I[1], z), f(I[2], z), f(I[3], z), { uv: [u, u, u + 1.05, u + len], ao: [1, 1, .94, .94] }); for (let k = 0; k < 4; k++) g.quad(f(Q[k], zb), f(Q[(k + 1) % 4], zb), f(I[(k + 1) % 4], z), f(I[k], z), { ao: [.82, .82, 1, 1] }); g.poly([a, m, b].map(p => [p[0], p[1]]), zb, 1);
       g.ao(.6); g.quad(f(b1, 0), f(b1, zb), f(b, zb), f(b, 0)); g.quad(f(a, 0), f(a, zb), f(a1, zb), f(a1, 0)); g.quad(f(a1, 0), f(b1, 0), f(b1, zb), f(a1, zb));
-      const c = P(at(i / N)), jl = 2.7 * (k > 13 ? .82 : 1), d = c[1] + c[3] * jl > Y1 ? off(c, (Y1 - c[1]) / c[3]) : off(c, jl), w = .03; g.set(SURF.PLAIN, '#5d5347', { ao: .7 }); g.quad([c[0] - c[3] * w, c[1] + c[2] * w, .02], [c[0] + c[3] * w, c[1] - c[2] * w, .02], [d[0] + c[3] * w, d[1] - c[2] * w, .02], [d[0] - c[3] * w, d[1] + c[2] * w, .02]); }
-    for (const s of [-1, 1]) for (let y = -.35, i = 0; y < SPRING - .1; y += .94, i++) { const h = Math.min(.9, SPRING - .04 - y), w = i % 2 ? 2.1 : 2.7; { const v = rng.range(.92, 1.1); g.set(ST, STONE, { seed: 60 + i + (s > 0 ? 20 : 0) }); g._rgb = g._rgb.map(q => q * v | 0); } g.box(s * W, y, 0, s * (W + w), y + h, z, { skip: '-z' }); } g.seed(0); }
+      const c = P(at(i / N)), jl = 2.95, d = c[1] + c[3] * jl > Y1 ? off(c, (Y1 - c[1]) / c[3]) : off(c, jl), w = .022; g.set(SURF.PLAIN, '#3b342b', { ao: .6 }); g.quad([c[0] - c[3] * w, c[1] + c[2] * w, .02], [c[0] + c[3] * w, c[1] - c[2] * w, .02], [d[0] + c[3] * w, d[1] - c[2] * w, .02], [d[0] - c[3] * w, d[1] + c[2] * w, .02]); }
+    for (const s of [-1, 1]) for (let y = -.35, i = 0; y < SPRING - .1; y += .94, i++) { const h = Math.min(.9, SPRING - .04 - y), w = i % 2 ? 2.55 : 2.95; { const v = rng.range(.95, 1.03); g.set(ST, STONE, { seed: 60 + i + (s > 0 ? 20 : 0) }); g._rgb = g._rgb.map(q => q * v | 0); } g.box(s * W, y, 0, s * (W + w), y + h, z, { skip: '-z' }); } g.seed(0); }
   // steel lip of the opening, splayed stone reveal down to the brick tube
   { const L0 = tunnelProfile(W, SPRING, CROWN, -.35, n, .30), T = tunnelProfile(TUBE.W, TUBE.SPRING, TUBE.CROWN, -.35, n, .02); g.set(SURF.PAINTED_METAL, IRON, { rough: -.12 }); band(g, A, L0, .24, 1); vault(g, A.map(p => [p[0], p[1], -p[2], -p[3]]), .24, .0); vault(g, L0, .24, -.42); g.set(ST, '#7d6f5c'); splay(g, L0, -.42, T, PORTAL.S - PORTAL.TUBE0, .9, .7); }
   // keystone
@@ -83,8 +83,8 @@ export function hillTown(SURF, trees) {
   const tone = ['#8a7a2c', '#6d6b2f', '#a37a25', '#55602f', '#9c8a35'];
   for (let i = 0; i < 80; i++) { const x = rng.range(-XC + .5, XC - .5), z = rng.range(-4.4, -1.9), r = rng.range(.35, .8); g.set(SURF.STUCCO, rng.pick(tone), { ao: .85 }); g.sphere(x, YT + .6 + r * .35, z, r, 7, 5, .75); }
   for (let i = 0; i < 90; i++) { const s = i % 2 ? 1 : -1, x = s * rng.range(XP + .6, XW - .6), z = rng.range(-3.6, -1), r = rng.range(.4, .95); g.set(SURF.STUCCO, rng.pick(tone), { ao: .85 }); g.sphere(x, WT + 1 + r * .4, z, r, 7, 5, .8); }
-  for (const x of [-15.5, -9.5, -3, 3.8, 10, 16]) trees.push([x + rng.range(-1, 1), YT, -7.4 + rng.range(-.8, .8), rng.range(.6, .85)]);
-  for (const s of [-1, 1]) for (const x of [28, 33.5, 39, 44]) trees.push([s * x + rng.range(-1, 1), WT + .9, -7 + rng.range(-2.5, 1.5), rng.range(.6, .82)]);
+  for (const [x, k, z] of [[-16.2, .74, -7.6], [-12.6, .5, -6.1], [-4.4, .92, -8.6], [9.2, .58, -6.3], [12.4, .86, -8.2]]) trees.push([x, YT, z, k]);      // an open row: tall and short, gaps between
+  for (const s of [-1, 1]) for (const [x, k] of s > 0 ? [[28.4, .8], [32, .52], [41.2, .88]] : [[29.6, .6], [38.4, .86], [42, .56]]) trees.push([s * x, WT + .9, -7 + rng.range(-2.5, 1.5), k]);
   // hillside behind, then two rows of houses
   g.set(SURF.STUCCO, '#7d7346'); g.quad([-30, 15, -20], [30, 15, -20], [30, 25.5, -33], [-30, 25.5, -33]);
   const house = (x, w, y, h, z, d, id, tint, chim) => {
@@ -124,8 +124,12 @@ export function exitStone(SURF) {
   const g = new GeoBuilder(); const { W, SPRING, CROWN } = TUBE, n = 40;
   const A = tunnelProfile(W, SPRING, CROWN, -.35, n); g.set(SURF.LIMESTONE, '#d4d0c8'); vault(g, A, .4, -1.2);
   g.set(SURF.STEEL_BRUSHED, '#98a0a5'); vault(g, tunnelProfile(W, SPRING, CROWN, -.35, n, .4), .6, .1, { swap: false }); band(g, A, tunnelProfile(W, SPRING, CROWN, -.35, n, .4), .6, 1);
-  for (const s of [-1, 1]) { const x0 = 13.3, x1 = 18; const top = z => 11.5 + z * .62; g.set(IN.ASHLAR, '#6a5d4d'); const L = 11, m = 6; for (let i = 0; i < m; i++) { const za = -1 - L * i / m, zb = -1 - L * (i + 1) / m, ya = top(za), yb = top(zb); s > 0 ? g.quad([x0, -8, zb], [x0, -8, za], [x0, ya, za], [x0, yb, zb], { uv: [zb, -8, za, (ya + yb) / 2] }) : g.quad([-x0, -8, za], [-x0, -8, zb], [-x0, yb, zb], [-x0, ya, za], { uv: [-za, -8, -zb, (ya + yb) / 2] });
-      g.set(SURF.STUCCO, '#857662'); const a = s > 0 ? x0 - .15 : -x1, b = s > 0 ? x1 : -x0 + .15; g.quad([a, ya, za], [b, ya, za], [b, yb, zb], [a, yb, zb]); g.quad([a, ya - .3, za], [b, ya - .3, za], [b, ya, za], [a, ya, za]); g.set(IN.ASHLAR, '#6a5d4d'); }
-    g.box(s * x0, -8, -1, s * x1, 11, -.98, SK); }
+  // rubble in rough courses: every stone its own size, depth and tone, dark joints; the far edge leans back and breaks off in steps
+  const rng = makeRng(1060), TONE = ['#5b4c3b', '#6d5a44', '#4a3f33', '#7b674d', '#5f5140', '#54483b'];
+  for (const s of [-1, 1]) { const x0 = 13.3, end = y => -10.4 + Math.max(0, y) * .17; g.set(SURF.PLAIN, '#1d1814', { ao: .5 }); const e0 = end(0) + .5, e1 = end(15) + .5; s > 0 ? g.quad([x0, -8, e0], [x0, -8, -1], [x0, 15, -1], [x0, 15, e1]) : g.quad([-x0, -8, -1], [-x0, -8, e0], [-x0, 15, e1], [-x0, 15, -1]);
+    for (let y = -1.2; y < 14.6;) { const h = rng.range(.55, 1.15), stop = end(y) + rng.range(-.55, .55); for (let z = -1 + rng.range(-.2, .3); z > stop;) { const w = Math.min(rng.range(.7, 1.9), Math.max(.5, z - stop + .3)), j = rng.range(.08, .42), y1 = y + h * rng.range(.88, 1.02), a = s * (x0 - j), b = s * (x0 + 1.1);
+        g.set(IN.ASHLAR, rng.pick(TONE), { seed: rng.int(1, 250), rough: .05 }).bevelBox(Math.min(a, b), y + rng.range(0, .05), z - w + .05, Math.max(a, b), y1, z, rng.range(.05, .13)); z -= w; }
+      y += h; }
+    g.seed(0); }
   return g;
 }

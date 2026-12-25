@@ -2,6 +2,10 @@
 // active chunks. Draw calls stay constant however many streets call the kit. No per-frame allocations.
 import * as THREE from 'three';
 
+// Argument slots of put(): plain function arguments that are fractions get boxed on the heap at every call, a few thousand times per frame.
+// 0-2 position, 3-4 cos/sin of the yaw, 5-7 scale, 8 rise per metre, 9-11 velocity, 12-15 data, 16-19 free for the caller
+export const A = new Float64Array(20);
+
 export class Pool {
   // layers: 'view' (camera only) | 'shadow' (shadow maps only) | 'both'
   constructor(scene, geometry, material, cap, { layers = 'view', data = false, vel = false, name = 'pool' } = {}) {
@@ -13,9 +17,16 @@ export class Pool {
     this.M = m.instanceMatrix.array; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.attrs = [[m.instanceMatrix, { start: 0, count: 0 }, 16]];
     if (vel) { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aInstVel', a); this.V = a.array; this.attrs.push([a, { start: 0, count: 0 }, 3]); }
     if (data) { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aInstData', a); this.D = a.array; this.attrs.push([a, { start: 0, count: 0 }, 4]); }
+    for (const [a, r] of this.attrs) { a.updateRanges = [r]; a.clearUpdateRanges = () => {}; }      // one range for good, only its length changes: refilling the list would allocate every frame
     scene.add(m);
   }
   begin() { this.n = 0; }
+  // like push + vel + data, everything comes from A. Returns false when the pool is full
+  put() {
+    if (this.n >= this.cap) return false; const i = this.n++, M = this.M, V = this.V, D = this.D; let o = i * 16; const c = A[3], s = A[4], sx = A[5], sz = A[7];
+    M[o] = c * sx; M[o + 1] = 0; M[o + 2] = -s * sx; M[o + 4] = 0; M[o + 5] = A[6]; M[o + 6] = 0; M[o + 8] = s * sz; M[o + 9] = -A[8] * sz; M[o + 10] = c * sz; M[o + 12] = A[0]; M[o + 13] = A[1]; M[o + 14] = A[2]; M[o + 15] = 1;
+    if (V) { o = i * 3; V[o] = A[9]; V[o + 1] = A[10]; V[o + 2] = A[11]; } if (D) { o = i * 4; D[o] = A[12]; D[o + 1] = A[13]; D[o + 2] = A[14]; D[o + 3] = A[15]; } return true;
+  }
   // yaw c/s = cos/sin; scale sx,sy,sz; k = rise per metre towards the nose (-z), for cars on a slope; returns instance index or -1 when full
   push(x, y, z, c, s, sx, sy, sz, k = 0) {
     if (this.n >= this.cap) return -1; const i = this.n++, M = this.M, o = i * 16;
@@ -25,7 +36,7 @@ export class Pool {
   data(i, a, b, c, d) { const D = this.D, o = i * 4; D[o] = a; D[o + 1] = b; D[o + 2] = c; D[o + 3] = d; }
   end() {
     const m = this.mesh, n = this.n; m.count = n; m.visible = n > 0; if (!n) return;
-    for (const [a, r, k] of this.attrs) { r.start = 0; r.count = n * k; a.updateRanges.length = 0; a.updateRanges.push(r); a.needsUpdate = true; }
+    for (let j = 0; j < this.attrs.length; j++) { const q = this.attrs[j], a = q[0], r = q[1], k = q[2]; r.start = 0; r.count = n * k; a.needsUpdate = true; }
   }
 }
 

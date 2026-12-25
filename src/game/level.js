@@ -21,15 +21,17 @@ const TR = [0], DS = 10;                                       // table: city me
 export function travel(s) { if (s <= 0) return s * (1 + T.ROLL0 / T.RUN0); const i = Math.floor(s / DS); while (TR.length <= i + 1) { const m = (TR.length - .5) * DS; TR.push(TR[TR.length - 1] + DS * (1 + rollSpeed(m) / runSpeed(m))); } return TR[i] + (TR[i + 1] - TR[i]) * (s / DS - i); }
 
 // Character of the zones: obst = chance of an obstacle at each slot, space = distance between slots, hop = share of gaps among the transitions, flank = how full the other lanes are,
+// full = how often both of them may carry a train at the same time (otherwise the open track with its rails and sun patches lies on one side of him),
 // lane = the lane the path likes best here, and which stays mostly free of other trains: on the avenue the right one, with nothing but the street beside him
 const STYLE = {
-  genesis: { obst: .72, space: 1.10, hop: .30, flank: .22 }, avenue:  { obst: .80, space: 1.00, hop: .22, flank: .36, lane: 2 },
-  tunnelA: { obst: .40, space: 1.25, hop: .15, flank: .85 }, hall:    { obst: .85, space: .95,  hop: .20, flank: .60 }, tunnelB: { obst: .35, space: 1.3, hop: .15, flank: .70 },
-  bridge:  { obst: .74, space: 1.05, hop: .30, flank: .32 }, midtown: { obst: .92, space: .84,  hop: .14, flank: .34 }, square:  { obst: .62, space: 1.10, hop: .20, flank: .62 },
+  genesis: { obst: .72, space: 1.10, hop: .30, flank: .20, full: .15 }, avenue:  { obst: .80, space: 1.00, hop: .22, flank: .36, full: .2, lane: 2 },
+  tunnelA: { obst: .50, space: 1.15, hop: .15, flank: .45, full: .2 }, hall:    { obst: .85, space: .95,  hop: .20, flank: .35, full: .15 }, tunnelB: { obst: .50, space: 1.15, hop: .15, flank: .35, full: .1 },
+  bridge:  { obst: .74, space: 1.05, hop: .30, flank: .15, full: .1 }, midtown: { obst: .92, space: .84,  hop: .14, flank: .30, full: .2 }, square:  { obst: .62, space: 1.10, hop: .20, flank: .40, full: .2 },
 };
 // Set pieces, city metres. Gates stand on the golden path, hops are gaps with their middle at S, calm = no obstacle, long roofs side by side, coin ribbon; empty = nothing on the path but the gate that follows
 // (third value 1: on the other lanes neither, so that the arch of the tunnel stands free in the picture once he has slid under the last board of the avenue).
-export const GATES = [[628, 'gantry'], [868, 'barrier'], [1407, 'gantry'], [1547, 'gantry'], [1791, 'gantry']], HOPS = [1061, 2036], CALM = [[684, 742], [1064, 1236], [1806, 1932]], EMPTY = [[1338, 1398], [634, 690, 1]];
+// Third value of a calm stretch: this lane carries no train there unless he runs on it (bridge: the shadows of the railing on the bare deck, and the river)
+export const GATES = [[628, 'gantry'], [868, 'barrier'], [1407, 'gantry'], [1547, 'gantry'], [1791, 'gantry']], HOPS = [1061, 2036], CALM = [[684, 742], [1064, 1236, 2], [1806, 1932]], EMPTY = [[1338, 1398], [634, 690, 1]];
 const HOP = 5.8, GAP = v => Math.min(3.5, Math.max(3, v * .175));   // gap of a set-piece hop; distance of the coins in a figure: far enough apart to read as single coins
 
 export class Level {
@@ -37,7 +39,7 @@ export class Level {
   // S0 = where in the city the run starts; open: false skips the taught opening
   reset(seed = 1, S0 = 0, { open = true } = {}) {
     this.seed = seed; this.rng = makeRng(seed); this.trains = []; this.obstacles = []; this.coins = []; this.pickups = []; this.path = []; this.uid = 0; this.S0 = S0; this.end = [0, 0, 0]; this.nextPickup = 430; this.solo = 0; this.lastN = 0; this.xtra = false;
-    if (open) this._opening(); else { this._train(1, -34, 6, 0); this._train(0, 8, 2); if (STYLE[this.zoneAt(110)].lane === 2) this._train(2, 20, 8); else this._train(2, 26, 3); this.g = 1; this.enter = 14; this.enterKind = 'switch'; }
+    if (open) this._opening(); else { this._train(1, -34, 6, 0); this._train(0, 8, 2); if (STYLE[this.zoneAt(110)].lane === 2) this._train(2, 20, 8); else this._train(2, 34, 2); this.g = 1; this.enter = 42; this.enterKind = 'switch'; this.solo = 45; this._row(LANES[1], 6, 45, 15.2); }      // first coins, then the first obstacle: one mistake can be paid for
   }
   // --- city <-> lanes
   city(s) { return this.S0 + travel(s); }
@@ -47,14 +49,17 @@ export class Level {
   *_in(list, a, b, f = x => x) { const A = this.city(a), B = this.city(b); for (let l = Math.floor(A / LOOP); l * LOOP < B; l++) for (const x of list) { const S = f(x) + l * LOOP; if (S >= A && S < B) yield [this.sAt(S), x]; } }
   gates(a, b) { return [...this._in(GATES, a, b, x => x[0])].map(([s, x]) => ({ s, t: x[1] })); }
   hop(a, b) { for (const [s] of this._in(HOPS, a, b)) return s; return 0; }
-  calm(a, b) { const out = []; for (const [s, c] of this._in(CALM, a - 140, b, x => x[0])) { const e = s + (c[1] - c[0]) / (travel(s + 1) - travel(s)); if (e > a && s < b) out.push([s, e]); } return out; }
+  calm(a, b) { const out = []; for (const [s, c] of this._in(CALM, a - 140, b, x => x[0])) { const e = s + (c[1] - c[0]) / (travel(s + 1) - travel(s)); if (e > a && s < b) out.push([s, e, c[2]]); } return out; }
 
   _train(lane, s0, cars, kind) {
     const r = this.rng, t = { id: this.uid++, lane, s0, s1: s0 + LEN(cars), cars, line: r.int(0, 5), kind: kind !== undefined ? 'tail' : r.chance(.3) ? 'head' : 'tail', seed: r.int(0, 9999), obj: null };
     this.trains.push(t); this.end[lane] = Math.max(this.end[lane], t.s1); return t;
   }
   roofAt(lane, s, pad = 0.35) { for (const t of this.trains) if (t.lane === lane && s >= t.s0 - pad && s <= t.s1 + pad) return t; return null; }
-  difficulty(s) { return 1 - Math.exp(-Math.max(0, s - 160) / 2300); }
+  // laps finished when s metres are behind him, counted like the message on the screen (game.js)
+  lap(s) { return s > 200 ? Math.floor(this.city(s) / LOOP) - Math.floor(this.city(200) / LOOP) : 0; }
+  // 0 .. 1: rises all the time, and by a step of about .1 with every lap ("it gets a little harder")
+  difficulty(s) { return 1 - Math.exp(-Math.max(0, s - 160) / 2300 - .18 * this.lap(s)); }
   overlap(s) { return runSpeed(s) * (1.75 - .55 * this.difficulty(s)); }      // time to see and make a lane change
 
   // --- the first 20 seconds teach by layout: collect, jump, change lanes, slide, change back, clear a gap, then jump and slide in a row
@@ -102,15 +107,18 @@ export class Level {
       this.g = n; this.enter = E + .5; this.enterKind = 'switch';
     }
     const e = this.end[this.g], nx = this.hop(e + 3, e + 330), cap = nx ? e - this.overlap(e) - 23 : 1e9; const c = this.calm(this.enter - 20, e - 30)[0];
-    for (let l = 0; l < 3; l++) if (l !== this.g) this._fill(l, e - 46 - r.range(0, 30), cap, c);
+    for (const l of r.chance(.5) ? [0, 1, 2] : [2, 1, 0]) if (l !== this.g) this._fill(l, e - 46 - r.range(0, 30), cap, c);
     if (e > this.nextPickup) { const s = this.enter + v * .4; if (!this.obstacles.some(o => o.lane === this.g && Math.abs(o.s - s) < 6)) { this.pickups.push({ id: this.uid++, type: r.chance(.6) ? 'bolt' : 'shield', lane: this.g, x: LANES[this.g], y: T.ROOF + 1.05, s, taken: false }); this.nextPickup = s + r.range(620, 900); } }
   }
   // filler trains on lanes that are not the golden path. cap: nothing may end later (a set piece needs the lane); c: calm stretch, wants long roofs
   _fill(l, upto, cap, c) {
-    const r = this.rng; let guard = 0; while (this.end[l] < upto && guard++ < 6) { const st = STYLE[this.zoneAt(this.end[l])]; let s0 = this.end[l] + (st.lane === l ? r.range(40, 80) : r.chance(st.flank) ? r.range(4, 7) : r.range(14, 46)), n = st.lane === l ? 1 : r.int(1, 3);
-      if (c && s0 < c[1] - 20 && s0 + 60 > c[0]) { n = Math.max(2, Math.min(7, Math.ceil((c[1] - s0) / CAR_PITCH))); if (s0 > c[0] + 8) s0 = Math.max(this.end[l] + 4, c[0] + 2); }
-      if (s0 > upto && s0 - upto > 30) break; while (n > 1 && s0 + LEN(n) > cap) n--; if (s0 + LEN(n) > cap) break; const t = this._train(l, s0, n); this._sideObstacles(l, t.s0 + 8, t.s1 - 6); if (n > 1 && r.chance(.3)) this._extra(l, t); }
+    const r = this.rng; let guard = 0; while (this.end[l] < upto && guard++ < 9) { const st = STYLE[this.zoneAt(this.end[l] + 20)]; let s0 = this.end[l] + (st.lane === l ? r.range(40, 80) : r.chance(st.flank) ? r.range(4, 7) : r.range(18, 60)), n = st.lane === l ? 1 : r.int(1, 3);
+      if (c && s0 < c[1] - 20 && s0 + 60 > c[0]) { if (c[2] === l) { if (c[1] > upto) break; this.end[l] = c[1]; continue; } n = Math.max(2, Math.min(7, Math.ceil((c[1] - s0) / CAR_PITCH))); if (s0 > c[0] + 8) s0 = Math.max(this.end[l] + 4, c[0] + 2); }
+      else if (!r.chance(st.full)) { const f = this._open(l, s0, s0 + LEN(n)); if (f > s0) { if (f > upto) break; this.end[l] = f; continue; } }      // both others lie there already: leave this track open
+      if (s0 > upto && s0 - upto > 30) break; while (n > 1 && s0 + LEN(n) > cap) n--; if (s0 + LEN(n) > cap) break; const t = this._train(l, s0, n); this._sideObstacles(l, t.s0 + 8, t.s1 - 6); if (r.chance(n > 1 ? .5 : .25)) this._extra(l, t); }
   }
+  // if both other lanes carry roofs over more than a third of [a,b]: the place where that ends, else a
+  _open(l, a, b) { let k = 0, m = 0, e = a; for (let s = a; s < b; s += 5, m++) if (this.roofAt((l + 1) % 3, s) && this.roofAt((l + 2) % 3, s)) { k++; e = s + 5; } return k > m * .34 ? e : a; }
   _obst(lane, s, type) { this.obstacles.push({ id: this.uid++, lane, x: LANES[lane], s, type, hit: false, obj: null, seed: this.rng.int(0, 99) }); }
   _sideObstacles(l, a, b) { const r = this.rng, D = this.difficulty(a), calm = this.calm(a, b); for (const [s, x] of this._in(EMPTY, a - 60, b, x => x[0])) if (x[2]) calm.push([s, s + 40]); for (let s = a + r.range(0, 20); s < b; s += r.range(34, 60) - 10 * D) if (r.chance(.62) && !calm.some(c => s > c[0] - 4 && s < c[1])) this._obst(l, s, r.chance(.6) ? 'gantry' : 'barrier'); }
   // a few coins on a roof next to the path: worth a detour
@@ -121,23 +129,25 @@ export class Level {
 
   // obstacles + coins along a golden stretch [a,b] of lane g; the lane stays free of foreign obstacles up to `free`
   _decorate(g, a, b, free = b + 1) {
-    const r = this.rng, D = this.difficulty(a), v = runSpeed(a), st = STYLE[this.zoneAt((a + b) / 2)]; const lead = this.enterKind === 'hop' ? v * .8 : v * .55; const space = v * (2.45 - 1.3 * D) * st.space;
+    const r = this.rng, D = this.difficulty(a), v = runSpeed(a), st = STYLE[this.zoneAt((a + b) / 2)]; const lead = v * (this.enterKind === 'hop' ? .8 - .12 * D : .55 - .1 * D), space = v * (2.0 - 1.35 * D) * st.space, near = v * (1.05 - .3 * D);
     if (a >= this.solo) this._drop(g, a - 3, free); const lo = Math.max(a + lead, this.solo), hi = b - v * .62, own = []; const calm = this.calm(a, b), free0 = [...this._in(EMPTY, a - 60, b, x => x[0])], isCalm = s => calm.some(c => s > c[0] - v * .3 && s < c[1]) || free0.some(c => s > c[0] && s < c[0] + 40);
     // set pieces first, moved a little if the roof is not free there
     for (const q of this.gates(a, b)) { const s = Math.min(hi, Math.max(lo, q.s)); if (hi > lo && Math.abs(s - q.s) < 9) own.push({ s, t: q.t, set: true }); }
     const busy = (s, d) => own.some(o => Math.abs(o.s - s) < (o.set ? d + v * .35 : d));
-    for (let s = lo + r.range(0, .5 * v); s < hi; s += space * r.range(.8, 1.3)) { if (isCalm(s) || !r.chance(st.obst) || busy(s, v * 1.05)) continue; const last = own[own.length - 1]; let t = r.chance(.5) ? 'gantry' : 'barrier'; if (last && last.t === t && r.chance(.45)) t = t === 'gantry' ? 'barrier' : 'gantry'; own.push({ s, t }); }
+    // slots; from the second kilometre on more and more of them are a pair: jump, then slide (or the other way round) in one breath
+    for (let s = lo + r.range(0, .5 - .4 * D) * v; s < hi;) { if (isCalm(s) || busy(s, near)) { s += v * .15; continue; } if (!r.chance(st.obst + (1 - st.obst) * .8 * D)) { s += space * .6; continue; } const last = own[own.length - 1]; let t = r.chance(.5) ? 'gantry' : 'barrier'; if (last && last.t === t && r.chance(.45)) t = t === 'gantry' ? 'barrier' : 'gantry'; own.push({ s, t });
+      const p = s + v * (.98 - .14 * D); if (r.chance(D * .85) && p < hi && !isCalm(p) && !own.some(o => o.s !== s && Math.abs(o.s - p) < near)) { own.push({ s: p, t: t === 'gantry' ? 'barrier' : 'gantry' }); s = p; } s += space * r.range(.8, 1.3); }
     own.sort((p, q) => p.s - q.s); for (const o of own) { this._obst(g, o.s, o.t); if (r.chance(.8) || o.set) o.t === 'barrier' ? this._arc(LANES[g], o.s, v) : this._low(LANES[g], o.s, v); }
-    if (calm.length) this._ribbon(g, Math.max(lo, calm[0][0] + v * .9), Math.min(hi, calm[0][1]), v);
-    // short waves of coins where nothing else happens
-    else { let s = lo + r.range(0, v * .5); while (s < hi - v * .8) { const n = r.int(4, 6), L = n * v * .165; if (!own.some(o => o.s > s - v * .7 && o.s < s + L + v * .7) && r.chance(.7)) { this._wave(LANES[g], s, n, v, (r.chance(.5) ? 1 : -1) * r.range(.3, .55)); s += L + v * 1.6; } else s += v * .4; } }
+    // calm stretches: a ribbon, or a plain line that leads into the picture; elsewhere short waves of coins where nothing else happens
+    for (const [c0, c1, c2] of calm) { const p = Math.max(lo, c0 + v * (c1 - c0 < v * 4 ? .3 : .9)), q = Math.min(hi, c1); if (c1 - c0 < v * 4) { if (q - p > v * .5) this._row(LANES[g], p, q, v); } else this._ribbon(g, p, q, v, c2); }
+    let s = lo + r.range(0, v * .5); while (s < hi - v * .8) { const n = r.int(4, 6), L = n * v * .165, c = calm.find(c => s + L > c[0] - v * .2 && s < c[1]); if (c) { s = c[1] + v * .3; continue; } if (!own.some(o => o.s > s - v * .7 && o.s < s + L + v * .7) && r.chance(.7)) { this._wave(LANES[g], s, n, v, (r.chance(.5) ? 1 : -1) * r.range(.3, .55)); s += L + v * 1.6; } else s += v * .4; }
   }
-  // coin ribbon that swings over to a neighbouring roof and back; lays the roofs it needs
-  _ribbon(g, a, b, v) {
-    const step = v * 1.75, half = v * .40; if (b - a < step * 1.2) { if (b - a > v) this._wave(LANES[g], a, 6, v, .5); return; } let s = a, side = g === 1 ? (this.rng.chance(.5) ? 0 : 2) : 1, from = a - v; this._wave(LANES[g], s - v * .5, 5, v, 0); s += half * 1.5;
-    while (s + step + half * 2 < b) { const x0 = s - half - 5, x1 = Math.min(b + 4, s + step + half + 6); if (!this._roof(side, x0, x1)) { side = 2 - side; if (g !== 1 || !this._roof(side, x0, x1)) break; } this._drop(side, x0 - v * .3, x1 + v * .8);
+  // coin ribbon that swings over to a neighbouring roof and back; lays the roofs it needs (never on the lane `open`)
+  _ribbon(g, a, b, v, open) {
+    const step = v * 1.75, half = v * .40; if (b - a < step * 1.2) { if (b - a > v) this._wave(LANES[g], a, 6, v, .5); return; } let s = a, side = g === 1 ? (open !== undefined ? 2 - open : this.rng.chance(.5) ? 0 : 2) : 1, from = a - v; this._wave(LANES[g], s - v * .5, 5, v, 0); s += half * 1.5;
+    while (s + step + half * 2 < b) { const x0 = s - half - 5, x1 = Math.min(b + 4, s + step + half + 6); if (!this._roof(side, x0, x1)) { side = 2 - side; if (g !== 1 || side === open || !this._roof(side, x0, x1)) break; } this._drop(side, x0 - v * .3, x1 + v * .8);
       this._curve(LANES[g], LANES[side], s - half, s + half, v); this._row(LANES[side], s + half, s + step - half, v); this._curve(LANES[side], LANES[g], s + step - half, s + step + half, v);
-      this.path.push({ lane: g, a: from, b: s, sw: [s - half - 1, s + half] }, { lane: side, a: s, b: s + step, sw: [s + step - half - 1, s + step + half] }); from = s + step; s += step * 2; this.enter = from; if (g === 1) side = 2 - side; if (s + step + half * 2 < b) this._row(LANES[g], from + half, s - half, v); }
+      this.path.push({ lane: g, a: from, b: s, sw: [s - half - 1, s + half] }, { lane: side, a: s, b: s + step, sw: [s + step - half - 1, s + step + half] }); from = s + step; s += step * 2; this.enter = from; if (g === 1 && open === undefined) side = 2 - side; if (s + step + half * 2 < b) this._row(LANES[g], from + half, s - half, v); }
   }
   // is there one roof on lane l over [a,b]? if the lane is still empty, lay one
   _roof(l, a, b) { for (const t of this.trains) if (t.lane === l && t.s0 <= a && t.s1 >= b) return true; if (this.end[l] + 3.2 > a) return false; const s0 = Math.max(this.end[l] + 3.2, a - 9), n = Math.ceil((b - s0 + TRAIN.CAR_GAP) / CAR_PITCH); if (n > 9) return false; this._train(l, s0, n); return true; }

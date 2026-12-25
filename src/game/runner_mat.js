@@ -35,11 +35,11 @@ const VDEF = /* glsl */`
   }
 `;
 const FPARS = /* glsl */`
-in vec4 vL; in vec3 vAx, vAy, vAz; uniform sampler2D uPrint; uniform float uWind; uniform vec4 uSway;
+in vec4 vL; in vec3 vAx, vAy, vAz; uniform sampler2D uPrint; uniform vec3 uPrintAt[3]; uniform float uWind; uniform vec4 uSway; uniform vec2 uAura;      // uAura: x shell of cold light (wallet), y charge (lightning)
 float ridge(float n){ n = 1.-abs(n*2.-1.); return n*n; }
 // cloth relief (metres): the crumple between the big folds, creases that run out of the armpit, gathers above the ribbed hem; heavy fleece has no fine wrinkles
 float hoodieH(vec3 q){ float ax = abs(q.x)-.200, ay = q.y-1.335, r2 = ax*ax+ay*ay, w = vnoise3(q*13.+1.)*2.6; float pit = (.5+.5*sin(atan(ay,ax)*8.5+w*1.7))*exp(-sq((sqrt(r2)-.075)/.050))*smoothstep(1.43,1.36,q.y);
-  float hem = (.5+.5*sin(atan(q.z,q.x)*21.+w*3.))*exp(-sq((q.y-.945)/.026))*step(abs(q.x),.23);
+  float hem = (.5+.5*sin(atan(q.z,q.x)*21.+w*3.))*exp(-sq((q.y-1.005)/.026))*step(abs(q.x),.23);
   return vnoise3(q*vec3(10.,6.5,10.)+3.)*.0070 + ridge(vnoise3(q*vec3(15.,10.,15.)+8.))*.0014 + vnoise3(q*vec3(37.,29.,37.) + vec3(0., uSway.w*6., 0.))*(.0004 + .0008*uWind) + pit*.0040 + hem*.0020; }
 float jeansH(vec3 q){ vec3 c = q*vec3(30.,22.,30.) + vec3(vnoise3(q*11.)*2.); return ridge(vnoise3(c))*.0016 + vnoise3(q*vec3(75.,50.,75.)+5.)*.0006; }
 // analytic ambient occlusion between the limbs (they move, so it cannot be baked): capsules 0 head 1 trunk | 2 3 right arm 4 5 left arm | 6 7 right leg 8 9 left leg
@@ -82,12 +82,13 @@ const SURF = /* glsl */`
     float armV = body ? exp(-sq(us/.0060))*near : 0., armS = body ? line(abs(us)-.0085, .0008)*near : 0.;
     float side = kind < .3 ? exp(-sq((q.z-.004)/.0045))*smoothstep(.10,.13,abs(q.x))*step(q.y, 1.28) : 0.;
     float hs = kind > .8 ? exp(-sq(q.x/.0050))*.8 : 0.; float pk = 0.;
-    if (kind < .3 && q.z < -.04 && q.y > .93 && q.y < 1.13) { float pe = abs(q.x)-(.153-smoothstep(.99,1.10,q.y)*.035); pk = max(exp(-sq(pe/.0050))*smoothstep(1.120,1.105,q.y), exp(-sq((q.y-1.118)/.0045))*step(pe,.0)); }     // edge of the kangaroo pocket
+    if (kind < .3 && q.z < -.04 && q.y > .985 && q.y < 1.165) { float pe = abs(q.x)-(.153-smoothstep(1.03,1.14,q.y)*.035); pk = max(exp(-sq(pe/.0050))*smoothstep(1.155,1.140,q.y), exp(-sq((q.y-1.153)/.0045))*step(pe,.0)); }     // edge of the kangaroo pocket
     float sew = max(max(sm, armV), max(max(side, hs), pk)); c *= 1.-.20*sew; c *= 1.-.14*armS; s.ao *= 1.-.34*sew;
     if (q.z < -.05 && q.y > 1.25 && q.y < 1.49) { float t = (1.482-q.y)/.21, d = abs(abs(q.x)-(.033+.012*sin(t*3.))); s.ao *= 1.-.5*smoothstep(.0105,.0030,d); }      // contact shadow of the draw cords
     s.rough = .97; s.sheen = .85;
     // back print: screen ink that has been washed often: cracked across the folds, rubbed thin on their crests, the pile shows through
-    if (kind < .3 && q.z > .03) { vec2 u = vec2(q.x, q.y-PRINT_Y)/PRINT_S+.5; if (all(greaterThan(u,vec2(0.)))&&all(lessThan(u,vec2(1.)))) {
+    // the mark is laid on in one stiff frame that rides on his spine (uPrintAt: centre, right, up; world): the counter-turn of the running trunk would shear it like rubber
+    if (kind < .3 && q.z > .03 && abs(q.y-PRINT_Y) < .22) { vec3 dp = vWPos-uPrintAt[0]; vec2 u = vec2(dot(dp, uPrintAt[1]), dot(dp, uPrintAt[2]))/PRINT_S+.5; if (all(greaterThan(u,vec2(0.)))&&all(lessThan(u,vec2(1.)))) {
       u += (vec2(vnoise3(q*150.), vnoise3(q*150.+7.))-.5)*.006; float a = texture(uPrint, u, -.4).r; float aw = max(fwidth(a), .08); a = mix(smoothstep(.5-aw*.6, .5+aw*.6, a), a, smoothstep(.7, 1.6, px*512./PRINT_S)); /* re-sharpen only when magnified: far away the mip is the coverage */
       float crack = smoothstep(.86,.97, ridge(vnoise3(q*vec3(38.,66.,38.)+11.)))*(.08+.92*tf)*.62, thin = smoothstep(.50,.80,vnoise3(q*vec3(24.,19.,24.)+5.))*.20, wear = clamp(crack + thin*(.6+.8*tuft) + smoothstep(.0015,.0075,fold)*.18 + .05, 0., .75);
       vec3 ink = vec3(.745,.695,.62)*(.93+.09*heather)*(1.+clamp(fold*34.,-.30,.03))*(1.+.10*relief); c = mix(c, ink, a*(1.-wear)); s.rough = mix(s.rough, .84, a); s.sheen *= 1.-.6*a; } }
@@ -169,10 +170,12 @@ const SURF = /* glsl */`
   s.ao *= bodyAO(vWPos, Ng, reg, vSeed, q.x); s.albedo *= bounce(s.ao, s.albedo);
   // character fill: he is always seen from his shaded side, so a soft light from above the camera (taken from the zone's own irradiance) lifts him off the roof
   { ZoneInfo zi = zoneAt(vWPos.z); vec3 K = normalize(V*.55 + vec3(-.30,1.,0.)); float k = saturate(dot(s.N,K)*.8+.2); bool ind = zi.indoorW > 0.; if (ind) s.albedo *= .64; s.emissive += s.albedo*envDiff(K, zi)*s.ao*s.ao*k*k*k*uFill*(ind ? .15 : 1.); }   // indoors the lamps hang above him and the exposure opens up
+  // powers: a thin rim that wanders over him, strong enough to be seen in daylight, never over the face of the cloth
+  if (uAura.x+uAura.y > .002) { float nv = saturate(dot(Ng, V)), e = sq(1.-nv); e *= e*(.35+.65*(1.-nv)); float band = .62+.38*sin(q.y*9.-uSway.w*5.2+vnoise3(q*5.)*4.), fl = .55+.45*sin(uSway.w*47.+q.y*31.); s.emissive += e*(vec3(.16,.95,2.6)*uAura.x*band + vec3(1.5,1.25,2.6)*uAura.y*fl*smoothstep(1.1,.0,q.y)); }
 `.replace(/PRINT_Y/g, PRINT.y.toFixed(4)).replace(/PRINT_S/g, (PRINT.h / .70 / 1.0).toFixed(4));
 
 export function runnerMaterial(ctx, skeleton) {
-  const u = { uPrint: { value: printTexture() }, uPrevBones: { value: skeleton.prev }, uWind: { value: 0 }, uSway: { value: new THREE.Vector4() }, uGround: { value: 0 }, uFill: { value: .95 }, uCapA: { value: Array.from({ length: 10 }, () => new THREE.Vector4()) }, uCapB: { value: Array.from({ length: 10 }, () => new THREE.Vector4()) },
+  const u = { uPrint: { value: printTexture() }, uPrevBones: { value: skeleton.prev }, uWind: { value: 0 }, uSway: { value: new THREE.Vector4() }, uGround: { value: 0 }, uFill: { value: .95 }, uAura: { value: new THREE.Vector2() }, uPrintAt: { value: [new THREE.Vector3(), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0)] }, uCapA: { value: Array.from({ length: 10 }, () => new THREE.Vector4()) }, uCapB: { value: Array.from({ length: 10 }, () => new THREE.Vector4()) },
     uFoldT: { value: new THREE.Vector4() }, uFoldA: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uFoldL: { value: [new THREE.Vector4(), new THREE.Vector4()] } };
   return ctx.mats.make({ name: 'runner', uniforms: u, vertexPars: VPARS, vertexDeform: VDEF, fragmentPars: FPARS, surf: SURF });
 }

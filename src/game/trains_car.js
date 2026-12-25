@@ -13,7 +13,7 @@ import { TS } from './trains_mat.js';
 
 const R = TRAIN.ROOF_Y, W = TRAIN.WIDTH / 2, L = TRAIN.CAR_LEN, GAP = TRAIN.CAR_GAP;
 const CX = 1.12, CR = .020, RX = W - CX, RY = .39, SY = R - CR - RY;      // flat crown half width, crown drop, shoulder ellipse, shoulder base
-const ROOF_T = '#ffffff', SIDE_T = '#efe6d8', RUB = '#121315';
+const ROOF_T = '#ffffff', SIDE_T = '#d0d4d9', RUB = '#121315';
 export const SKIRT = .25;
 
 // ---- helpers ----------------------------------------------------------------
@@ -91,7 +91,7 @@ function side(g, mir, lod) {
   const steel = (s = 0) => g.set(TS.STEEL, SIDE_T, { rough: .04, seed: s + (mir ? 90 : 0) });
   // fluted lower panels between the doors (profile drawn by the shader)
   const seg = [[-SKIRT, DOORS[0] - DH - .04], ...DOORS.map((d, i) => [d + DH + .04, i < 2 ? DOORS[i + 1] - DH - .04 : L + SKIRT])];
-  for (const [a, b] of seg) { g.set(TS.FLUTE, '#fff6e6', { rough: .06, seed: 5 }); q(a, b, .95, 1.70, -.004, { ao: [.5, .5, 1, 1] }); }
+  for (const [a, b] of seg) { g.set(TS.FLUTE, '#e4e7eb', { rough: .06, seed: 5 }); q(a, b, .95, 1.70, -.004, { ao: [.5, .5, 1, 1] }); }
   // coloured line stripe with bright trims
   for (const [a, b] of seg) { g.set(TS.STRIPE, '#fff', { emit: .05 }); q(a, b, 1.735, 1.815, -.004); steel(3); q(a, b, 1.70, 1.735); q(a, b, 1.815, 1.86); }
   // upper wall with window openings
@@ -102,14 +102,14 @@ function side(g, mir, lod) {
   for (const [a, b] of PANES) pane(g, (a + b) / 2, (WY0 + WY1) / 2, b - a, WY1 - WY0, .075, .028, .006, gasket, glassPax, SG);
   for (const d of DOORS) { // recessed double door
     const D = .034, y0 = .98, y1 = 2.94; g.set(SURF.RUBBER, '#0b0c0d', { ao: .5 }); g.quad([d - DH, y0, 0], [d - DH, y0, -D], [d - DH, y1, -D], [d - DH, y1, 0]).quad([d + DH, y0, -D], [d + DH, y0, 0], [d + DH, y1, 0], [d + DH, y1, -D]).quad([d - DH, y1, -D], [d + DH, y1, -D], [d + DH, y1, 0], [d - DH, y1, 0]);
-    for (const s of [-1, 1]) { const x0 = s < 0 ? d - DH + .02 : d + .012, x1 = s < 0 ? d - .012 : d + DH - .02, c = (x0 + x1) / 2, w = .42, wy0 = 1.86, wy1 = 2.80; g.set(TS.STEEL, '#e2dacb', { rough: .02, seed: 70 + s }); const Q = (a, b, e, f, ao) => g.quad([a, e, -D], [b, e, -D], [b, f, -D], [a, f, -D], { ao, uvo: [a, e] }); Q(x0, x1, y0, 1.42, [.6, .6, 1, 1]); Q(x0, x1, 1.42, wy0); Q(x0, c - w / 2, wy0, wy1); Q(c + w / 2, x1, wy0, wy1); Q(x0, x1, wy1, y1, [1, 1, .55, .55]); g.push().translate(0, 0, -D); pane(g, c, (wy0 + wy1) / 2, w, wy1 - wy0, .075, .012, .006, gasket, glassPax, ST, .03); g.pop(); }
+    for (const s of [-1, 1]) { const x0 = s < 0 ? d - DH + .02 : d + .012, x1 = s < 0 ? d - .012 : d + DH - .02, c = (x0 + x1) / 2, w = .42, wy0 = 1.86, wy1 = 2.80; g.set(TS.STEEL, '#c6cad0', { rough: .02, seed: 70 + s }); const Q = (a, b, e, f, ao) => g.quad([a, e, -D], [b, e, -D], [b, f, -D], [a, f, -D], { ao, uvo: [a, e] }); Q(x0, x1, y0, 1.42, [.6, .6, 1, 1]); Q(x0, x1, 1.42, wy0); Q(x0, c - w / 2, wy0, wy1); Q(c + w / 2, x1, wy0, wy1); Q(x0, x1, wy1, y1, [1, 1, .55, .55]); g.push().translate(0, 0, -D); pane(g, c, (wy0 + wy1) / 2, w, wy1 - wy0, .075, .012, .006, gasket, glassPax, ST, .03); g.pop(); }
     g.set(SURF.RUBBER, '#0b0c0d'); g.box(d - .014, y0, -D, d + .014, y1, -D + .012, { skip: '-z-y+y' }); g.set(SURF.DIAMOND_PLATE, '#b9b2a2'); g.box(d - DH, y0 - .05, -.02, d + DH, y0, .03, { skip: '-z' }); g.set(SURF.LIGHT, '#ff9a2a', { emit: 2.2 }); g.box(d - .05, 2.985, 0, d + .05, 3.01, .012, { skip: '-z' }); }
   // destination signs above the two big windows
   for (const c of [5.75, 11.45]) { const w = 1.24, h = .181, y = 3.03, bx = mir ? c + w / 2 + .15 : c - w / 2 - .15; g.set(TS.PAINT, '#0d0e10', { rough: -.2 }); g.box(Math.min(c - w / 2, bx - .11) - .02, y - h / 2 - .018, 0, Math.max(c + w / 2, bx + .11) + .02, y + h / 2 + .018, .022, { skip: '-z' }); g.set(TS.LED, '#fff', { emit: 7 }); g.quad([c - w / 2, y - h / 2, .0235], [c + w / 2, y - h / 2, .0235], [c + w / 2, y + h / 2, .0235], [c - w / 2, y + h / 2, .0235], { uv }); g.set(TS.BULLET, '#fff', { emit: 5 }); g.quad([bx - .1, y - .1, .024], [bx + .1, y - .1, .024], [bx + .1, y + .1, .024], [bx - .1, y + .1, .024], { uv }); }
   g.set(TS.PLATE, '#fff', { emit: .1 }); for (const c of [1.1, 16.1]) g.quad([c - .17, 2.97, .003], [c + .17, 2.97, .003], [c + .17, 3.08, .003], [c - .17, 3.08, .003], { uv });
   g.set(SURF.GRILLE, '#6a6a6c', { ao: .8 }); for (const c of [3.95, 13.25]) g.quad([c - .17, 2.96, .002], [c + .17, 2.96, .002], [c + .17, 3.16, .002], [c - .17, 3.16, .002]); g.pop();
   // sill
-  g.set(TS.STEEL, '#c4bdb0', { ao: .8 }); g.box(W - .06, .93, -L - SKIRT, W + .014, 1.0, SKIRT, { skip: '-x' }); g.pop();
+  g.set(TS.STEEL, '#b9bcc2', { ao: .8 }); g.box(W - .06, .93, -L - SKIRT, W + .014, 1.0, SKIRT, { skip: '-x' }); g.pop();
 }
 function under(g, lod) {
   const r = makeRng(9); g.set(SURF.PAINTED_METAL, '#1d1e20', { ao: .45 }); g.box(-1.42, .84, -L + .1, 1.42, .95, -.1, { skip: '+y' });
@@ -163,7 +163,7 @@ export function cab() {
 // ---- LODs ----------------------------------------------------------------------------------
 function bodyFar() {
   const g = new GeoBuilder(); roof(g, 2);
-  for (const mir of [false, true]) { g.push(); if (mir) g.scale(-1, 1, 1); const q = (u0, u1, y0, y1, d = 0, o) => g.quad([W - d, y0, -u0], [W - d, y0, -u1], [W - d, y1, -u1], [W - d, y1, -u0], o); g.set(TS.STEEL, SIDE_T, { rough: .04 }); q(-SKIRT, L + SKIRT, 1.70, SY); g.set(TS.FLUTE, '#fff6e6', { rough: .06 }); q(-SKIRT, L + SKIRT, .93, 1.70); g.set(TS.STRIPE, '#fff', { emit: .05 }); q(-SKIRT, L + SKIRT, 1.735, 1.815, -.006); glassPax(g); for (const [a, b] of PANES) q(a, b, WY0, WY1, -.006); for (const d of DOORS) { g.set(TS.STEEL, '#cfc7b8', { rough: .02 }); q(d - DH, d + DH, .98, 2.94, -.0065); glassPax(g); q(d - .55, d - .13, 1.86, 2.8, -.009); q(d + .13, d + .55, 1.86, 2.8, -.009); g.set(SURF.RUBBER, '#111'); for (const o of [-DH, 0, DH]) q(d + o - .02, d + o + .02, .98, 2.94, -.009); }
+  for (const mir of [false, true]) { g.push(); if (mir) g.scale(-1, 1, 1); const q = (u0, u1, y0, y1, d = 0, o) => g.quad([W - d, y0, -u0], [W - d, y0, -u1], [W - d, y1, -u1], [W - d, y1, -u0], o); g.set(TS.STEEL, SIDE_T, { rough: .04 }); q(-SKIRT, L + SKIRT, 1.70, SY); g.set(TS.FLUTE, '#e4e7eb', { rough: .06 }); q(-SKIRT, L + SKIRT, .93, 1.70); g.set(TS.STRIPE, '#fff', { emit: .05 }); q(-SKIRT, L + SKIRT, 1.735, 1.815, -.006); glassPax(g); for (const [a, b] of PANES) q(a, b, WY0, WY1, -.006); for (const d of DOORS) { g.set(TS.STEEL, '#cfc7b8', { rough: .02 }); q(d - DH, d + DH, .98, 2.94, -.0065); glassPax(g); q(d - .55, d - .13, 1.86, 2.8, -.009); q(d + .13, d + .55, 1.86, 2.8, -.009); g.set(SURF.RUBBER, '#111'); for (const o of [-DH, 0, DH]) q(d + o - .02, d + o + .02, .98, 2.94, -.009); }
     const uv = mir ? [1, 0, 0, 1] : [0, 0, 1, 1]; for (const c of [5.75, 11.45]) { g.set(TS.LED, '#fff', { emit: 7 }); q(c - .62, c + .62, 2.94, 3.12, -.012, { uv }); } g.pop(); }
   g.set(SURF.PAINTED_METAL, '#1c1d1f', { ao: .5 }); g.box(-1.4, .25, -L + .8, 1.4, .93, -.8, { skip: '+y' }); ends(g);
   g.set(SURF.RUBBER, '#23262a', { rough: -.30 }); const a = -L - SKIRT, b = -L - GAP + SKIRT, m = (a + b) / 2; let p = null; for (const [z, d, k, nz] of [[a, -.01, .2, 1], [m + .07, .046, .95, .3], [m - .07, .046, .95, -.3], [b, -.01, .2, -1]]) { const row = outline(d, 3).map(q => g.v(q[0], q[1], z, q[2] * k, q[3] * k, nz, q[0], q[1], k)); if (p) for (let j = 0; j < row.length - 1; j++) g.tri(p[j], row[j], row[j + 1]).tri(p[j], row[j + 1], p[j + 1]); p = row; }

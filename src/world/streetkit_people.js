@@ -52,9 +52,12 @@ export function peopleMaterial(ctx) {
         if (k==4) return h<.35?vec3(.6):h<.5?vec3(.2,.1,.05):vec3(.015); return h<.5?vec3(.03):vec3(.25,.12,.05); }`,
     surf: /* glsl */`
       int part = int(vMat.w+.5) >> 4; float h = fract(vInst.z*(part==2?1.:part==3?3.71:part==1?7.13:part==0?5.37:9.7)+vInst.w*(part==3?2.3:part==0?1.7:.9)+float(part)*.31);
-      s.albedo = pal(part, h); s.rough = part==0 ? .5 : part==1 ? .55 : .82; if (part==2||part==3||part==6) { s.sheen = .5; s.albedo *= .88+.24*vnoise(vOPos.xy*vec2(26.,9.)+vInst.z*40.); }
+      float hS = mod(-vWPos.z, uLoop), hall = smoothstep(798.,806.,hS)*(1.-smoothstep(934.,942.,hS));
+      s.albedo = pal(part, h); if (part==0 && vOPos.y < .93 && abs(vOPos.x) < .2) s.albedo = h < .7 ? vec3(.016,.015,.017) : vec3(.07,.05,.045);      // tights: it is November
+      if ((part==2 || part==5) && hall > .5) { float q = fract(h*17.3); if (q < .9) s.albedo = q < .3 ? vec3(.014,.015,.018) : q < .5 ? vec3(.022,.028,.045) : q < .64 ? vec3(.07,.066,.062) : q < .78 ? vec3(.10,.066,.036) : vec3(.030,.038,.030); }      // travellers in dark coats, one in ten with a colour
+      s.rough = part==0 ? .5 : part==1 ? .55 : .82; if (part==2||part==3||part==6) { s.sheen = .5; s.albedo *= .88+.24*vnoise(vOPos.xy*vec2(26.,9.)+vInst.z*40.); }
       if (part==0) { s.trans = .12; s.transCol = vec3(.7,.2,.1); }
       s.emissive += s.albedo*openFill(vWPos, s.N)*.17;
-      float hS = mod(-vWPos.z, uLoop), hall = smoothstep(798.,806.,hS)*(1.-smoothstep(934.,942.,hS));      // on the platforms of the station hall: lamps and poster cabinets behind them, chandeliers above (the probe alone leaves them black)
+      // on the platforms of the station hall: lamps and poster cabinets behind them, chandeliers above (the probe alone leaves them black)
       if (hall > 0.) s.emissive += s.albedo*vec3(1.,.87,.72)*hall*(.16+.30*max(N0sel(s.N, vWPos),0.)+.22*max(s.N.y,0.));` });
 }

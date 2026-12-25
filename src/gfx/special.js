@@ -118,26 +118,41 @@ void curtainWall(inout Surf s, Pane w, Inside n, vec3 Ng){
   s.albedo = mix(s.albedo, mc, mt); s.rough = mix(s.rough,.36,mt); s.emissive *= 1.-mt; s.N = normalize(mix(s.N, Ng-w.T*sign(ex)*.55*side/max(whole,.02), mt)); s.ao *= 1.-.35*mt*(1.-front);
 }
 
-// --- SHOPFRONT: deep, warmly lit shop. uv 0..1 over the pane --------------------------------------------------------------------------------
+// --- SHOPFRONT: deep, lit shop. uv 0..1 over the pane. The seed decides the trade: shelves of goods, cafe, clothes, nearly empty showroom; one in 14 is closed. Every shop has two colours of its own -------
 void shopFront(inout Surf s, Pane w, Inside n, vec3 Ng){
-  vec3 A = n.A, B = n.B; vec2 sz = w.sz, p = w.p, pw = w.pw;
+  vec3 A = n.A, B = n.B; vec2 sz = w.sz, p = w.p, pw = w.pw; float kd = n.C.x, lvl = kd > .93 ? .09 : mix(.50,1.12,n.C.y); int ty = kd < .30 ? 0 : kd < .56 ? 1 : kd < .79 ? 2 : 3;
   float fr = 1.-cov(p.x,.04,sz.x-.04,pw.x)*cov(p.y,.10,sz.y-.05,pw.y); float nB = max(1.,floor(sz.x/1.9+.5)), bP = sz.x/nB; fr = max(fr, nB>1.5 ? covP(p.x+bP*.5,bP,bP*.5-.025,bP*.5+.025,pw.x) : 0.); float tr = step(2.3,sz.y)*cov(p.y,sz.y-.62,sz.y-.575,pw.y); fr = max(fr,tr);
-  vec3 h = n.h; int face = n.face; float fp = n.fp;
-  vec3 wc = A.x<.4 ? vec3(.42,.27,.15) : A.x<.7 ? vec3(.50,.43,.33) : vec3(.24,.12,.085), c = wc; float em = 0., fall = .40+.95*smoothstep(-.4,2.4,h.y);
-  if(face==1){ if(w.rd.y>0.){ c = vec3(.40,.35,.28); vec2 q = mod(vec2(h.x+.3,h.z)+.55,1.1)-.55; em = 9.*(1.-soft(.10,.13,length(q),fp)); } else { float ck = step(.5,fract(h.x*1.1))==step(.5,fract(h.z*1.1)) ? 1. : 0.; c = mix(vec3(.17,.10,.055)*(.86+.28*hash11(floor(h.x*9.)))*(1.-.35*covP(h.x*9.,1.,0.,.06,fp*9.)), vec3(.20,.18,.15)*(.6+.8*mix(.5,ck,saturate(1.5-fp*3.))), step(.5,A.y)); c *= .62+.38*cos(h.x*5.71+1.7)*cos(h.z*5.71); } }
-  else {                                                                                                     // shelves full of goods on the back and side walls
-    vec2 q = vec2(face==2 ? h.x : h.z+7., h.y); float sh = .40, r = floor(q.y/sh), y = q.y-r*sh; float iw = .11+.13*hash11(r*3.7+B.x*40.+float(face)), i = floor(q.x/iw), x = q.x-i*iw; vec3 k = hash32(vec2(i+B.y*300., r+float(face)*17.)); float lod = saturate(1.7-fp/iw*1.6);
-    vec3 pc = cloth(vec3(fract(k.x*.35+A.z),k.y,k.z), .62)*1.25; pc = mix(pc, vec3(.42,.36,.27), step(.80,fract(k.x*7.))); float ht = sh*(.45+.42*k.y); float it = cov(x,.012,iw-.012,fp)*cov(y,.035,ht,fp); vec3 goods = mix(wc*.42, pc, it)*(.70+.5*smoothstep(sh,.0,sh-y)); goods = mix(goods, vec3(.30,.18,.09)*1.3, cov(y,.0,.028,fp));
-    goods = mix(vec3(.21,.15,.095), goods, lod); float zone = step(.35,q.y)*step(q.y,2.35); float bayw = covP(q.x,1.3,.0,.05,fp); c = mix(c, mix(goods,vec3(.13,.075,.04),bayw), zone*step(A.y,.86)); em = .9*cov(q.y,2.38,2.44,fp); }
+  vec3 h = n.h; int face = n.face; float fp = n.fp; vec3 h1 = cloth(vec3(A.z,.62,0.),1.), h2 = cloth(vec3(fract(A.z+.10+.25*B.y),.35,0.),1.), cream = vec3(.42,.36,.27);
+  vec3 wc = ty==1 ? vec3(.17,.090,.052) : ty==2 ? vec3(.45,.43,.40) : ty==3 ? vec3(.40,.39,.38) : A.x<.5 ? vec3(.36,.25,.15) : vec3(.30,.29,.27), c = wc; float em = 0., fall = .40+.95*smoothstep(-.4,2.4,h.y);
+  if(face==1){ if(w.rd.y>0.){ c = vec3(.40,.35,.28)*(ty==1 ? .35 : 1.); vec2 q = mod(vec2(h.x+.3,h.z)+.55,1.1)-.55; em = (ty==1 ? 3. : 9.)*(1.-soft(.10,.13,length(q),fp)); } else { float ck = step(.5,fract(h.x*1.1))==step(.5,fract(h.z*1.1)) ? 1. : 0.; c = mix(vec3(.17,.10,.055)*(.86+.28*hash11(floor(h.x*9.)))*(1.-.35*covP(h.x*9.,1.,0.,.06,fp*9.)), vec3(.20,.18,.15)*(.6+.8*mix(.5,ck,saturate(1.5-fp*3.))), step(.5,A.y)); c *= .62+.38*cos(h.x*5.71+1.7)*cos(h.z*5.71); } }
+  else {
+    vec2 q = vec2(face==2 ? h.x : h.z+7., h.y); float fc = float(face);
+    if (ty==0) {                                                                                             // shelves: facings of four of the same thing, two colours and cream
+      float sh = .40, r = floor(q.y/sh), y = q.y-r*sh; float iw = .10+.08*hash11(r*3.7+B.x*40.+fc), i = floor(q.x/iw), x = q.x-i*iw; vec3 k = hash32(vec2(floor(i*.25)+B.y*300., r+fc*17.)); float lod = saturate(1.7-fp/iw*1.6);
+      vec3 pc = (k.x < .42 ? h1 : k.x < .70 ? h2 : cream)*(.75+.35*hash11(i+r*7.)); float it = cov(x,.010,iw-.010,fp)*cov(y,.035,sh*(.50+.36*k.y),fp); vec3 goods = mix(wc*.30, pc, it)*(.62+.5*smoothstep(sh,.0,sh-y)); goods = mix(goods, vec3(.30,.18,.09), cov(y,.0,.028,fp));
+      goods = mix(mix(h1,cream,.5)*.42, goods, lod); c = mix(c, mix(goods,vec3(.10,.06,.035),covP(q.x,1.3,.0,.05,fp)), step(.35,q.y)*step(q.y,2.35)); em = .9*cov(q.y,2.38,2.44,fp);
+    } else if (ty==1) {                                                                                      // cafe: panelling, a lit shelf of bottles behind the bar, the board with the prices
+      c *= 1.-.45*covP(q.x,.62,.0,.03,fp); float i = floor(q.x/.085), k = hash11(i+fc*31.+B.y*90.); float bt = cov(q.x-i*.085,.014,.071,fp)*cov(q.y,1.30,1.44+.16*k,fp)+cov(q.x-i*.085,.018,.067,fp)*cov(q.y,1.72,1.84+.14*k,fp);
+      c = mix(c, vec3(.62,.36,.15), cov(q.y,1.28,2.06,fp)*.8); c = mix(c, k<.5 ? vec3(.10,.045,.012) : k<.8 ? vec3(.03,.06,.025) : vec3(.35,.30,.22), saturate(bt)*saturate(1.8-fp*14.)); c = mix(c, vec3(.05,.028,.016), cov(q.y,1.25,1.29,fp)+cov(q.y,1.68,1.71,fp));
+      float bx = mod(q.x,3.4); c = mix(c, vec3(.016)+.30*covP(q.y,.13,.02,.06,fp)*step(.35,hash12(vec2(floor(q.x/.11),floor(q.y/.13))))*step(bx,1.9), cov(bx,.3,2.1,fp)*cov(q.y,2.16,2.72,fp));
+    } else if (ty==2) {                                                                                      // clothes: two rails of garments, folded stacks above
+      float r = step(1.30,q.y), y = q.y-r*1.02, i = floor(q.x/.055), g = floor(i/9.); vec3 k = hash32(vec2(g+B.y*300., r+fc*17.)); vec3 pc = k.x<.34 ? h1 : k.x<.55 ? h2 : k.x<.78 ? vec3(.035,.040,.060) : cream; float len = 1.12-.42-.30*k.y;
+      float gar = cov(y,len,1.10,fp)*step(k.z,.86); c = mix(c, pc*(.55+.75*mix(.5,hash11(i+g*3.),saturate(1.7-fp*22.))), gar*step(.35,q.y)*step(q.y,2.2)); c = mix(c, vec3(.05), cov(y,1.115,1.14,fp)*step(q.y,2.3)); em = .5*cov(q.y,2.40,2.45,fp);
+    } else {                                                                                                 // showroom: bare walls, a picture under its own lamp every few metres
+      float px = mod(q.x+B.y*3.,2.6); vec2 e = abs(vec2(px-1.3,q.y-1.55)); c *= .55+.75*exp(-3.*dot(vec2(px-1.3,q.y-1.9),vec2(px-1.3,q.y-1.9))); float in_ = cov(e.x,-1.,.55,fp)*cov(e.y,-1.,.40,fp); c = mix(c, vec3(.03), cov(e.x,-1.,.60,fp)*cov(e.y,-1.,.45,fp)); c = mix(c, mix(h1,cream,smoothstep(-.3,.4,sin(q.x*3.+q.y*5.)*.4+q.y-1.5)), in_); }
+  }
   vec3 e = (c*fall*corner(h,n.lo,n.hi)*(1.15-.045*h.z)+em);
-  e = mix(e, n.pc*1.5, n.pm);                                                                              // customers
-  { float top = .62+.18*B.z, zf = 1.15, zb = 1.95; vec2 q = p+w.sl*zf; float zt = w.sl.y < -.02 ? (top-p.y)/w.sl.y : 99.; float onTop = step(zf,zt)*step(zt,zb); vec2 g = p+w.sl*zt;               // display table: front face, then its top seen from above
-    float xf = mod(q.x+A.z*2.,2.6), xt = mod(g.x+A.z*2.,2.6); vec3 k = hash32(floor(vec2(g.x*6.,zt*7.))+B.z*50.), kf = hash32(vec2(floor(q.x*6.),B.z*50.)); float lodT = saturate(1.6-fp*9.);
-    float tt = cov(xt,.45,1.75,fp)*onTop, tb = cov(xf,.45,1.75,pw.x*1.2), hp = top+(.08+.14*kf.y)*lodT+.04; vec2 cg = fract(vec2(g.x*6.,zt*7.))-.5;
-    e = mix(e, mix(vec3(.36,.24,.13), cloth(k,.7)*1.7*(1.15-1.3*dot(cg,cg)), .75*lodT)*(1.1-.35*(zt-zf)), tt); e = mix(e, cloth(kf,.7)*1.5*(.45+.55*smoothstep(top,hp,q.y)), tb*step(q.y,hp)*step(top,q.y));
-    e = mix(e, vec3(.12,.066,.035)*(.18+1.05*smoothstep(-.1,top,q.y)), tb*step(q.y,top)); e = mix(e, vec3(.45,.30,.17), tb*cov(q.y,top-.035,top,pw.y)); }
-  if(B.x>.45){ vec2 q = p+w.sl*1.9; float x = mod(q.x+.5,1.)-.5; float y = q.y-(sz.y-.62); float d = length(vec2(x,max(y,0.)*.9+min(y,0.)*1.1)); e = mix(e, vec3(9.,7.2,4.8), 1.-soft(.075,.095,d,pw.x)); e += vec3(1.,.72,.40)*.035/(.02+d*d)*.6; e = mix(e, vec3(.02), cov(x,-.006,.006,pw.x)*step(.08,y)); }     // pendants
+  e = mix(e, n.pc*1.5, n.pm*step(kd,.93));                                                                   // customers
+  { float top = ty==1 ? 1.05 : .62+.18*B.z, zf = 1.15, zb = 1.95; vec2 q = p+w.sl*zf; float zt = w.sl.y < -.02 ? (top-p.y)/w.sl.y : 99.; float onTop = step(zf,zt)*step(zt,zb); vec2 g = p+w.sl*zt;               // display table (the bar of a cafe runs through, a showroom has one plinth): front face, then its top seen from above
+    float P = ty==3 ? 5.2 : 2.6, x0 = ty==1 ? -.1 : .45, x1 = ty==1 ? 2.7 : ty==3 ? 1.25 : 1.75, xf = mod(q.x+A.z*P,P), xt = mod(g.x+A.z*P,P), gd = ty==0 ? 1. : ty==2 ? .6 : 0.; vec3 k = hash32(floor(vec2(g.x*3.,zt*4.))+B.z*50.), kf = hash32(vec2(floor(q.x*3.),B.z*50.)); float lodT = saturate(1.6-fp*6.);
+    float tt = cov(xt,x0,x1,fp)*onTop, tb = cov(xf,x0,x1,pw.x*1.2), hp = top+(.08+.12*kf.y)*lodT*gd+.02; vec2 cg = fract(vec2(g.x*(ty==0 ? 9. : 3.),zt*(ty==0 ? 10. : 4.)))-.5; vec3 wood = ty==1 ? vec3(.055,.030,.018) : vec3(.12,.066,.035), slab = ty==1 ? vec3(.30,.27,.24) : ty==3 ? vec3(.5) : vec3(.36,.24,.13);
+    e = mix(e, mix(slab, (k.x<.5?h1:k.x<.8?h2:cream)*1.5*(1.15-1.5*dot(cg,cg)), .85*lodT*gd)*(1.1-.35*(zt-zf)), tt); e = mix(e, (kf.x<.5?h1:kf.x<.8?h2:cream)*1.3*(.45+.55*smoothstep(top,hp,q.y)), tb*step(q.y,hp)*step(top,q.y)*gd);
+    e = mix(e, wood*(.18+1.05*smoothstep(-.1,top,q.y))*(ty==1 ? 1.-.4*covP(q.x,.55,.0,.03,fp) : 1.), tb*step(q.y,top)); e = mix(e, slab*1.2, tb*cov(q.y,top-.035,top,pw.y)); }
+  if(ty==2){ vec2 q = p+w.sl*.72; float i = floor(q.x/1.7), x = q.x-(i+.5+.2*(B.y-.5))*1.7, y = q.y; vec3 r = hash32(vec2(i,B.x*91.)); float bw = y<.98 ? .14+.10*(.98-y)*step(.4,r.y) : mix(.14,.215,smoothstep(.98,1.34,y))*(1.-.75*smoothstep(1.38,1.47,y)), bd = (1.-soft(bw-.01,bw+.01,abs(x),fp))*cov(y,mix(.18,.62,r.y),1.47,fp), hd = 1.-soft(.082,.096,length(vec2(x,(y-1.60)*.82)),fp);      // two or three dummies in the window
+    vec3 mc = (r.x<.4?h1:r.x<.6?h2:r.x<.8?vec3(.04,.045,.07):cream)*1.25*(.45+.65*sqrt(max(1.-sq(x/max(bw,.02)),0.))); float m = step(r.z,.8); e = mix(e, vec3(.05), cov(x,-.014,.014,fp)*step(y,.7)*m); e = mix(e, mc, bd*m); e = mix(e, vec3(.52,.49,.45)*(.55+.45*smoothstep(1.5,1.7,y)), hd*m); }
+  if(ty==1 || (ty==0 && B.x>.6)){ vec2 q = p+w.sl*1.9; float x = mod(q.x+.5,1.)-.5; float y = q.y-(sz.y-.62); float d = length(vec2(x,max(y,0.)*.9+min(y,0.)*1.1)); e = mix(e, vec3(9.,7.2,4.8), 1.-soft(.075,.095,d,pw.x)); e += vec3(1.,.72,.40)*.035/(.02+d*d)*.6; e = mix(e, vec3(.02), cov(x,-.006,.006,pw.x)*step(.08,y)); }     // pendants
   float dec = step(.72,A.z)*cov(p.y,sz.y*.46,sz.y*.46+.045,pw.y); e = mix(e, vec3(.9,.85,.7)*.8, dec*.7);
+  e *= lvl*(ty==1 ? vec3(1.06,.90,.68) : ty>1 ? vec3(.90,.99,1.14) : vec3(1.));
   s.albedo = vec3(.012); s.rough = .05; s.f0 = .055; s.emissive = e*vCol.rgb*1.7*(1.-fr); s.N = normalize(Ng+w.T*(A.x-.5)*.008+w.B*(A.y-.5)*.008);
   vec3 fc = B.y<.5 ? vec3(.035,.034,.033) : B.y<.75 ? vec3(.20,.13,.07) : vec3(.32,.32,.32); s.albedo = mix(s.albedo, fc, fr); s.rough = mix(s.rough,.38,fr); s.N = normalize(mix(s.N,Ng,fr));
 }

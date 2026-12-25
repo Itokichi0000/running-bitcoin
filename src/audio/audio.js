@@ -16,7 +16,10 @@ export default function build(ctx) {
   const got = (n, L, R) => { raw.set(n, [L, R]); if (ac) toBuffer(n); };
   function toBuffer(n) { const [L, R] = raw.get(n); raw.delete(n); const b = ac.createBuffer(R ? 2 : 1, L.length, SR); b.copyToChannel(L, 0); if (R) b.copyToChannel(R, 1); B[n] = b; if (n === 'ir' && N) N.conv.buffer = b; if (!musicOn) begin(); else if (STEM.includes(n)) { const w = nextBeat(); src.push(loopSrc(b, N.stems[n], w, w - t0)); } }
   const finished = () => { ready = true; };
-  async function fallback() { const { JOBS, renderJob } = await import('./worker.js'); for (let i = 0; i < JOBS.length; i++) { renderJob(i, got); await new Promise(r => setTimeout(r, 30)); } finished(); }
+  // No worker allowed: the main thread does it. The effects, the drums and the bass (short jobs) at once, so that there is music from the start; the long stems take up to a second or two each and would freeze a run:
+  // they are made one by one while the title or the end panel is standing still
+  let slow = false, since = 0; const LONG = /^(keys|guitar|lead|strings|arp|pad)$/, rest = ms => new Promise(r => setTimeout(r, ms));
+  async function fallback() { slow = true; const { JOBS, renderJob } = await import('./worker.js'); for (const long of [false, true]) for (let i = 0; i < JOBS.length; i++) { if (LONG.test(JOBS[i][0]) !== long) continue; while (long && (state === 'play' || !window.RB?.bootMs || performance.now() - since < 2500)) await rest(300); renderJob(i, got); await rest(30); } finished(); }
   try { const url = URL.createObjectURL(new Blob([WORKER], { type: 'text/javascript' })), w = new Worker(url); w.onmessage = e => { if (e.data) got(...e.data); else { finished(); w.terminate(); URL.revokeObjectURL(url); } }; w.onerror = e => { e.preventDefault?.(); if (!raw.size && !Object.keys(B).length) fallback(); }; } catch { fallback(); }
 
   // --- graph ----------------------------------------------------------------------------------------------------------------------
@@ -37,7 +40,7 @@ export default function build(ctx) {
   function ambience(z, tc = .35) { const s = SPACE[z]; to(N.amb.city.gain, s.city * .3, tc); to(N.amb.crowd.gain, s.crowd * .32, tc); amb = s; const tun = z.startsWith('tunnel') || z === 'hall'; to(N.sfxSend.gain, tun ? .34 : .025, .12); } let amb = SPACE.title;
   const nextBeat = () => { const t = ac.currentTime + .02; return t0 + Math.ceil((t - t0) / BEAT) * BEAT; };
   function begin() { // music can start: unlocked and the rhythm section is rendered (the other stems join on the beat)
-    if (!ac || !N || ['duck', 'kick', 'top', 'bass', 'keys', 'rumble', 'wind', 'city', 'crowd'].some(k => !B[k])) return; musicOn = true; for (const a in N.amb) if (!N.amb[a].src) N.amb[a].src = loopSrc(B[a], N.amb[a], ac.currentTime, Math.random() * 5); section(0, ac.currentTime + .04); levels(state === 'play' ? zone : state, .03); ambience(state === 'play' ? zone : state); }
+    if (!ac || !N || ['duck', 'kick', 'top', 'bass', 'keys', 'rumble', 'wind', 'city', 'crowd'].some(k => !B[k] && !(slow && k === 'keys'))) return; musicOn = true; for (const a in N.amb) if (!N.amb[a].src) N.amb[a].src = loopSrc(B[a], N.amb[a], ac.currentTime, Math.random() * 5); section(0, ac.currentTime + .04); levels(state === 'play' ? zone : state, .03); ambience(state === 'play' ? zone : state); }
   function drop() { if (riser) { try { riser.stop(); } catch {} riser = null; } tension = 0; const t = ac.currentTime + .015; N.master.gain.cancelScheduledValues(t); N.master.gain.setValueAtTime(1, t); section(8, t); N.music.gain.cancelScheduledValues(t); N.music.gain.setValueAtTime(MUSIC, t); levels('bridge', .004, t); play('impact', { gain: .62 }); }
   function hush() { const t = ac.currentTime; N.music.gain.cancelScheduledValues(t); N.music.gain.setTargetAtTime(0, t, .012); to(N.master.gain, .16, .02); if (riser) { try { riser.stop(t + .03); } catch {} riser = null; } }
   function calm() { if (riser) { try { riser.stop(); } catch {} riser = null; } if (tension > 1) { to(N.music.gain, MUSIC, .05); to(N.master.gain, 1, .05); } tension = 0; }
@@ -50,6 +53,8 @@ export default function build(ctx) {
     hit: () => { play('hit', { gain: .85 }); dip(.35, .5); }, shield: () => { play('shield', { gain: .8 }); dip(.5, .4); }, dead: () => play('dead', { gain: .74 }), pickup: t => play(t === 'bolt' ? 'bolt' : 'wallet', { gain: .6 }), lap: () => play('lap', { gain: .5 }),
     // every foot has its own two samples, so left and right stay audible as a pair
     step: (bed, side) => { lastStep ^= 1; const r = side > 0 ? 0 : 1; play(bed ? 'gravel' + r : 'step' + (r + 2 * (Math.random() < .5 ? lastStep : 0)), { gain: (bed ? .34 : .25) * (.88 + Math.random() * .24), rate: rv(.05), pan: .14 * (side || 0) }); } };
+  // a swipe starts the game before the finger is lifted, and only the lift counts as a touch that may switch sound on (iOS also takes it away for a phone call): every touch and key asks again until it runs
+  for (const e of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(e, () => { if (ac && ac.state !== 'running' && !paused && !document.hidden) ac.resume()?.catch?.(() => {}); }, true);
   // a tab in the background is silent, whatever the game is doing
   document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) ac.suspend(); else if (!paused) ac.resume(); });
   // the oncoming train on the outer track: a whoosh when its front arrives, then its wheels as long as it is next to us
@@ -63,7 +68,7 @@ export default function build(ctx) {
     get context() { return ac; }, get ready() { return ready; }, debug: () => ({ state: ac?.state, zone, tension, musicOn, buffers: Object.keys(B).length, bar: ac ? ((ac.currentTime - t0) % LEN) / BAR : 0, master: N?.master, lim: N?.lim, nodes: N }),
     coin(c) { if (!ac || ac.currentTime - lastCoin < .04) return; lastCoin = ac.currentTime; const k = Math.max(0, (c | 0) - 1), semi = k < COINS.length ? COINS[k] : [9, 12, 7, 12][k % 4]; play('coin', { gain: .34, rate: 2 ** (semi / 12), pan: rv(.2) - 1 }); },
     sfx(n, a, b) { if (ac) FX[n]?.(a, b); },
-    state(s) { const prev = state; state = s; if (!ac || !musicOn) return; if (s === 'play') { calm(); section(0, ac.currentTime + .03); levels(zone, .02); ambience(zone); }
+    state(s) { const prev = state; state = s; since = performance.now(); if (!ac || !musicOn) return; if (s === 'play') { calm(); section(0, ac.currentTime + .03); levels(zone, .02); ambience(zone); }
       else if (s === 'over') { calm(); const t = ac.currentTime; for (const x of src) { x.playbackRate.cancelScheduledValues(t); x.playbackRate.setValueAtTime(1, t); x.playbackRate.linearRampToValueAtTime(.02, t + .95); } to(N.lp.frequency, 260, .4); setTimeout(() => { if (state === 'over' && ac) { levels('over', .01); N.lp.frequency.cancelScheduledValues(ac.currentTime); N.lp.frequency.setValueAtTime(120, ac.currentTime); to(N.lp.frequency, SPACE.over.lp, 1); section(4, ac.currentTime + .02); ambience('over'); } }, 1250); } else if (prev !== s) { levels(s, .3); ambience(s); } },
     pause(v) { paused = v; if (ac) v ? ac.suspend() : ac.resume(); },
     toggleMute() { muted = !muted; try { localStorage.setItem('rb-mute', muted ? '1' : '0'); } catch {} if (N) to(N.out.gain, muted ? 0 : .85, .02); return muted; },

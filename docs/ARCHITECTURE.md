@@ -22,7 +22,7 @@ the axis. Sun: low, front-right (`SUN_AZIMUTH` 26°, `SUN_ELEVATION` 13°), so w
 * `src/gfx/geo.js` — `GeoBuilder` (sticky state: `.surf().tint().ao().emit().rough().seed()`, or `.set(id, tint, {ao,emit,rough,seed})`; primitives: `box quad bevelBox extrudeZ shape cyl tube sphere lathe append addGeometry`; matrix stack), `instanced()`, `finishMesh()`, `M4()`.
   Default UVs are metres so library surfaces tile at real-world scale. `ao` per vertex: USE IT (dark at bases, under ledges, in recesses) — it is most of the realism.
 * Emissive: `.emit(e)` = radiance multiplier 0..60 on the tint. Typical: lit sign 3–6, LED screen 3–5, lamp globe 12–25, train destination LED 8, headlight 40.
-* Probes: every zone is captured into a reflection/irradiance probe at boot, so emissive geometry really lights its zone (diffuse + reflections). Interiors (S 706–1034, |x|<17, y<17) receive no sun except what the shadow map lets through near the portals.
+* Probes: every zone is captured into a reflection/irradiance probe at boot (from its middle, exceptions in `AT`, `gfx/probes.js`), so emissive geometry really lights its zone (diffuse + reflections). What a probe shows sharply stands still on the screen while the world rushes past: on the train roofs it is therefore read at roughness .32 or more (`probeRough`), and the moving picture in the roof comes from the planar mirror alone. A new surface at roof height must not read a sharp probe either. Interiors (S 706–1034, |x|<17, y<17) receive no sun except what the shadow map lets through near the portals.
 * Shadows: objects on layer 1 cast (default in `finishMesh`; pass `{cast:false}` for tiny/flat things).
 * Chunks: `world.add({ s0, s1, object, lod?, lodDist?, update?, behind?, far?, name })`; model with local z = -(S - s0). 40–80 m chunks. `far` extends view distance for tall landmarks.
 * Transparent/additive things go in `ctx.fxScene` (plain ShaderMaterial, HDR colour, `depthWrite:false`).
@@ -38,12 +38,16 @@ the axis. Sun: low, front-right (`SUN_AZIMUTH` 26°, `SUN_ELEVATION` 13°), so w
 * After the start the big canvases behind the static textures and the main-memory copy of all `GeoBuilder` geometry are given back (`warm.release`, not in `?manual` mode). Never set `needsUpdate` on a canvas texture
   and never read or clone the vertices of a finished geometry during play; animate in the shader or use a small DataTexture.
 * **Tiers** (`gfx/quality.js`): `guessTier()` decides from renderer name, device class, memory and a short speed test. `AutoScale` then keeps the frame time at the period of the display (or the longest multiple that is
-  still 58 fps): resolution first, then `pipeline.lite` 1 and 2, and it recognises a processor limit and a 30 Hz display. Simulated by `node tests/scale.test.mjs`.
+  still 58 fps): resolution first, then `pipeline.lite` 1 and 2, and it recognises a processor limit, a 30 Hz display, and a display beat that was measured while the browser held the page back. Simulated by `node tests/scale.test.mjs`.
+  `renderSize()` turns window, tier, scale and lite into the internal and the canvas size. The pixel limit of the tier comes BEFORE the dynamic scale, otherwise the scale does nothing on HiDPI screens.
+  lite 1: no planar mirror, far shadow maps half as often, 85 % view distance, 75 % canvas pixels. lite 2: no shafts, motion blur, AO, SSR either, far shadow maps rarer still, 68 % view distance, half the canvas pixels. Every step has to save something in every tier (checked by `limits.mjs`).
+  `ctx.setQuality('low' | 'medium' | 'high' | 'ultra' | 'auto')` keeps the player's own choice and reloads: that is all a switch in the menu has to call.
+* **Idle**: 40 frames after a pause nothing is drawn any more, until the game goes on or the window changes its size.
 * **Limits**: 16 samplers, 224 / 256 uniform vectors, 15 varyings, 16 attributes, 4 colour outputs. `node tests/limits.mjs` checks every linked program, feedback loops, late compiles and the memory per tier (low 250 MB, medium 700 MB).
 * **Shader rules that software GL does not enforce**: no implicit-gradient reads (`texture`, `dFdx`, `fwidth`) inside loops or after a non-uniform `return`/`discard`, use `textureLod` or `textureGrad`; `pow(x, y)` only with x ≥ 0
   (write `saturate(1.-dot(a,b))`, `sq(x)`), never `normalize` a vector that can be zero, never `sqrt` of a negative. A NaN that reaches a half-float target spreads through
   bloom and history. Only the probe filter replaces it by black so far, so every shader has to stay clean by itself.
-* **Change of the day** (`ctx.setTimeOfDay`): one shadow cascade, one cube face or two filter levels per frame (`probes.tick`), all targets are allocated at boot (`probes.prepare`).
+* **Change of the day** (`ctx.setTimeOfDay`): the sky in 40 to 200 strips (by pixels and measured speed), then one shadow cascade, one cube face or two filter levels per frame (`probes.tick`), all targets are allocated at boot (`probes.prepare`).
 * The page runs from `file://` and in a sandboxed frame with a strict content policy: no fetch, workers only from blobs and always with a fallback on the main thread, every storage access in `try`.
 
 ## Budgets (tier "high", desktop GPU, 60 fps)

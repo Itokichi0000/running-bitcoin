@@ -55,7 +55,7 @@ export function treeGeometry(k, lod) {
   g.cyl([0, -.1, 0], [0, .25, 0], .25, .17, lod ? 5 : 8, { caps: false }); limb(0, .2, 0, 0, 1, 0, sh.th, .165, 0);
   // foliage: clumps on the twig ends, plus a few filling the crown shell
   for (let i = tips.length; i < 150; i++) { let x, y, z; do { x = r.range(-1, 1); y = r.range(-1, 1); z = r.range(-1, 1); } while (x * x + y * y + z * z > 1 || x * x + y * y + z * z < .35); tips.push([x * sh.r * .95, sh.cy + y * sh.ry * .95, z * sh.r * .95]); }
-  const T = r.shuffle(tips).slice(0, 190), per = lod ? 1.7 : 6.2, pal = [[.98, .86, .3], [1, .9, .38], [.97, .8, .24], [.84, .84, .33], [1, .92, .5], [.93, .7, .2]];
+  const T = r.shuffle(tips).slice(0, 168), per = lod ? 1.7 : 6.2, pal = [[.95, .78, .30], [1, .83, .36], [.92, .70, .24], [.74, .72, .32], [1, .86, .46], [.86, .58, .20]];
   for (const [tx, ty, tz] of T) { const c0 = r.pick(pal), cn = Math.floor(per + r());
     for (let i = 0; i < cn; i++) {
       const j = lod ? .25 : .62, x = tx + r.range(-j, j), y = ty + r.range(-j, j) * .8, z = tz + r.range(-j, j), w = lod ? r.range(1.35, 2) : r.range(.78, 1.2), a = r() * 6.283, tl = r.range(-.9, .9), rl = r() * 6.283;
@@ -83,11 +83,12 @@ export function treeMaterial(ctx) {
       if (id == 44) {
         vec4 t = texture(uLeafTex, vUv); if (t.a < .4) discard;
         s.N = s.Ng = normalize(vN); float ao = vCol.a;
-        vec3 c = t.rgb*vCol.rgb; float cl = luma(c); s.albedo = mix(c, cl*vec3(1.2,.95,.36), .5)*.92; s.rough = .62; s.f0 = .03; s.specOcc = .35; s.trans = .85; s.transCol = mix(c*vec3(1.,.86,1.), cl*vec3(1.25,.96,.46), .6);   // straw gold, not lemon: the sun colour adds the rest
+        vec3 c = t.rgb*vCol.rgb; float cl = luma(c); float card = fract(vMat.w*.0754); c *= mix(.48,1.,smoothstep(.36,.85,ao))*(.80+.36*card); cl = luma(c);      // the inside of the crown is darker, no two twigs are alike
+        s.albedo = mix(c, cl*vec3(1.24,.92,.36), .55)*.60; s.rough = .62; s.f0 = .03; s.specOcc = .35; s.trans = .42; s.transCol = mix(c*vec3(1.,.84,.9), cl*vec3(1.30,.92,.40), .6);   // ochre and straw, not lemon: the sun colour adds the rest
         // Light through the crown. The shadow map only knows that the far side of the crown is in the sun, so the sun is looked up beyond the
-        // whole crown and dimmed by the depth of leaves in between (baked ao); leaves glow yellow-gold when the sun stands behind them.
-        float sl = shadow1(vWPos+uSunDir*7.5), th = mix(.30,1.,smoothstep(.36,.95,ao))*mix(.8,1.,t.a), mu = saturate(dot(-V,uSunDir)*.5+.5);
-        s.emissive = s.transCol*uSunColor*mix(.56,1.,sl)*th*(.045+.08*mu*mu*mu);      // .56: light of the bright sky around the sun
+        // whole crown and dimmed by the depth of leaves in between (baked ao); three taps spread over two metres, so that the shadow of a house fades across the crown; leaves glow yellow-gold when the sun stands behind them.
+        vec3 fp = vWPos+uSunDir*7.5; float sl = (shadow1(fp+vec3(0.,1.7*card,0.))+shadow1(fp-vec3(1.2*(card-.5),1.9-1.2*card,0.))+shadow1(fp+vec3(1.6*(.5-card),-.4,1.4)))/3., th = mix(.30,1.,smoothstep(.36,.95,ao))*mix(.8,1.,t.a), mu = saturate(dot(-V,uSunDir)*.5+.5);
+        s.emissive = s.transCol*uSunColor*mix(.50,1.,sl)*th*(.046+.055*mu*mu*mu);      // .50: light of the bright sky around the sun
         ZoneInfo zi = zoneAt(vWPos.z); s.emissive += s.transCol*envDiff(normalize(vec3(-V.x,.55,-V.z)), zi)*.42*(.25+.75*ao);   // sky light shining through the leaves
       } else if (id == 43) { specialSurf(s, id, V, Ng, vMat.y/255.*vMat.y/255.*60.); s.ao = 1.; s.trans = .55; s.transCol = s.albedo*vec3(1.1,.95,.7); s.rough = .8; s.sheen = .3;
       } else if (id > 39) specialSurf(s, id, V, Ng, vMat.y/255.*vMat.y/255.*60.);

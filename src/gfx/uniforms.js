@@ -17,6 +17,7 @@ export const G = {
   uShadowM:    { value: [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()] },
   uShadowTexel:{ value: new THREE.Vector4(1, 1, 1, 1) },    // world size of a shadow texel per cascade
   uShadowOn:   { value: 1 },
+  uNoMirror:   { value: 0 },                                // 1: no planar mirror in this frame (low, lite), the roofs live from the probe alone
 
   uEnvTex:     { value: null },                             // prefiltered octahedral probes (2D array)
   uEnvInt:     { value: 1 },

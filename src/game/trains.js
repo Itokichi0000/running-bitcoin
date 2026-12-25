@@ -8,6 +8,7 @@ import { TRAIN, CAR_PITCH, DECK, LOOP } from '../config.js';
 import { makeRng, mod, clamp } from '../util.js';
 import { LINES, trainMaterials, Batch } from './trains_mat.js';
 import { body, cab, cabFar, bellows, housing, proxy } from './trains_car.js';
+import { AV } from '../world/track.js';
 
 const KIND = { tail: 0, head: 1, parked: 2 };
 // roof types (roofSurf in trains_mat.js) and the air-conditioning housings that go with them: [centre along the car, stretch]
@@ -49,23 +50,26 @@ export default function build(ctx) {
   // --- outer decorative trains ------------------------------------------------------------
   // They run to a timetable: d (near end ahead of the camera, m) as a function of our own place S, one list of [S, d] per train and lap, S counted on past
   // LOOP where the lap line lies inside. So every place always has the same picture: nothing on the left while the first cross street is in view (S 0-150),
-  // a train beside us along the avenue and through the station, nothing on the right along HODL AVENUE (no track there, S 370-638: the one train that comes from
-  // that side waits in front of the buffer stop at S 365 until we are near). Same direction: d falls by less than 1 m per metre, they are slower than we are. Oncoming: about 1.57.
-  // A train also needs a life of its own while we stand still: t.off is the way it has run ahead of the timetable; it is given back slowly, or at once while nobody sees it.
+  // a train beside us along the avenue and through the station, nothing on the right along HODL AVENUE (no track there between AV[0] and AV[1], see world/track.js:
+  // the train that comes from the far side waits WAIT, a few metres behind the buffer stop, until we are near). Same direction: d falls by less than 1 m per metre, they are slower than we are. Oncoming: about 1.57.
+  // A train also needs a life of its own while we are slow (title, pause between two runs): t.off is the way it has run ahead of the timetable; it is given back slowly, or at once while nobody sees it.
+  // Where the timetable goes on to the next lap while the train is still in the picture, it runs on by itself until it is out of view. Checked from 0 to 44 m/s: no train jumps, none runs into another.
+  const WAIT = AV[1] + 7;
   const mk = (x, dir, specs) => ({ x, dir, v: dir > 0 ? 20 : -14, trains: specs.map(([cars, line, seed, keys, minW]) => { const t = setup(blank(), { cars, line, seed, kind: dir > 0 ? 'tail' : 'head' }); t.keys = keys; t.minW = minW ?? -1e9; t.d = 1e4; t.off = 0; t.pd = null; t.v = 0; return t; }) });
   const outer = [
     mk(-DECK.OUTER_X, 1, [[14, 0, 3, [[1400, 765], [1700, 530], [2040, 290], [2100, 250], [2330, 95], [2470, 2], [2600, -40], [2970, -45], [3290, -215], [3415, -296]]], [7, 3, 4, [[0, 800], [600, 560], [1200, 330], [1470, 150], [1640, 45], [1810, -50], [1985, -152]]]]),
-    mk(DECK.OUTER_X, -1, [[9, 1, 5, [[1470, 765], [1860, 375], [2085, 0], [2215, -205]]], [10, 2, 8, [[250, 842], [790, 0], [920, -204]], 645], [9, 4, 6, [[800, 772], [1295, 0], [1420, -192]], 645], [10, 5, 9, [[1205, 772], [1700, 0], [1830, -204]], 645]])];
+    mk(DECK.OUTER_X, -1, [[9, 1, 5, [[1470, 765], [1860, 375], [2085, 0], [2215, -205]]], [10, 2, 8, [[250, 842], [790, 0], [920, -204]], WAIT], [9, 4, 6, [[800, 772], [1295, 0], [1420, -192]], WAIT], [10, 5, 9, [[1205, 772], [1700, 0], [1830, -204]], WAIT]])];
   const key = (K, S) => { if (S <= K[0][0]) return K[0][1]; for (let i = 1; i < K.length; i++) if (S < K[i][0]) { const a = K[i - 1], b = K[i]; return a[1] + (b[1] - a[1]) * (S - a[0]) / (b[0] - a[0]); } return K[K.length - 1][1]; };
   function due(t, S) { const K = t.keys; if (S < K[0][0]) S += LOOP; if (S > K[K.length - 1][0]) return 1e4; let s = 0; for (let i = -3; i < 4; i++) s += key(K, S + i * 9); return s / 7; }      // smoothed over 60 m: no jerks at the corners of the timetable
   let prevCam = null; const reset = () => { for (const o of outer) for (const t of o.trains) { t.off = 0; t.pd = null; } prevCam = null; };
   function stepOuter(dt) {
     const cz = camera.position.z, S = mod(-cz, LOOP); let disp = prevCam === null ? 0 : prevCam - cz; if (Math.abs(disp) > 6) disp = 0; prevCam = cz;
     for (const o of outer) { let near = 1e9; for (const t of o.trains) {
-      const L = length(t.cars) + 20, q = due(t, S), was = t.pq ?? q, vs = dt > 0 && q < 5e3 && was < 5e3 && Math.abs(q - was) < 30 ? (disp + q - was) / dt : o.v, seen = t.d < VIEW + 20 && t.d > -L; t.pq = q;
+      const L = length(t.cars) + 20, slow = dt > 0 ? clamp(7 - disp / dt * .55, 2.4, 7) : 7, q = due(t, S), was = t.pq ?? q, vs = dt > 0 && q < 5e3 && was < 5e3 && Math.abs(q - was) < 30 ? (disp + q - was) / dt : o.v, seen = t.d < VIEW + 20 && t.d > -L; t.pq = q;
       if (!seen && (q > VIEW + 20 || q < -L)) t.off = 0;                                                                   // neither here nor there: back to the timetable
-      else if (o.dir > 0 && vs < 7 && t.d < 170) t.off += (7 - vs) * dt; else if (o.dir < 0 && vs > -11 && t.d < 270) t.off -= (vs + 11) * dt; else t.off -= clamp(t.off, -3 * dt, 3 * dt);
-      const d = q > 5e3 && seen && t.pd !== null ? t.d + t.v * dt - disp : Math.max(q + t.off, t.minW > 0 && q < 5e3 ? t.minW - S : -1e9); t.v = t.pd === null || Math.abs(d - t.pd) > 6 || !(dt > 0) ? (o.dir > 0 ? 18 : -14) : (disp + d - t.pd) / dt; t.d = t.pd = d;
+      else if (o.dir > 0 && vs < slow && t.d < 170) t.off += (slow - vs) * dt; else if (o.dir < 0 && vs > -11 && t.d < 270) t.off -= (vs + 11) * dt; else t.off -= clamp(t.off, -3 * dt, 3 * dt);
+      let d = q > 5e3 ? 1e4 : Math.max(q + t.off, t.minW > 0 ? t.minW - S : -1e9); if (seen && t.pd !== null && d - t.pd > 30) d = t.d + clamp(t.v, -20, 20) * dt - disp;
+      t.v = t.pd === null || Math.abs(d - t.pd) > 6 || !(dt > 0) ? (o.dir > 0 ? 18 : -14) : (disp + d - t.pd) / dt; t.d = t.pd = d;
       const c = Math.abs(d); if (c < near) { near = c; o.v = t.v; }                                                          // o.v: speed of the one next to us (sound)
     } }
   }

@@ -14,7 +14,7 @@ Numbers: `python3 tools/look.py <ref stills> <our stills>` prints exposure perce
 
 ## State after the light pass (what changed under you)
 - The sun is now LOW and ahead-right: azimuth 26 deg, elevation 13 deg (`src/config.js`). Long shadows, left facades catch raking light, right facades are in cool shade and must live from lit windows, shops, signs, sky fill and rim light. The sun reaches a point only if nothing within 26 deg right of the axis rises above ~13 deg: a block at x = +100 m that is taller than ~50 m throws shade over the deck 230 m before it. Use that on purpose (sun pools and shade alternate in the clip), do not shade a whole zone by accident.
-- Air is clear (fog .0009), sky is deeper blue, roofs are glossier (rough about .2).
+- Air is clear (`look.fog` .0016 with a steep curve: 2 % at 100 m, 8 % at 200 m, 60 % at 700 m; over the river `look.river` takes it down to 40 % of that, so that haze starts at the far bank), sky is deeper blue, roofs are glossier (rough about .2).
 - Camera is flatter and closer, like the clip: vanishing point at about 35 % of the frame height, runner about 35 to 40 % of the frame height, camera follows the runner's lane (x * .94). It lowers further in slides. So more sky, upper facades (up to about 35 m at 60 m distance) and roof reflections are in view than before.
 
 ## Tools

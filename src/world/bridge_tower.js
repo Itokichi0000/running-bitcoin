@@ -20,6 +20,14 @@ export function stoneMaterial(ctx) {
       s.albedo*=mix(vec3(.70,.76,.74),vec3(1.),smoothstep(-7.,3.,vWPos.y));
       { float soot=1.-smoothstep(-2.,25.,vWPos.y+7.*(big-.5)); s.albedo*=mix(vec3(1.),vec3(.44,.42,.41),soot); s.ao*=1.-.45*soot; }               // a century of brake dust and engine smoke: dark at the tracks, clean stone above
       s.rough=clamp(s.rough+(vMat.z-128.)/128.,.3,1.); s.f0=.03; s.emissive=vCol.rgb*em;
+    } else if (id==21){                                               // lattice steel: grey-teal paint, soot low down and in the lee of the joints, rust weeping out of rivet lines and lower edges
+      surfLib(s,id,vUv,1.); vec2 q=vec2(vOPos.z+vOPos.x*.7,vOPos.y); float n=vnoise(q*vec2(.62,.9)+vSeed*31.), n2=vnoise(q*vec2(3.7,1.1)+7.), n3=vnoise(q*vec2(9.,6.5)+3.), low=1.-smoothstep(-.4,1.9,vWPos.y), up=smoothstep(.5,.95,Ng.y);
+      float joint=1.-smoothstep(.12,.75,abs(fract(vOPos.z/3.+.5)-.5)*3.); joint*=1.-smoothstep(3.4,4.2,vWPos.y);
+      s.albedo=mix(vec3(luma(s.albedo)),s.albedo,.45)*vCol.rgb*(.80+.34*n);
+      float rust=smoothstep(.60,.84,n2*.42+n*.26+n3*.18+joint*.14+low*.10); s.albedo=mix(s.albedo,mix(vec3(.085,.050,.034),vec3(.19,.098,.052),n3),rust*.5);
+      float soot=saturate(low*.62+joint*.22+up*.30*(1.-low)+.35*smoothstep(.45,.8,1.-n)); s.albedo*=mix(vec3(1.),vec3(.46,.44,.43),soot); s.ao*=1.-.35*low;
+      s.rough=clamp(s.rough+(vMat.z-128.)/128.+.14+.25*rust+.12*soot,.3,1.); s.f0=mix(.04,.025,soot);
+      s.N=normalize(s.N-uSunDir*(max(dot(s.N,uSunDir),0.)*.62)); s.emissive=vCol.rgb*em;                                                        // old paint is chalky: the low sun through the lattice lies on it as a glow, not as white patches
     } else if (id<40){ surfLib(s,id,vUv,1.); s.albedo*=vCol.rgb; s.rough=clamp(s.rough+(vMat.z-128.)/128.,.04,1.); s.emissive=vCol.rgb*em; }
     else specialSurf(s,id,V,Ng,em);` });
 }

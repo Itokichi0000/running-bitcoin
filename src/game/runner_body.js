@@ -5,7 +5,7 @@ import { smin, smax, st, ell, noise3, curve, chain, bentAxis, surfaceNets, meshN
 import { B, Frames, bindPose, FINGERS, THUMB, LEG } from './runner_rig.js';
 
 export const REG = { HOODIE: 0, JEANS: 1, SKIN: 2, HAND: 3, HAIR: 4, STRAND: 5, SHOE: 6, SOLE: 7, LACE: 8, SOCK: 9, CORD: 10, EYE: 11 };
-export const HOODIE_HEM = .868, PRINT = { y: 1.168, h: .232 };
+export const HOODIE_HEM = .928, PRINT = { y: 1.170, h: .232 };
 const add = (a, b, s = 1) => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s], sub = (a, b) => add(a, b, -1), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const norm = a => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const SK = s => (s > 0 ? 'R' : 'L');
@@ -17,7 +17,7 @@ export function buildBody(detail = 1) {
 
   // =============================================================================== HOODIE
   // torso columns: y, half width, front depth, back depth
-  const TP = [[.86, .181, .123, .134], [.90, .180, .121, .133], [.922, .180, .122, .134], [.950, .191, .136, .148], [.985, .193, .137, .147], [1.05, .187, .132, .133], [1.13, .185, .130, .124], [1.22, .190, .131, .128], [1.31, .198, .130, .134], [1.38, .198, .126, .132], [1.43, .182, .112, .118], [1.47, .146, .090, .098], [1.505, .100, .070, .080], [1.54, .080, .060, .07]];
+  const TP = [[.92, .177, .120, .133], [.96, .176, .119, .132], [.982, .176, .120, .133], [1.008, .186, .133, .146], [1.040, .187, .134, .143], [1.09, .184, .131, .131], [1.15, .185, .130, .125], [1.22, .191, .131, .128], [1.31, .202, .130, .134], [1.38, .205, .126, .132], [1.43, .189, .112, .118], [1.47, .146, .090, .098], [1.505, .100, .070, .080], [1.54, .080, .060, .07]];
   const cA = curve(TP, 1), cF = curve(TP, 2), cB = curve(TP, 3), N = 400, Y0 = .80, DY = .8 / N, tab = [cA, cF, cB].map(c => Float64Array.from({ length: N + 2 }, (_, i) => c(Y0 + i * DY)));
   const torso = (x, y, z) => { let u = (y - Y0) / DY; u = u < 0 ? 0 : u > N ? N : u; const i = u | 0, f = u - i, a = tab[0][i] * (1 - f) + tab[0][i + 1] * f, q = z < 0 ? tab[1] : tab[2], b = q[i] * (1 - f) + q[i + 1] * f; const X = x / a, Z = z / b, e = X * X + Z * Z + 1e-9, m = X * X * Z * Z / (e * e), k0 = Math.sqrt(e) * (1 - .42 * m), k1 = Math.sqrt(X * X / (a * a) + Z * Z / (b * b)) + 1e-6; return k0 * (k0 - 1) / k1; };
   const sleeveAx = bentAxis(S, E, W, .065), SL = sleeveAx.len, perp = norm(sub([0, -1, 0], sleeveAx.u.map(v => v * dot([0, -1, 0], sleeveAx.u))));
@@ -26,24 +26,26 @@ export function buildBody(detail = 1) {
   const slN = []; for (let i = 0; i <= 22; i++) { const t = i / 22 * tEnd, p = add(sleeveAx.at(t), perp, drop(t)); slN.push([...p, sr(t)]); }
   const sleeveC = chain(slN); const Wd = sleeveAx.w, Wc = sleeveAx.at(tEnd);
   const sleeve = (x, y, z) => { const d = sleeveC(x, y, z), e = (x - Wc[0]) * Wd[0] + (y - Wc[1]) * Wd[1] + (z - Wc[2]) * Wd[2]; return smax(d, e, .010); };
-  const trap = chain([[.035, 1.494, .040, .040], [.105, 1.466, .030, .044], [.170, 1.440, .016, .052]]);
+  const trap = chain([[.035, 1.494, .040, .040], [.110, 1.466, .030, .044], [.182, 1.440, .016, .052]]);
   // hood lying on the back: a tall rim that stands around the neck, a puffy bag and a thick rounded lower lip that overhangs the back
   const rim = chain([[0, 1.430, -.098, .013], [.040, 1.455, -.086, .016], [.080, 1.490, -.048, .020], [.110, 1.518, .010, .023], [.120, 1.534, .070, .025], [.094, 1.545, .122, .026], [.046, 1.550, .146, .027], [.0, 1.550, .151, .027]]);
   const lip = chain([[.134, 1.508, .040, .019], [.158, 1.478, .078, .023], [.152, 1.434, .114, .028], [.116, 1.394, .138, .031], [.060, 1.370, .149, .032], [.0, 1.363, .152, .032]]);
   const bag = (x, y, z) => { let d = smin(ell(x, y, z, 0, 1.466, .116, .148, .104, .072), lip(x, y, z), .045); d = smin(d, rim(x, y, z), .040); return smax(d, -ell(x, y, z, 0, 1.572, .056, .092, .060, .074), .016); };
   const hoodAll = bag;
   const neckHole = chain([[0, 1.44, .030, .050], [0, 1.50, .024, .0605], [0, 1.60, .0, .078]]);
-  const pocket = (x, y, z) => { const w = .150 - st(.99, 1.10, y) * .035; return st(w + .006, w - .004, x) * st(.935, .945, y) * st(1.125, 1.113, y) * st(-.03, -.07, z) * .007; };
+  const pocket = (x, y, z) => { const w = .150 - st(1.03, 1.14, y) * .035; return st(w + .006, w - .004, x) * st(.990, 1.000, y) * st(1.160, 1.148, y) * st(-.03, -.07, z) * .007; };
   const hoodieBase = (x, y, z) => { let d = smin(torso(x, y, z), trap(x, y, z), .06); d = smax(d, y - 1.505, .03); d = smin(d, sleeve(x, y, z), .062); return smax(d, HOODIE_HEM - y, .008); };
   const hoodie = (x, y, z) => { let d = hoodieBase(x, y, z); if (y > 1.28 && x < .22) { d = smin(d, hoodAll(x, y, z), .007); d = smax(d, -neckHole(x, y, z), .010); } return d; };
 
   // point on the torso: angle in degrees (0 = his right, 90 = back, 180 = left, 270 = front)
-  const tor = (deg, y) => { const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), X = cA(y), Z = s > 0 ? cB(y) : cF(y), q = 1 / Math.max(.6, 1 - .42 * c * c * s * s); return [X * c * q, y, Z * s * q]; };
+  const tor = (deg, y0) => { const y = y0 + .058 * Math.max(0, Math.min(1, (1.12 - y0) / .18)), a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), X = cA(y), Z = s > 0 ? cB(y) : cF(y), q = 1 / Math.max(.6, 1 - .42 * c * c * s * s); return [X * c * q, y, Z * s * q]; };
   // point on a sleeve: t along, phi around (0 = back / underside of the forearm, PI/2 = towards the body, PI = front / inside of the elbow)
   const frame = (axis, side0) => t => { const e = .01, d = norm(sub(axis.at(Math.min(t + e, 1.05)), axis.at(t - e))), a = norm(sub(side0, d.map(v => v * dot(side0, d)))); return [d, a, cross(d, a)]; };
   const slF = frame(sleeveAx, [0, 0, 1]);
   const slv = (s, t, phi, r = 1) => { const [, a, b] = slF(t), p = add(sleeveAx.at(t), perp, drop(t)), c = Math.cos(phi) * sr(t) * r, q = Math.sin(phi) * sr(t) * r; return [s * (p[0] + a[0] * c + b[0] * q), p[1] + a[1] * c + b[1] * q, p[2] + a[2] * c + b[2] * q]; };
   // Heavy fleece: few, broad, soft folds. The resting set is part of the mesh; everything that depends on the pose is a MODE (see modes below).
+  // (the slack of the lower half was laid out for a longer hoodie: tor() moves it up with the hem). Where the mark is printed the cloth is stiffer and lies nearly flat
+  const flat = (x, y, z) => 1 - .68 * st(.135, .085, Math.abs(x)) * st(1.030, 1.065, y) * st(1.315, 1.275, y) * st(.02, .06, z);
   const fo = new Folds(), j = (v, a) => v + rng.range(-a, a);
   // back: drag lines from the armpits into the small of the back, slack rolling over the hem (left and right deliberately different)
   for (const [a0, y0, a1, y1, a2, y2, am, sg] of [[20, 1.33, 44, 1.24, 82, 1.150, .0085, .026], [14, 1.23, 40, 1.13, 70, 1.060, .0075, .024], [162, 1.34, 140, 1.22, 104, 1.105, .0085, .027], [170, 1.20, 146, 1.10, 122, 1.030, .0070, .023],
@@ -64,18 +66,19 @@ export function buildBody(detail = 1) {
   for (const s of [1, -1]) { fo.add([s * .118, 1.500, .110], [s * .100, 1.440, .165], [s * .030, 1.418, .185], .0036, .019, .8); fo.add([s * .070, 1.560, .150], [s * .066, 1.500, .176], [s * .038, 1.455, .184], .0022, .018, .6); fo.add([s * .140, 1.470, .110], [s * .098, 1.405, .160], [s * .03, 1.378, .175], -.0035, .009, .2); }
   fo.add([0, 1.60, .150], [0, 1.49, .19], [0, 1.352, .165], -.0040, .0070, .5);
 
-  const h1 = .0123 / Math.sqrt(detail), hm = surfaceNets(hoodie, [0, .845, -.40], [.52, 1.62, .24], h1, true); lap('hoodieNet');
+  const h1 = .0123 / Math.sqrt(detail), hm = surfaceNets(hoodie, [0, .905, -.40], [.52, 1.62, .24], h1, true); lap('hoodieNet');
   const armN = norm(add([1, 0, 0], sleeveAx.u)), signX = (x, v) => (x < 0 ? -v : v);
-  displace(hm, (x, y, z) => { const X = Math.abs(x); let h = fo.at(x, y, z) + pocket(X, y, z); const rib = st(HOODIE_HEM + CUFF - .004, HOODIE_HEM + CUFF + .012, y); h += noise3(x * 7 + 3, y * 5.5, z * 7) * .0032 * rib; return h * (.12 + .88 * st(HOODIE_HEM + .012, HOODIE_HEM + CUFF + .006, y)); }); lap('hoodieFold');
+  displace(hm, (x, y, z) => { const X = Math.abs(x); let h = fo.at(x, y, z) * flat(x, y, z) + pocket(X, y, z); const rib = st(HOODIE_HEM + CUFF - .004, HOODIE_HEM + CUFF + .012, y); h += noise3(x * 7 + 3, y * 5.5, z * 7) * .0032 * rib; return h * (.12 + .88 * st(HOODIE_HEM + .012, HOODIE_HEM + CUFF + .006, y)); }); lap('hoodieFold');
   // Pose modes of the cloth: height fields (m) blended in the vertex shader. torso: 0/1 twist to either side, 2 this arm raised, 3 trunk bent; sleeve: 0 elbow bent, 1 elbow straight, 2 arm raised
   const roll = p => Math.sqrt(.5 + .5 * Math.cos(6.28318 * p) + .012), n1 = (x, y, z, k) => .5 + .5 * noise3(x * k + 7.3, y * k + 1.7, z * k + 4.1);
   const hoodieModes = (x, y, z, sleeveT, onArm, sS) => {
     const m = [0, 0, 0, 0], X = Math.abs(x), a = Math.atan2(z / (z > 0 ? cB(y) : cF(y)), x / cA(y)), arc = a * .165, wob = noise3(x * 6 + 1, y * 6, z * 6) * .55, on = 1 - onArm;
     if (on > .01) {
-      const mid = st(.935, 1.04, y) * st(1.37, 1.22, y) * on, k = n1(x, y, z, 5), rx = .205 - X, ry = y - 1.350, r = Math.hypot(rx, ry), al = Math.atan2(ry, rx);
+      const mid = st(.990, 1.07, y) * st(1.37, 1.22, y) * on, k = n1(x, y, z, 5), rx = .205 - X, ry = y - 1.350, r = Math.hypot(rx, ry), al = Math.atan2(ry, rx);
       m[0] = .0105 * mid * st(.20, .62, k) * (roll((arc * .8 + (y - 1.1)) / .125 + wob) - .55); m[1] = .0105 * mid * st(.20, .62, 1 - k) * (roll((arc * .8 - (y - 1.1)) / .125 + wob + .3) - .55);
       m[3] = mid * (.35 + .65 * (.5 - .5 * Math.sin(a))) * .0120 * (roll(y / .078 + wob * .9) - .5);
-      m[2] = .0095 * (roll(al * .80 + (z > 0 ? .15 : .55) + wob * .4) - .5) * st(.035, .10, r) * st(.36, .15, r) * st(1.47, 1.40, y) * on;
+      { const f = flat(x, y, z); m[0] *= f; m[1] *= f; m[3] *= f; }
+      m[2] = .0095 * flat(x, y, z) * (roll(al * .80 + (z > 0 ? .15 : .55) + wob * .4) - .5) * st(.035, .10, r) * st(.36, .15, r) * st(1.47, 1.40, y) * on;
     }
     const sl = st(-.02, .05, sS) * onArm; m[2] += .017 * Math.exp(-(((X - .205) / .055) ** 2) - ((y - 1.285) / .060) ** 2) * (1 - onArm * .5);          // loose cloth under the arm fills out when the arm goes up
     if (onArm > .01) { const [, e1, e2] = slF(sleeveT), o = add(sleeveAx.at(sleeveT), perp, drop(sleeveT)), d = [X - o[0], y - o[1], z - o[2]], ph = Math.atan2(dot(d, e2), dot(d, e1)), e = (sleeveT - sleeveAx.tj) * SL, inner = st(-.25, .95, -Math.cos(ph)), lim = st(tCuff - .01, tCuff - .09, sleeveT);
@@ -84,7 +87,7 @@ export function buildBody(detail = 1) {
       m[2] += onArm * (.016 * Math.exp(-(((sleeveT - .16) / .12) ** 2)) * st(-.1, .9, Math.sin(ph)) + .0065 * st(-.2, .8, -Math.sin(ph)) * st(.26, .10, sleeveT) * (roll(sleeveT / .085 + wob * .5) - .5)); }
     return m; };
   // share of the thigh rotation at height y: identical for the hem and the jeans under it, so they never cross
-  const HEMROT = .30, hemRot = y => HEMROT * st(1.05, .868, y), share = (x, y) => { const w = .016 + .10 * st(.79, .875, y); return st(-w, w, x); };   // share of the right leg
+  const HEMROT = .30, hemRot = y => HEMROT * st(1.08, .918, y), share = (x, y) => { const w = .016 + .10 * st(.79, .875, y); return st(-w, w, x); };   // share of the right leg
   const torsoW = (a, y, m) => { const p = st(.99, 1.11, y), q = st(1.115, 1.235, y), r = st(1.245, 1.365, y); a.w(B.hips, (1 - p) * m); a.w(B.spine1, (p - q) * m); a.w(B.spine2, (q - r) * m); a.w(B.chest, r * m); };
   const tent = (a, t, b0, b1, b2, m) => { a.w(b0, Math.max(0, 1 - 2 * t) * m); a.w(b1, (1 - Math.abs(2 * t - 1)) * m); a.w(b2, Math.max(0, 2 * t - 1) * m); };
   acc.mesh(hm, (a, x, y, z, nx, ny, nz, i) => {
@@ -107,9 +110,9 @@ export function buildBody(detail = 1) {
   const lr = curve([[0, .078], [.10, .0840], [.25, .0825], [.38, .0725], [.47, .0650], [.53, .0625], [.60, .0610], [.68, .0605], [.78, .0560], [.88, .0510], [.95, .0500], [1, .0510]]), back = curve([[0, 0], [.55, 0], [.66, .010], [.80, .004], [1, 0]]);
   const legF = frame(legAx, [0, 0, 1]), lgN = []; for (let i = 0; i <= 20; i++) { const t = i / 20; const q = legF(t); lgN.push([...add(add(legAx.at(t), q[1], back(t)), [-.010 * (1 - st(0, .22, t)), 0, 0]), lr(t)]); }
   const legC = chain(lgN), hd = legAx.w;
-  const PP = [[.80, .150, .080, .088], [.86, .160, .090, .100], [.90, .148, .082, .092], [.94, .142, .080, .086], [.98, .145, .085, .090], [1.04, .14, .08, .09]], pA = curve(PP, 1), pF = curve(PP, 2), pB = curve(PP, 3);
+  const PP = [[.80, .150, .080, .088], [.86, .160, .090, .100], [.90, .148, .082, .092], [.94, .144, .084, .092], [.98, .147, .086, .096], [1.04, .147, .085, .096]], pA = curve(PP, 1), pF = curve(PP, 2), pB = curve(PP, 3);
   const pelvis = (x, y, z) => { const a = pA(y), b = z < 0 ? pF(y) : pB(y), X = x / a, Z = z / b, k0 = Math.sqrt(X * X + Z * Z) + 1e-6, k1 = Math.sqrt(X * X / (a * a) + Z * Z / (b * b)) + 1e-6; return smax(k0 * (k0 - 1) / k1, .862 - y, .05); };
-  const jeans = (x, y, z) => { let d = legC(x, y, z); const e = (x - hemEnd[0]) * hd[0] + (y - hemEnd[1]) * hd[1] + (z - hemEnd[2]) * hd[2]; d = smax(d, e, .006); if (y > .70) { let p = pelvis(x, y, z); p = smin(p, ell(x, y, z, .070, .882, .050, .080, .080, .067), .035); d = smin(d, p, .045); d = smin(d, smax(Math.abs(x) - .03, .84 - y, .02) + Math.max(0, Math.abs(z + .005) - .055) * .8, .03); d = smax(d, y - .975, .01); } return d; };
+  const jeans = (x, y, z) => { let d = legC(x, y, z); const e = (x - hemEnd[0]) * hd[0] + (y - hemEnd[1]) * hd[1] + (z - hemEnd[2]) * hd[2]; d = smax(d, e, .006); if (y > .70) { let p = pelvis(x, y, z); p = smin(p, ell(x, y, z, .070, .882, .050, .080, .080, .067), .035); d = smin(d, p, .045); d = smin(d, smax(Math.abs(x) - .03, .84 - y, .02) + Math.max(0, Math.abs(z + .005) - .055) * .8, .03); d = smax(d, y - 1.030, .01); } return d; };
   const lg = (s, t, phi, r = 1) => { const [, a, b] = legF(t), p = add(legAx.at(t), a, back(t)), c = Math.cos(phi) * lr(t) * r, q = Math.sin(phi) * lr(t) * r; return [s * (p[0] + a[0] * c + b[0] * q), p[1] + a[1] * c + b[1] * q, p[2] + a[2] * c + b[2] * q]; };   // phi 0 = back, PI = front
   const jf = new Folds();
   for (const q of [1, -1]) {
@@ -123,8 +126,8 @@ export function buildBody(detail = 1) {
       .0058 * (.35 + .65 * fr) * Math.exp(-(((e - .02) / .10) ** 2)) * (roll((e + ph * .010) / .046 + wob) - .5),
       in0 * .0085 * fr * st(.34, .06, t) * st(.985, .90, y) * (roll((t * LL + Math.abs(ph - Math.PI * Math.sign(ph)) * .045) / .050 + wob) - .45),
       in0 * .0070 * bk * Math.exp(-(((t - .16) / .09) ** 2)) * (roll((t * LL - ph * .040) / .048 + wob) - .5)]; };
-  const h2 = .0142 / Math.sqrt(detail), jm = surfaceNets(jeans, [0, .12, -.30], [.24, .99, .20], h2, true); lap('jeansNet');
-  displace(jm, (x, y, z) => jf.at(x, y, z) + noise3(x * 13, y * 9 + 5, z * 13) * .0022); trim(jm, (x, y) => y < .955);
+  const h2 = .0142 / Math.sqrt(detail), jm = surfaceNets(jeans, [0, .12, -.30], [.24, 1.05, .20], h2, true); lap('jeansNet');
+  displace(jm, (x, y, z) => jf.at(x, y, z) + noise3(x * 13, y * 9 + 5, z * 13) * .0022); trim(jm, (x, y) => y < 1.008);
   const hipN = norm(add([0, -1, 0], legAx.u)), pock = (x, y) => { const X = Math.abs(x) - .078, ey = y - .872; return Math.max(Math.abs(X) - .062, Math.abs(ey) - .068 + Math.abs(X) * .22); };
   const legIdx = (X, y, z) => legC.param(X, y, z) / 20;
   acc.mesh(jm, (a, x, y, z, nx, ny, nz, i) => {
@@ -132,7 +135,7 @@ export function buildBody(detail = 1) {
     a.w(B.hips, Math.max(0, 1 - 2 * am)); a.w(B['hip' + k], (1 - Math.abs(2 * am - 1)) * own); a.w(B['hip' + ok], (1 - Math.abs(2 * am - 1)) * (1 - own)); a.w(B['thigh' + ok], up * (1 - own)); up *= own; a.w(B['thigh' + k], Math.max(0, 1 - 2 * kn) * up); a.w(B['knee' + k], (1 - Math.abs(2 * kn - 1)) * up); a.w(B['shin' + k], Math.max(0, 2 * kn - 1) * up);
     const [, e1, e2] = legF(tp), o = legAx.at(tp), d = [X - o[0], y - o[1], z - o[2]], fh = jm.H[i], end = (1 - tp) * LL, cap = end < .003 && Math.abs(dot([s * nx, ny, nz], hd)) > .6 ? .15 : 1;
     const px = X + s * nx * .03, ao = .45 + .55 * Math.min(1, Math.max(0, jeans(Math.abs(px), y + ny * .03, z + nz * .03) / .026));
-    a.v(x, y, z, nx, ny, nz, REG.JEANS, 255, 255, 255, ao * cap, end, -dot(d, e1), dot(d, e2), fh * 100, 128, s > 0 ? 40 : 200); acc.uv.push(z > .02 && y > .77 ? pock(x, y) : .1, tp); a.mode(jeansModes(x, y, z, tp));
+    a.v(x, y, z, nx, ny, nz, REG.JEANS, 255, 255, 255, ao * cap * (1 - .45 * st(.875, .925, y)), end, -dot(d, e1), dot(d, e2), fh * 100, 128, s > 0 ? 40 : 200); acc.uv.push(z > .02 && y > .77 ? pock(x, y) : .1, tp); a.mode(jeansModes(x, y, z, tp));
   }); lap('jeansAttr');
 
   // =============================================================================== HEAD
@@ -174,7 +177,7 @@ export function buildBody(detail = 1) {
     for (let i = 0; i <= SEG; i++) { const t = i / SEG, w = wd * (1 - t * .85) * (i === SEG ? .15 : 1), sd2 = norm(add(side, n, tw * (1 - t))), nn = norm(add(add(n, dv, -dot(n, dv) * .55), sd2, .0)); for (const e of [-1, 1]) { const v = add(pos, sd2, e * w); acc.w(B.head, 1); const nq = norm(add(nn, sd2, e * .55)); acc.v(v[0], v[1], v[2], nq[0], nq[1], nq[2], REG.STRAND, tn, tn, tn, .72 + .28 * t, dv[0], dv[1], dv[2], t * len * 30, 128, sd); acc.uv.push(e, t); }
       pos = add(pos, dv, len / SEG); dv = norm(add(add(dv, n, -.30 * (1 + top * .3)), side, curl)); }
     for (let i = 0; i < SEG; i++) { const a = base + i * 2; strands.push(a, a + 1, a + 2, a + 1, a + 3, a + 2, a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
-  for (let i = headStart; i < acc.count; i++) { const o = i * 3, y = acc.p[o + 1], k = 1 + .075 * st(1.50, 1.60, y); acc.p[o] *= k; acc.p[o + 2] = .012 + (acc.p[o + 2] - .012) * k; acc.p[o + 1] = 1.56 + (y - 1.56) * k - .013 * st(1.50, 1.585, y); }   // slightly shorter neck, head size measured against the garment
+  for (let i = headStart; i < acc.count; i++) { const o = i * 3, y = acc.p[o + 1], k = 1 + .018 * st(1.50, 1.60, y); acc.p[o] *= k; acc.p[o + 2] = .012 + (acc.p[o + 2] - .012) * k; acc.p[o + 1] = 1.56 + (y - 1.56) * k - .013 * st(1.50, 1.585, y); }   // slightly shorter neck, head size measured against the garment
   lap('hair');
 
   // =============================================================================== HANDS (right one modelled in the hand's own frame, mirrored)

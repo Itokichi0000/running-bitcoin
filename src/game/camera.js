@@ -1,12 +1,14 @@
 // ---------------------------------------------------------------------------
 // Chase camera — pure logic (no three.js, also runs in node for tests/feel.test.mjs).
 //
-// Four framings, blended by critically damped springs so that nothing ever snaps:
+// Five framings, blended by critically damped springs so that nothing ever snaps:
 //   RUN   above and behind him: horizon at 30 % of the frame height, runner from 48 % to 90 %
 //   DUCK  while he slides (and until the camera itself is past the board): 1 m above the roof, looking level.
 //         He sits in the middle of the frame, his mirror image below him
 //   HERO  low and further back on long clear roofs at the show places (bridge, square)
+//   DEAD  after the last hit it falls back and sinks: he sits whole in the lower part of the picture, under the end panel
 //   air   the camera follows little more than half of a jump, so he climbs against the sky
+// Whatever the lens and the window, he never leaves the middle of the picture sideways (hold()).
 // Portrait windows see a narrow slice of the city and get their own numbers; everything between 4:3 and 3:4 is a mix of both.
 // ---------------------------------------------------------------------------
 import { CAM, TRAIN } from '../config.js';
@@ -14,16 +16,17 @@ import { clamp, damp, lerp, sat, smooth } from '../util.js';
 
 const ROOF = TRAIN.ROOF_Y;
 //                 back      up      pitch      fov       landscape, then portrait
-const RUN  = [[CAM.BACK, CAM.UP, CAM.PITCH, CAM.FOV], [5.5, 3.6, -14.2, 72]];
-const DUCK = [[3.95,     1.0,    -2.2,      CAM.FOV], [5.6, 1.0,  1.5,  72]];
-const HERO = [[4.55,     .96,    -2.4,      CAM.FOV], [6.8, 1.9, -2.5,  72]];
+const RUN  = [[CAM.BACK, CAM.UP, CAM.PITCH, CAM.FOV], [4.55, 2.85, -10.4, 73]];
+const DUCK = [[3.95,     1.0,    -2.2,      CAM.FOV], [4.8, 1.0,  1.5,  73]];
+const HERO = [[4.55,     .96,    -2.4,      CAM.FOV], [5.0, 1.35, 2.6,  73]];
+const DEAD = [[4.7,      1.95,   -7.0,      CAM.FOV], [5.3, 2.3, -7.0,  70]];
 // smooth-damp: critically damped spring, stable for every frame rate; s = [value, velocity]
 const spring = (s, goal, w, dt) => { const x = s[0] - goal, v = s[1], e = Math.exp(-w * dt), j = (v + w * x) * dt; s[0] = goal + (x + j) * e; s[1] = (v - w * j) * e; return s[0]; };
 
 export class ChaseCam {
   constructor() { this.out = { x: 0, y: 0, dz: 0, pitch: 0, yaw: 0, roll: 0, fov: CAM.FOV }; this.reset(); }
   reset(x = 0) {
-    this.sx = [x, 0]; this.sy = [0, 0]; this.duck = [0, 0]; this.hero = [0, 0]; this.yaw = [0, 0]; this.roll = [0, 0]; this.pit = [0, 0]; this.fov = 0; this.kick = 0; this.dip = 0; this.dipV = 0;
+    this.sx = [x, 0]; this.sy = [0, 0]; this.duck = [0, 0]; this.hero = [0, 0]; this.end = [0, 0]; this.yaw = [0, 0]; this.roll = [0, 0]; this.pit = [0, 0]; this.fov = 0; this.kick = 0; this.dip = 0; this.dipV = 0;
     this.shake = 0; this.t = 0; this.held = 0; this.blend = 0;
   }
   // impulses: landing with v m/s, near miss
@@ -34,11 +37,11 @@ export class ChaseCam {
     const dt = o.dt, port = smooth(1.3, .72, o.aspect), q = this.out, k = sat((P.speed - 15) / 10), h = P.y - ROOF, run = !P.dead; this.t += dt; const t = this.t, calm = o.calm ? .35 : 1;
     // which framing
     spring(this.duck, run && (o.under || (P.slideT > 0 && !o.over)) ? 1 : 0, this.duck[0] < .5 && P.slideT > 0 ? 17 : 9, dt);
-    const lowOk = run && o.low > 0 && !o.over && o.clear > 1.5 && h > -.5; spring(this.hero, lowOk ? o.low : 0, lowOk ? 2.6 : 5.5, dt); const d = sat(this.duck[0]), r = sat(this.hero[0]) * (1 - d);
-    const mix = i => { const a = lerp(RUN[0][i], RUN[1][i], port), b = lerp(DUCK[0][i], DUCK[1][i], port), c = lerp(HERO[0][i], HERO[1][i], port); return a + (b - a) * d + (c - a) * r; };
-    // follow: a good half of a jump; most of a fall onto the tracks. On the way down it hurries, or his feet would leave the picture on landing
-    const goalY = h > 0 ? Math.max(0, h * lerp(.62, .45, d) + P.vy * (P.vy < 0 ? .05 : .03)) : h * .86; spring(this.sy, goalY, h > 0 || P.y > ROOF - .1 ? (P.vy > 0 ? 13 : 19) : 7, dt);
-    spring(this.sx, P.x * lerp(.96, .9, port) + clamp(o.vx * .018, -.4, .4), 11, dt);
+    const lowOk = run && o.low > 0 && !o.over && o.clear > 1.5 && h > -.5; spring(this.hero, lowOk ? o.low : 0, lowOk ? 2.6 : 5.5, dt); const d = sat(this.duck[0]), r = sat(this.hero[0]) * (1 - d); spring(this.end, run ? 0 : 1, 4.2, dt); const z = sat(this.end[0]);
+    const mix = i => { const a = lerp(RUN[0][i], RUN[1][i], port), b = lerp(DUCK[0][i], DUCK[1][i], port), c = lerp(HERO[0][i], HERO[1][i], port), m = a + (b - a) * d + (c - a) * r; return m + (lerp(DEAD[0][i], DEAD[1][i], port) - m) * z; };
+    // follow: a good half of a jump; most of a fall onto the tracks. On the way down it hurries, or his feet would leave the picture on landing. When he goes up the front of a train it is over the edge before he is
+    const goalY = h > 0 ? Math.max(0, h * lerp(.62, .45, d) + P.vy * (P.vy < 0 ? .05 : .03)) : h * .86; spring(this.sy, goalY, h > 0 || P.y > ROOF - .1 ? (P.vy > 0 ? 13 : 19) : P.vy > 2 ? 15 : 7, dt);
+    spring(this.sx, P.x * lerp(.96, .9, port) + clamp(o.vx * .018, -.4, .4), lerp(11, 16, port), dt);
     // leaning into a lane change: look where he is going, roll with him
     spring(this.yaw, clamp(-o.vx * .16, -2.6, 2.6) * calm, 10, dt); spring(this.roll, clamp(-o.vx * .15, -2.3, 2.3) * calm, 9, dt); spring(this.pit, -sat(h / 2) * .9 + (h < -1 ? -3 : 0), 8, dt);
     // landing: the camera sinks a hand's width and comes back
@@ -52,7 +55,12 @@ export class ChaseCam {
     q.pitch = mix(2) + this.pit[0] + this.dip * 7 * calm + sy * .7 + Math.sin(t * .67) * .10 * calm; q.yaw = this.yaw[0] + Math.sin(t * .51 + 2) * .12 * calm; q.roll = this.roll[0] + sx * .8 + Math.sin(t * .39) * .15 * calm + Math.sin(a) * .14 * foot;
     // very wide windows: keep the horizontal angle below 112 degrees and step back by what the lens got longer
     if (o.aspect > 2) { const w = Math.tan(q.fov * Math.PI / 360), m = 1.4826 / o.aspect; if (w > m) { q.dz *= 1 + (w / m - 1) * .8; q.fov = Math.atan(m) * 360 / Math.PI; } }
-    q.y = Math.max(q.y, P.y > ROOF - 1 ? ROOF + .72 : ROOF - 2.4); return q;
+    q.y = Math.max(q.y, P.y > ROOF - 1 ? ROOF + .72 : ROOF - 2.4); this.hold(P, q, o.aspect, lerp(.62, .56, port)); return q;
+  }
+  // his centre stays within `lim` of the half width of the picture: free in the middle, then softer and softer. A lane change takes .2 s, the follow spring .3: a narrow window would lose him
+  hold(P, q, aspect, lim) {
+    const w = Math.tan(q.fov * Math.PI / 360) * aspect, yaw = q.yaw * Math.PI / 180, n = Math.tan(Math.atan2(P.x - q.x, q.dz) + yaw) / w, a = lim * .6, m = Math.abs(n); if (m <= a) return;
+    q.x = P.x - q.dz * Math.tan(Math.atan(Math.sign(n) * (a + (lim - a) * Math.tanh((m - a) / (lim - a))) * w) - yaw);
   }
   // title: low three-quarter view over his shoulder, he stands in the right third, the street runs away behind the letters; slowly drifting. `blend` 0..1 eases into the chase camera
   title(P, aspect, time, calm) {

@@ -18,10 +18,10 @@ export function buildWires(ctx, list, s0, s1, { ahead = 560, behind = 24 } = {})
     vertexShader: /* glsl */`in vec3 aDir, aW; uniform mat4 uVP, uPrevVP; uniform vec2 uRes; uniform float uDt; out vec3 vP; out vec3 vK; flat out vec3 vD; out float vB;
       void main(){ vec3 p=(modelMatrix*vec4(position,1.)).xyz; float w=dot(p-cameraPosition, vec3(-viewMatrix[0].z,-viewMatrix[1].z,-viewMatrix[2].z)), z=max(w,.35), px=z/(projectionMatrix[1][1]*uRes.y*.5);   // px = metres per pixel
         float mb=0.; if(w>.5){ vec4 c=uVP*vec4(p,1.), q=uPrevVP*vec4(p,1.), e=uVP*vec4(p+aDir*.4,1.); if(q.w>.3&&e.w>.3){ vec2 s=c.xy/c.w, d=normalize((e.xy/e.w-s)*uRes+1e-6), mv=(s-q.xy/q.w)*uRes*.5; mb=min(abs(dot(mv,vec2(-d.y,d.x)))*min(.0030/max(uDt,.004),.36),uRes.y*.0032); } }
-        float r=aW.y/px, H=max(r,.55)+mb*.5; vec3 sd=normalize(cross(aDir,p-cameraPosition)); p+=sd*(aW.x*(H+.75)*px);
+        float r=aW.y/px, H=max(r,.70)+mb*.5; vec3 sd=normalize(cross(aDir,p-cameraPosition)); p+=sd*(aW.x*(H+.75)*px);
         vK=vec3(aW.x*(H+.75), H, r); vB=aW.z; vD=aDir; vP=p; gl_Position=projectionMatrix*(viewMatrix*vec4(p,1.)); }`,
     fragmentShader: GLSL_COMMON + GLSL_ENV + 'uniform vec3 uCam, uSunDir, uSunColor;' + GLSL_AIR + /* glsl */`in vec3 vP; in vec3 vK; flat in vec3 vD; in float vB; out vec4 o;
-      void main(){ float d=abs(vK.x), a=saturate(vK.y+.5-d)*pow(min(1.,vK.z/vK.y),.72); if(a<.004) discard; vec3 I=vP-uCam; float L=length(I); I/=L;
+      void main(){ float d=abs(vK.x), a=saturate(vK.y+.5-d)*pow(min(1.,vK.z/vK.y),.80); if(a<.004) discard; vec3 I=vP-uCam; float L=length(I); I/=L;
         vec3 sd=normalize(cross(vD,I)), f=normalize(cross(sd,vD)); if(dot(f,I)>0.) f=-f; float t=clamp(vK.x/vK.y,-.96,.96); ZoneInfo z=zoneAt(vP.z); vec3 c=vec3(0.);
         for(int i=0;i<2;i++){ float q=vK.z>1.5&&vK.y<vK.z*1.3?t:(i==0?-.55:.55); vec3 N=normalize(sd*q+f*sqrt(1.-q*q)), H=normalize(uSunDir-I); c+=.5*(vec3(.24,.245,.25)*vB*(uSunColor*max(dot(N,uSunDir),0.)/PI+envDiff(N,z))+uSunColor*pow(max(dot(N,H),0.),40.)*.05*vB); }
         float T; vec3 h=air(uCam,I,L,false,T); o=vec4(c*T+h,a); }` });

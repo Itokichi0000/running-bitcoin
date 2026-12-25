@@ -183,7 +183,7 @@ void main(){
     vec3 A = c.rgb*c.a, dA = vec3(0.);
   #ifdef USE_RF
     rf /= w; if (rf.a > .002 && n4.w > .01) {
-      ZoneInfo zi = zoneAt(wp.z); vec3 N = octDec(n4.xy), R = reflect(I,N); R = normalize(mix(R,N,sq(n4.z)*.6)); vec3 sp = envSpec(envParallax(wp,R,zi), n4.z, zi);
+      ZoneInfo zi = zoneAt(wp.z); vec3 N = octDec(n4.xy), R = reflect(I,N); R = normalize(mix(R,N,sq(n4.z)*.6)); vec3 sp = envSpec(envParallax(wp,R,zi), probeRough(wp,N,n4.z), zi);
       // Where the probe share is most of the ambient light (metal) it comes out by luminance, not by colour: the stored hue has 5 bits, and (dark mirror) - (bright probe) of two slightly different hues leaves a green or magenta rest
       vec3 hq = hueOf(texelFetch(tV,p,0).w, A/max(sp,vec3(1e-4))), S = sp*hq*(rf.a*n4.w); float k = min(luma(S)/max(luma(A),1e-5), .98); dA = rf.rgb*n4.w*hq-mix(min(S,A*.98), A*k, smoothstep(.4,.8,k)); }
   #endif
@@ -207,7 +207,7 @@ void main(){
 }`;
 
 // ---------------------------------------------------------------------------------------------------------------------
-export const TAA = GLSL_COMMON + /* glsl */`uniform sampler2D tC, tH, tH2, tVel; uniform vec2 uRes, uJit; uniform float uReset, uAge; layout(location=0) out vec4 o; layout(location=1) out vec4 o2;   // o2: motion of the nearest surface in 3x3 (dilated, for the motion blur), its depth, +-(1 + geometric flicker), negative on the hero. uAge: 1/(frames since the last cut), so a new view converges like a plain average
+export const TAA = GLSL_COMMON + /* glsl */`uniform sampler2D tC, tH, tH2, tVel; uniform vec2 uRes, uJit; uniform float uReset, uAge; layout(location=0) out vec4 o; layout(location=1) out vec4 o2;   // o2: motion of the nearest surface in 3x3 (dilated, for the motion blur), its depth, +-(1 + geometric flicker + 2 x youth), negative on the hero. Youth: 7 on a pixel that something has just uncovered, one less per frame, so that it converges like a plain average instead of carrying its first noisy sample along for a quarter of a second. uAge: 1/(frames since the last cut), so a new view converges like a plain average
 vec3 Y(vec3 c){ c /= 1.+luma(c); return vec3(dot(c,vec3(.25,.5,.25)), dot(c,vec3(.5,0.,-.5)), dot(c,vec3(-.25,.5,-.25))); }
 vec3 iY(vec3 c){ vec3 r = max(vec3(c.x+c.y-c.z, c.x+c.z, c.x-c.y-c.z),0.); return r/max(1.-luma(r),1e-3); }
 vec3 hist(vec2 uv){ vec2 s = uRes, p = uv*s-.5, f = fract(p), i = floor(p)+.5; vec2 w0 = f*(-.5+f*(1.-.5*f)), w1 = 1.+f*f*(-2.5+1.5*f), w2 = f*(.5+f*(2.-1.5*f)), w3 = f*f*(-.5+.5*f), w12 = w1+w2, a = (i-1.)/s, b = (i+w2/w12)/s, c = (i+2.)/s;
@@ -223,15 +223,24 @@ void main(){
   m1 /= 9.; vec3 sg = sqrt(max(m2/9.-m1*m1,0.)); float sp = length(v*uRes);
   // fire escapes, rails and tubes thinner than a pixel are missed by the jitter in some frames and would be clamped away: where a depth edge kept flickering (in_), the history gets more room.
   // Only against a wall within ~200 m: over sky and haze a passing cable feeds the same memory and leaves dark contours behind. The memory also ends when something nearer has just left the pixel (h2.x)
-  vec2 h2 = textureLod(tH2,hu,0.).zw; float in_ = max(abs(h2.y)-1.,0.)*smoothstep(.6,.85,h2.x/zm), ext = min(in_*1.6,.22)*(1.-smoothstep(3.,14.,sp))*(1.-smoothstep(160.,260.,zx))*(v4.w<0.?0.:1.);
+  vec2 h2 = textureLod(tH2,hu,0.).zw; float pw = max(abs(h2.y)-1.,0.), yg = floor(pw*.5+.001), in_ = (pw-2.*yg)*smoothstep(.6,.85,h2.x/zm), ext = min(in_*1.6,.22)*(1.-smoothstep(3.,14.,sp))*(1.-smoothstep(160.,260.,zx))*(v4.w<0.?0.:1.);
   vec3 e = sg*mix(1.6,1.,saturate(sp*.2))+vec3(.0015); lo = max(lo-.0015, m1-e)-ext*vec3(1.,.4,.4); hi = min(hi+.0015, m1+e)+ext*vec3(1.,.4,.4); vec3 mid = (lo+hi)*.5, ex = max((hi-lo)*.5,vec3(1e-4));
+  float thin = v4.w<0. ? 0. : smoothstep(.02,.08,(zx-zm)/zm)*smoothstep(1.,5.,sp);
+  if (uReset > .15 && thin > .01) { vec3 l2 = lo, h2_ = hi; for(int i=0;i<4;i++){ vec3 s = Y(texelFetch(tC,clamp(p+ivec2(i<2?-2:2,(i&1)==0?-2:2),ivec2(0),mx),0).rgb), r = Y(texelFetch(tC,clamp(p+(i<2?ivec2(i==0?-2:2,0):ivec2(0,i==2?-2:2)),ivec2(0),mx),0).rgb); l2 = min(l2,min(s,r)); h2_ = max(h2_,max(s,r)); } lo = mix(lo,l2,.7*thin); hi = mix(hi,h2_,.7*thin); mid = (lo+hi)*.5; ex = max((hi-lo)*.5,vec3(1e-4)); }
   vec3 h = Y(hist(hu)), q = (h-mid)/ex; float k = max(max(abs(q.x),abs(q.y)),abs(q.z)); if (k > 1.) h = mid+(h-mid)/k;                      // clip towards the mean
   vec2 px = 1.5/uRes; float zh = max(max(textureLod(tH,hu+px*vec2(-1,-1),0.).a,textureLod(tH,hu+px*vec2(1,-1),0.).a), max(textureLod(tH,hu+px*vec2(-1,1),0.).a,textureLod(tH,hu+px*vec2(1,1),0.).a));
   // luminance feedback: a sample that disagrees with the history on a slow pixel is most likely a wire or a mullion the jitter hit or missed, so it counts less, not more
-  float df = abs(cc.x-h.x)/max(max(cc.x,h.x),.1), bl = mix(mix(.085, .045, df*df), .17, saturate(sp*.03)); bl = mix(bl, .30, saturate((k-1.)*.12)*saturate(sp*.15)); bl = max(bl, uAge); float de = smoothstep(.02,.08,(zx-zm)/zm), par = 1.-smoothstep(.12,.5,length((v-texelFetch(tVel,fq,0).xy)*uRes));   // par: edge and background move together
+  float df = abs(cc.x-h.x)/max(max(cc.x,h.x),.1), bl = mix(mix(.085, .045, df*df), .17, saturate(sp*.03)); bl = mix(bl, .30, saturate((k-1.)*.12)*saturate(sp*.15)); bl = max(bl, max(uAge, yg > .5 ? 1./(9.-yg) : 0.)); float de = smoothstep(.02,.08,(zx-zm)/zm), par = 1.-smoothstep(.12,.5,length((v-texelFetch(tVel,fq,0).xy)*uRes));   // par: edge and background move together
+  if (uReset > .05) { cc = mix(cc, sf, .8*thin); bl = mix(bl, min(bl,.11), thin); }
   if (v4.w < 0.) bl = max(bl, mix(.2,.11,de));          // the hero's cloth moves in ways the motion vectors do not know: short history and a crisp print inside, longer history on the outline
-  float rj = smoothstep(.12,.25,1.-zh/max(abs(v4.w),.1)); bl = mix(bl, .8, rj); cc = mix(cc, sf, max(rj, .85*smoothstep(.06,.3,uAge)));
-  o = vec4(iY(mix(h,cc,bl)),z0); o2 = vec4(v, zm, (v4.w<0.?-1.:1.)*(1.+mix(in_, abs(cc.x-h.x)*de*par, .12)*(1.-rj))); }`;
+  float rj = smoothstep(.12,.25,1.-zh/max(abs(v4.w),.1));
+  // the hero is tagged, with him there is no guessing by depth: one of the 16 texels under the bicubic filter was him and this pixel is not, so its past is his sleeve (the overshoot of the filter made black and white grains of it)
+  if (v4.w >= 0. && min(min(h2.y, min(textureLod(tH2,hu+px*vec2(-1,-1),0.).w,textureLod(tH2,hu+px*vec2(1,-1),0.).w)), min(textureLod(tH2,hu+px*vec2(-1,1),0.).w,textureLod(tH2,hu+px*vec2(1,1),0.).w)) < 0.) rj = 1.;
+  bl = mix(bl, 1., rj);
+  if (rj > .01) { vec3 s5 = vec3(0.); float w5 = 0.;      // no past at all: the first estimate is a 5x5 average of the same surface. One raw sample would be a grain of salt on every facade behind his outline
+    for(int j=-2;j<=2;j++)for(int i=-2;i<=2;i++){ ivec2 q = clamp(p+ivec2(i,j),ivec2(0),mx); vec2 vz = texelFetch(tVel,q,0).zw; float g = exp(-.30*float(i*i+j*j))*(vz.y < 0. && v4.w >= 0. ? 0. : 1.)*(vz.x < z0*.8 ? .02 : 1.); s5 += Y(texelFetch(tC,q,0).rgb)*g; w5 += g; } if (w5 > .3) cc = mix(cc, s5/w5, rj); }
+  cc = mix(cc, sf, max(.12*yg*(1.-rj), .85*smoothstep(.06,.3,uAge)));
+  o = vec4(iY(mix(h,cc,bl)),z0); o2 = vec4(v, zm, (v4.w<0.?-1.:1.)*(1.+min(mix(in_, abs(cc.x-h.x)*de*par, .12)*(1.-rj),.95)+2.*(rj > .4 ? 7. : max(yg-1.,0.)))); }`;
 export const COPY = /* glsl */`uniform sampler2D tC, tH2; layout(location=0) out vec4 o; layout(location=1) out vec4 o2; void main(){ o = textureLod(tC,vUv,0.); o2 = textureLod(tH2,vUv,0.); }`;
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -254,12 +263,13 @@ void main(){
 #else
   vec2 vn = vc; float ln = lc;
 #endif
-  if (ln < .6) { o = vec4(c0,0.); return; }
+  float yg = floor((abs(v4.w)-1.)*.5+.001)/7.;      // just uncovered (see TAA): not to be sharpened
+  if (ln < .6) { o = vec4(c0,yg*.6); return; }
   vec2 wc = lc > .6 ? vc : vn; float w = 1./(1.+lc*(float(MB_TAPS)/60.+.35)), lo = 1./(1.+luma(c0)*.25); vec3 s = c0*w*lo; float W = w*lo;
   for (int i=0;i<MB_TAPS;i++){ float t = mix(-1.,1.,(float(i)+.5+(n-.5)*.95)/float(MB_TAPS)); bool own = (i&1)==1; vec2 dv = (own?wc:vn)*t, uv = clamp(vUv+dv*px,px*.5,1.-px*.5); float D = length(dv);
     vec4 q = textureLod(tVel,uv,0.); float lq = min(length(q.xy*K)*(q.w<0.?HEROBLUR:1.),uMax), sc = .04*min(v4.z,q.z)+.05; float fr = saturate(1.-(q.z-v4.z)/sc), ba = saturate(1.-(v4.z-q.z)/sc);   // q in front / behind
     float g = fr*cone(D,lq)+ba*cone(D,lc)+cyl(D,min(lq,lc))*2.; vec3 cq = textureLod(tC,uv,0.).rgb; g *= 1./(1.+luma(cq)*.25); s += cq*g; W += g; }
-  o = vec4(s/W, smoothstep(.55,.15,w*lo/W)); }`;                      // alpha: how much of the pixel is streak; the grade softens the dither there instead of sharpening it
+  o = vec4(s/W, max(yg*.6, smoothstep(.55,.15,w*lo/W))); }`;                      // alpha: how much of the pixel is streak; the grade softens the dither there instead of sharpening it
 
 // --- bloom pyramid -----------------------------------------------------------------------------------------------------
 export const DOWN = GLSL_COMMON + /* glsl */`uniform sampler2D tC; uniform float uFirst; out vec4 o;

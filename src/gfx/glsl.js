@@ -69,6 +69,10 @@ vec3 envParallax(vec3 wp, vec3 R, ZoneInfo z){
   float k = ind > .5 ? 1. : 1.-smoothstep(H, H*1.35, wp.y+R.y*t);
   return normalize(mix(R, normalize(h), k*step(abs(wp.x), W)));
 }
+// Train roofs. A probe belongs to a whole zone, so what it shows sharply stands still on the screen while the roof rushes past: a white scribble that follows the runner. Up here the
+// probe only gives the soft glow, at the same roughness in the material and in the combine pass (which takes it out again), and the planar mirror draws the picture that moves.
+float roofPlane(vec3 wp, vec3 N){ return smoothstep(.72,.9,N.y)*(1.-smoothstep(.12,.4,abs(wp.y-3.8))); }
+float probeRough(vec3 wp, vec3 N, float r){ return max(r, .32*roofPlane(wp, N)); }
 vec2 dfgApprox(float NoV, float rough){
   const vec4 c0 = vec4(-1.,-.0275,-.572,.022), c1 = vec4(1.,.0425,1.04,-.04);
   vec4 r = rough*c0+c1; float a004 = min(r.x*r.x, exp2(-9.28*NoV))*r.x+r.y;
@@ -102,6 +106,9 @@ float sunShadow(vec3 wp, vec3 Ng, vec2 fragCoord){
   float fade = 1.; if (c == 3) { vec2 a = abs(q.xy-.5); fade = saturate((.488-max(a.x,a.y))*9.); }       // the outermost map ends in a gradient: a dithered end would leave stipple on far facades
   float texel = uShadowTexel[c], half_ = float(textureSize(uShadowMap,0).x>>1);
   float rw = max(c==0 ? .03 : c==1 ? .055 : c==2 ? .11 : .25, texel*1.15);       // penumbra radius in metres
+  // Street level: most edges there come from cornices and roof tanks 30 to 150 m away, and the disk of the sun blurs those over a metre and more. Is something at least 30 m nearer to the sun
+  // cutting through a wide kernel? Then use that kernel. Shadows of cars and people stay as they are
+  if (c > 0 && wp.y < -3.) { vec3 g = (uShadowM[c]*vec4(wp+Ng*.8, 1.)).xyz; g.z -= .0273; float R = .8/texel/half_, f = 0.; for (int i=0;i<4;i++){ float a = n*6.2831853+float(i)*1.5708; f += shadowTap(vec3(g.xy+vec2(cos(a),sin(a))*R*(i>1?.5:1.), g.z), c); } if (f > .05 && f < 3.95) rw = .8; }
   q = (uShadowM[c]*vec4(wp + Ng*(rw+texel*.8), 1.)).xyz;                          // offset that exactly clears a plane for any light angle
   float ang = n*6.2831853, rad = rw/max(texel,1e-4)/half_, s = 0.;
   for (int i=0;i<8;i++){ float r = sqrt((float(i)+.5)/8.)*rad, a = ang + float(i)*2.39996; s += shadowTap(vec3(q.xy+vec2(cos(a),sin(a))*r, q.z), c); }
@@ -123,7 +130,7 @@ vec3 skyColor(vec3 d){
 
 // PBR shading used by every surface.
 export const GLSL_SHADE = /* glsl */`
-uniform vec3 uSunDir, uSunColor;
+uniform vec3 uSunDir, uSunColor; uniform float uNoMirror;
 struct Surf {
   vec3 albedo; float metal; float rough; vec3 N; vec3 Ng; vec3 emissive;
   float ao;        // baked occlusion (affects ambient only)
@@ -138,6 +145,8 @@ Surf surfInit(){ Surf s; s.albedo=vec3(.5); s.metal=0.; s.rough=.7; s.N=vec3(0,1
 float D_GGX(float NoH, float a){ float a2=a*a; float d=(NoH*a2-NoH)*NoH+1.; return a2/(PI*d*d+1e-7); }
 float V_Smith(float NoV, float NoL, float a){ float k=a*.5; return .25/((NoV*(1.-k)+k)*(NoL*(1.-k)+k)); }
 vec3 F_Sch(vec3 f0, float u){ return f0+(max(vec3(0),1.-f0))*pow(1.-u,5.); }
+// without the planar mirror the roof shows the probe itself: dust and brushing grey the sky in it exactly as REFLECT does (pipeline_glsl.js), else the roofs of 'low' are blue paint
+vec3 roofSky(vec3 c, float k){ float b = clamp(1.-c.r/max(c.b,1e-4),0.,1.), l = luma(c); return mix(c, mix(mix(vec3(l),c,.9)*vec3(.97,1.,1.06), mix(vec3(l),c,.32)*vec3(1.40,1.25,1.17)*(1.+b*vec3(.46,.28,.04)), smoothstep(.10,.42,b)), k); }
 vec3 gFa;            // hue of the env-specular weight of the last shade() call (metal colour), stored for the reflection pass
 // returns lit colour; ambRatio = share of ambient light (post AO is applied only to that share); refl = env-specular weight for SSR
 vec3 shade(Surf s, vec3 wp, vec3 V, vec2 fragCoord, out float ambRatio, out float refl){
@@ -167,11 +176,11 @@ vec3 shade(Surf s, vec3 wp, vec3 V, vec2 fragCoord, out float ambRatio, out floa
   vec3 Fa = F0*dfg.x+dfg.y;
   vec3 R = reflect(-V, N); R = normalize(mix(R, N, sq(s.rough)*.6));
   float so = s.specOcc*saturate(pow(NoV+s.ao, exp2(-16.*s.rough-1.))-1.+s.ao);
-  vec3 es = envSpec(envParallax(wp, R, zi), s.rough, zi);
+  float rp = roofPlane(wp, N), pr = probeRough(wp, N, s.rough); vec3 es = envSpec(envParallax(wp, R, zi), pr, zi); if (rp*uNoMirror > 0. && zi.indoorW < 1.) es = roofSky(es, rp);
   vec3 amb = dif*irr*s.ao*(1.-Fa) + es*Fa*so;
   if (s.sheen > 0.) { float sh = pow(1.-NoV, 3.)*s.sheen; amb += irr*sh*s.albedo*1.5*s.ao; direct += s.albedo*sh*uSunColor*sun*saturate(NoLr*.5+.5)*.25; }
   float coatF = 0.;
-  if (s.coat > 0.) { coatF = (.04+.96*pow(1.-NoV,5.))*s.coat; vec3 Rc = reflect(-V, s.Ng); amb = amb*(1.-coatF)+envSpec(envParallax(wp,Rc,zi),.04,zi)*coatF*s.ao; direct *= 1.-coatF; }
+  if (s.coat > 0.) { coatF = (.04+.96*pow(1.-NoV,5.))*s.coat; vec3 Rc = reflect(-V, s.Ng); vec3 ec = envSpec(envParallax(wp,Rc,zi), mix(.04,pr,rp), zi); if (rp*uNoMirror > 0. && zi.indoorW < 1.) ec = roofSky(ec, rp); amb = amb*(1.-coatF)+ec*coatF*s.ao; direct *= 1.-coatF; }
   vec3 c = direct+amb+s.emissive;
   ambRatio = saturate(luma(amb)/(luma(c)+1e-4));
   refl = saturate(luma(Fa)*so + coatF); gFa = Fa*so + coatF;

@@ -122,7 +122,7 @@ export function fireEscape(g, x, w, ys, m = '#1d1f1e') { // balconies at heights
 }
 export function flagPole(g, gf, x, y, uv, r, { L = 3.6, w = 2.5, h = 1.55, tilt = .62, flip = false } = {}) { // angled pole on the wall; the cloth goes into gf (double sided, waves in the foliage material)
   const c = Math.cos(tilt), s = Math.sin(tilt); ST(g, SURF.PAINTED_METAL, '#cfc6b0').cyl([x, y, 0], [x, y + L * s, L * c], .045, .03, 6); g.set(SURF.GOLD, '#fff').sphere(x, y + L * s + .06, L * c, .09, 6, 5); ST(g, SURF.PAINTED_METAL, '#222').box(x - .12, y - .3, 0, x + .12, y + .12, .12);
-  // cloth hangs from the outer part of the pole, folds sag towards the ground
-  const n = 7, k = 3, ph = r() * 6, pt = (u, v) => { const q = L * (.96 - u * w / L), sag = u * u * .0; const fold = Math.sin(u * 7 + ph + v * 1.2) * .11 * (.25 + v); return [x + fold + (v * .22) * Math.sin(ph), y + q * s - v * h - sag, q * c - v * .12]; };
+  // cloth hangs from the outer part of the pole: deep folds that gather towards the lower hem, every flag in its own phase
+  const n = 14, k = 4, ph = r() * 6, sw = .1 + .16 * r(), pt = (u, v) => { const q = L * (.96 - (u * (1 - .2 * v) + .1 * v) * w / L); const fold = (Math.sin(u * 10.5 + ph + v * 1.1) * .15 + Math.sin(u * 23 + ph * 2.3 - v) * .045) * (.12 + v * .9) * h * .75; return [x + fold + v * sw * Math.sin(ph), y + q * s - v * h * (1 - .07 * Math.sin(u * 10.5 + ph + 1.2)), q * c - v * .12 + Math.cos(u * 10.5 + ph) * .06 * v]; };
   for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) { const a = pt(i / n, (j + 1) / k), b = pt((i + 1) / n, (j + 1) / k), cc = pt((i + 1) / n, j / k), d = pt(i / n, j / k); const U = t => uv[0] + (uv[2] - uv[0]) * (flip ? 1 - t : t), V = t => uv[3] + (uv[1] - uv[3]) * t; gf.set(SURF.SIGN, '#fff', { ao: 1 }).quad(a, b, cc, d, { uv: [U(i / n), V((j + 1) / k), U((i + 1) / n), V(j / k)], ao: [(j + 1) / k, (j + 1) / k, j / k, j / k] }); }
 }

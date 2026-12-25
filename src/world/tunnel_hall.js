@@ -66,7 +66,8 @@ export function hallBase(SURF) {
   return g;
 }
 
-export function hallTrim(SURF, k) {
+// K = kit.parts (street furniture)
+export function hallTrim(SURF, k, K) {
   const g = new GeoBuilder(), rng = makeRng(800 + k);
   for (let b = 0; b < 2; b++) for (const s of [-1, 1]) {
     const zc = -(b + .5) * BAY, x = s * (BACK - .03), racks = s > 0 && (k * 2 + b) % 3 === 1;
@@ -76,16 +77,19 @@ export function hallTrim(SURF, k) {
       g.set(SURF.LIGHT, '#ffb25a', { emit: 9 }).box(s * (BACK - .34), 4.66, zc - 5.3, s * (BACK - .28), 4.72, zc + 5.3, {});
       g.surf(SURF.SIGN).tint('#fff').ao(1).emit(1.1); signX(g, 'tn-central', s * (BACK - .52), 5.62, zc, 6.4, .8, -s);
     } else {
-      const ps = rng.shuffle([0, 1, 2, 3, 4]); for (let i = 0; i < 4; i++) { const z = zc + 4.4 - i * 2.55 - (i > 1 ? 1.15 : 0); g.set(SURF.STEEL_BRUSHED, '#b9b2a4').box(s * (BACK - .1), 1.85, z - .82, s * BACK, 4.2, z + .82, { skip: '-z' }); g.surf(SURF.SIGN).tint('#fff').ao(1).emit(i % 2 ? 3.2 : 4.2); signX(g, 'tn-p' + ps[i], s * (BACK - .105), 3.03, z, 1.5, 2.17, -s); }
+      const ps = rng.shuffle([0, 1, 2, 3, 4]); for (let i = 0; i < 4; i++) { const z = zc + 4.4 - i * 2.55 - (i > 1 ? 1.15 : 0); g.set(SURF.STEEL_BRUSHED, '#b9b2a4').box(s * (BACK - .1), 1.85, z - .82, s * BACK, 4.2, z + .82, { skip: '-z' }); g.surf(SURF.SIGN).tint('#fff').ao(1).emit(i % 2 ? 1.2 : 1.55); signX(g, 'tn-p' + ps[i], s * (BACK - .105), 3.03, z, 1.5, 2.17, -s); }
       g.surf(SURF.SIGN).tint('#fff').ao(1).emit(.9); signX(g, 'tn-central', x, 5.45, zc, 6.4, .8, -s);
     }
     // name tablet on the pier + bench + bin
     const zp = zc - BAY / 2 + .1; g.surf(SURF.SIGN).tint('#fff').ao(1).emit(.5); if (b === 0) signX(g, 'tn-central', s * (W - .02), 3.95, zp, 4.4, .55, -s);
-    for (const d of [-2.15, 2.15]) { const zq = zp + d, X = s * (W - .2); g.set(SURF.PAINTED_METAL, '#2a2622').box(X - .06, 1.98, zq - .72, X + .06, 3.68, zq + .72, { skip: '-z' }); g.surf(SURF.SIGN).tint('#fff').ao(1).emit(3.6); signX(g, 'tn-p' + rng.int(0, 4), X - s * .065, 2.83, zq, 1.08, 1.56, -s); }
+    for (const d of [-2.15, 2.15]) { const zq = zp + d, X = s * (W - .2); g.set(SURF.PAINTED_METAL, '#2a2622').box(X - .06, 1.98, zq - .72, X + .06, 3.68, zq + .72, { skip: '-z' }); g.surf(SURF.SIGN).tint('#fff').ao(1).emit(1.4); signX(g, 'tn-p' + rng.int(0, 4), X - s * .065, 2.83, zq, 1.08, 1.56, -s); }
     g.set(SURF.WOOD_PLANK, '#9a6b42'); const bx = s * (W - .5); g.box(bx - .24, PLAT + .42, zp - 1.4, bx + .24, PLAT + .48, zp + 1.4, { skip: '-z' }); g.box(s * (W - .2) - .03, PLAT + .5, zp - 1.4, s * (W - .2) + .03, PLAT + .95, zp + 1.4, { skip: '-z' }); g.set(SURF.PAINTED_METAL, '#26312c'); for (const d of [-1.2, 0, 1.2]) g.box(bx - .2, PLAT, zp + d - .04, bx + .22, PLAT + .42, zp + d + .04, SK);
     g.set(SURF.PAINTED_METAL, '#2f3d37').cyl([s * 15.9, PLAT, zp + 2.6], [s * 15.9, PLAT + .85, zp + 2.6], .24, .28, 10);
+    // under every second arch a coffee stand, under the others a pair of benches; luggage that waits beside them
+    if (!racks && (k * 2 + b + (s > 0 ? 1 : 0)) % 2 === 0) K.kiosk(g, s * 20.1, PLAT, zc + (b ? 1.6 : -1.4), s * -Math.PI / 2, { w: 3.6, d: 1.9, h: 2.55, body: (k + b) % 2 ? '#1f4636' : '#5a1d1a' }); else if (!racks) for (const d of [-1.3, 1.3]) K.bench(g, s * 20.6, PLAT, zc + d, s * -Math.PI / 2);
+    for (let i = 0, n = rng.int(2, 4); i < n; i++) { const w = rng.range(.18, .26), h = rng.range(.42, .68), lx = s * rng.range(15.6, 16.3), lz = zp - 1.9 - i * rng.range(.42, .6); g.set(SURF.PAINTED_METAL, rng.pick(['#1d2024', '#3a2a20', '#26323f', '#4a1a18', '#55504a']), { rough: .1 }).bevelBox(lx - w / 2, PLAT + .05, lz - .2, lx + w / 2, PLAT + .05 + h, lz + .2, .025); g.set(SURF.STEEL_BRUSHED, '#8c8f92').box(lx - .02, PLAT + h, lz - .1, lx + .02, PLAT + h + .32, lz - .08, SK).box(lx - .02, PLAT + h, lz + .08, lx + .02, PLAT + h + .32, lz + .1, SK).box(lx - .025, PLAT + h + .32, lz - .1, lx + .025, PLAT + h + .35, lz + .1, SK); }
     // hanging direction boards over the platform edge
-    if (b === 1) { const X = s * 14.3, Y = 5.0, z = zc; g.set(SURF.PAINTED_METAL, '#1d1c1a').box(X - 1.75, Y - .36, z - .1, X + 1.75, Y + .36, z + .1, {}); g.surf(SURF.SIGN).tint('#fff').ao(1).emit(4.5); signZ(g, 'tn-board', X, Y, z + .105, 3.4, .64); g.set(SURF.PAINTED_METAL, '#6a5a3c'); for (const d of [-1.5, 1.5]) { const xx = X + d; const top = SPRING + (CROWN - SPRING) * Math.sqrt(Math.max(0, 1 - (xx / W) ** 2)); beam(g, [xx, Y + .3, z], [xx, top, z], .05, .05); } }
+    if (b === 1) { const X = s * 14.3, Y = 5.0, z = zc; g.set(SURF.PAINTED_METAL, '#1d1c1a').box(X - 2.2, Y - .46, z - .1, X + 2.2, Y + .46, z + .1, {}); g.surf(SURF.SIGN).tint('#fff').ao(1).emit(3.2); signZ(g, 'tn-board', X, Y, z + .105, 4.27, .8); g.set(SURF.PAINTED_METAL, '#6a5a3c'); for (const d of [-1.5, 1.5]) { const xx = X + d; const top = SPRING + (CROWN - SPRING) * Math.sqrt(Math.max(0, 1 - (xx / W) ** 2)); beam(g, [xx, Y + .3, z], [xx, top, z], .05, .05); } }
   }
   return g;
 }
