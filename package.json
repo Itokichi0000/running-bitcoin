@@ -1,0 +1,16 @@
+{
+  "name": "running-bitcoin",
+  "version": "1.0.0",
+  "private": true,
+  "description": "RUNNING BITCOIN - a hyperrealistic train-roof runner in a single HTML file",
+  "type": "module",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "watch": "node tools/build.mjs --watch",
+    "shot": "node tools/shot.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.188.0"
+  }
+}
