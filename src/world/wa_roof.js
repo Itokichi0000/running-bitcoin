@@ -17,8 +17,9 @@ import { signUV } from './signs.js';
 
 const COVER = {
   //      column, exposed, thickness, tint            profile of one tile: [x 0..1, height]
-  san: { p: .275, e: .245, t: .024, prof: [[0, .010], [.46, .000], [.76, .054], [1, .012]], disc: [.77, .030, .052], lip: .055 },
-  hon: { p: .30, e: .26, t: .020, prof: [[0, .002], [.50, .000], [.55, .066], [.76, .100], [.97, .066], [1, .002]], disc: [.76, .036, .082], lip: .06 },
+  // from valley to valley with as few points as the camera (never nearer than some 12 m) needs: the normals make the curve. Each point more costs a quarter of a street's triangles and memory
+  san: { p: .29, e: .30, t: .026, prof: [[0, .000], [.42, .056], [1, .000]], disc: [.42, .030, .052], lip: .055, wave: true },
+  hon: { p: .30, e: .30, t: .022, prof: [[0, .002], [.50, .000], [.60, .078], [.92, .078], [1, .002]], disc: [.76, .036, .082], lip: .06 },
 };
 export const CREST = { coin: 'wa-crest-coin', key: 'wa-crest-key', gear: 'wa-crest-gear', wave: 'wa-crest-wave' };
 
@@ -42,7 +43,7 @@ function slope(k, lw, L, dMax, { cutA = () => 0, cutB = cutA, cover = 'san', det
   if (mid && C && d0 === 0) { const n = Math.max(1, Math.round(L / C.p)), p = L / n, uv = signUV(CREST[crest] || CREST.coin), [cx, cy, r] = C.disc, m = lw.l(0, 0) ? 8 : 1; g.set(SURF.TILE, shade(tint, .8)); for (let i = 0; i < m; i++) { const a = L * i / m, b = L * (i + 1) / m; g.quad([a, yAt(a, 0) - .03, .012], [b, yAt(b, 0) - .03, .012], [b, yAt(b, 0) + .07, 0], [a, yAt(a, 0) + .07, 0]); } g.set(SURF.SIGN, shade(tint, .74), { rough: -.2 }); for (let i = 0; i < n; i++) { const x = (i + cx) * p; if (x < cutA(0) || x > L - cutB(0)) continue; const y = yAt(x, 0) + cy; g.quad([x - r, y - r, .022], [x + r, y - r, .022], [x + r, y + r, .022], [x - r, y + r, .022], { uv }); } }
   if (detail && !k.lod) {
     const n = Math.max(1, Math.round(L / C.p)), p = L / n, arc = Math.hypot(dMax, lw.h(dMax)), m = nEave || Math.max(1, Math.round(arc / C.e)), dd = nEave ? C.e / Math.hypot(1, lw.dh(0)) : dMax / m, pr = C.prof, q = pr.length; g.set(SURF.TILE, tint); g._rgb = K;
-    const nx = pr.map((a, i) => { const b = pr[Math.max(0, i - 1)], c = pr[Math.min(q - 1, i + 1)]; return -(c[1] - b[1]) / ((c[0] - b[0]) * p); });
+    const nx = pr.map((a, i) => { if (C.wave && (i === 0 || i === q - 1)) return 0; const b = pr[Math.max(0, i - 1)], c = pr[Math.min(q - 1, i + 1)]; return -(c[1] - b[1]) / ((c[0] - b[0]) * p); });
     for (let j = 0; j < m; j++) { const a0 = d0 + j * dd, a1 = Math.min(dMax, a0 + dd), dm = (a0 + a1) / 2, cA = cutA(dm), cB = L - cutB(dm), th = Math.atan(lw.dh(dm)), th1 = th - C.t / C.e * .8, cs = Math.cos(th1), sn = Math.sin(th1), up = Math.cos(th), fw = Math.sin(th);
       for (let i = 0; i < n; i++) { const xc = (i + .5) * p; if (xc < cA || xc > cB) continue;
         const r = hash(i, j, seed), r2 = hash(i, j, seed + 5), s = .80 + .34 * r - (r2 > .93 ? .16 : 0); K[0] = Math.min(255, T[0] * s); K[1] = Math.min(255, T[1] * s); K[2] = Math.min(255, T[2] * (s + .015 * (r2 - .5))); g.seed(r2 * 255);

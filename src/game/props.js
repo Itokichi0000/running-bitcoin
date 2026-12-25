@@ -22,13 +22,13 @@ export default function build(ctx) {
   const { boatFrame, camera, G } = ctx, M = boatMaterials(ctx);
   // --- obstacles -------------------------------------------------------------
   const geoG = Array.from({ length: NG }, (_, k) => lintelGeo(k)), geoB = Array.from({ length: NC }, (_, k) => cargoGeo(k)), pool = new Map(), active = []; let cG = 0, cB = 0;
-  const take = (geo, name, lamps) => { const p = pool.get(geo); let o = p?.pop(); if (!o) { o = finishMesh(new THREE.Mesh(geo, M.solo), { dynamic: true, name }); o.userData.lamps = lamps; o.userData.geo = geo; } o.visible = true; o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); o.userData.fresh = true; o.userData.z0 = undefined; active.push(o); return o; };
+  const take = (geo, name, lamps) => { const p = pool.get(geo); let o = p?.pop(); if (!o) { o = finishMesh(new THREE.Mesh(geo, M.solo), { dynamic: true, name }); o.userData.lamps = lamps; o.userData.geo = geo; o.userData.mask = o.layers.mask; } o.layers.mask = o.userData.mask; o.userData.cut = false; o.visible = true; o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); o.userData.fresh = true; o.userData.z0 = undefined; active.push(o); return o; };
   const lintel = seed => { const g = geoG[mod((seed ?? cG++) | 0, NG)]; return take(g, 'lintel', LINTEL_LAMPS); }, cargo = seed => { const g = geoB[mod((seed ?? cB++) | 0, NC)]; return take(g, 'cargo', CARGO_LAMPS); };
   const geoP = { bolt: pickupGeo.bolt(), shield: pickupGeo.shield() }, PLAMP = { bolt: [[0, 0, .10, .55, .85, 1.7, 1.15]], shield: [[0, 0, .10, 1, .66, .26, 1.05]] }, pickup = type => { const o = take(geoP[type] || geoP.bolt, 'pickup', PLAMP[type] || PLAMP.bolt); o.userData.pick = type; return o; };
   function release(o) { o.removeFromParent(); const i = active.indexOf(o); if (i < 0) return; active[i] = active[active.length - 1]; active.pop(); const g = o.userData.geo; let p = pool.get(g); if (!p) pool.set(g, p = []); p.push(o); }
   // --- coins -------------------------------------------------------------------
   const far = coinFar(), mk = (geo, max, o) => { const b = new Batch(geo, M.inst, max, o); boatFrame.add(b.mesh); return b; };
-  const bN = mk(coinNear(), 64, { name: 'coins', noMirror: false }), bF = mk(far, 220, { name: 'coinsFar', noMirror: false }), bS = mk(far, 90, { visible: false, name: 'coinShadow' });
+  const bN = mk(coinNear(), 64, { name: 'coins', noMirror: true }), bF = mk(far, 220, { name: 'coinsFar', noMirror: false }), bS = mk(far, 90, { visible: false, name: 'coinShadow' });
   let list = null, time = 0; const coins = (l, t) => { list = l; time = t; };
   // spilled coins: pooled, simulated in the boat frame. They keep most of his speed at first (c = share of his way that a coin goes along), fan out beside and ahead of him and fall behind bit by bit:
   // thrown straight up they would stand still in the frame and hit the camera a fifth of a second later
@@ -93,7 +93,8 @@ export default function build(ctx) {
     const lm = ctx.mods.boats?.lamps; if (lm) for (let i = 0; i < lm.n; i++) { const o = i * 7, A = lm.a; fx.put(0, A[o], A[o + 1], A[o + 2], A[o + 6], 0, 0, 0, 0, A[o + 3] * 2.2, A[o + 4] * 2.2, A[o + 5] * 2.2, 0); }
     const lk = G.uLamp?.value ?? .5; for (const o of active) {
       o.userData.fresh = false; if (!o.parent || !o.visible) continue; if (o.userData.pick) { const p = o.position, d = camZ - p.z; if (d > 1 && d < 200) { const q = o.userData.lamps[0], b = .55 + .15 * Math.sin(t * 5 + p.x); fx.put(0, p.x, p.y, p.z, q[6] * (1 + d * .010), 0, 0, 0, 0, q[3] * b, q[4] * b, q[5] * b, 0); if (o.userData.pick === 'bolt' && d < 45) drumArcs(o, d); } continue; }
-      if (o.rotation.x) knock(o); else o.userData.z0 = o.position.z; const p = o.position, d = camZ - p.z; if (d < -1 || d > 320 || o.rotation.x) continue; const Q = o.userData.lamps, far = 1 + d * .012; for (let i = 0; i < Q.length; i++) { const q = Q[i], b = (.35 + .65 * lk) * (.94 + .06 * Math.sin(t * 9 + i * 2 + p.z)); fx.put(0, p.x + q[0], p.y + q[1], p.z + q[2], q[6] * far, 0, 0, 0, 0, q[3] * 1.1 * b, q[4] * 1.1 * b, q[5] * 1.1 * b, 0); } }
+      if (o.rotation.x) knock(o); else o.userData.z0 = o.position.z; const p = o.position, d = camZ - p.z, cut = d > 165; if (cut !== o.userData.cut) { o.userData.cut = cut; o.layers.mask = cut ? 0 : o.userData.mask; }      // further away only its lights are seen: every body is a draw call of its own
+      if (d < -1 || d > 320 || o.rotation.x) continue; const Q = o.userData.lamps, far = 1 + d * .012; for (let i = 0; i < Q.length; i++) { const q = Q[i], b = (.35 + .65 * lk) * (.94 + .06 * Math.sin(t * 9 + i * 2 + p.z)); fx.put(0, p.x + q[0], p.y + q[1], p.z + q[2], q[6] * far, 0, 0, 0, 0, q[3] * 1.1 * b, q[4] * 1.1 * b, q[5] * 1.1 * b, 0); } }
     fx.step(dt); fx.end();
   }
   return { lintel, cargo, pickup, release, coins, burst, sparkle, dust, splash, sparks, shield, shatter, magnet, postUpdate, fx, seek() { B.n = 0; fx.P.n = 0; fx.wk = fx.wb = 0; for (let i = active.length - 1; i >= 0; i--) if (!active[i].userData.fresh) release(active[i]); }, variants: NG, cargoes: NC };

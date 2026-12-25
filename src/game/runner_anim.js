@@ -92,7 +92,7 @@ const BALL_Y = .082, BALL_Z = -.125, RUN_Y = .928, BOB = .030;
 const hipAt = u => RUN_Y - BOB * cos(TAU * (2 * u - F0));                 // pelvis height, u = cycle phase of either leg
 const ballFromAnkle = (y, z, pitch) => [y - (BALL_Y * cos(pitch) + -BALL_Z * sin(pitch)), z + (BALL_Z * cos(pitch) + BALL_Y * sin(pitch))];
 const TD = ballFromAnkle(hipAt(0) + TAB[NT * 4], TAB[NT * 4 + 1], TAB[NT * 4 + 2]), TO = ballFromAnkle(hipAt(F0) + TAB[0], TAB[1], TAB[2]);
-export const cadence = v => 1.95 + .110 * Math.max(v || 0, .5);   // footsteps per second: a courier takes many short steps
+export const cadence = v => 2.30 + .118 * Math.max(v || 0, .5);   // footsteps per second: a courier takes many short steps; fewer than four in a second and he floats
 export const STANCE = TO[1] - TD[1];                                     // metres travelled by the foot while on the ground
 const FT = new Float64Array(4);                                        // y, z (from the hip column), pitch, toe
 function footPath(ph, f, amp) {

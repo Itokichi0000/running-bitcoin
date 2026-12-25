@@ -7,7 +7,7 @@
 //   layers   flat decks of broken cloud (veils, altocumulus, snow clouds), thresholded noise in a slab that bends down to the horizon; `gap` opens a hole in them
 // Disc of the sun, moon and stars are drawn by the dome itself, sharp in every resolution.
 //
-//   ctx.sky.bakeAll(report)                 boot. On a software renderer nothing is baked before it is needed (tests stay fast)
+//   ctx.sky.bakeAll(report)                 boot. On a software renderer nothing is baked before it is needed, and smaller (tests stay fast); ?skies=full does there what a real card does
 //   ctx.sky.light(a, b, t, ...)             daylight.js: show the mix of two skies. While t is between 0 and 1 the two panoramas are mixed into one small target per frame, so that everybody else keeps
 //                                           reading ONE uSkyTex. The dome mixes the sharp insets itself
 // Memory: R11F_G11F_B10F (4 bytes, the bake dithers over its coarse steps), soft skies (dawn, dusk, night) at two thirds of the size. all five together: low 32 MB, medium 52 MB, high 65 MB, ultra 80 MB
@@ -46,14 +46,14 @@ export const PRESETS = {
       { az: 44, D: 12, base: .6, top: 3.6, w: 2.2, t: .55, seed: 58 }, { az: -37, D: 14, base: .6, top: 3.0, w: 2.6, t: .3, seed: 63 }, { az: -52, D: 11, base: .6, top: 4.2, w: 2.2, t: .6, seed: 71 },
       { az: 74, D: 12, base: .9, top: 3.0, w: 2.8, t: .4, seed: 85 }, { az: -95, D: 10, base: .9, top: 4.0, w: 3.0, t: .5, seed: 92 }, { az: 140, D: 11, base: .9, top: 3.4, w: 3.2, t: .5, seed: 104 }, { az: -150, D: 12, base: .9, top: 4.2, w: 3.2, t: .5, seed: 117 },
     ],
-    look: { fog: .00115, fogH: 1 / 80, key: .25, local: .42, fogSun: 1.1, phase: .012, shTint: [.93, .98, 1.09], hiTint: [1.01, 1, .99], satur: 1.22 },
+    look: { fog: .0019, fogH: 1 / 110, key: .25, local: .42, fogSun: 1.1, phase: .012, shTint: [.93, .98, 1.09], hiTint: [1.01, 1, .99], satur: 1.22 },
   },
   sunset: {
     az: 24, el: 9, sun: [10.5, 4.2, 1.45], night: .18, lamp: .60, env: 1.05, disk: 7, diskR: .0095, stars: 0, amb: [.51, .235, .21],
     zen: [.028, .050, .145], mid: [.125, .095, .200], horS: [2.10, .66, .19], horA: [.40, .185, .235], glow: [1, .41, .115], glowK: [9, .85, .16], veil: [.62, .24, .13, .25], skyK: [7, .10, 8, .74], nd: .92,
     cloudSun: [4.3, 1.22, .34], ambT: [.10, .085, .19], ambB: [.20, .095, .150], cirrusS: [2.3, .66, .22], cirrusA: [.46, .18, .26], cirrus: .35, haze: [.55, .225, .225], hazeS: [1.70, .60, .22], city: [0, 0, 0],
     layers: [{ base: 3.4, thick: .65, cover: .60, scale: 10, stretch: 1.5, ero: 1.1, den: 1.5, wind: 58, el: -2, low: 1.9 }, { base: 1.7, thick: .55, cover: .34, scale: 6, stretch: 1.8, ero: .9, den: 2.4, wind: 70, el: 0, low: 1.6 }],
-    look: { fog: .0015, fogH: 1 / 90, fogSun: 1.35, phase: .040, wb: .15, shTint: [.93, .93, 1.13], hiTint: [1.03, .995, .97], satur: 1.12 },
+    look: { fog: .0015, fogH: 1 / 90, fogSun: 1.35, phase: .040, shaftIn: 6.5, wb: .15, shTint: [.93, .93, 1.13], hiTint: [1.03, .995, .97], satur: 1.12 },
   },
   dusk: {
     az: 22, el: 26, moon: 1, sun: [.34, .46, .80], disc: { az: 26, el: 13.5 }, lit: { az: 30, el: 1.5 }, night: .80, lamp: 1, env: 1.1, disk: 3.2, diskR: .0125, stars: .35, amb: [.048, .064, .139],
@@ -147,7 +147,9 @@ void cloud(int c, vec3 d, float mu, vec3 air, inout vec3 L, inout float T, float
     float wet=mix(1., mix(.22,2.6,sq(smoothstep(.36,.64,textureLod(uN3,(p+uPar[c].w)*(.30/w),0.).b))), back);
     float den=smoothstep(0.,.055*w,-sd)*SIG/w; float st=st0*(1.+1.6*(1.-Tc)); 
     // sun march
-    float tau=0., s=.028*w, ps=0.; for(int k=0;k<6;k++){ float m=ps+s*.5; float q=cloudSD(p+uSunDir*m,c,k<2?2:1); tau+=smoothstep(0.,.055*w,-q)*SIG/w*s; ps+=s; s*=1.95; if(tau>16.) break; } tau*=wet;
+    // the light finds its way round the billows: a direction that wanders with the place frays the border of the shadow a tower throws on its own foot, which would otherwise be ruled with a straight edge
+    vec4 wn=textureLod(uN3,(p+uPar[c].w)*(1.15/w),0.); vec3 Ls=normalize(uSunDir+vec3(wn.r-.42,0.,wn.b-.42)*1.1);
+    float tau=0., s=.028*w, ps=0.; for(int k=0;k<6;k++){ float m=ps+s*.5; float q=cloudSD(p+Ls*m,c,k<2?2:1); tau+=smoothstep(0.,.055*w,-q)*SIG/w*s; ps+=s; s*=1.95; if(tau>16.) break; } tau*=wet;
     float up=cloudSD(p+vec3(0,.16*w,0)-d*.05*w,c,1), up2=cloudSD(p+vec3(0,.05*w,0)-d*.012*w,c,2); float open=exp(-max(-up,0.)*4.2/w)*(.62+.55*smoothstep(-.9,.9,(up2-sd)/(.05*w)));
     vec3 sun=vec3(0); float a=1., ex=1.; for(int k=0;k<4;k++){ sun+=a*ph[k]*exp(-tau*ex); a*=mix(.34,.52,smoothstep(.80,.99,mu)); ex*=.36; }
     sun*=uCloudSun*.62*(1.-.55*exp(-den*w*.9*max(-sd,0.)/w*8.-tau*2.)*(1.-saturate(mu)));
@@ -201,8 +203,8 @@ void main(){ float u,el;
   else { u=(vUv.x*2.-1.)*uFront.x; el=mix(uFront.y,uFront.z,vUv.y); }
   vec3 d=vec3(sin(u)*cos(el), sin(el), -cos(u)*cos(el)); vec3 c;
   if(d.y<0.){ vec3 h=normalize(vec3(d.x,0.,d.z)), e=normalize(vec3(d.x,.02,d.z)); float mu=dot(h,uSunDir), sn=pow(saturate(dot(h,normalize(vec3(uSunDir.x,0.,uSunDir.z)))*.5+.5),8.);
-    c=mix(skyFn(h), mix(clearSky(e,mu), mix(uHaze,uHazeS,sn), .7), smoothstep(0.,-.025,d.y));      // under the horizon (seen from the gorge) there is only haze: the clouds of the last row would be drawn out into vertical bars
-    c=mix(c, uAmbB*.42+uCity*.5, smoothstep(0.,-.35,d.y)); } else c=skyFn(d);
+    c=mix(skyFn(h), mix(clearSky(e,mu), mix(uHaze,uHazeS,sn), .7), (1.-smoothstep(-.025,0.,d.y)));      // under the horizon (seen from the gorge) there is only haze: the clouds of the last row would be drawn out into vertical bars
+    c=mix(c, uAmbB*.42+uCity*.5, (1.-smoothstep(-.35,0.,d.y))); } else c=skyFn(d);
   { float sa=saturate(dot(normalize(d.xz+1e-5),normalize(uSunDir.xz))*.5+.5); c*=mix(1.,mix(uNd,1.,.8*pow(sa,9.)),smoothstep(.015,.21,d.y)); }                 // graduated ND filter, like the photographer would use
   c*=1.+(vec3(hash12(gl_FragCoord.xy+3.),hash12(gl_FragCoord.xy+71.),hash12(gl_FragCoord.xy+139.))-.5)*vec3(.016,.016,.032);      // one step of the 11 and 10 bit floats
   o=vec4(clamp(c,vec3(0.),vec3(60.)),1.); }
@@ -222,13 +224,13 @@ void main(){ vec3 d=normalize(vD); vec3 c=skyColor(d);
   if(uDiskP.z<.5) c+=uSunColor*uDisk*uDiskP.x*(1.-smoothstep(r*.6,r*1.15,a))*step(0.,d.y);
   else if(a<r*1.6){ // a moon a few days old: the lit side points to where the sun went down (low right), the rest shimmers in the light of the earth
     vec3 X=normalize(cross(vec3(0,1,0),uDiscDir)), Y=cross(uDiscDir,X); vec2 p=vec2(dot(d,X),dot(d,Y))/r; float q=dot(p,p), z=sqrt(max(1.-q,0.)); vec3 n=vec3(p,z); float lit=saturate(dot(n,normalize(vec3(-.80,-.42,-.10)))*1.5+.08), mar=.72+.36*smoothstep(.35,.7,fbm(p*2.1+5.));
-    c+=vec3(1.,.95,.86)*uDisk*uDiskP.x*uDiskP.w*(lit*mar+.030)*smoothstep(1.04,.93,sqrt(q)); }
+    c+=vec3(1.,.95,.86)*uDisk*uDiskP.x*uDiskP.w*(lit*mar+.030)*(1.-smoothstep(.93,1.04,sqrt(q))); }
   o0=vec4(c,0.); o1=vec4(0.,0.,1.,0.); o2=vec4(0.); }`;
 
 export class Sky {
   // size: width of the inset of the sharp skies in pixels (quality.sky)
   constructor(renderer, size = 3072) {
-    this.renderer = renderer; this.presets = PRESETS; this.sets = {}; this.a = this.b = ''; const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'), soft = this.soft = /SwiftShader|llvmpipe|Software/i.test(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '');
+    this.renderer = renderer; this.presets = PRESETS; this.sets = {}; this.a = this.b = ''; const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'), soft = this.soft = !/[?&]skies=full/.test(globalThis.location?.search) && /SwiftShader|llvmpipe|Software/i.test(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '');
     const pq = new URLSearchParams(location.search), force = +pq.get('sky') || 0; this.only = PRESETS[pq.get('preset')] ? pq.get('preset') : null;                      // ?sky=4096 forces the size, ?preset=night bakes (and shows) only that one
     this.lean = !!gl.getExtension('EXT_color_buffer_float');                                          // packed floats can be rendered to
     // the panorama only feeds blurry consumers, the dome reads the inset

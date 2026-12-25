@@ -11,6 +11,7 @@ export const A = new Float64Array(20);
 //   late()  NOT drawn for the camera, only in the water mirror and in the shadow maps: the cheap stand-in of something that the camera sees in a better model, or that stands
 //           outside the picture but throws its shadow into it. The late ones are appended behind the others at end(); the passes only differ in how many instances they draw.
 //   push()  explicit arguments, returns the index (for data()/vel())
+// The two near shadow maps reach 15 and 48 m ahead: they get a list of their own with what can throw a shadow into them (Pool.near), otherwise every tree of the town would be drawn into each of them, every frame.
 // passes: which passes draw this pool: v camera, m water mirror, s shadow maps. The mirror pass is recognised by its oblique near plane, the shadow pass by its orthographic camera.
 export class Pool {
   constructor(scene, geometry, material, cap, { passes = 'v', data = false, vel = false, name = 'pool', lateCap = 0, layers } = {}) {
@@ -18,15 +19,18 @@ export class Pool {
     const geo = geometry, full = cap + lateCap; this.cap = cap; this.lateCap = lateCap; this.n = this.nl = this.all = 0; this.passes = passes;
     const m = this.mesh = new THREE.InstancedMesh(geo, material, full); m.name = name; m.frustumCulled = false; m.matrixAutoUpdate = false; m.count = 0; m.visible = false;
     const v = passes.includes('v'), mi = passes.includes('m'), sh = passes.includes('s'); if (sh) { if (v || mi) m.layers.enable(1); else m.layers.set(1); }
-    m.onBeforeRender = (r, sc, cam) => { const e = cam.projectionMatrix.elements; m.count = cam.isOrthographicCamera ? (sh ? this.all : 0) : Math.abs(e[2]) + Math.abs(e[6]) > 1e-6 ? (mi ? this.all : 0) : v ? this.n : 0; if (m.count) Pool.draws++; };
+    m.onBeforeRender = (r, sc, cam) => { const e = cam.projectionMatrix.elements; m.count = cam.isOrthographicCamera ? (sh && !(cam.userData.near && this.ms) ? this.all : 0) : Math.abs(e[2]) + Math.abs(e[6]) > 1e-6 ? (mi ? this.all : 0) : v ? this.n : 0; if (m.count) Pool.draws++; };
     m.onAfterRender = () => { m.count = this.all; };
     this.M = m.instanceMatrix.array; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.attrs = [[m.instanceMatrix, { start: 0, count: 0 }, 16]];
     if (vel) { const a = new THREE.InstancedBufferAttribute(new Float32Array(full * 3), 3); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aInstVel', a); this.V = a.array; this.attrs.push([a, { start: 0, count: 0 }, 3]); }
     if (data) { const a = new THREE.InstancedBufferAttribute(new Float32Array(full * 4), 4); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aInstData', a); this.D = a.array; this.attrs.push([a, { start: 0, count: 0 }, 4]); }
     if (lateCap) { this.LM = new Float32Array(lateCap * 16); this.LV = vel ? new Float32Array(lateCap * 3) : null; this.LD = data ? new Float32Array(lateCap * 4) : null; }
     for (const [a, r] of this.attrs) { a.updateRanges = [r]; a.clearUpdateRanges = () => {}; }      // one range for good, only its length changes: refilling the list would allocate every frame
-    scene.add(m);
-  }
+    scene.add(m); this.ms = null; if (sh && full > 8 && !geo.userData.pack) {       // the depth material reads position, uv, aMat and the matrix, nothing else
+      const g = new THREE.BufferGeometry(); for (const k of ['position', 'uv', 'aMat']) if (geo.attributes[k]) g.setAttribute(k, geo.attributes[k]); g.setIndex(geo.index); const s = this.ms = new THREE.InstancedMesh(g, material, full); s.name = name; s.frustumCulled = false; s.matrixAutoUpdate = false; s.visible = false; s.layers.set(1);
+      const a = s.instanceMatrix; a.setUsage(THREE.DynamicDrawUsage); this.S = a.array; a.updateRanges = [this.sr = { start: 0, count: 0 }]; a.clearUpdateRanges = () => {}; this.ns = 0; s.onBeforeRender = (r, sc, cam) => { s.count = cam.userData.near ? this.ns : 0; if (s.count) Pool.draws++; }; s.onAfterRender = () => { s.count = this.ns; }; scene.add(s); } }
+  // set once per frame by whoever fills the pools: world z between which something may shade the near shadow maps
+  static near = [1e9, -1e9];
   static draws = 0;                                    // draw calls of all pools since somebody set it to 0 (for tests)
   begin() { this.n = this.nl = 0; }
   // everything comes from A. Returns false when the pool is full
@@ -46,9 +50,10 @@ export class Pool {
   vel(i, x, y, z) { const V = this.V, o = i * 3; V[o] = x; V[o + 1] = y; V[o + 2] = z; }
   data(i, a, b, c, d) { const D = this.D, o = i * 4; D[o] = a; D[o + 1] = b; D[o + 2] = c; D[o + 3] = d; }
   end() {
-    const m = this.mesh, n = this.n, nl = this.nl, all = this.all = n + nl; m.count = all; m.visible = all > 0; if (!all) return;
+    const m = this.mesh, n = this.n, nl = this.nl, all = this.all = n + nl; m.count = all; m.visible = all > 0; if (!all) { if (this.ms) this.ms.visible = false; return; }
     // copied by hand: subarray() would allocate a view per pool and frame
     if (nl) { let M = this.M, L = this.LM, o = n * 16; for (let i = 0, e = nl * 16; i < e; i++) M[o + i] = L[i]; if (this.V) { M = this.V; L = this.LV; o = n * 3; for (let i = 0, e = nl * 3; i < e; i++) M[o + i] = L[i]; } if (this.D) { M = this.D; L = this.LD; o = n * 4; for (let i = 0, e = nl * 4; i < e; i++) M[o + i] = L[i]; } }
+    const s = this.ms; if (s) { const M = this.M, S = this.S, z1 = Pool.near[0], z0 = Pool.near[1]; let k = 0; for (let i = 0, o = 14; i < all; i++, o += 16) if (M[o] < z1 && M[o] > z0) { for (let j = o - 14, e = o + 2, q = k * 16; j < e; j++, q++) S[q] = M[j]; k++; } this.ns = s.count = k; s.visible = k > 0; this.sr.count = k * 16; if (k) s.instanceMatrix.needsUpdate = true; }
     for (let j = 0; j < this.attrs.length; j++) { const q = this.attrs[j], a = q[0], r = q[1], k = q[2]; r.start = 0; r.count = all * k; a.needsUpdate = true; }
   }
 }

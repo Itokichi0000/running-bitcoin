@@ -35,7 +35,7 @@ export default async function build(ctx) {
   const group = new THREE.Group(); group.name = 'runner'; group.add(mesh); ctx.scene.add(group);
   const anim = new Animator(), scarf = new Scarf(), fr = new Frames(), u = mat.uniforms; const last = new THREE.Vector3(1e6, 0, 0); let dbg = null;
   // only the first shadow cascade ever contains him: the others (and the small parts in every shadow / mirror view) are skipped
-  const all = body.geometry.index.count, solid = body.solid * 3; mesh.onBeforeRender = (r, s, cam) => { const S = ctx.shadows, o = cam.isOrthographicCamera; body.geometry.setDrawRange(0, o && S && cam !== S.cams[0] ? 0 : cam === ctx.camera ? all : solid); };
+  const near = body.near * 3, far = body.far * 3; mesh.onBeforeRender = (r, s, cam) => { const S = ctx.shadows, o = cam.isOrthographicCamera; if (cam === ctx.camera || !(o || cam.isPerspectiveCamera)) body.geometry.setDrawRange(0, near); else body.geometry.setDrawRange(near, o && S && cam !== S.cams[0] ? 0 : far); };
   const contact = new ContactShadow(ctx, { a: u.uCapA, b: u.uCapB, box: u.uBox }), v3 = [0, 0, 0], A = u.uCapA.value, C = u.uCapB.value;
   const put = (v, b, x, y, z, r) => { fr.toWorld(b, x, y, z, v3); const p = group.position; v.set(v3[0] + p.x, v3[1] + p.y, v3[2] + p.z, r); };
   // body capsules for the analytic occlusion, world space
@@ -50,7 +50,8 @@ export default async function build(ctx) {
   let want = null, level = .3, flare = 0; const light = contact.mat.uniforms.uLight.value;
   const shine = (dt, st) => {
     const life = anim.life, idle = st.state === 'idle' || st.state === 'dead', combo = ctx.mods.game?.player?.combo || 0, k = want ?? sat(combo / 24), goal = (st.k ?? (idle ? anim.spring * .45 : .20 + 1.10 * k)) ; level += (goal - level) * (st.frozen ? 1 : Math.min(1, dt * (goal > level ? 6 : 1.6))); flare *= Math.exp(-dt * 2.6);
-    const ph = idle ? (anim.clock * .45) % 1 : (anim.phase * 2 + .04) % 1; u.uGlow.value.set(level * life, (idle ? .22 : .30 + .75 * k) * life, ph, flare + anim.click * .10); u.uEyes.value = Math.pow(life, .7);
+    const ph = idle ? (anim.clock * .45) % 1 : (anim.phase * 2 + .04) % 1; u.uGlow.value.set(level * life, (idle ? .22 : .30 + .75 * k) * life, ph, flare + anim.click * .10); u.uEyes.value = Math.pow(life, .7); u.uFill.value = .95 + 2.4 * (1 - life);      // out: the picture goes dark around him, a last soft light stays on him
+   
     const n = ctx.G.uNight.value, e = (u.uGlow.value.x * .8 + u.uGlow.value.y * (.25 + .35 * Math.exp(-ph * 5)) + flare * 3) * (.03 + .115 * n); light.set(e, e * .46, e * .12);
   };
   const step = (dt, st) => {

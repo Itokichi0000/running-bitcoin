@@ -18,10 +18,12 @@ import { loadFonts } from './world/fonts.js';
 import { World } from './world/index.js';
 import { MODULES } from './modules.js';
 import { message } from './ui/ui.js';
+import { cost as placeCost, memory, report } from './gfx/cost.js';
 import { mod, DEG } from './util.js';
 
 const params = new URLSearchParams(location.search);
 const manual = params.has('manual');                 // frame-stepped by tools/shot.mjs
+const WARM = params.has('warm') && params.get('warm') !== '0';      // ?warm: do the warm-up steps on a software renderer too (tests/limits.mjs). &warm=0 leaves them out
 const canvas = document.getElementById('gl');
 // The page may sit in a frame of another site: a click has to bring the keyboard here, and the site around it must not scroll along
 document.documentElement.lang = /^ja/i.test(navigator.language || '') ? 'ja' : 'en';
@@ -30,7 +32,7 @@ addEventListener('wheel', e => e.preventDefault(), { passive: false }); addEvent
 addEventListener('keydown', e => { if (/^(Arrow|Space$|Page|Home$|End$)/.test(e.code) && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest?.('button')) e.preventDefault(); });      // from the first second on, the game itself listens later
 
 // Typical share of the loading time per step (ms on a laptop; the steps of the processor measured on a slow virtual machine and scaled, those of the graphics card estimated). The real times of this machine are remembered for the next visit, so the bar tells the truth.
-const COST = { ui: 20, audio: 5, fonts: 60, signs: 380, surfaces: 260, sky: 700, life: 450, boats: 130, props: 50, canal: 100, spring: 600, matsuri: 600, torii: 300, mill: 400, vault: 300, gorge: 400, castle: 400, neon: 500, horizon: 100, weather: 20, runner: 60, game: 30, textures: 300, shaders: 1500, probe0: 80, probe: 130, upload: 600, tour: 600, warmup: 200 };
+const COST = { ui: 20, audio: 5, fonts: 60, signs: 320, surfaces: 260, sky: 700, life: 640, boats: 165, props: 90, canal: 270, spring: 790, matsuri: 720, torii: 270, mill: 130, vault: 80, gorge: 400, castle: 590, neon: 320, horizon: 50, weather: 25, runner: 90, game: 30, textures: 300, shaders: 1500, probe0: 80, probe: 130, upload: 600, tour: 600, warmup: 200 };
 
 // Everything is drawn into half-float targets. EXT_color_buffer_float is the usual way to get them, some phones only have the half-float extension; what counts is whether a framebuffer is complete.
 function halfFloatTargets(gl) {
@@ -86,7 +88,7 @@ async function boot() {
   // UI first, so the loading screen is up while the world is built
   homeIcon();
   const only = params.get('only')?.split(','); const mods = MODULES.filter(m => !only || only.includes(m.id) || m.always);
-  const np = params.has('noprobe') ? 0 : PROBES.length; total = ['fonts', 'signs', 'surfaces', 'sky', 'textures', 'shaders', 'probe0', ...(params.has('warm') || !(manual || soft) ? ['upload', 'tour'] : []), 'warmup', ...mods.map(m => m.id), ...Array.from({ length: np }, (_, i) => 'probe' + (i + 1))].reduce((a, n) => a + cost(n), 0);
+  const np = params.has('noprobe') ? 0 : PROBES.length; total = ['fonts', 'signs', 'surfaces', 'sky', 'textures', 'shaders', 'probe0', ...(WARM || !(manual || soft) ? ['upload', 'tour'] : []), 'warmup', ...mods.map(m => m.id), ...Array.from({ length: np }, (_, i) => 'probe' + (i + 1))].reduce((a, n) => a + cost(n), 0);
   for (const m of mods.filter(m => m.phase === 'ui')) await stage(m.id, async () => { ctx.mods[m.id] = await m.build(ctx); });
   // the shaders that everybody needs go to the driver first: it compiles them on its own threads while the world is built here
   const sky = ctx.sky = new Sky(renderer, quality.sky); scene.add(sky.dome); const surfaces = bakeSurfaces(renderer, quality.surf); warm.submit([sky.mat, sky.mMix, ...surfaces.materials]); warm.submit([new THREE.Mesh(warm.geo, mats.surface), new THREE.Mesh(warm.geo, mats.surface2), sky.dome]);
@@ -129,13 +131,15 @@ async function boot() {
     // free camera: x,y offsets, S in ring metres, yaw/pitch in degrees; moves forward with `speed` m/s
     cam({ x = 0, y = BOAT.ROOF_Y + CAM.UP, S = 0, yaw = 0, pitch = CAM.PITCH, fov = CAM.FOV, speed = 0 } = {}) { let s = S; camera.fov = fov; camera.rotation.set(pitch * DEG, yaw * DEG, 0, 'YXZ'); camera.position.set(x, y, -s); pipeline.reset = true; world.shift(); ctx.freeCam = dt => { camera.position.z -= speed * dt; camera.position.x = x; }; },
     step(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) frame(dt); renderer.getContext().finish(); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, z: camera.position.z }; },
+    // what does a place cost? RB.cost(1300), RB.memory(), RB.report([40, 330]) as text (gfx/cost.js)
+    cost: (S, n) => placeCost(ctx, S, n), memory: () => memory(ctx), report: (S, n) => report(ctx, S, n),
   };
   // one real frame at every kind of place: town, change of the light, stalls, wide river and pagoda, gates, forest, mill, vault with its door, aqueduct, open gorge, sunset into dusk, ramparts, keep, neon, screens, the gate
   // of the lap. Whatever a module only does when it comes into view is done now
   const start = () => { camera.fov = CAM.FOV; camera.position.set(0, BOAT.ROOF_Y + CAM.UP, 0); camera.rotation.set(CAM.PITCH * DEG, 0, 0, 'YXZ'); };
-  const tour = async part => { const P = [20, 150, 350, 450, 620, 700, 770, 815, 870, 950, 1005, 1075, 1290, 1495, 1580, 1700, 1800, 1880, 1990, 2020]; for (let i = 0; i < P.length; i++) { RB.cam({ S: P[i] }); frame(1 / 60); await warm.fence(); part(i + 1, P.length); } ctx.freeCam = null; start(); pipeline.reset = true; world.shift(); for (const m of mods) if (m.id !== 'game') ctx.mods[m.id]?.seek?.(0); };
+  const tour = async part => { const P = [20, 60, 150, 345, 430, 560, 640, 700, 770, 815, 870, 950, 1005, 1052, 1075, 1190, 1330, 1480, 1506, 1580, 1650, 1740, 1795, 1850, 1950, 2025]; for (let i = 0; i < P.length; i++) { RB.cam({ S: P[i] }); frame(1 / 60); await warm.fence(); part(i + 1, P.length); } ctx.freeCam = null; start(); pipeline.reset = true; world.shift(); for (const m of mods) if (m.id !== 'game') ctx.mods[m.id]?.seek?.(0); };
   start();
-  if (params.has('warm') || !(manual || soft)) { await stage('upload', part => warm.draw(ctx, part), true); await stage('tour', tour, true); }      // pointless in a software renderer
+  if (WARM || !(manual || soft)) { await stage('upload', part => warm.draw(ctx, part), true); await stage('tour', tour, true); }      // pointless in a software renderer
   await stage('warmup', async () => { game?.warm?.(true); for (let i = 0; i < 2; i++) { frame(1 / 60); await warm.fence(); } game?.warm?.(false); frame(1 / 60); if (manual) renderer.getContext().finish(); else await warm.fence(); window.__broken = warm.check(); if (!manual) window.__freed = warm.release(ctx); });
   RB.bootMs = Math.round(performance.now() - T0); if (!only) try { localStorage.setItem('rb-boot', JSON.stringify(tm)); } catch {} ctx.mods.ui?.onReady?.(); game?.onReady?.();
   // for a switch in the menu: ctx.setQuality('low' | 'medium' | 'high' | 'ultra' | 'auto') keeps the choice and loads the page again (tiers are compiled into the shaders)

@@ -19,7 +19,7 @@ export const THUMB = { p: [-.010, -.026, -.030], l: .080, r: .0100 };
 // the lacquer box in the frame of the chest: centre and half sizes. Everything that must keep clear of it (scarf, arms, light) reads it from here
 export const BOX = { c: [0, -.035, .224], h: [.180, .200, .120], lid: .130 };
 export const HAT = { y: .112, z: -.004, R: .262, H: .128 };          // rim plane above the head joint, radius, height
-export const SCARF = { N: 11, W: .118, SEG: [.120, .096] };          // two tails (right long, left short): bones along, width, spacing
+export const SCARF = { N: 15, W: .112, SEG: [.104, .086] };          // two tails (right long, left short): bones along, width, spacing
 
 bone('hips', null, 0, HIP_Y, 0);
 bone('spine1', 'hips', 0, .085, .010); bone('spine2', 'spine1', 0, .105, .004); bone('chest', 'spine2', 0, .110, .002);

@@ -3,30 +3,36 @@
 // Light he makes himself: the golden seams of the box (texture seamTexture(), uniform uGlow) and the eyes. Both are added as real light on everything near them: hat, shoulders, sleeves, key.
 import * as THREE from 'three';
 import { makeRng } from '../util.js';
+import { bitcoinB } from '../world/signs.js';
 import { HEM } from './runner_body.js';
-import { BOX } from './runner_rig.js';
+import { BOX, SCARF } from './runner_rig.js';
 
-// The box unfolded (metres): left side | back | right side in a row, the lid above the back. R = gold, G = soft glow round it, B/R = way from the mark (0) to the end of a seam (1): the pulse runs along it.
-const [BXW, BXH, BXD] = BOX.h, UW = (BXW + BXD * 2) * 2, UH = (BXH + BXD) * 2, PX = 1600;
+// The box unfolded (metres): left side | back | right side in a row, the lid above the back.
+//   R = gold (the ₿ and the seams), G = soft glow close round the seams, B/R = way: 0 the ₿ itself, .15 where a seam leaves it .. 1 at its end: the pulse runs along it
+// The ₿ is maki-e: one large clean sign of raised gold lacquer. Six thin seams start at its ends and run to the corners and round the edges, half lightning, half the tracks of a circuit.
+const [BXW, BXH, BXD] = BOX.h, UW = (BXW + BXD * 2) * 2, UH = (BXH + BXD) * 2, PX = 1600, MARK = { y: -.034, h: .200 };
 export function seamTexture() {
-  const W = Math.round(UW * PX), H = Math.round(UH * PX), cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'), rng = makeRng(17); c.fillStyle = '#000'; c.fillRect(0, 0, W, H); c.lineCap = c.lineJoin = 'round';
+  const W = Math.round(UW * PX), H = Math.round(UH * PX), canvas = () => { const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'); c.fillStyle = '#000'; c.fillRect(0, 0, W, H); c.lineCap = c.lineJoin = 'round'; return [cv, c]; }, [cv, c] = canvas(), [cs, s] = canvas(), rng = makeRng(17);
   const X = x => (BXD * 2 + BXW + x) * PX, Y = y => H - (BXH + y) * PX, col = p => `rgb(255,0,${Math.round(Math.min(1, p) * 255)})`;      // origin: centre of the back
-  // a crack filled with gold: jittered line whose width breathes, a drop here and there
-  const seam = (pts, w, p0, p1, jit = .0055) => { let P = pts; for (let k = 0; k < 4; k++) { const Q = [P[0]]; for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]), e = rng.range(-1, 1) * Math.min(jit, l * .16); Q.push([(a[0] + b[0]) / 2 + (b[1] - a[1]) / l * e, (a[1] + b[1]) / 2 - (b[0] - a[0]) / l * e], b); } P = Q; jit *= .55; }
-    const n = P.length - 1; let ww = w; for (let i = 0; i < n; i++) { const t = i / n; ww += (w * (1 - .35 * t) * rng.range(.62, 1.4) - ww) * .35; c.strokeStyle = col(p0 + (p1 - p0) * t); c.lineWidth = ww * PX; c.beginPath(); c.moveTo(X(P[i][0]), Y(P[i][1])); c.lineTo(X(P[i + 1][0]), Y(P[i + 1][1])); c.stroke(); if (rng() < .045) dot(P[i], ww * .85, p0 + (p1 - p0) * t); } };
-  const dot = (p, r, ph) => { c.fillStyle = col(ph); c.beginPath(); c.arc(X(p[0]), Y(p[1]), r * PX, 0, 7); c.fill(); };
-  // main seams run from the mark over all edges, thinner ones branch off and end in a drop, like the tracks of a circuit
-  const M = [[[-.012, .100], [-.020, .135], [.012, .172], [-.014, .215], [.030, .270], [-.004, .345], [.030, .430]], [[.040, .035], [.088, .068], [.120, .122], [.172, .146], [.222, .205], [.300, .176], [.42, .20]], [[.058, -.085], [.104, -.066], [.146, -.104], [.205, -.108], [.262, -.150], [.340, -.128], [.42, -.165]], [[.012, -.160], [.026, -.178], [-.004, -.215]], [[-.062, .062], [-.092, .094], [-.112, .150], [-.166, .168], [-.236, .150], [-.316, .185], [-.42, .160]], [[-.060, -.132], [-.108, -.120], [-.134, -.158], [-.192, -.146], [-.258, -.112], [-.330, -.142], [-.42, -.120]], [[-.054, -.036], [-.098, -.028], [-.138, .020], [-.184, .008], [-.206, .030], [-.232, .090]]];
-  const Bn = [[[-.112, .150], [-.080, .186], [-.092, .235], [-.140, .290], [-.120, .36]], [[.120, .122], [.092, .160], [.118, .215], [.100, .285]], [[.146, -.104], [.130, -.150], [.150, -.186]], [[.088, .068], [.140, .060], [.160, .020]], [[-.134, -.158], [-.096, -.184], [-.104, -.215]], [[-.138, .020], [-.118, .066]], [[.222, .205], [.236, .120], [.208, .060]], [[-.236, .150], [-.222, .186]], [[.262, -.150], [.250, -.186]], [[-.258, -.112], [-.232, -.176]], [[-.098, -.028], [-.112, -.070]], [[.104, -.066], [.112, -.022], [.090, .004]]];
-  M.forEach(p => seam(p, .0056, .10, 1)); Bn.forEach((p, i) => { seam(p, .0034, .45, 1); dot(p[p.length - 1], .0044, 1); });
-  // the mark: a ₿ laid with the same gold, stroke by stroke
-  const bow = (x0, y0, y1, r) => { const P = [[-.040, y0], [x0, y0]]; for (let i = 0; i <= 12; i++) { const a = Math.PI / 2 - Math.PI * i / 12; P.push([x0 + Math.cos(a) * r, (y0 + y1) / 2 + Math.sin(a) * (y0 - y1) / 2]); } P.push([-.040, y1]); return P; };
-  const thick = (P, w) => { c.strokeStyle = col(0); for (let k = 0; k < 3; k++) { c.lineWidth = w * PX * (1 - k * .04); c.beginPath(); P.forEach((p, i) => c[i ? 'lineTo' : 'moveTo'](X(p[0] + rng.range(-.0007, .0007)), Y(p[1] + rng.range(-.0007, .0007)))); c.stroke(); } };
-  const y0 = .068, ym = -.030, y1 = -.128; thick([[-.030, y0 + .004], [-.030, y1 - .004]], .0230); thick(bow(.012, y0, ym, .034), .0185); thick(bow(.018, ym, y1, .040), .0195); thick([[-.062, y0], [-.028, y0]], .0165); thick([[-.062, y1], [-.028, y1]], .0165); for (const x of [-.018, .014]) { thick([[x, y0 + .004], [x, y0 + .031]], .0130); thick([[x, y1 - .004], [x, y1 - .031]], .0130); }
-  // glow: the same picture, made soft by scaling it down and up (no canvas filter: Safari has none)
-  const sm = (n, src) => { const q = document.createElement('canvas'); q.width = Math.round(W / n); q.height = Math.round(H / n); const g = q.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, q.width, q.height); return q; }, a = sm(4, cv), b = sm(4, a), d = sm(2, b), g = document.createElement('canvas'); g.width = W / 4; g.height = H / 4; const x = g.getContext('2d'); x.imageSmoothingQuality = 'high'; x.globalAlpha = 1; x.drawImage(b, 0, 0, g.width, g.height); x.globalAlpha = .6; x.drawImage(d, 0, 0, g.width, g.height); x.globalAlpha = 1;
-  const im = x.getImageData(0, 0, g.width, g.height), D = im.data; for (let i = 0; i < D.length; i += 4) { D[i + 1] = D[i]; D[i] = D[i + 2] = 0; } x.putImageData(im, 0, 0); c.globalCompositeOperation = 'lighter'; c.imageSmoothingQuality = 'high'; c.drawImage(g, 0, 0, W, H);
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; return t;
+  // straight runs with sharp turns, a hair of jitter so that it stays a mended crack and never a printed line; thick at the sign, thin at the end
+  const seam = (pts, w0, w1, p0 = .15, p1 = 1) => { const P = [], L = []; let len = 0; for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(l / .012)), ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l; for (let k = i > 1 ? 1 : 0; k <= n; k++) { const t = k / n, e = k && k < n ? rng.range(-.0011, .0011) : 0; P.push([a[0] + ux * l * t - uy * e, a[1] + uy * l * t + ux * e]); L.push(len + l * t); } len += l; }
+    for (let i = 1; i < P.length; i++) { const t = L[i] / len, w = (w0 + (w1 - w0) * t) * rng.range(.82, 1.18); s.strokeStyle = col(p0 + (p1 - p0) * t); s.lineWidth = w * PX; s.beginPath(); s.moveTo(X(P[i - 1][0]), Y(P[i - 1][1])); s.lineTo(X(P[i][0]), Y(P[i][1])); s.stroke(); } }, dot = (x, y, r, p) => { s.fillStyle = col(p); s.beginPath(); s.arc(X(x), Y(y), r * PX, 0, 7); s.fill(); };
+  const M = [
+    [[-.020, .100], [-.020, .116], [-.052, .148], [-.112, .148], [-.150, .186], [-.150, .230], [-.126, .254], [-.126, .330], [-.150, .354], [-.150, .43]],                            // up from the left tick, over the lid
+    [[.070, .030], [.098, .030], [.128, .060], [.128, .118], [.166, .156], [.200, .156], [.222, .178], [.300, .178], [.322, .156], [.42, .156]],                                       // from the upper bow to the right corner, round to the side
+    [[.080, -.078], [.112, -.078], [.140, -.050], [.180, -.050], [.206, -.024], [.206, .040]],                                                                                          // from the lower bow
+    [[.018, -.168], [.018, -.176], [.030, -.188], [.040, -.200]], [[.046, -.136], [.074, -.136], [.096, -.158], [.136, -.158], [.180, -.202], [.180, -.21]],                             // down to the right corner
+    [[-.074, -.132], [-.098, -.132], [-.122, -.108], [-.150, -.108], [-.180, -.138], [-.222, -.138], [-.240, -.156], [-.320, -.156], [-.340, -.136], [-.42, -.136]],                       // from the left foot, round to the other side
+    [[-.058, .010], [-.090, .010], [-.116, .036], [-.116, .070], [-.144, .098], [-.180, .098], [-.200, .118], [-.206, .150], [-.236, .180], [-.310, .180]]];                            // from the back of the sign
+  M.forEach((p, i) => seam(p, i === 3 ? .0034 : .0042, .0020)); for (const [x, y, a, b] of [[.128, .060, .154, .034], [-.150, -.108, -.150, -.070], [-.112, .148, -.112, .176]]) { seam([[x, y], [a, b]], .0022, .0018, .5, .7); dot(a, b, .0034, .7); }
+  dot(.206, .040, .0034, 1); dot(-.310, .180, .0034, 1);
+  // the sign, over the ends of the seams, with a hair of black lacquer left round it
+  const sign = (ctx, grow, fill) => { ctx.save(); ctx.fillStyle = ctx.strokeStyle = fill; ctx.lineWidth = 1; const q = MARK.h * PX; bitcoinB(ctx, X(0), Y(MARK.y), q, 0); if (grow) for (let i = 0; i < 16; i++) { const a = i / 16 * 6.2832; bitcoinB(ctx, X(0) + Math.cos(a) * grow * PX, Y(MARK.y) + Math.sin(a) * grow * PX, q, 0); } ctx.restore(); };
+  // glow of the seams alone, made soft by scaling the picture down and up (no canvas filter: Safari has none)
+  const sm = (n, src) => { const q = document.createElement('canvas'); q.width = Math.round(W / n); q.height = Math.round(H / n); const g = q.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, q.width, q.height); return q; }, a = sm(2, cs), b = sm(4, a), d = sm(8, b), g = document.createElement('canvas'); g.width = W / 4; g.height = H / 4; const x = g.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(b, 0, 0, g.width, g.height); x.globalCompositeOperation = 'lighter'; x.drawImage(d, 0, 0, g.width, g.height); x.globalCompositeOperation = 'source-over';
+  const im = x.getImageData(0, 0, g.width, g.height), D = im.data; for (let i = 0; i < D.length; i += 4) { D[i + 1] = D[i]; D[i] = D[i + 2] = 0; } x.putImageData(im, 0, 0);
+  sign(s, .0032, '#000'); sign(s, 0, col(0)); c.drawImage(cs, 0, 0); c.globalCompositeOperation = 'lighter'; c.imageSmoothingQuality = 'high'; c.drawImage(g, 0, 0, W, H);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; return t;
 }
 
 const VPARS = /* glsl */`
@@ -45,7 +51,8 @@ const VDEF = /* glsl */`
     p += n*(sin(position.y*31. - w*17. + position.x*19.)*.6 + sin(position.y*17. + position.z*23. + w*23.)*.4)*uWind*.0050*loose + R*uSway.xyz*loose*1.2;
   } else if (aMat.x > 11.5 && aMat.x < 12.5 && aMat.w > 50.) { // tails of the scarf: ripples finer than the bones of the cloth
     float s = -aLimb.y, t = aLimb.w, a = .012*smoothstep(.05,.5,t)*min(uWind,1.4), k1 = s*21.-w*19.+aLimb.x*9., k2 = s*37.-w*31.-aLimb.x*17.; vec3 N0 = normalize(R*vec3(0.,0.,1.)), Y0 = R*vec3(0.,-1.,0.);
-    p += N0*(sin(k1)*a + sin(k2)*a*.35); n = normalize(n - sign(dot(n,N0))*Y0*(cos(k1)*21.*a + cos(k2)*13.*a)*.7);
+    float g = aLimb.x*(118.-34.*t) + sin(s*4.7+w*2.3)*1.1, ga = .0075*(1.-.35*t)*(.75+.25*sin(s*9.-w*5.));      // folds that run down the cloth from the knot: thin cotton never flies flat
+    p += N0*(sin(k1)*a + sin(k2)*a*.35 + sin(g)*ga); vec3 X0 = R*vec3(1.,0.,0.); n = normalize(n - sign(dot(n,N0))*(Y0*(cos(k1)*21.*a + cos(k2)*13.*a)*.7 + X0*cos(g)*(118.-34.*t)*ga*.8));
   }
 `;
 const FPARS = /* glsl */`
@@ -83,18 +90,18 @@ const SURF = /* glsl */`
   vec3 lx = dFdx(l), ly = dFdy(l); vec2 uvx = dFdx(vUv), uvy = dFdy(vUv);
   float g1 = vnoise3(q*9.), g2 = vnoise3(q*47.+3.);
   if (reg == 0) {                                              // jacket: indigo cotton, washed pale on the folds, hem pattern of blocks in a chain, reserved in white
-    bool sl = sd > 150., band = sd > 80. && sd < 100.; float wf, fold = band ? 0. : vL.w*.01; vec2 u = sl ? vec2(l.y*.078, l.x) : vec2(atan(q.x,q.z)*.165, l.x);
+    bool sl = sd > 150., band = sd > 80. && sd < 100.; float wf, fold = band ? 0. : vL.w*.01; vec2 u = sl ? vec2(l.y*.088, l.x) : vec2(atan(q.x,q.z)*.185, l.x);
     float wv = weave(sl ? u : vec2(q.x+q.z, q.y), 620., px, wf), slub = vnoise3(q*vec3(210.,22.,210.))*.6+vnoise3(q*vec3(30.,260.,30.))*.4;
-    vec3 dk = vec3(.0100,.0210,.0480), lt = vec3(.040,.078,.142); float wear = saturate(.16+(g1-.5)*.30+(slub-.5)*.35+smoothstep(.0005,.0070,fold)*.55-smoothstep(.0,-.004,fold)*.20); vec3 c = mix(dk, lt, wear); c *= .86+.28*wv+.14*(1.-wf);
+    vec3 dk = vec3(.0105,.0240,.0530), lt = vec3(.052,.092,.150); float wear = saturate(.16+(g1-.5)*.30+(slub-.5)*.35+smoothstep(.0005,.0070,fold)*.55-smoothstep(.0,-.004,fold)*.20); vec3 c = mix(dk, lt, wear); c *= .86+.28*wv+.14*(1.-wf);
     if (band) { c = mix(vec3(.012,.018,.040), c, .35); float e = abs(vUv.x); c = mix(c, vec3(.52,.50,.44), bar(e-.80,.055,abs(uvx.x)+abs(uvy.x)+.001)*.8); }
-    else { float n = sl ? 16. : 34., per = sl ? 6.28318*.078/n : 6.28318*.165/n, fx = (fract(u.x/per)-.5)*per, y1 = sl ? .024 : .030, aa = max(px*.8,.0006), blot = .0005*(g2-.5);
-      float a = bar(max(abs(fx),abs(u.y-y1))+blot, sl ? .0064 : .0086, aa); a = max(a*(1.-bar(max(abs(fx),abs(u.y-y1)), sl ? .0022 : .0032, aa)), bar(u.y-y1,.0011,aa)*step(sl ? .0066 : .0088, abs(fx)));      // hollow squares, joined by a thread: the chain
-      a = max(a, max(bar(u.y-(sl ? .0085 : .0100),.0016,aa), sl ? 0. : bar(u.y-.0500,.0011,aa))); c = mix(c, vec3(.560,.545,.490)*(.86+.2*wv)*(.86+.24*slub), a*.90*(1.-vUv.x)); }
+    else { float n = sl ? 12. : 26., per = sl ? 6.28318*.088/n : 6.28318*.185/n, hb = sl ? .0135 : .0135, fx = (fract(u.x/per)-.5)*per, y1 = sl ? .030 : .034, aa = max(px*.8,.0006), blot = .0006*(g2-.5), d1 = max(abs(fx),abs(u.y-y1));
+      float a = bar(d1+blot, hb, aa); a = max(a*(1.-bar(d1, .0042, aa)), bar(u.y-y1,.0022,aa)*step(hb, abs(fx)));      // hollow squares, joined by a thread: the chain of blocks, reserved in white
+      a = max(a, bar(u.y-.0085,.0032,aa)); a = max(a, bar(u.y-(sl ? .0575 : .0640),.0018,aa)); c = mix(c, vec3(.640,.625,.570)*(.86+.2*wv)*(.86+.24*slub), a*.94*(1.-vUv.x)); }
     c *= mix(1., .45, vUv.x); h = wv*.00012+slub*.00022; s.rough = .93; s.sheen = .5; s.f0 = .03; s.specOcc = .4; s.albedo = c; s.ao *= 1.+clamp(fold*60.,-.5,.05);
   } else if (reg == 1) {                                       // cypress
     vec3 g = l+vec3(sd*.013,sd*.031,sd*.007); if (vL.w > 1.5) g = g.xzy; vec3 c = cypress(g, px, h); float use = vnoise3(q*21.)*.6+g2*.4;
     c *= mix(1., .80, smoothstep(.55,.85,use)); c = mix(c, c*vec3(.62,.50,.40), saturate(1.-s.ao)*1.1);                     // hand-dark, oil and dust near the joints
-    s.albedo = c; s.rough = .46+.14*use; s.coat = .22; s.f0 = .040;
+    s.albedo = c*1.15; s.rough = .44+.14*use; s.coat = .26; s.f0 = .040;
     if (vL.w > 1.5) { float wf, wv = weave(vec2(q.x+q.z*.7,q.y+q.z*.7), 760., px, wf), seam = bar(l.x+.0005,.0006,.0005)*step(l.y,-.03)*step(-.10,l.z); c = mix(vec3(.0085,.0120,.0250), vec3(.030,.042,.074), saturate(.20+(g2-.5)*.4)); c = mix(c, vec3(.16,.115,.075), smoothstep(-.070,-.100,l.y)*(.15+.30*g2)); s.albedo = c*(.86+.28*wv); s.rough = .94; s.coat = 0.; s.sheen = .5; s.specOcc = .4; h = wv*.0001-seam*.0005; }      // split-toe socks of dark cotton: the straw of the sandal stands out on them
   } else if (reg == 2) {                                       // dark lacquer; where it is rubbed the red ground shows
     float rub = smoothstep(.70,.90,vnoise3(q*60.)*.55+vnoise3(q*17.)*.45); vec3 c = mix(vec3(.0125,.0080,.0068), vec3(.150,.020,.010), rub*.75); s.albedo = c; s.rough = .30+.2*rub; s.coat = 1.-.6*rub; s.ao = max(s.ao,.25);
@@ -106,23 +113,29 @@ const SURF = /* glsl */`
     if (reg == 4 && vL.w > 1.5) { float r = length(l.xy-vec2(0.,.132)); float a = atan(l.x,l.y-.132); h += .0007*ff*(bar(r-.0175,.0010,.0007)+smoothstep(.2,.8,.5+.5*cos(a*8.))*smoothstep(.0165,.0155,r)*smoothstep(.0085,.0095,r)); }
     s.albedo = c; s.specOcc = mix(.55,1.,s.ao); if (vL.w > .5 && vL.w < 1.5 && grp == 6) glowSelf = .8;                    // the gears inside the box stand in its light
   } else if (reg == 5 || reg == 6) {                           // hat: strips of sedge laid from the top to the rim, sewn round and round, a worn vermilion band
-    float r = vUv.y, n = 150., a = vUv.x*n, wob = (vnoise(vec2(vUv.x*37.,r*3.))-.5)*1.5, id = floor(a+wob), f = fract(a+wob), rm = r*.262; float hs = hash11(id*1.7+3.), hs2 = hash11(id*3.1+11.); float w = 6.28318*rm/n, fs = 1.-smoothstep(.35,1.1,px/max(w,1e-4));       // f: across a strip
+    float r = vUv.y, n = 210., a = vUv.x*n, wob = (vnoise(vec2(vUv.x*37.,r*3.))-.5)*1.5, id = floor(a+wob), f = fract(a+wob), rm = r*.262; float hs = hash11(id*1.7+3.), hs2 = hash11(id*3.1+11.); float w = 6.28318*rm/n, fs = 1.-smoothstep(.35,1.1,px/max(w,1e-4));       // f: across a strip
     float fib = vnoise(vec2((a+wob)*9.,rm*46.)), fine = vnoise(vec2((a+wob)*31.,rm*70.)); vec3 c = mix(vec3(.560,.420,.215), vec3(.400,.265,.115), hs*.75); c = mix(c, vec3(.600,.500,.300), smoothstep(.70,.95,hs2)*.8); c = mix(c, vec3(.205,.120,.052), smoothstep(.93,.98,hs)*.75);
-    c *= .80+.28*fib+.14*fine; c *= mix(1.,1.12-.50*smoothstep(.72,1.,f),fs); h = (.0009*(1.-f)+.0003*sin(f*3.14159))*fs + fib*.00012;
-    float sr = rm/.0125, sf = fract(sr)-.5, fr = 1.-smoothstep(.0016,.0050,px); float st1 = exp(-sq(sf/.10)); h -= st1*.0011*fr; float dash = smoothstep(.30,.50,abs(fract(a*.5+floor(sr)*.37)-.5)*2.); c *= 1.-.34*st1*mix(.5,1.,fr); c = mix(c, vec3(.52,.46,.34), exp(-sq(sf/.050))*dash*fr*.65);                // the thread
+    c *= .80+.28*fib+.14*fine; c *= mix(1.,1.12-.50*smoothstep(.72,1.,f),fs); h = (.0007*(1.-f)+.0002*sin(f*3.14159))*fs + fib*.00010;
+    float sr = rm/.0100, sf = fract(sr)-.5, fr = 1.-smoothstep(.0016,.0050,px); float st1 = exp(-sq(sf/.11)); h -= st1*.0008*fr; float dash = smoothstep(.30,.50,abs(fract(a*.5+floor(sr)*.37)-.5)*2.); c *= 1.-.34*st1*mix(.5,1.,fr); c = mix(c, vec3(.52,.46,.34), exp(-sq(sf/.050))*dash*fr*.65);                // the thread
     float bleach = smoothstep(.15,.0,r)*.4+smoothstep(.2,.8,vnoise(vec2(vUv.x*7.,r*2.)))*.35; c = mix(c, c*1.18+vec3(.030,.028,.020), bleach); float rain = smoothstep(.55,.85,vnoise(vec2(vUv.x*60.,r*2.5)))*smoothstep(.55,1.,r); c *= 1.-.28*rain; c *= 1.-.30*smoothstep(.90,1.,r)*(.5+.5*g2); 
-    if (reg == 5) { float e = (vnoise(vec2(vUv.x*300.,r*60.))-.5)*.014, b = smoothstep(.470,.478,r+e)*smoothstep(.640,.632,r+e), b2 = smoothstep(.668,.674,r+e)*smoothstep(.692,.686,r+e); float worn = smoothstep(.46,.72,fib*.55+hs*.25+vnoise(vec2(vUv.x*23.,r*9.))*.35-.05*s.N.y); vec3 v = vec3(.520,.060,.024)*(.75+.35*fib)*(1.-.25*hs); c = mix(c, v, max(b,b2)*(1.-worn*.80)); }
+    if (reg == 5) { float e = (vnoise(vec2(vUv.x*300.,r*60.))-.5)*.014, b = smoothstep(.455,.463,r+e)*smoothstep(.655,.647,r+e), b2 = smoothstep(.690,.696,r+e)*smoothstep(.722,.716,r+e); float worn = smoothstep(.46,.72,fib*.55+hs*.25+vnoise(vec2(vUv.x*23.,r*9.))*.35-.05*s.N.y); vec3 v = vec3(.600,.052,.020)*(.80+.30*fib)*(1.-.22*hs); c = mix(c, v, max(b,b2)*(1.-worn*.34)); }
     else { c *= vec3(.80,.70,.55); eyeLit = 1.; }
     s.albedo = c; s.rough = .72-.14*fib; s.f0 = .035; s.sheen = .15; s.trans = reg == 5 ? .05 : .12; s.transCol = vec3(.55,.33,.12); s.specOcc = .6;
-  } else if (reg == 7) {                                       // box: black panels, vermilion frame, seams of gold
+  } else if (reg == 7) {                                       // box: deep black lacquer, polished like a mirror, a thin vermilion edge, the sign and the seams of gold
     bool fr = sd > 200.; vec3 e = BOXH-abs(l); float mn = min(e.x,min(e.y,e.z)), mx = max(e.x,max(e.y,e.z)), md = e.x+e.y+e.z-mn-mx, n1 = vnoise3(l*vec3(90.)), n3 = vnoise3(l*vec3(26.,30.,26.)+7.);
-    float ed = saturate((.0042-md)/.0042+(n1-.62)*1.8)*step(md,.012); vec3 c = fr ? mix(vec3(.600,.062,.018), vec3(.700,.100,.032), n3) : vec3(.0070,.0056,.0060); if (fr) { c = mix(c, vec3(.035,.012,.008), ed*.85); c *= .84+.24*n1; } else { float mt = smoothstep(.62,.90,vnoise3(l*vec3(210.,190.,210.))); c += vec3(.030,.018,.007)*mt*mt*n3; }      // rubbed edges show the dark ground; a breath of gold dust in the black
-    s.rough = fr ? .30 : .20; s.coat = fr ? .50 : .55; s.f0 = fr ? .020 : .008; float scr = smoothstep(.93,.98,vnoise(vec2(l.x*30.+l.z*30.+l.y*9.,l.y*700.+l.x*160.)))*(1.-smoothstep(.0008,.0025,px)); s.rough += .20*scr+.10*n3; s.coat -= .3*scr; float dust = saturate(s.N.y)*(.5+.5*n1); c += vec3(.030,.026,.020)*dust*.6;
-    vec3 k = abs(l)/BOXH; vec2 u, ux, uy; bool on = true; if (k.z >= max(k.x,k.y)) { u = vec2(BOXH.x+2.*BOXH.z+l.x, BOXH.y+l.y); ux = lx.xy; uy = ly.xy; on = l.z > 0.; } else if (k.y > k.x) { u = vec2(BOXH.x+2.*BOXH.z+l.x, 2.*BOXH.y+BOXH.z-l.z); ux = vec2(lx.x,-lx.z); uy = vec2(ly.x,-ly.z); on = l.y > 0.; } else { u = vec2(l.x > 0. ? 2.*BOXH.x+3.*BOXH.z-l.z : BOXH.z+l.z, BOXH.y+l.y); ux = vec2(lx.z,lx.y); uy = vec2(ly.z,ly.y); }
-    vec3 g = on ? textureGrad(uSeam, u/USIZE, ux/USIZE*.8, uy/USIZE*.8).rgb : vec3(0.); float a = g.r, way = g.b/max(g.r,.02), sharp = smoothstep(.30,.62,a); a = mix(sharp, a, smoothstep(.0012,.0040,px)); 
-    c = mix(c, GOLD*(.80+.35*n1), a); s.metal = a; s.rough = mix(s.rough, .30+.18*n1, a); s.coat *= 1.-a; h += a*.0009; s.albedo = c;
-    float pulse = exp(-sq((fract(uGlow.z-way*.75+.5)-.5)*5.5)), E = uGlow.x*(.55+.45*vnoise(vec2(way*9.,uSway.w*3.)))+uGlow.y*pulse*(1.-.55*way)+uGlow.w*2.5; vec3 hot = mix(vec3(1.,.27,.028), vec3(1.,.43,.090), saturate(E*.45)); float dayK = mix(1.6,1.7,uNight);
-    s.emissive += hot*E*dayK*(a+g.g*mix(.06,.13,uNight)*(1.-a));
+    vec3 c = fr ? mix(vec3(.560,.050,.014), vec3(.680,.085,.026), n3) : vec3(.0036,.0030,.0033); if (fr) { float ed = smoothstep(.70,.86,vnoise3(l*vec3(40.,34.,40.)+3.)); c = mix(c, vec3(.045,.014,.009), ed*.5); }
+    s.rough = fr ? .24 : .085; s.coat = fr ? .22 : .30; s.f0 = fr ? .018 : .012; s.rough += .05*n3; s.specOcc = .55; 
+    vec3 k = abs(l)/BOXH; vec2 u, ux, uy; bool on = true, bk = k.z >= max(k.x,k.y); if (bk) { u = vec2(BOXH.x+2.*BOXH.z+l.x, BOXH.y+l.y); ux = lx.xy; uy = ly.xy; on = l.z > 0.; } else if (k.y > k.x) { u = vec2(BOXH.x+2.*BOXH.z+l.x, 2.*BOXH.y+BOXH.z-l.z); ux = vec2(lx.x,-lx.z); uy = vec2(ly.x,-ly.z); on = l.y > 0.; } else { u = vec2(l.x > 0. ? 2.*BOXH.x+3.*BOXH.z-l.z : BOXH.z+l.z, BOXH.y+l.y); ux = vec2(lx.z,lx.y); uy = vec2(ly.z,ly.y); }
+    vec3 g = on ? textureGrad(uSeam, u/USIZE, ux/USIZE*.8, uy/USIZE*.8).rgb : vec3(0.); float a = g.r, way = saturate(g.b/max(g.r,.02)), sharp = smoothstep(.34,.60,a), sign_ = (1.-smoothstep(.05,.12,way))*step(.02,g.r); a = mix(sharp, a, smoothstep(.0012,.0040,px)); if (fr) a = 0.;
+    // a breath of gold dust (nashiji) thickens towards the foot of the box
+    float dst = smoothstep(-.02,-.20,l.y)*(1.-a)*(fr ? 0. : 1.), spk = smoothstep(.80,.93,vnoise3(l*vec3(330.)))*(1.-smoothstep(.0008,.0022,px)); c += vec3(.030,.016,.004)*dst*(spk*3.+.10);
+    // the sign stands a millimetre proud: its polished slope catches the light, the field of it is satin
+    vec3 au = mix(vec3(.95,.47,.10), vec3(1.,.52,.095), sign_*(.70+.30*n3)); c = mix(c, au, a); s.metal = a; s.rough = mix(s.rough, mix(.26,.21+.10*n1,sign_), a); s.coat *= 1.-a; h += smoothstep(.0,1.,a)*mix(.0006,.0016,sign_)*(1.-smoothstep(.0020,.0060,px)); s.albedo = c;
+    float pulse = exp(-sq((fract(uGlow.z-way*.75+.5)-.5)*5.5)), E = uGlow.x*(.55+.45*vnoise(vec2(way*9.,uSway.w*3.)))+uGlow.y*pulse*(1.-.45*way)+uGlow.w*2.5; vec3 hot = mix(vec3(1.,.30,.032), vec3(1.,.47,.11), saturate(E*.45));
+    // what the lacquer mirrors behind him: a bright horizon that slides over the back with every step, above it a paler sky; the probes are too soft for that
+    { vec3 N1 = normalize(s.N+vec3(0.,(l.y+.02)*.45,0.)+uBox[1]*l.x*.30), R = reflect(-V,N1), sky = envDiff(vec3(0.,1.,.15), zoneAt(vWPos.z)); sky = mix(sky, luma(sky)*vec3(1.08,.98,.86), .85); float bnd = exp(-sq((R.y-.06)*9.))+.35*smoothstep(.10,.55,R.y); s.emissive += sky*bnd*(fr ? .020 : .030)*(1.-a)*(bk && l.z > 0. ? 1. : .4);
+      s.emissive += au*sky*a*mix(.35,1.,sign_)*(.26+.80*exp(-sq((R.y-.10)*4.5))+.42*smoothstep(.0,.6,R.y)); s.metal *= 1.-.45*a*sign_; }      // gold lives from a bright horizon and a dark ground
+    s.emissive += hot*E*mix(1.7,1.05,uNight)*a*(1.-sign_)+vec3(1.,.50-.07*uNight,.070-.02*uNight)*(.13+.24*uGlow.x)*a*sign_*mix(.55,1.,n3)+hot*E*g.g*mix(.035,.10,uNight)*(1.-a);
   } else if (reg == 8) {                                       // white lacquer face, eyes that glow, hair of black lacquer
     vec3 c = vec3(.850,.780,.675); s.rough = .32; s.coat = .50; float cr = 0.; c *= .97+.05*g2;
     if (vL.w < .5) {
@@ -141,9 +154,11 @@ const SURF = /* glsl */`
     else { float r = length(l.xz); c = mix(vec3(.36,.225,.095), vec3(.52,.36,.17), tri(r*230.))*(.8+.35*n1); h = tri(r*230.)*.0005; }
     s.albedo = c; s.rough = .78; s.sheen = .12; s.specOcc = .5; if (grp == 5 && vL.w < 1.5) eyeLit = 1.;
   } else if (reg == 10) {                                      // leggings: tight, nearly black blue
-    float wf, wv = weave(vec2(q.x+q.z,q.y),700.,px,wf), fold = vL.w*.01; vec3 c = mix(vec3(.0085,.0125,.0270), vec3(.030,.042,.074), saturate(.22+(g1-.5)*.5+smoothstep(.0,.0045,fold)*.55+(g2-.5)*.3)); s.albedo = c*(.88+.24*wv); s.rough = .95; s.sheen = .55; s.specOcc = .35; h = wv*.0001; s.ao *= 1.+clamp(fold*90.,-.5,.0);
+    float wf, wv = weave(vec2(q.x+q.z,q.y),700.,px,wf), fold = vL.w*.01; bool ga = sd > 50.; vec3 c = mix(ga ? vec3(.016,.026,.046) : vec3(.0080,.0125,.0260), ga ? vec3(.062,.086,.120) : vec3(.034,.050,.090), saturate(.22+(g1-.5)*.5+smoothstep(.0,.0045,fold)*.55+(g2-.5)*.3+(ga ? .20*vnoise3(q*vec3(160.,18.,160.)) : 0.)));
+    if (ga) { float an = atan(l.x,l.z-.008), sm_ = bar(an,.030,.012), hk = bar(abs(an)-.085,.028,.010)*bar(tri(vUv.y*7.)-.0,.16,.05); c *= 1.-.45*sm_; c = mix(c, vec3(.60,.55,.42), hk*.75*step(.12,vUv.y)*step(vUv.y,.90)); c *= 1.-.18*smoothstep(.80,1.,vUv.y); }      // laced behind: the seam, and small stitches on both sides of it
+    s.albedo = c*(.88+.24*wv); s.rough = .95; s.sheen = .55; s.specOcc = .35; h = wv*.0001; s.ao *= 1.+clamp(fold*90.,-.5,.0);
   } else if (reg == 11) {                                      // sash: straw-coloured hemp, ribbed
-    float rb = tri(vUv.y*(sd > .5 ? 120. : 260.)), ff = 1.-smoothstep(.0014,.0040,px), n1 = vnoise(vec2(vUv.x*60.,vUv.y*420.)); s.albedo = mix(vec3(.330,.215,.090), vec3(.540,.395,.190), mix(.55,rb,ff))*(.82+.32*n1); h = rb*.0005*ff; s.rough = .88; s.sheen = .35; s.specOcc = .5;
+    float rb = tri(vUv.y*(sd > .5 ? 120. : 260.)), ff = 1.-smoothstep(.0014,.0040,px), n1 = vnoise(vec2(vUv.x*60.,vUv.y*420.)); s.albedo = (sd > 1.5 ? mix(vec3(.46,.43,.35), vec3(.72,.69,.60), mix(.55,rb,ff)) : mix(vec3(.330,.215,.090), vec3(.540,.395,.190), mix(.55,rb,ff)))*(.82+.32*n1); h = rb*.0005*ff; s.rough = .88; s.sheen = .35; s.specOcc = .5;
   } else if (reg == 12) {                                      // scarf: vermilion cotton, light shines through the tails
     bool tail = sd > 50.; float wf, wv = weave(vUv, 540., px, wf), sl = vnoise(vUv*vec2(260.,24.))*.5+vnoise(vUv*vec2(26.,230.))*.5; vec3 c = mix(vec3(.330,.020,.010), vec3(.500,.052,.022), saturate(.25+(sl-.5)*.7+(g1-.5)*.4)); c *= .86+.26*wv;
     if (tail) { float e = .5*(SCW)*(.42+.58*smoothstep(0.,.30,vL.w))-abs(vUv.x); c *= 1.-.22*bar(e-.006,.0010,max(px,.0006)); float en = 1.-vL.w; c = mix(c, vec3(.75,.66,.52), max(bar(en-.060,.0042,.002),bar(en-.078,.0022,.002))*.75); }      // two cream stripes near the end
@@ -162,12 +177,12 @@ const SURF = /* glsl */`
   float gl = uGlow.x*.8+uGlow.y*.35+uGlow.w*3.; if (grp != 6) s.emissive += s.albedo*WARM*gl*(saturate(dot(s.N,bd)*.75+.25)/(1.+sq(bl*11.)))*mix(.60,1.7,uNight);
   if (glowSelf > 0.) s.emissive += (s.albedo*.9+vec3(.010,.005,.0015))*WARM*glowSelf*(.10+gl)*3.2*s.ao;
   if (eyeLit > 0.) { vec3 ed = vec3(abs(l.x)-.030, l.y-(reg == 6 || (reg == 9 && vL.w > .5) ? -.030 : .082), l.z+(reg == 6 || (reg == 9 && vL.w > .5) ? .086 : .090)); s.emissive += s.albedo*WARM*uEyes*eyeLit*.16*step(l.z,.02)/(1.+dot(ed,ed)*900.); }
-  // character fill: he is always seen from his shaded side, so a soft light from above the camera (taken from the zone's own irradiance) lifts him off the roof
-  { ZoneInfo zi = zoneAt(vWPos.z); vec3 K = normalize(V*.55 + vec3(-.30,1.,0.)); float k = saturate(dot(s.N,K)*.8+.2); bool ind = zi.indoorW > 0.; if (ind) s.albedo *= .70; s.emissive += s.albedo*envDiff(K, zi)*s.ao*s.ao*k*k*k*uFill*(ind ? .15 : 1.)*(1.-.6*s.metal); }   // indoors the lamps hang above him and the exposure opens up
+  // character fill: he is always seen from his shaded side, so a soft light from above the camera (taken from the zone's own irradiance) lifts him off the roof; at night there is more of it, and the lanterns of the boats left and right draw a warm line along his shoulders and the hat
+  { ZoneInfo zi = zoneAt(vWPos.z); vec3 K = normalize(V*.55 + vec3(-.30,1.,0.)); float k = saturate(dot(s.N,K)*.8+.2); bool ind = zi.indoorW > 0.; if (ind) s.albedo *= .70; s.emissive += s.albedo*envDiff(K, zi)*s.ao*s.ao*k*k*k*uFill*(ind ? .15 : 1.+3.3*uNight)*(1.-.6*s.metal); if (!ind) { float sd2 = sq(saturate(abs(s.N.x)*.9+s.N.y*.45-.15)); s.emissive += (s.albedo+.012)*vec3(1.,.52,.22)*uNight*.62*sd2*s.ao; } }   // indoors the lamps hang above him and the exposure opens up
   // powers: the charm lays a golden hemp-leaf lattice over his outline, the drum lets blue-white charge crawl up his legs
   if (uAura.x+uAura.y > .002) { float nv = saturate(dot(Ng, V)), e = sq(1.-nv); vec2 hx = vec2(atan(q.x,q.z)*.17, q.y)*15.; vec2 c1 = vec2(hx.x*1.1547, hx.y+hx.x*.57735); vec3 ax3 = vec3(tri(c1.x), tri(c1.y), tri(c1.y-c1.x)); float lat = max(max(smoothstep(.86,.97,ax3.x),smoothstep(.86,.97,ax3.y)),smoothstep(.86,.97,ax3.z)), fl = .55+.45*sin(uSway.w*47.+q.y*31.), band2 = .55+.45*sin(q.y*9.-uSway.w*5.2);
     s.emissive += vec3(2.6,1.55,.42)*uAura.x*(e*e*.8+lat*(.10+.9*e)*band2) + vec3(1.0,1.45,2.8)*uAura.y*e*e*(.35+.65*(1.-nv))*fl*smoothstep(1.1,.0,q.y); }
-`.replace(/USIZE/g, `vec2(${UW.toFixed(4)},${UH.toFixed(4)})`).replace(/SCW/g, '.118');
+`.replace(/USIZE/g, `vec2(${UW.toFixed(4)},${UH.toFixed(4)})`).replace(/SCW/g, SCARF.W.toFixed(3));
 
 export function runnerMaterial(ctx, skeleton) {
   const V4 = () => new THREE.Vector4(), V3 = (...a) => new THREE.Vector3(...a), caps = () => ({ value: Array.from({ length: 10 }, V4) });

@@ -24,14 +24,17 @@ const DEAD = [[4.7,      1.95,   -7.0,      CAM.FOV], [5.3, 2.3, -7.0,  70]];
 // smooth-damp: critically damped spring, stable for every frame rate; s = [value, velocity]
 const spring = (s, goal, w, dt) => { const x = s[0] - goal, v = s[1], e = Math.exp(-w * dt), j = (v + w * x) * dt; s[0] = goal + (x + j) * e; s[1] = (v - w * j) * e; return s[0]; };
 
+// the same with a little less brake (z < 1): it goes a hair too far and comes back. That is what weight looks like
+const loose = (s, goal, w, z, dt) => { const n = Math.max(1, Math.ceil(dt / .008)), h = dt / n; for (let i = 0; i < n; i++) { s[1] += (w * w * (goal - s[0]) - 2 * z * w * s[1]) * h; s[0] += s[1] * h; } return s[0]; };
+
 export class ChaseCam {
   constructor() { this.out = { x: 0, y: 0, dz: 0, pitch: 0, yaw: 0, roll: 0, fov: CAM.FOV }; this.reset(); }
   reset(x = 0) {
     this.sx = [x, 0]; this.sy = [0, 0]; this.duck = [0, 0]; this.hero = [0, 0]; this.end = [0, 0]; this.yaw = [0, 0]; this.roll = [0, 0]; this.pit = [0, 0]; this.fov = 0; this.kick = 0; this.dip = 0; this.dipV = 0;
-    this.shake = 0; this.t = 0; this.held = 0; this.blend = 0;
+    this.shake = 0; this.t = 0; this.held = 0; this.blend = 0; this.laneT = 1;
   }
   // impulses: landing with v m/s, near miss
-  land(v) { this.dipV -= Math.min(16, v) * .085; }
+  land(v) { this.dipV -= Math.min(16, v) * .185; }
   punch(k) { this.kick = Math.max(this.kick, k); }
   // P: player. o = { dt, aspect, calm: reduced motion, vx: lateral speed, low: 0..1 how much the place wants the hero framing, clear: s of free roof, under: a board is over him or over the camera, over: a cargo is between him and the camera, phase: 0..1 of two footsteps, 0 and .5 = touch-down }
   update(P, o) {
@@ -44,16 +47,17 @@ export class ChaseCam {
     const goalY = h > 0 ? Math.max(0, h * lerp(.62, .45, d) + P.vy * (P.vy < 0 ? .05 : .03)) : h * .86; spring(this.sy, goalY, h > 0 || P.y > ROOF - .1 ? (P.vy > 0 ? 13 : 19) : P.vy > 2 ? 15 : 7, dt);
     spring(this.sx, P.x * lerp(.96, .9, port) + clamp(o.vx * .018, -.4, .4), lerp(11, 16, port), dt);
     // leaning into a lane change: look where he is going, roll with him
-    spring(this.yaw, clamp(-o.vx * .16, -2.6, 2.6) * calm, 10, dt); spring(this.roll, clamp(-o.vx * .15, -2.3, 2.3) * calm, 9, dt); spring(this.pit, -sat(h / 2) * .9 + (h < -1 ? -3 : 0), 8, dt);
-    // landing: the camera sinks a hand's width and comes back
+    spring(this.yaw, clamp(-o.vx * .16, -2.6, 2.6) * calm, 10, dt); loose(this.roll, clamp(-o.vx * .17, -2.7, 2.7) * calm, 11, .52, dt); if (this.laneT < .8 && P.laneT >= .8 && P.grounded) this.dipV -= .62; this.laneT = P.laneT ?? 1;      // he catches himself on the outer foot: the picture leans in, swings back past level and gives a little under the step
+    spring(this.pit, -sat(h / 2) * .9 + (h < -1 ? -3 : 0), 8, dt);
+    // landing: the camera sinks a hand's width, nods and comes back
     const n = Math.max(1, Math.ceil(dt / .008)), s = dt / n; for (let i = 0; i < n; i++) { this.dipV += (-this.dip * 330 - this.dipV * 21) * s; this.dip += this.dipV * s; }
     this.kick = Math.max(0, this.kick - dt * 2.8); this.shake = Math.max(0, this.shake - dt * 3.2); this.fov = damp(this.fov, k * 5 + (P.bolt > 0 ? 7 * calm : 0), 4, dt);
     const e = this.shake * this.shake * (o.calm ? .25 : 1), sx = (Math.sin(t * 61) + Math.sin(t * 97.3)) * .5 * e, sy = (Math.sin(t * 73.7 + 1) + Math.sin(t * 111.1)) * .5 * e;
     // hand-held life: slow drift, and the footsteps while he runs
     const a = o.phase * Math.PI * 2, foot = P.grounded && P.slideT <= 0 && run ? sat(P.speed / 12) * calm : 0;
-    q.x = this.sx[0] + sx * .16 + Math.sin(t * .83) * .03 * calm; q.y = ROOF + this.sy[0] + mix(1) + Math.max(-.22, this.dip) * calm + sy * .13 + Math.sin(t * 1.13 + 1) * .02 * calm - Math.cos(a * 2) * .017 * foot;
+    q.x = this.sx[0] + sx * .16 + Math.sin(t * .83) * .03 * calm; q.y = ROOF + this.sy[0] + mix(1) + Math.max(-.22, this.dip) * calm + sy * .13 + (Math.sin(t * 1.13 + 1) * .026 + Math.sin(t * 2.03) * .010) * calm - Math.cos(a * 2) * .021 * foot;
     q.dz = mix(0) - k * .12 + (P.bolt > 0 ? .25 * calm : 0); q.fov = mix(3) + this.fov + this.kick * 2.4 * calm;
-    q.pitch = mix(2) + this.pit[0] + this.dip * 7 * calm + sy * .7 + Math.sin(t * .67) * .10 * calm; q.yaw = this.yaw[0] - ASIDE * z * (1 - port) + Math.sin(t * .51 + 2) * .12 * calm; q.roll = this.roll[0] + sx * .8 + Math.sin(t * .39) * .15 * calm + Math.sin(a) * .14 * foot;
+    q.pitch = mix(2) + this.pit[0] + this.dip * 11 * calm + sy * .7 + (Math.sin(t * .67) * .17 + Math.sin(t * 1.49 + .8) * .08) * calm + Math.cos(a * 2 - .9) * .045 * foot; q.yaw = this.yaw[0] - ASIDE * z * (1 - port) + Math.sin(t * .51 + 2) * .12 * calm; q.roll = this.roll[0] + sx * .8 + (Math.sin(t * .39) * .22 + Math.sin(t * .91 + 1) * .08) * calm + Math.sin(a) * .17 * foot;
     // very wide windows: keep the horizontal angle below 112 degrees and step back by what the lens got longer
     if (o.aspect > 2) { const w = Math.tan(q.fov * Math.PI / 360), m = 1.4826 / o.aspect; if (w > m) { q.dz *= 1 + (w / m - 1) * .8; q.fov = Math.atan(m) * 360 / Math.PI; } }
     q.y = Math.max(q.y, P.y > ROOF - 1 ? ROOF + .72 : ROOF - 2.4); this.hold(P, q, o.aspect, lerp(.62, .56, port)); return q;

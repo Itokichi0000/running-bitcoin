@@ -1,6 +1,7 @@
 // ---------------------------------------------------------------------------
 // 舟の鎖 — the chains of boats. acquire() hands out light-weight Object3D handles; every frame all hulls (the three lanes and the boats of other people further
-// out) are gathered into a handful of InstancedMeshes, one per kind and level of detail, so the whole fleet costs about 15 draw calls whatever its size.
+// out) are gathered into a handful of InstancedMeshes, one per kind and level of detail, so the whole fleet costs about 20 draw calls for the camera and 10 in the water,
+// whatever its size. In the water the nearest hulls are drawn in their middle model (Batch.mirrorFor).
 // Local z of a handle: 0 = end facing the runner, -length = far end. Shapes: boats_hull.js, materials: boats_mat.js.
 //
 //   acquire({ cars, line?, kind: 'tail' | 'head' | 'parked', seed, type? }) -> Object3D     'tail' stern towards the runner, 'head' bow towards him. type 0..5 forces a kind of boat
@@ -25,8 +26,8 @@ export const outerAt = S => { S = mod(S, LOOP); return waterHalf(S) > 12 && (S >
 export default function build(ctx) {
   const { boatFrame, camera, quality, G } = ctx, mat = boatMaterials(ctx).inst, VIEW = quality.view, q = quality.name; let LOD0 = q === 'low' ? 16 : q === 'medium' ? 26 : 40, LOD1 = q === 'low' ? 55 : q === 'medium' ? 95 : 130;
   const all = [], batch = (geo, max, o) => { const b = new Batch(geo, mat, max, o); boatFrame.add(b.mesh); all.push(b); return b; };
-  const bB = Array.from({ length: KINDS }, (_, k) => [0, 1, 2].map(l => batch(body(k, l), [18, 40, 230][l], { name: 'boat' + k + 'abc'[l] })));
-  const bLink = [batch(link(0), 24, { name: 'link' }), batch(link(1), 260, { name: 'linkFar', noMirror: true })], bThing = [0, 1, 2, 3].map(v => batch(clutter(v), 24, { name: 'things' + v, noMirror: true })), bProx = batch(proxy(), 240, { visible: false, name: 'boatShadow' });
+  const bB = Array.from({ length: KINDS }, (_, k) => [0, 1, 2].map(l => batch(body(k, l), [18, 58, 230][l], { name: 'boat' + k + 'abc'[l] }))); for (const b of bB) b[1].mirrorFor(b[0]);
+  const bLink = [batch(link(0), 24, { name: 'link', noMirror: true }), batch(link(1), 260, { name: 'linkFar', noMirror: true })], bThing = [0, 1, 2, 3, 4].map(v => batch(clutter(v), 24, { name: 'things' + v, noMirror: true })), bProx = batch(proxy(), 240, { visible: false, name: 'boatShadow' });
   // lamps visible this frame (read by props.js for its glow sprites): x, y, z in frame space, r, g, b, size
   const COL = ROWS.map(r => new THREE.Color(r.light)), lamps = { n: 0, max: 120, a: new Float32Array(120 * 7) }, lamp = (x, y, z, c, s) => { if (lamps.n >= lamps.max) return; const o = lamps.n++ * 7, A = lamps.a, k = G.uLamp?.value ?? .5; A[o] = x; A[o + 1] = y; A[o + 2] = z; A[o + 3] = c.r * k; A[o + 4] = c.g * k; A[o + 5] = c.b * k; A[o + 6] = s; };
 
@@ -38,7 +39,7 @@ export default function build(ctx) {
       if (d < 430) bProx.add(x, y, cz, 0, 0, 0, 0, 0, 0, 0); if (d < -CAR_PITCH - 1) continue;
       const l = d < LOD0 ? 0 : d < LOD1 ? 1 : 2, b = bB[k][l]; turn ? b.addTurned(x, y, cz, LEN, vx, vy, vz, a, fl, seed, num) : b.add(x, y, cz, vx, vy, vz, a, fl, seed, num);
       if (i < cars - 1 && d < 300) bLink[d < LOD0 + 6 ? 0 : 1].add(x, y, cz, vx, vy, vz, a, fl & ~RIDE, seed, num);
-      if (d < 72) { const h = t.things[i]; if (h < 4) { const c = bThing[h]; seed > .5 ? c.addTurned(x, y, cz, LEN, vx, vy, vz, a, RIDE | TURN, seed, num) : c.add(x, y, cz, vx, vy, vz, a, RIDE, seed, num); } }
+      if (d < 60) { const h = t.things[i]; if (h < 5) { const c = bThing[h]; seed > .5 ? c.addTurned(x, y, cz, LEN, vx, vy, vz, a, RIDE | TURN, seed, num) : c.add(x, y, cz, vx, vy, vz, a, RIDE, seed, num); } }
       if (!i && d > 1 && d < 460) { const far = 1 + d * .009; for (let s = -1; s < 2; s += 2) lamp(x + s * 1.14, y + 3.23, cz + .02, COL[k], .60 * far); }
     }
   }
@@ -49,7 +50,7 @@ export default function build(ctx) {
   // what the hulls of a chain are is decided when the place of the chain is known: other boats in other parts of the ring. The block numbers count on from hull to hull, as they do in a chain
   function dress(t, S) {
     const r = makeRng(t.seed * 131 + 7 + (Math.floor(mod(S, LOOP) / 60) * 977 | 0)), id = zoneAt(mod(S, LOOP)).id, own = t.type ?? pickKind(r, id), n0 = 981000 + r.int(0, 8800), n1 = lastName = (lastName + 1 + r.int(0, 2)) % NAMES.length;      // neighbours never carry the same name
-    for (let i = 0; i < t.cars; i++) { t.kinds[i] = t.type !== undefined || r.chance(.55) ? own : pickKind(r, id); t.seeds[i] = r(); t.nums[i] = n0 + (t.turn ? t.cars - i : i); t.names[i] = (n1 + i * 3) % NAMES.length; const h = r(); t.things[i] = h < .11 ? 3 : h < .38 ? 0 : h < .62 ? 1 : h < .82 ? 2 : 9; }
+    for (let i = 0; i < t.cars; i++) { t.kinds[i] = t.type !== undefined || r.chance(.55) ? own : pickKind(r, id); t.seeds[i] = r(); t.nums[i] = n0 + (t.turn ? t.cars - i : i); t.names[i] = (n1 + i * 3) % NAMES.length; const h = r(); t.things[i] = h < .13 ? 3 : h < .36 ? 0 : h < .58 ? 1 : h < .80 ? 2 : 4; }
   }
   const blank = () => ({ cars: 0, turn: 0, seed: 0, type: undefined, kinds: new Uint8Array(64), names: new Uint8Array(64), things: new Uint8Array(64), seeds: new Float32Array(64), nums: new Uint32Array(64), px: 0, py: 0, pz: 0, fresh: true });
   const setup = (t, { cars = 3, line = 0, kind = 'tail', seed = 0, type } = {}) => { t.cars = cars; t.turn = kind === 'head' ? TURN : 0; t.seed = seed + line * 17; t.type = type; return t; };

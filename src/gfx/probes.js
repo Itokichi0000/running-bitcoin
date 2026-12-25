@@ -8,7 +8,7 @@ import { ZONES, LOOP, INDOOR } from '../config.js';
 
 // Probe positions (S): the middle of the zone unless AT says otherwise (nothing big may hang right in front of a probe: every window of the zone would mirror that close-up).
 // OCC: typical height of what stands at |x| = 15 (parallax correction of reflections + sun shadow beyond the last cascade), 0 = open. Indoors: height of the ceiling
-const AT = {};
+const AT = { torii: 715 };      // the clearing: from the dark row the whole forest would be lit by its darkest place
 const OCC = { spring: 10, matsuri: 8, torii: 22, mill: 20, vault: 12, gorge: 0, castle: 15, neon: 30 };
 export const PROBES = ZONES.map(z => ({ id: z.id, sky: z.sky, S: AT[z.id] ?? (z.s0 + z.s1) / 2, y: 7.5, occH: OCC[z.id] ?? 10, indoor: z.s0 >= INDOOR.S0 && z.s1 <= INDOOR.S1 }));
 // length in metres of the blend from probe to probe at the START border of a zone. Where the light changes as well it takes as long as the light

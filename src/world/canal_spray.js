@@ -20,7 +20,7 @@ export function makeSpray(ctx, w) {
           vec2 d = q.xy-v.xy*(q.z/min(v.z,-.1)); float l = length(d); d = l > 1e-3 ? d/l : vec2(0.,1.); v.xy += d*vP.y*(s+l*.014)+vec2(-d.y,d.x)*vP.x*s; vA = (1.-k)*iK.w; } else { float a = iK.z*6.28+t; s *= .5+1.6*sqrt(k); v.xy += mat2(cos(a),sin(a),-sin(a),cos(a))*vP*s; vA = min(k*8.,1.)*(1.-k)*(1.-k)*iK.w; }
         vA *= smoothstep(.5,1.6,-v.z)*step(-.05,c.y); gl_Position = projectionMatrix*vec4(v,1.); }`,
     fragmentShader: GLSL_COMMON + GLSL_ENV + /* glsl */`uniform sampler2D uFoam; uniform vec3 uSunDir, uSunColor; in vec2 vP; in float vA; flat in vec2 vK; in vec3 vW; out vec4 o;
-      void main(){ float r = length(vP), a; if (vK.x < .5) a = smoothstep(1.,.35,abs(vP.x))*smoothstep(1.,.3,abs(vP.y)); else { vec4 n = textureLod(uFoam, vP*.16+vK.y*7.3, 0.); a = smoothstep(1.,.1,r)*smoothstep(.25,.75,n.g*.45+n.b*.6)*.55; } a *= vA; if (a < .003) discard;
+      void main(){ float r = length(vP), a; if (vK.x < .5) a = (1.-smoothstep(.35,1.,abs(vP.x)))*(1.-smoothstep(.3,1.,abs(vP.y))); else { vec4 n = textureLod(uFoam, vP*.16+vK.y*7.3, 0.); a = (1.-smoothstep(.1,1.,r))*smoothstep(.25,.75,n.g*.45+n.b*.6)*.55; } a *= vA; if (a < .003) discard;
         ZoneInfo z = zoneAt(vW.z); vec3 V = normalize(cameraPosition-vW); float ind = z.indoorW > 0. ? 0. : 1.; vec3 L = envDiff(vec3(0.,1.,0.),z)*.9+envDiff(V,z)*.35+uSunColor*ind*(.10+.55*pow(saturate(dot(-V,uSunDir)),6.)); o = vec4(vec3(.86,.92,.94)*L*a, a); }` });
   const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.matrixAutoUpdate = false; me.name = 'spray'; me.renderOrder = 4; me.visible = false; fxScene.add(me);
   let n = 0, base = 0, until = -1, acc = 0, was = 0;

@@ -16,7 +16,7 @@ import { GLSL_COMMON } from './glsl.js';
 import { sunDisk } from './probes.js';
 import { LOOP, INDOOR } from '../config.js';
 
-const HALF = THREE.HalfFloatType, TILE = 32, MIR_FAR = 320, MIR_LOD = 14;      // MIR_*: see _mirror
+const HALF = THREE.HalfFloatType, TILE = 32, MIR_FAR = 260, MIR_LOD = 14;      // MIR_*: see _mirror
 const rt = (w, h, o = {}) => new THREE.WebGLRenderTarget(w, h, { type: HALF, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, ...o });
 const NEAR = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }, RG = { ...NEAR, format: THREE.RGFormat };
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
@@ -31,7 +31,7 @@ export class Pipeline {
     // The values here are the defaults; every light of the day brings its own (PRESETS[..].look in sky.js) and gfx/daylight.js glides between them, so a change from the console lasts until the light changes
     //   air: fog density, fogH 1/scale height, fogSun thicker towards the sun, phase glow around the sun, mist + mistH a second, low layer over the water, dust density inside the closed buildings, shaft + shaftIn sun shafts outside / inside
     //   grade: s*/h* colour of shade and highlights, satur, toe depth of the blacks, wb share of automatic white balance, local local exposure, key/aeMin/aeMax/aeK automatic exposure
-    this.look = { fog: .0015, fogSun: 1.2, phase: .03, fogH: 1 / 70, mist: 0, mistH: 1 / 5, dust: .0050, shaft: .00016, shaftIn: 11, shutter: 1 / 84, bloom: .045, sharp: .6, veil: 1, local: .34, wb: .35, exposure: 1, key: .22, aeMin: .62, aeMax: 2.5, aeK: .65, sR: .88, sG: .96, sB: 1.14, hR: 1.02, hG: .995, hB: 1, satur: 1.12, toe: .0045 };
+    this.look = { fog: .0015, fogSun: 1.2, phase: .03, fogH: 1 / 70, mist: 0, mistH: 1 / 5, dust: .0050, shaft: .00016, shaftIn: 11, shutter: 1 / 210, bloom: .045, sharp: .6, veil: 1, local: .34, wb: .35, exposure: 1, key: .22, aeMin: .62, aeMax: 2.5, aeK: .65, sR: .88, sG: .96, sB: 1.14, hR: 1.02, hG: .995, hB: 1, satur: 1.12, toe: .0045 };
     this.disc = new THREE.Vector3(0, 1, 0); this.freshSky = true;      // where sun or moon stand in the picture, and: the sky has changed since the last frame (both set by daylight.js)
     const q = quality, u = this.u = {
       uCam: T(new THREE.Vector3()), uInvVP: T(new THREE.Matrix4()), uVPj: T(new THREE.Matrix4()), uVPn: G.uVP, uPrevVP: G.uPrevVP, uV3: T(new THREE.Matrix3()), uPj: T(new THREE.Vector4()), uZp: T(new THREE.Vector2()), uProjPx: T(1),
@@ -80,7 +80,7 @@ export class Pipeline {
   // --- planar mirror of the canal (y = 0) -------------------------------------------------------------------------------
   // What stands above the water is drawn a second time, seen from below the surface, at reduced size. Only the water reads it (gfx/water_glsl.js); wet floors, lacquer and roofs have the
   // screen-space reflections of REFLECT. The price is kept down here:
-  //   never      mesh or group with userData.noMirror, everything whose top is lower than .45 m (paving seen from below, the water itself), chunks that start further than MIR_FAR away
+  //   never      mesh or group with userData.noMirror, everything whose top is lower than .45 m (paving seen from below, the water itself), meshes of less than 60 triangles (a few flags: every draw call has its price), chunks that start further than MIR_FAR away
   //              (unless userData.mirrorFar is set on the chunk object: landmarks on the axis)
   //   lod        from MIR_LOD on a chunk shows its lod version in the water, whatever the camera sees
   //   swap       a chunk object may bring userData.mirror = on => {}: called with true before and false after the mirror pass, to show something cheaper there (flat instead of modelled roof tiles)
@@ -89,7 +89,7 @@ export class Pipeline {
   _low(o) {
     let l = o.userData.mirSet; if (l) return l; l = o.userData.mirSet = { hide: [], near: [] };
     const walk = m => { if (m.name === 'sky') return; if (m.userData.noMirror) { l.hide.push(m); return; } if (m.isMesh && !m.isSkinnedMesh) { const im = m.isInstancedMesh, bb = im ? m.boundingBox : (m.geometry.boundingBox || (m.geometry.computeBoundingBox(), m.geometry.boundingBox));
-        if (bb && !bb.isEmpty()) { _b.copy(bb).applyMatrix4(m.matrixWorld); if (_b.max.y < .45) { l.hide.push(m); if (!m.children.length) return; } else { _b.getSize(_v); l.near.push({ m, r: _v.length() * .5, z: (_b.max.z + _b.min.z) * .5 - o.matrixWorld.elements[14] }); } } } for (const c of m.children) walk(c); };
+        if (bb && !bb.isEmpty()) { _b.copy(bb).applyMatrix4(m.matrixWorld); if (_b.max.y < .45 || (!im && m.geometry.index?.count < 180)) { l.hide.push(m); if (!m.children.length) return; } else { _b.getSize(_v); l.near.push({ m, r: _v.length() * .5, z: (_b.max.z + _b.min.z) * .5 - o.matrixWorld.elements[14] }); } } } for (const c of m.children) walk(c); };
     walk(o); return l;
   }
   _mirror(scene, camera) {
@@ -109,6 +109,7 @@ export class Pipeline {
         if (k.lod && d > MIR_LOD && o.visible) { hide(o); k.lod.visible = true; S.push(k.lod); thin(k.lod); } else { const v = o.visible ? o : k.lod || o; if (v.userData.mirror) { v.userData.mirror(true); W.push(v); } thin(v); } }
     else if (world) for (const ch of world.children) if (ch.visible) { if (ch.position.z < camZ - far || ch.name === 'canal') hide(ch); else thin(ch); }
     if (tf) for (const ch of tf.children) if (ch.visible) thin(ch);
+    const hero = this.hero ||= scene.getObjectByName('runner'); if (hero) hide(hero);      // 90 000 triangles, and his mirror image is always covered by the boat he stands on
     const r = this.renderer, d = sunDisk(scene, 0), i0 = r.info.render.triangles, i1 = r.info.render.calls; r.setRenderTarget(this.mir); r.clear(true, true, false); r.render(scene, c);
     if (this.mirFx?.children.length) r.render(this.mirFx, c);      // glowing things of the fx scene that must show in the water (fireworks): their shaders write zero into the second and third target
     this.mirCost = [r.info.render.triangles - i0, r.info.render.calls - i1]; sunDisk(scene, d); for (const o of H) o.visible = true; for (const o of S) o.visible = false; for (const o of W) o.userData.mirror(false);
@@ -130,7 +131,7 @@ export class Pipeline {
     scene.updateMatrixWorld(); const au = scene.matrixWorldAutoUpdate; scene.matrixWorldAutoUpdate = false; r.autoClear = false;
     if (shadows) { shadows.lite = this.lite; shadows.render(scene, camera, V || shadows.dirty); }
     const eco = this.lite > 1; if (eco && !this.eco) for (const [t, c, a] of [[this.ao0, 0xffffff, 1], [this.rh0, 0, 0], [this.rh1, 0, 0]]) if (t) { r.setClearColor(c, a); r.setRenderTarget(t); r.clear(true, false, false); r.setClearColor(0, 1); } if (!eco && this.eco) this.resetRf = true; this.eco = eco;      // lite 2: no occlusion and no reflection is what the combine pass reads from now on, without another shader
-    G.uNoMirror.value = q.mirror && this.lite < 1 ? 0 : 1; if (q.mirror) { if (this.lite < 1) this._mirror(scene, camera); else u.uMir.value.x = 0; }
+    if (q.mirror) { if (this.lite < 1) this._mirror(scene, camera); else u.uMir.value.x = 0; }
     r.setRenderTarget(this.gb); r.clear(true, true, false); r.render(scene, camera); scene.matrixWorldAutoUpdate = au;
     const [tC, tN, tV] = this.gb.textures; u.tC.value = tC; u.tN.value = tN; u.tV.value = tV; u.tD.value = this.gb.depthTexture;
     if (eco) { u.tAO.value = this.ao0?.texture ?? null; u.tRf.value = this.rh0?.texture ?? null; }
@@ -147,7 +148,7 @@ export class Pipeline {
     const t = this.mTAA.uniforms, vel = this.hdr.textures[1]; t.tC.value = this.hdr.textures[0]; t.tH.value = this.h0.texture; t.tH2.value = this.h0.textures[1]; t.uJit.value.set(jx, jy); t.tVel.value = vel; this.age = V ? 1 : this.age + 1; t.uAge.value = 1 / this.age; fsPass(r, this.mTAA, this.h1); [this.h0, this.h1] = [this.h1, this.h0];
     let src = this.h0.texture; const vd = this.h0.textures[1];      // dilated motion: a pixel that the anti-aliasing mixed from runner and roof counts as runner, otherwise the roof's streaks carry orange dots away from his outline
     if (q.blur && pp.blur > .01 && !V && this.lite < 2) {
-      const sc = Math.min(K.shutter / Math.max(G.uDt.value, 1 / 240), 1.6) * .5 * pp.blur; this.uK.value.set(w * sc, h * sc); const m = this.mMB.uniforms; m.uMax.value = Math.min(TILE, h * .045);
+      const sc = Math.min(K.shutter / Math.max(G.uDt.value, 1 / 240), 1.6) * .5 * pp.blur; this.uK.value.set(w * sc, h * sc); const m = this.mMB.uniforms; m.uMax.value = Math.min(TILE, h * .017);
       if (this.tiles) { this.mTile.uniforms.tVel.value = vd; fsPass(r, this.mTile, this.tl0); this.mNb.uniforms.tA.value = this.tl0.texture; fsPass(r, this.mNb, this.tl1); m.tN.value = this.tl1.texture; }
       m.tC.value = src; m.tVel.value = vd; fsPass(r, this.mMB, this.mb); src = this.mb.texture;
     }

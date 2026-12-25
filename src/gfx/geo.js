@@ -23,6 +23,17 @@ class Buf { // growable typed array
 
 // lean: normals in 8 bits instead of 16 (half a degree, a third of a MB less per 80,000 vertices): set by main.js for phones before anything is built
 export const FORMAT = { lean: false };
+// Big static geometry in 24 instead of 36 bytes per vertex: positions in 16 bits (1 mm steps in a chunk of 60 m), normals in 8, uvs as half floats. The mesh that shows it must carry the
+// scale and the centre of the packing: place(mesh, geometry). Only for materials that work in world space (mats.surface), not for cloth or anything else that reads `position` as metres
+export function pack(g) {
+  const p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv, N = p.count; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox, c = new THREE.Vector3(); b.getCenter(c); const s = Math.max(b.max.x - c.x, b.max.y - c.y, b.max.z - c.z, .01) * 1.0001, q = 32767 / s;
+  const P = new Int16Array(N * 4), a = p.array; for (let i = 0, j = 0, k = 0; i < N; i++, j += 3, k += 4) { P[k] = Math.round((a[j] - c.x) * q); P[k + 1] = Math.round((a[j + 1] - c.y) * q); P[k + 2] = Math.round((a[j + 2] - c.z) * q); }
+  let M = n.array; if (M instanceof Int16Array) { M = new Int8Array(N * 4); const o = n.array; for (let i = 0; i < M.length; i++) M[i] = Math.round(o[i] / 258); }
+  const set = (name, at) => { at.fixed = true; at.onUpload(up); g.setAttribute(name, at); }; set('position', new THREE.BufferAttribute(P, 4, true)); set('normal', new THREE.BufferAttribute(M, 4, true)); if (typeof Float16Array !== 'undefined') set('uv', new THREE.BufferAttribute(new Float16Array(u.array), 2));      // browsers before 2025 do not know the array type and keep 32 bits
+ 
+  b.min.sub(c).divideScalar(s); b.max.sub(c).divideScalar(s); g.boundingSphere = b.getBoundingSphere(new THREE.Sphere()); g.userData.pack = { c, s }; return g;
+}
+export function place(mesh, g = mesh.geometry) { const k = g.userData.pack; if (k) { mesh.position.copy(k.c); mesh.scale.setScalar(k.s); mesh.updateMatrix(); } return mesh; }
 const up = function () { this.up = true; };                                                    // on the card: warm.release() may give the copy in main memory back
 export const emitCode = e => Math.round(Math.min(1, Math.sqrt(Math.max(0, e) / 60)) * 255); // radiance multiplier -> code (0..60)
 
@@ -214,8 +225,10 @@ export function finishMesh(mesh, { cast = true, dynamic = false, name } = {}) {
 }
 
 // InstancedMesh from a list of Matrix4 (and optional THREE.Color[] linear tints)
+// A material that draws plain meshes and instances makes three.js look its program up again at every change between the two, and allocate each time: instances get a twin that shares uniforms and program
+const twin = m => { let t = m.userData.twin; if (!t && m.name === 'surface') { const u = m.uniforms; m.uniforms = {}; t = m.clone(); t.uniforms = m.uniforms = u; t.userData = {}; m.userData.twin = t; } return t || m; };
 export function instanced(geometry, material, matrices, { colors, cast = true, name, vel, data } = {}) {
-  const im = new THREE.InstancedMesh(geometry, material, matrices.length);
+  const im = new THREE.InstancedMesh(geometry, twin(material), matrices.length);
   matrices.forEach((m, i) => im.setMatrixAt(i, m)); if (colors) colors.forEach((c, i) => im.setColorAt(i, c));
   if (vel) { im.geometry = geometry.clone(); im.geometry.setAttribute('aInstVel', new THREE.InstancedBufferAttribute(new Float32Array(vel), 3)); }
   if (data) { if (!vel) im.geometry = geometry.clone(); im.geometry.setAttribute('aInstData', new THREE.InstancedBufferAttribute(new Float32Array(data), 4)); }

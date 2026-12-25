@@ -63,7 +63,7 @@ void main(){
   sway = vec3(sin(t*1.7+tr),0.,cos(t*1.9+tr*2.))*.25;
 #endif
   P += sway; vec3 v = (viewMatrix*vec4(P,1.)).xyz; float d = -v.z, dist = length(P-cameraPosition), sz = mix(uSize.x,uSize.y,h.z*h.z);
-  vec2 fe = vec2(abs(P.x-cameraPosition.x)/(b.x*.5), 1.-(P.z-c.y+.5*b.y)/b.y); vA = smoothstep(1.,.80,fe.x)*smoothstep(1.,.74,fe.y)*smoothstep(KIND == 2 ? .7 : .9,KIND == 2 ? 2.2 : 2.6,d)*smoothstep(uY.x,uY.x+.35,P.y)*(1.-smoothstep(uY.y-2.5,uY.y,P.y)); vK = vec2(h.w,h.x); vP = position.xy; vN = vec3(0.,1.,0.); vL = vec3(0.);
+  vec2 fe = vec2(abs(P.x-cameraPosition.x)/(b.x*.5), 1.-(P.z-c.y+.5*b.y)/b.y); vA = (1.-smoothstep(.80,1.,fe.x))*(1.-smoothstep(.74,1.,fe.y))*smoothstep(KIND == 2 ? .7 : .9,KIND == 2 ? 2.2 : 2.6,d)*smoothstep(uY.x,uY.x+.35,P.y)*(1.-smoothstep(uY.y-2.5,uY.y,P.y)); vK = vec2(h.w,h.x); vP = position.xy; vN = vec3(0.,1.,0.); vL = vec3(0.);
   if (h.w > w*uShown || vA <= .004 || d < .3) { gl_Position = vec4(0.,0.,2.,1.); return; }
   float mn = uPx*d*(KIND == 3 ? .8 : .62); if (sz < mn) { vA *= sz/mn; sz = mn; }                       // smaller than a pixel: thinner instead of flickering
   vec3 o;
@@ -100,17 +100,17 @@ const FRAG = kind => `#define KIND ${kind}
 in vec2 vP; in vec3 vL; flat in vec2 vK; in float vA; in vec3 vN; out vec4 o;
 void main(){ float r = length(vP), a = 0.; vec3 c = vL; vec2 p = vP; float fw = max(fwidth(r),.02);
 #if KIND == 0
-  float x = abs(p.x), w = .86*sqrt(max(1.-p.y*p.y,0.))*(.62+.38*smoothstep(-1.,.5,p.y)); fw = min(fw,.6); a = smoothstep(w+fw,w-fw*.6,x)*smoothstep(.76+x*.9+fw,.76+x*.9-fw*.6,p.y); c *= mix(vec3(1.,.80,.86),vec3(1.),smoothstep(-1.,.1,p.y));      // pinker towards the stalk, a notch at the tip
+  float x = abs(p.x), w = .86*sqrt(max(1.-p.y*p.y,0.))*(.62+.38*smoothstep(-1.,.5,p.y)); fw = min(fw,.6); a = (1.-smoothstep(w-fw*.6,w+fw,x))*(1.-smoothstep(.76+x*.9-fw*.6,.76+x*.9+fw,p.y)); c *= mix(vec3(1.,.80,.86),vec3(1.),smoothstep(-1.,.1,p.y));      // pinker towards the stalk, a notch at the tip
 #elif KIND == 1
-  float th = atan(p.x,p.y+.15+1e-4), l = length(p+vec2(0.,.15)), k = pow(abs(cos(th*1.72)),.65)*(1.-.18*abs(th)); a = smoothstep(.30+.72*k+fw,.30+.72*k-fw,l)*step(abs(th),2.75); a = max(a, smoothstep(.05+fw,.05,abs(p.x))*step(p.y,-.1)*step(-.98,p.y)); c *= .72+.5*l;
+  float th = atan(p.x,p.y+.15+1e-4), l = length(p+vec2(0.,.15)), k = pow(abs(cos(th*1.72)),.65)*(1.-.18*abs(th)); a = (1.-smoothstep(.30+.72*k-fw,.30+.72*k+fw,l))*step(abs(th),2.75); a = max(a, (1.-smoothstep(.05,.05+fw,abs(p.x)))*step(p.y,-.1)*step(-.98,p.y)); c *= .72+.5*l;
 #elif KIND == 2
-  a = smoothstep(1.,.25,r+.07*sin(atan(p.y,p.x+1e-4)*(2.+floor(vK.y*3.))+vK.x*20.)*r);
+  a = (1.-smoothstep(.25,1.,r+.07*sin(atan(p.y,p.x+1e-4)*(2.+floor(vK.y*3.))+vK.x*20.)*r));
 #elif KIND == 3
-  float g = saturate(1.-r); a = 0.; c *= pow(g,3.)*.16+smoothstep(.20,.05,r)*1.5;
+  float g = saturate(1.-r); a = 0.; c *= pow(g,3.)*.16+(1.-smoothstep(.05,.20,r))*1.5;
 #elif KIND == 6
-  a = smoothstep(1.,1.-fw*1.4,max(abs(p.x),abs(p.y)));
+  a = (1.-smoothstep(1.-fw*1.4,1.,max(abs(p.x),abs(p.y))));
 #else
-  a = smoothstep(1.,.2,r);
+  a = (1.-smoothstep(.2,1.,r));
 #endif
 #if KIND == 3 || KIND == 7
   if (vA*r > 9.) discard; o = vec4(c*vA*(KIND == 7 ? a : 1.), 0.);
@@ -170,7 +170,7 @@ function fireworks(ctx, rng) {
           vC = c*(3.+9.*exp(-t*6.))*(1.-smoothstep(.55,1.,e))*tw*ff; w = .11; }
         vec3 va = (viewMatrix*vec4(a,1.)).xyz, vb = (viewMatrix*vec4(b,1.)).xyz; if (va.z > -2. || vb.z > -2.) return; float px = uPx*-va.z, ww = max(w,px*.7); vC *= vG > .5 ? 1. : min(1.,w/ww+.15); vec2 sa = va.xy/-va.z, sb = vb.xy/-vb.z, dd = sa-sb; float l = length(dd); dd = l > 1e-6 ? dd/l : vec2(0.,1.); vec3 v = vP.y > 0. ? va : vb;
         v.xy += (dd*vP.y+vec2(-dd.y,dd.x)*vP.x)*ww; gl_Position = projectionMatrix*vec4(v,1.); }`,
-    fragmentShader: `layout(location=0) out vec4 o; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2; in vec2 vP; in vec3 vC; flat in float vG; void main(){ float r = length(vP), a = vG > .5 ? pow(max(1.-r,0.),2.5)*.5 : smoothstep(1.,.1,abs(vP.x)); a *= vG > .5 ? 1. : pow(clamp(vP.y*.5+.5,0.,1.),1.5)+.05; o = vec4(vC*mix(vec3(1.,.50,.30),vec3(1.),vG > .5 ? 1. : a)*a,0.); o1 = vec4(0.); o2 = vec4(0.); }` });
+    fragmentShader: `layout(location=0) out vec4 o; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2; in vec2 vP; in vec3 vC; flat in float vG; void main(){ float r = length(vP), a = vG > .5 ? pow(max(1.-r,0.),2.5)*.5 : (1.-smoothstep(.1,1.,abs(vP.x))); a *= vG > .5 ? 1. : pow(clamp(vP.y*.5+.5,0.,1.),1.5)+.05; o = vec4(vC*mix(vec3(1.,.50,.30),vec3(1.),vG > .5 ? 1. : a)*a,0.); o1 = vec4(0.); o2 = vec4(0.); }` });
   const mk = () => { const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.matrixAutoUpdate = false; me.name = 'fireworks'; me.renderOrder = 3; me.visible = false; return me; }, me = mk(), wm = mk(); fxScene.add(me); const p = ctx.pipeline; if (p.q.mirror) (p.mirFx ||= new THREE.Scene()).add(wm);
   const GOLD = [1, .47, .11], C = [[1, .16, .08], [.25, .55, 1], [.30, 1, .42], [1, .30, .62], [1, .82, .42], [.62, .36, 1], [1, .92, .80]]; let n = 0, until = -1, wait = .4, queue = 0, qT = 0; const lit = [];
   // one shell: `late` seconds ago it burst (negative: it still has to climb)

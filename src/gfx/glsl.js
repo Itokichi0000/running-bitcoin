@@ -73,7 +73,7 @@ vec3 envParallax(vec3 wp, vec3 R, ZoneInfo z){
 // Boat roofs. A probe belongs to a whole zone, so what it shows sharply stands still on the screen while the roof rushes past: a white scribble that follows the runner. Up here the
 // probe only gives the soft glow, at the same roughness in the material and in the combine pass (which takes it out again), and what moves on it are the lamps, the sun and the screen-space reflections.
 float roofPlane(vec3 wp, vec3 N){ return smoothstep(.72,.9,N.y)*(1.-smoothstep(.12,.4,abs(wp.y-3.8))); }
-float probeRough(vec3 wp, vec3 N, float r){ return max(r, .32*roofPlane(wp, N)); }
+float probeRough(vec3 wp, vec3 N, float r){ return max(r, .24*roofPlane(wp, N)); }
 vec2 dfgApprox(float NoV, float rough){
   const vec4 c0 = vec4(-1.,-.0275,-.572,.022), c1 = vec4(1.,.0425,1.04,-.04);
   vec4 r = rough*c0+c1; float a004 = min(r.x*r.x, exp2(-9.28*NoV))*r.x+r.y;
@@ -97,6 +97,7 @@ int shadowCascade(vec3 wp, out vec3 q){
 }
 // cheap single tap — volumetrics, particles
 float shadow1(vec3 wp){ vec3 q; int c = shadowCascade(wp, q); return c<0 ? 1. : shadowTap(q, c); }
+float gPen = 0.;      // a surface may ask for a softer shadow: least radius of the blur in metres (water: light spreads below the surface)
 // 8 rotated Vogel taps (each a hardware 2x2 PCF); the noise is resolved by the TAA. Cascades cross-fade by dithering.
 float sunShadow(vec3 wp, vec3 Ng, vec2 fragCoord){
   if (uShadowOn < .5) return 1.;
@@ -106,7 +107,7 @@ float sunShadow(vec3 wp, vec3 Ng, vec2 fragCoord){
   if (c < 0) return 1.;
   float fade = 1.; if (c == 3) { vec2 a = abs(q.xy-.5); fade = saturate((.488-max(a.x,a.y))*9.); }       // the outermost map ends in a gradient: a dithered end would leave stipple on far facades
   float texel = uShadowTexel[c], half_ = float(textureSize(uShadowMap,0).x>>1);
-  float rw = max(c==0 ? .03 : c==1 ? .055 : c==2 ? .11 : .25, texel*1.15);       // penumbra radius in metres
+  float rw = max(max(c==0 ? .03 : c==1 ? .055 : c==2 ? .11 : .25, texel*1.15), gPen);       // penumbra radius in metres
   // Quays and water: most edges there come from eaves, trees and ramparts 30 to 150 m away, and the disk of the low sun blurs those over a metre and more. Is something at least 30 m nearer to the sun
   // cutting through a wide kernel? Then use that kernel. Shadows of boats and people stay as they are
   if (c > 0 && wp.y < 2.2) { vec3 g = (uShadowM[c]*vec4(wp+Ng*.8, 1.)).xyz; g.z -= .0273; float R = .8/texel/half_, f = 0.; for (int i=0;i<4;i++){ float a = n*6.2831853+float(i)*1.5708; f += shadowTap(vec3(g.xy+vec2(cos(a),sin(a))*R*(i>1?.5:1.), g.z), c); } if (f > .05 && f < 3.95) rw = .8; }
@@ -146,6 +147,12 @@ Surf surfInit(){ Surf s; s.albedo=vec3(.5); s.metal=0.; s.rough=.7; s.N=vec3(0,1
 float D_GGX(float NoH, float a){ float a2=a*a; float d=(NoH*a2-NoH)*NoH+1.; return a2/(PI*d*d+1e-7); }
 float V_Smith(float NoV, float NoL, float a){ float k=a*.5; return .25/((NoV*(1.-k)+k)*(NoL*(1.-k)+k)); }
 vec3 F_Sch(vec3 f0, float u){ return f0+(max(vec3(0),1.-f0))*pow(1.-u,5.); }
+// What the sunlit quay throws back. The probe hangs in the middle of the canal, 7 m up, and mostly sees dark water; a wall that stands on pale paving gets nearly half of its light from below: the undersides of
+// eaves, the ground floors, the shady row on the right. Albedo of the ground .42, some two thirds of it in the sun, falling off with the height. Nothing in the forest (occH) and next to nothing under a low sun
+vec3 groundBounce(vec3 wp, vec3 N, ZoneInfo zi){
+  if (zi.indoorW > 0. && abs(wp.x) < zi.indoorW) return vec3(0.); float h = max(wp.y-1.6,0.)*.16;
+  return uSunColor*vec3(.095,.087,.074)*saturate(uSunDir.y)*(.5-.5*N.y)*mix(.3,1.,smoothstep(9.,13.,abs(wp.x)))*(1.-smoothstep(12.,20.,zi.occH))/(1.+h*h);
+}
 vec3 gFa;            // hue of the env-specular weight of the last shade() call (metal colour), stored for the reflection pass
 // returns lit colour; ambRatio = share of ambient light (post AO is applied only to that share); refl = env-specular weight for SSR
 vec3 shade(Surf s, vec3 wp, vec3 V, vec2 fragCoord, out float ambRatio, out float refl){
@@ -170,7 +177,7 @@ vec3 shade(Surf s, vec3 wp, vec3 V, vec2 fragCoord, out float ambRatio, out floa
   if (s.trans > 0.) direct += s.transCol*s.trans*saturate(-NoLr*.8+.2)*uSunColor*sun/PI*(1.+3.*pow(saturate(dot(-V,L)),6.));
   if (s.coat > 0.) { float cs = D_GGX(NoH,.012)*V_Smith(NoV,NoLg,.01)*(.04+.96*pow(1.-VoH,5.)); direct += cs*s.coat*NoLg*uGlint.w*step(1e-4,NoL)*uSunColor*sun; }
   // ambient
-  vec3 irr = envDiff(N, zi);
+  vec3 irr = envDiff(N, zi)+groundBounce(wp, N, zi);
   vec2 dfg = dfgApprox(NoV, s.rough);
   vec3 Fa = F0*dfg.x+dfg.y;
   vec3 R = reflect(-V, N); R = normalize(mix(R, N, sq(s.rough)*.6));

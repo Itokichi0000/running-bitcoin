@@ -24,7 +24,7 @@ import { INDOOR } from '../config.js';
 import { GLSL_INDOOR } from '../world/indoor_light.js';      // the lamps of the mill and the vault, evaluated per pixel
 
 const COMMON_KEYS = ['uTime', 'uDt', 'uFrame', 'uRes', 'uLoop', 'uSunDir', 'uSunColor', 'uGlint', 'uNight', 'uLamp', 'uShadowMap', 'uShadowM', 'uShadowTexel',
-  'uShadowOn', 'uNoMirror', 'uEnvTex', 'uEnvInt', 'uZoneLUT', 'uSurfA', 'uSurfN', 'uSignTex', 'uLeafTex'];
+  'uShadowOn', 'uEnvTex', 'uEnvInt', 'uZoneLUT', 'uSurfA', 'uSurfN', 'uSignTex', 'uLeafTex'];
 export function sharedUniforms(extra = {}) {
   const u = {}; for (const k of COMMON_KEYS) u[k] = G[k]; return Object.assign(u, extra);
 }
@@ -83,9 +83,10 @@ void main(){
 const LAMPS = /* glsl */`
   // indoors the zone probe is only the light that went round the room; the lamps themselves come from indoorLight()
   if (abs(vWPos.x) < 26. && vWPos.y < ${INDOOR.HEIGHT + 2}.) { float zS = mod(-vWPos.z, uLoop); if (zS > ${INDOOR.S0}. && zS < ${INDOOR.S1}. && vMat.x != 45.) {
-    vec3 sp, E = indoorLight(vWPos, s.N, reflect(-V, s.N), s.rough, sp), F0 = mix(vec3(s.f0), s.albedo, s.metal); float w = smoothstep(${INDOOR.S0}.,${INDOOR.S0 + 12}.,zS)*smoothstep(${INDOOR.S1}.,${INDOOR.S1 - 14}.,zS);
-    float mir = smoothstep(.75,.9,s.N.y)*(1.-smoothstep(.2,.5,abs(vWPos.y-3.8)))*smoothstep(.62,.44,s.rough);              // roofs already mirror the lamps
-    s.emissive += (s.albedo*(1.-s.metal)*E + sp*(F0+(1.-F0)*pow(saturate(1.-dot(s.N,V)),5.)*(1.-s.rough))*(1.-.8*mir))*mix(s.ao,1.,.2)*w; s.ao *= mix(1., mix(zS < 940. ? .4 : .6, 1., s.metal), w); } }`;
+    vec3 sp, E = indoorLight(vWPos, s.N, reflect(-V, s.N), s.rough, sp), F0 = mix(vec3(s.f0), s.albedo, s.metal); float w = smoothstep(${INDOOR.S0}.,${INDOOR.S0 + 12}.,zS)*(1.-smoothstep(${INDOOR.S1 - 14}.,${INDOOR.S1}.,zS));
+    float mir = smoothstep(.75,.9,s.N.y)*(1.-smoothstep(.2,.5,abs(vWPos.y-3.8)))*(1.-smoothstep(.44,.62,s.rough));              // polished boat roofs: the lamps on the picture come back in the screen-space reflections as well, so a little less here
+    s.emissive += (s.albedo*(1.-s.metal)*E + sp*(F0+(1.-F0)*pow(saturate(1.-dot(s.N,V)),5.)*(1.-s.rough))*(1.-.4*mir))*mix(s.ao,1.,.2)*w; s.ao *= mix(1., mix(zS < 940. ? .4 : .6, 1., s.metal), w); } }`;
+const BAD = /[?&]nan\b/.test(globalThis.location?.search) ? 'vec4(40.,0.,40.,0.)' : 'vec4(0.)';      // what a pixel gets whose shader produced no number: black, with ?nan bright magenta (cyan: the fault is in the combine pass)
 const FRAG = (pars, surf, lamps) => /* glsl */`
 layout(location=0) out vec4 oColor;    // rgb HDR, a = ambient ratio
 layout(location=1) out vec4 oNormal;   // oct normal, roughness, reflectance
@@ -122,7 +123,7 @@ ${pars}
 void main(){
   Surf s = surfInit();
   vec3 V = -normalize(vRel);
-  vec3 Ng = normalize(vN);
+  float nl = length(vN); vec3 Ng = nl > 1e-5 ? vN/nl : V;       // normals that point against each other cancel out somewhere between two vertices
   #ifdef DOUBLE_SIDED
     if (!gl_FrontFacing) Ng = -Ng;
   #endif
@@ -131,7 +132,7 @@ void main(){
   ${lamps ? LAMPS : ''}
   float amb, refl;
   vec3 c = shade(s, vWPos, V, gl_FragCoord.xy, amb, refl);
-  bool fin = c.r+c.g+c.b < 1e6 && amb <= 1.; oColor = fin ? vec4(min(c, vec3(400.)), amb) : vec4(0.);
+  bool fin = c.r+c.g+c.b < 1e6 && amb < 9.; oColor = fin ? vec4(clamp(c, vec3(0.), vec3(400.)), min(amb, 1.)) : ${BAD};      // both comparisons are false for NaN
   oNormal = vec4(octEnc(normalize(s.N)), s.rough, refl);
   oVel = vec4(vVel, packHue(gFa));
 #ifdef HERO
@@ -139,7 +140,7 @@ void main(){
 #endif
 }`;
 
-const ZERO = new THREE.Vector3(), OUTDOOR = /facade|backdrop|avenue|bridge|led|foliage|genesis|water|gulls|road/;   // never seen inside the station: spare them the lamp code
+const ZERO = new THREE.Vector3(), OUTDOOR = /facade|backdrop|led|foliage|water|river|rock|gulls|koi|folk/;   // names of materials that never stand in the mill or the storehouse: spare them the code of the lamps in there
 export function makeMaterial({ name = 'surf', uniforms = {}, defines = {}, side = THREE.FrontSide, vertexPars = '', vertexDeform = '', fragmentPars = '', surf = '' } = {}) {
   const lamps = !OUTDOOR.test(name) && !fragmentPars.includes('vec3 indoorLight(');       // interiors bring their own version
   const m = new THREE.ShaderMaterial({

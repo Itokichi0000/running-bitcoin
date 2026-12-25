@@ -18,10 +18,10 @@
 // k.lod true = far version | k.mid true = middle version | k.snow 0..1 | k.lamp factor of all lamps | k.lights [[x, y, z, r, colour]] of all lanterns (chunk.lights, in chunk space)
 // Lamps (LANTERN, SHOJI, LATTICE, SHOP surfaces) follow the time of day of the zone by themselves. seed on SHOJI / LATTICE picks the room: same seed = same light.
 //
-// COST (triangles near / mid / far)   machiya 7 m 11.5k / 4.8k / .25k · hatago 16 m 35k / 19k / 1.7k · kura 9k / 2.5k / .1k · nagaya 18 m 10k / 2.6k / .1k · minka 3.8k / 3.5k / .2k · teaHouse 4k / 3k / .5k · boatHouse 6k / 2.2k / .1k · bathHouse 19k / 8k / .7k
-//   yagura 23k / 8k / .6k · keep 63k / 40k / 2.3k · pagoda 34k / 15k / 1.6k · drumTower 4k / 3k / .9k · gateHouse 15k / 5k / .5k · waterGate 32k / 21k / 2k · archBridge 10k / 9k / 1.6k · coveredBridge 14k / 8k / 1.1k · stoneArch 1.2k / 1.2k / .3k · aqueduct 40 m 10k / 8k / .5k · torii .6k / .6k / .2k · festoon 4k / 2k / .4k · yatai .9k
-//   bank() with a normal row: 110 .. 130k near per 60 m side, 50 .. 75k mid, 9 .. 11k far. A zone with both banks full: .5 .. .65M in the worst view, 4 draw calls per 60 m. chunk() shows the near version only up to tileDist (44 m), mid up to lodDist (125 m).
-//   quality.tiles === false or quality 'low': no near version (a quarter of the memory). share: 'a' .. reuse the geometry of a chunk for others of the same length: use it for every zone longer than 120 m (a unique 60 m chunk is ~15 MB on the GPU).
+// COST (triangles near / mid / far)   machiya 7 m 7k / 3.2k / .2k · hatago 16 m 31k / 18k / 1.7k · kura 7k / 2.5k / .1k · nagaya 18 m 7k / 2.7k / .1k · minka 4.5k / 4.2k / .3k · teaHouse 4k / 3k / .5k · boatHouse 4k / 2.2k / .1k · bathHouse 15k / 8k / .7k
+//   yagura 19k / 8k / .6k · keep 59k / 40k / 2.3k · pagoda 30k / 15k / 1.6k · drumTower 4k / 3k / .9k · gateHouse 13k / 5k / .5k · waterGate 31k / 21k / 2k · archBridge 10k / 9k / 1.6k · coveredBridge 13k / 8k / 1.1k · stoneArch 1.2k / 1.2k / .3k · aqueduct 40 m 10k / 8k / .5k · torii .6k / .6k / .2k · festoon 4k / 2k / .4k · yatai .9k
+//   chunk() shows the near version only up to tileDist (28 m), mid up to lodDist (95 m), and gives shadows and mirror the far one wherever nobody can tell. Measure your place with node tests/cost.mjs (docs/ARCHITECTURE.md, "What does my place cost?")
+//   quality.tiles === false or quality 'low': no near version (a quarter of the memory). share: 'a' .. reuse the geometry of a chunk for others of the same length: use it for every zone longer than 120 m (a unique 60 m chunk is ~10 MB on the GPU).
 //
 // CHUNKS     chunk(ctx, { s0, s1, name, seed, snow, lamp, share, tileDist, lodDist, cast, far, behind, build(k, L) }) -> chunk { lights, tris: [near, mid, far] }
 //            bank(k, side, { x: 13.5 edge, y: 1.6, s, len, front: 17, depth: 30, seed, kinds, opts, clear: [[from, to]], houses, back: rows of plain houses behind, face: 'cut' | 'boulder', ground: SURF id, groundTint, landings, stairs, boats: chance of a moored boat per landing, lamps: metres between, lampKind, dense: clutter, stalls, strings, stringCol, moor })
@@ -53,7 +53,7 @@
 // ===========================================================================================================================================
 import * as THREE from 'three';
 import { Kit, HP, makeRng, prefab, clearPrefabs, clothMaterial } from './wa_core.js';
-import { finishMesh } from '../gfx/geo.js';
+import { finishMesh, pack, place } from '../gfx/geo.js';
 import * as T from './wa_town.js';
 import * as C from './wa_castle.js';
 import { quay, steps, jetty } from './wa_works.js';
@@ -70,10 +70,11 @@ export * as signs from './wa_signs.js';
 
 // --- chunks ------------------------------------------------------------------------------------------------------------------------------
 // A chunk of the world from S = s0 to s1. build(k, L) is called three times and must place the same things each time (use seeds, never Math.random):
-//   near (every tile a tile)  up to tileDist metres from the camera, cut along z in slices of 6 m, so that a long chunk costs only what is close
-//   mid  (k.mid)              behind that, up to lodDist: flat tiled surfaces with a modelled eaves row, a fifth to a quarter of the triangles
-//   far  (k.lod)              beyond lodDist
-// Near and mid together are at most 2 draw calls (one index buffer each, drawRange), cloth 1 more. On quality tiers without tiles (quality.tiles === false, or 'low') the near version is not built at all.
+//   near (every tile a tile)  up to tileDist (28 m) from the camera, cut along z in slices of 6 m, so that a long chunk costs only what is close
+//   mid  (k.mid)              behind that, up to lodDist: flat tiled surfaces with a modelled eaves row, about half of the triangles
+//   far  (k.lod)              beyond lodDist, and wherever nobody looks closely: shadows from 26 m on and the water mirror from 20 m on always use it
+// Near and mid together are at most 2 draw calls (one index buffer each, drawRange), cloth 1 more, shadows 1 or 2 per cascade. On quality tiers without tiles (quality.tiles === false, or 'low') the near version is not built at all.
+// The vertices are packed (geo.js pack(): 24 bytes) and the index is cut by the middle of each triangle: no single quad longer than about 20 m along the canal, please.
 // share: any string. Chunks with the same share key and length use the same geometry (built once): repeat every second or third street row, it saves memory and start time.
 const SL = 6, SHARED = new Map(), clampI = (v, a, b) => v < a ? a : v > b ? b : v;
 // index buffer sorted by slices of 6 m; returns the offsets
@@ -85,19 +86,22 @@ function slices(geo, L) {
 const POOL = {}, BUFS = ['P', 'N', 'U', 'C', 'M', 'I'];
 const borrow = (g, key) => { const p = POOL[key]; if (p) for (const b of BUFS) g[b].a = p[b]; POOL[key] = null; }, giveBack = (g, key) => { const p = {}; for (const b of BUFS) p[b] = g[b].a; POOL[key] = p; };
 // a second geometry object on the same buffers (own draw range)
-const twin = g => { const t = new THREE.BufferGeometry(); for (const n in g.attributes) t.setAttribute(n, g.attributes[n]); t.setIndex(g.index); t.boundingBox = g.boundingBox; t.boundingSphere = g.boundingSphere; return t; };
-export function chunk(ctx, { s0, s1, name, seed = 1, snow = 0, lamp = 1, lodDist = 125, tileDist, cast = true, far = 0, behind, share, build }) {
-  const L = s1 - s0, q = ctx.quality, tiles = q.tiles ?? q.name !== 'low', reach = tileDist ?? q.tileDist ?? 44, id = share && `${share}|${L}|${snow}|${lamp}`; let p = id && SHARED.get(id);
+const twin = g => { const t = new THREE.BufferGeometry(); for (const n in g.attributes) t.setAttribute(n, g.attributes[n]); t.setIndex(g.index); t.userData = g.userData; t.boundingBox = g.boundingBox; t.boundingSphere = g.boundingSphere; return t; };
+export function chunk(ctx, { s0, s1, name, seed = 1, snow = 0, lamp = 1, lodDist = 95, tileDist, cast = true, far = 0, behind, share, build }) {
+  const L = s1 - s0, q = ctx.quality, tiles = q.tiles ?? q.name !== 'low', reach = tileDist ?? q.tileDist ?? 28, id = share && `${share}|${L}|${snow}|${lamp}`; let p = id && SHARED.get(id);
   if (!p) { const make = o => { const k = new Kit({ ...o, seed, snow, lamp, density: q.density }); borrow(k.g, 'g'); build(k, L); const geo = g => g.verts ? g.geometry() : null, r = { g: geo(k.g), c: o.mid && tiles ? null : geo(k.c), lights: k.lights, tris: k.tris }; giveBack(k.g, 'g'); return r; }, a = tiles ? make({}) : null, m = make({ mid: true }), b = make({ lod: true });
-    p = { near: a && a.g, mid: m.g, far: b.g, cloth: (a || m).c, farCloth: b.c, lights: (a || m).lights, tris: [a ? a.tris : m.tris, m.tris, b.tris] }; if (p.near) p.ofN = slices(p.near, L); if (p.mid) p.ofM = slices(p.mid, L); if (id) SHARED.set(id, p); }
-  const object = new THREE.Group(), lod = new THREE.Group(), put = (o, g, mat, c = cast) => { if (!g) return null; const m = finishMesh(new THREE.Mesh(id ? twin(g) : g, mat), { cast: c, name }); o.add(m); return m; };
-  const near = put(object, p.near, ctx.mats.surface), mid = put(object, p.mid, ctx.mats.surface); if (p.cloth) put(object, p.cloth, clothMaterial(ctx)); put(lod, p.far, ctx.mats.surface); if (p.farCloth) put(lod, p.farCloth, clothMaterial(ctx)); let oldA = -1, oldB = -1; const N = Math.max(1, Math.ceil(L / SL)); if (near) near.visible = false;
-  const show = (a, b) => {
-    const n0 = p.ofN[a] * 3, n1 = p.ofN[b] * 3, m0 = p.ofM[b] * 3, m1 = p.ofM[N] * 3; near.visible = n1 > n0; near.geometry.setDrawRange(n0, n1 - n0); mid.visible = m1 > m0; mid.geometry.setDrawRange(m0, m1 - m0); };
-  if (near && mid) object.userData.mirror = on => { if (oldA >= 0) show(oldA, on ? oldA : oldB); };      // in the water: flat tiles only (Pipeline._mirror)
-  const update = near && mid ? (dt, t, c) => { const d = ctx.camera.position.z - c.z, a = clampI(Math.floor((-d - 20) / SL), 0, N), b = clampI(Math.ceil((reach - d) / SL), a, N); if (a === oldA && b === oldB) return; oldA = a; oldB = b; show(a, b); // d: metres from the camera to the start of the chunk
+    p = { near: a && a.g, mid: m.g, far: b.g, cloth: (a || m).c, farCloth: b.c, lights: (a || m).lights, tris: [a ? a.tris : m.tris, m.tris, b.tris] }; for (const [g, o] of [['near', 'ofN'], ['mid', 'ofM'], ['far', 'ofF']]) if (p[g]) { p[o] = slices(p[g], L); pack(p[g]); } if (id) SHARED.set(id, p); }
+  const S = ctx.mats.surface, object = new THREE.Group(), lod = new THREE.Group(), N = Math.max(1, Math.ceil(L / SL)), put = (o, g, mat, { cast: c = cast, own = !!id } = {}) => { if (!g) return null; const m = place(finishMesh(new THREE.Mesh(own ? twin(g) : g, mat), { cast: c, name })); o.add(m); return m; };
+  // what the camera sees never throws the shadow itself: `cm` (middle version, close by) and `cf` (far version, the rest) do, on layer 1 only. In the water: middle version for the first metres, then the far one
+  const off = cast ? 2 : 0, near = put(object, p.near, S, { cast: false }), mid = put(object, p.mid, S, { cast: false }), only = g => { const m = put(object, g, S, { own: true, cast: false }); if (m) { m.layers.mask = off; m.visible = false; } return m; }, cm = cast ? only(p.mid) : null, cf = only(p.far);
+  if (p.cloth) put(object, p.cloth, clothMaterial(ctx)); put(lod, p.far, S); if (p.farCloth) put(lod, p.farCloth, clothMaterial(ctx)); let oldA = -1, oldB = -1; if (near) near.visible = false; let c = null;
+  const show = (m, of, a, b) => { if (!m) return; const i0 = of[clampI(a, 0, N)] * 3, i1 = of[clampI(b, 0, N)] * 3; m.visible = i1 > i0; if (m.visible) m.geometry.setDrawRange(i0, i1 - i0); };
+  // from, to: world z of the slab that receives the shadows (from > to); a wall of height h stands up to lean * h metres before it. zMid: the middle version up to there
+  if (cast) object.userData.cast = (from, to, lean, zMid) => { const h = (p.top ??= p.mid ? p.mid.boundingBox.max.y * (p.mid.userData.pack?.s ?? 1) + (p.mid.userData.pack?.c.y ?? 0) : 0) + 1, a = Math.floor((c.z - from - Math.max(0, -lean) * h) / SL), b = Math.ceil((c.z - to + Math.max(0, lean) * h) / SL), m = zMid > 1e8 ? a : clampI(Math.ceil((c.z - zMid) / SL), Math.max(a, 0), Math.max(b, 0)); show(cm, p.ofM, a, m); show(cf, p.ofF, m > a && m > 0 ? m - 1 : a, b); };
+  object.userData.mirror = on => { if (on) { const m = clampI(Math.ceil((c.z - ctx.camera.position.z + 20) / SL), 0, N), a = Math.max(0, m - 5); if (near) near.visible = false; show(mid, p.ofM, a, m); show(cf, p.ofF, m ? m - 1 : 0, N); if (cf) cf.layers.mask = 3; } else { if (cf) cf.layers.mask = off; if (near) { show(near, p.ofN, oldA, oldB); show(mid, p.ofM, oldB, N); } else show(mid, p.ofM, 0, N); } };      // Pipeline._mirror
+  const update = near && mid ? (dt, t, c) => { const cam = ctx.camera, d = cam.position.z - c.z, back = cam.matrixWorld.elements[10] < .95 ? -20 : -8, a = clampI(Math.floor((back - d) / SL), 0, N), b = clampI(Math.ceil((reach - d) / SL), a, N); if (a === oldA && b === oldB) return; oldA = a; oldB = b; show(near, p.ofN, a, b); show(mid, p.ofM, b, N); // d: metres from the camera to the start of the chunk. Nothing beside or behind the camera is drawn as long as it looks down the canal
     } : null;
-  const c = ctx.world.add({ s0, s1, object, lod, lodDist, name, far, update, ...(behind ? { behind } : {}) }); c.lights = p.lights; c.tris = p.tris; clearTimeout(timer); timer = setTimeout(clearCaches, 8000); timer.unref?.(); return c;
+  c = ctx.world.add({ s0, s1, object, lod, lodDist, name, far, update, ...(behind ? { behind } : {}) }); c.lights = p.lights; c.tris = p.tris; clearTimeout(timer); timer = setTimeout(clearCaches, 8000); timer.unref?.(); return c;
 }
 // frees the CPU side caches (prefabs, shared chunk geometry records). Happens by itself some seconds after the last chunk()
 let timer = 0;

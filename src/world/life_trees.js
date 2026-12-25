@@ -208,7 +208,7 @@ const SURF_TREE = /* glsl */`
           float sl = shadow1(fp+vec3(0.,1.5*card,0.));
           #endif
           float th = mix(.25,1.,smoothstep(.36,.95,ao));
-          s.emissive = s.transCol*uSunColor*mix(.28,1.,sl)*th*(.026+.070*mu*mu*mu)*(kind == 0 || kind == 2 ? .8 : vInst.w > .5 ? .30 : 1.); }
+          s.emissive = s.transCol*uSunColor*mix(.28,1.,sl)*th*(.026+.070*mu*mu*mu)*(kind == 0 ? 1.9 : kind == 2 ? .8 : vInst.w > .5 ? .30 : 1.); }
         ZoneInfo zi = zoneAt(vWPos.z); s.emissive += s.transCol*s.trans*envDiff(normalize(vec3(-V.x,.55,-V.z)), zi)*.34*(.25+.75*ao);       // sky light shining through the leaves
         if (cap > 0.) { float k = smoothstep(.25,.6,cap); s.albedo = mix(s.albedo, vec3(.80,.84,.90)*(.86+.14*t.r), k); s.trans *= 1.-k; s.emissive *= 1.-k; s.rough = mix(s.rough,.85,k); }
       } else { surfLib(s, id, vUv, 1.); s.albedo *= vCol.rgb; s.rough = clamp(s.rough, .5, 1.);

@@ -65,7 +65,7 @@ void settle(inout Surf s, int id, vec3 Ng, vec4 gain, bool own){
       float n3 = mix(.5, vnoise(p*41.), saturate(1.6-fps*30.)); vec3 mc = mix(vec3(.013,.018,.007), vec3(.052,.060,.022), saturate(n2*.45+n1*.25+n3*.30)); s.albedo = mix(s.albedo, mc, k*(.72+.28*n3)); s.metal *= 1.-k; s.rough = mix(s.rough,.95,k); s.coat *= 1.-k; } }
   float wet = max(foot, pl.z*open*(.35+.65*saturate(up*1.4-.2)));
   if (wet > 0.) { float por = 1.-s.metal, pud = pl.z*smoothstep(.55,.95,up)*smoothstep(.42,.60,vnoise(p*.55)*.6+vnoise(p*1.9)*.4); s.albedo *= mix(1.,.52,wet*por*step(.18,s.rough)); s.rough = mix(s.rough, mix(.30,.10,pud), wet*saturate(1.6-1.2*float(id==27||id==16||id==6))*.92); s.N = normalize(mix(s.N, Ng, pud*.9)); s.f0 = mix(s.f0,.03,wet*por);
-    float alg = foot*smoothstep(.34,.05,y+(n2-.5)*.2); s.albedo = mix(s.albedo, s.albedo*vec3(.45,.62,.30), alg*por); }
+    float alg = foot*(1.-smoothstep(.05,.34,y+(n2-.5)*.2)); s.albedo = mix(s.albedo, s.albedo*vec3(.45,.62,.30), alg*por); }
 }
 
 // --- helpers -----------------------------------------------------------------------------------------------------------------------------
@@ -105,9 +105,9 @@ vec3 lampColour(float k){ return mix(vec3(1.,.43,.135), vec3(1.,.62,.29), k*k); 
 vec3 zashiki(Pane w, Inside n){
   vec3 h = n.h, c; float fp = n.fp; vec3 A = n.A, B = n.B;
   if (n.face == 1) { if (w.rd.y > 0.) c = vec3(.16,.10,.06)*(1.-.5*covP(h.x,.45,.0,.03,fp)); else { c = vec3(.40,.37,.20)*(.88+.18*vnoise(h.xz*vec2(6.,90.)*saturate(1.-fp*8.))); c = mix(c, vec3(.035,.045,.035), max(covP(h.x,.91,.0,.05,fp), covP(h.z,1.82,.0,.05,fp*2.))); } }
-  else { float x = n.face == 2 ? h.x : h.z+5.; float P = .91, k = floor(x/P); c = B.y<.5 ? vec3(.62,.55,.42) : vec3(.52,.40,.24); c = mix(c, mix(vec3(.55,.42,.18), vec3(.20,.24,.20), step(.5,B.x)), .55*smoothstep(.25,.75,vnoise(vec2(x*1.3+B.z*30.,h.y*2.2)))*step(.45,B.z)*step(h.y,1.7)*smoothstep(2.,.6,h.y));      // ink clouds on the screens
+  else { float x = n.face == 2 ? h.x : h.z+5.; float P = .91, k = floor(x/P); c = B.y<.5 ? vec3(.62,.55,.42) : vec3(.52,.40,.24); c = mix(c, mix(vec3(.55,.42,.18), vec3(.20,.24,.20), step(.5,B.x)), .55*smoothstep(.25,.75,vnoise(vec2(x*1.3+B.z*30.,h.y*2.2)))*step(.45,B.z)*step(h.y,1.7)*(1.-smoothstep(.6,2.,h.y)));      // ink clouds on the screens
     c = mix(c, vec3(.05,.035,.03), max(covP(x,P,.0,.035,fp), cov(h.y,1.76,1.86,fp))); c = mix(c, vec3(.60,.53,.40), cov(h.y,1.86,9.,fp)*.9); }
-  vec3 wm = lampColour(A.z), L = vec3(n.lo.x+(n.hi.x-n.lo.x)*(.25+.5*n.C.x), .55+n.lo.y, n.hi.z*.55); float ll = dot(h-L,h-L); vec3 e = c*corner(h,n.lo,n.hi)*(vec3(.30,.36,.46)*exp(-h.z*.9)*.20*(1.-.8*uNight)+wm*n.lit*uLamp*(2.4/(1.+ll*.9)+.10));
+  vec3 wm = lampColour(A.z), L = vec3(n.lo.x+(n.hi.x-n.lo.x)*(.25+.5*n.C.x), .55+n.lo.y, n.hi.z*.55); float ll = dot(h-L,h-L); vec3 e = c*corner(h,n.lo,n.hi)*(vec3(.30,.36,.46)*exp(-max(h.z,0.)*.9)*.20*(1.-.8*uNight)+wm*n.lit*uLamp*(2.4/(1.+ll*.9)+.10));
   vec2 q = (L-vec3(w.p,0.)).xy-w.sl*L.z; e = mix(e, wm*n.lit*uLamp*(3.6*(1.-.35*covP(q.y+3.,.16,.0,.012,fp))+.02), (1.-soft(.12,.13,abs(q.x),fp))*(1.-soft(.24,.25,abs(q.y),fp)));                                      // the paper lamp on the floor
   return mix(e, n.pc*(wm*1.5*n.lit*uLamp+vec3(.02)), n.pm); }
 
@@ -131,7 +131,7 @@ void shoji(inout Surf s, Pane w, Inside n, vec3 Ng){
   vec3 pap = vec3(.62,.585,.505)*sheet*(.94+.10*vnoise(p*vec2(31.,37.))); s.albedo = pap*mix(1.,.62,g)*sun; s.emissive = e*mix(1.,.05,g); s.rough = .86; s.f0 = .03; s.trans = .15; s.transCol = pap;
   float lf = 1.-paper; vec3 wc = vCol.rgb*(.82+.30*vnoise(vec2(p.x*70.,p.y*5.)+A.xy*9.)); s.albedo = mix(s.albedo, wc*mix(1.,.86,back), lf); s.emissive *= paper; s.rough = mix(s.rough,.58,lf); s.trans *= paper;
   if (open > .5) { float gp = cov(x,-1.,lo,pw.x)*(1.-wood); vec3 z = zashiki(w,n); s.albedo = mix(s.albedo, vec3(.015), gp); s.emissive = mix(s.emissive, z, gp); s.rough = mix(s.rough,.8,gp); s.f0 *= 1.-gp; s.trans *= 1.-gp; }
-  s.albedo = mix(s.albedo, wc*1.06, wood); s.emissive *= 1.-wood; s.ao *= mix(1.,.62,(1.-wood)*(max(smoothstep(.10,.0,sz.y-fr-p.y), max(smoothstep(.05,.0,p.x-fr), smoothstep(.05,.0,sz.x-fr-p.x)))))*(1.-.35*(1.-wood)*(nP > 1.5 ? smoothstep(.030,.0,back > .5 ? min(x,W-x) : 9.) : 0.)); }
+  s.albedo = mix(s.albedo, wc*1.06, wood); s.emissive *= 1.-wood; s.ao *= mix(1.,.62,(1.-wood)*(max((1.-smoothstep(.0,.10,sz.y-fr-p.y)), max((1.-smoothstep(.0,.05,p.x-fr)), (1.-smoothstep(.0,.05,sz.x-fr-p.x))))))*(1.-.35*(1.-wood)*(nP > 1.5 ? (1.-smoothstep(.0,.030,back > .5 ? min(x,W-x) : 9.)) : 0.)); }
 
 // --- LATTICE: bars, then paper or an open room behind ----------------------------------------------------------------------------------------------------------------------
 void lattice(inout Surf s, Pane w, Inside n, vec3 Ng){
@@ -168,7 +168,7 @@ void shop(inout Surf s, Pane w, Inside n, vec3 Ng, float em){
   if (A.y < .42) { vec2 q = p+w.sl*.10; float P = sz.x/max(floor(sz.x/.46+.5),2.), xx = mod(q.x,P), ln = min(.52,sz.y*.24)*(1.+.035*sin(q.x*3.+B.x*9.)), top = sz.y-.05, sl = 1.-cov(xx,.0,.010,pw.x)*step(q.y,top-.16), m = cov(q.y,top-ln,top,pw.y)*sl; vec3 dc = dye(B.y*7.); float ml = length((q-vec2(sz.x*.5,top-ln*.55))*vec2(1.,1.)); float mk = 1.-soft(ln*.24,ln*.25,abs(ml-ln*.10)*1.6+.0,pw.x);      // short split curtain, a white ring as mark, lit through from behind
     vec3 cc = mix(dc, vec3(.50,.46,.37), max(mk*.9, cov(q.y,top-ln+.03,top-ln+.055,pw.y)*.8))*(.65+.45*sin(q.x*23.+q.y*4.+B.z*9.)*sin(q.x*9.)); e = mix(e, cc*.62, m); }
   s.albedo = vec3(.002); s.rough = 1.; s.f0 = 0.;          // the opening itself must not catch the sun: it would hang in front of the room like a grey veil
-  s.emissive = e*(lc*1.75*(em > 0. ? em/3. : 1.)*(uLamp*.96+.04)+vec3(.30,.34,.38)*(1.-uNight)*(.35+.65*smoothstep(3.2,.2,h.z))); s.ao *= .5; s.emissive *= 1.-.45*smoothstep(sz.y-.25,sz.y,p.y); }          // lamps, and by day the light from the street
+  s.emissive = e*(lc*1.75*(em > 0. ? em/3. : 1.)*(uLamp*.96+.04)+vec3(.30,.34,.38)*(1.-uNight)*(.35+.65*(1.-smoothstep(.2,3.2,h.z)))); s.ao *= .5; s.emissive *= 1.-.45*smoothstep(sz.y-.25,sz.y,p.y); }          // lamps, and by day the light from the street
 
 // --- CABIN: uv.x metres along the hull, uv.y 0..1. Paper windows in leaves of 0.9 m, some pushed open: guests at low tables under a row of lanterns -----------------------------------
 void cabin(inout Surf s, Pane w, Inside n, vec3 Ng, float em){

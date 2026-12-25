@@ -30,7 +30,7 @@ import { makeSpray } from './canal_spray.js';
 const PLACE = {
   spring:  [.50, 1.0, 1, 0, 0, .50, .020, .027, .013, .45],      // green-brown between the quays
   matsuri: [1.05, .9, 0, 0, 0, .55, .010, .025, .025, .15],      // the open river: deep blue-green, a warm wind on it
-  torii:   [.26, 1.9, 0, .0, 0, .15, .008, .0155, .0115, 0],     // still forest water, the gates stand on their own image
+  torii:   [.17, .26, 0, .0, 0, .04, .0010, .0020, .0014, 0],     // still forest water, the gates stand on their own image
   mill:    [1.10, .8, 0, 0, 0, .90, .012, .014, .009, .15],
   vault:   [.16, 1.5, 0, 0, 0, .12, .005, .010, .013, .1],      // black glass
   gorge:   [.62, 2.2, 0, 1, 0, .60, .007, .026, .026, 0],      // mountain water over planks
@@ -71,7 +71,7 @@ export default function build(ctx) {
   let speed = 8, wet = 0; const prev = u.uCam0.value, last = new THREE.Vector3(NaN, 0, 0);
   function postUpdate(dt, t) {
     const c = camera.position; if (painted) { paintTex.needsUpdate = true; painted = false; } boats(dt);
-    if (!(Math.abs(c.z - last.z) < 6)) last.copy(c); prev.copy(last); u.uStreak.value = dt > 0 ? Math.min(.35, Math.abs(c.z - last.z) / dt / 84 * .55) : 0; last.copy(c);      // half the way of the camera while the shutter is open
+    if (!(Math.abs(c.z - last.z) < 6)) last.copy(c); prev.copy(last); u.uStreak.value = dt > 0 ? Math.min(.35, Math.abs(c.z - last.z) / dt / 150 * .55) : 0; last.copy(c);      // about half the way of the camera while the shutter is open; a little more than in the picture, small ripples would flicker
     const p = ctx.mods.game?.player, on = p && p.onBed && p.grounded && !p.dead ? 1 : 0; wet = on ? Math.min(1, wet + dt * 12) : Math.max(0, wet - dt * 5); if (p) { const h = u.uHero.value; h.set(p.x, ctx.boatFrame.position.z - p.s, wet, p.speed); } spray.update(dt, t, p, on); mist.update(dt, t); floats.update(dt, t);
   }
   return Object.assign(api, { postUpdate, spray, stats: () => ({ cols, mirror: ctx.pipeline.mirCost }), shift(dz) { last.z += dz; const o = u.uOff.value; o.y -= dz; if (Math.abs(o.y) > LOOP * 5) o.y = 0; spray.shift(dz); }, seek() { last.x = NaN; last.z = NaN; wet = 0; spray.seek(); } });

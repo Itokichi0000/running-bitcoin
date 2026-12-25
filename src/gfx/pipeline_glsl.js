@@ -12,6 +12,7 @@ float linZ(float d){ return uZp.y/(d*2.-1.+uZp.x); }
 // Air. Outside: exponential height fog whose colour is the blurred sky behind it (things melt INTO the sky: warm towards
 // the sun, cooler away) plus a second, low layer of mist over the water. Inside the box of the closed buildings (INDOOR): uniform dust lit by the local probe. Exact box split, no zone popping.
 // ---------------------------------------------------------------------------------------------------------------------
+const BAD = /[?&]nan\b/.test(globalThis.location?.search) ? 'vec3(0.,40.,40.)' : 'vec3(0.)';      // see materials.js
 export const GLSL_AIR = /* glsl */`
 uniform sampler2D tFogSky; uniform vec4 uTun, uFog; uniform vec3 uMist; uniform float uPhase;    // uTun: zNear, zFar, halfW, height   uFog: density, 1/scale height, indoor density, thicker towards the sun   uMist: density, 1/height of the low mist, gain of the shafts inside
 vec3 skyBlur(vec3 d){ return textureLod(tFogSky, vec2(atan(d.x,-d.z)/6.2831853+.5, saturate((asin(clamp(d.y,-1.,1.))+.1745)/1.2217)), 0.).rgb; }
@@ -91,7 +92,7 @@ uniform sampler2D tC, tN, tD, tV; uniform mat4 uVPj; uniform float uFrame;
 layout(location=0) out vec4 o0; layout(location=1) out vec4 o1;
 void main(){
   ivec2 sz = textureSize(tD,0), p = min(ivec2(gl_FragCoord.xy)*2, sz-1); float d = texelFetch(tD,p,0).r; o0 = o1 = vec4(0.); if (d >= 1.) return;
-  vec4 n4 = texelFetch(tN,p,0); float rough = n4.z, k = smoothstep(.62,.44,rough)*smoothstep(.015,.05,n4.w); if (k <= 0.) return;
+  vec4 n4 = texelFetch(tN,p,0); float rough = n4.z, k = (1.-smoothstep(.44,.62,rough))*smoothstep(.015,.05,n4.w); if (k <= 0.) return;
 #if SSR_STEPS > 0
   vec2 px = 1./vec2(sz), uv = (vec2(p)+.5)*px; vec3 wp = worldPos(uv,d), I = wp-uCam; float dist = length(I); I /= dist; vec3 N = octDec(n4.xy);
   float f = mod(uFrame,64.), n1 = ign(gl_FragCoord.xy+f*5.588238), n2 = ign(gl_FragCoord.yx*1.37+f*3.1415+17.);
@@ -108,7 +109,7 @@ void main(){
       if (g > .02 && g < .12+.03*rz+abs(rz-zp)*1.2) { t1 = t; hit = true; break; } t0 = t; zp = rz; }
     if (hit) { for (int i=0;i<4;i++){ float t = .5*(t0+t1); vec3 s = mix(sa,sb,t); if (1./s.z-linZ(textureLod(tD,s.xy,0.).r) > 0.) t1 = t; else t0 = t; }
       vec2 h = mix(sa,sb,t1).xy; float dh = textureLod(tD,h,0.).r; vec3 hw = worldPos(h,dh), hn = octDec(textureLod(tN,h,0.).xy); vec2 e = smoothstep(vec2(0.),vec2(.09),min(h,1.-h));
-      conf = e.x*e.y*step(dh,.999999)*smoothstep(.1,-.1,dot(hn,R))*(1.-smoothstep(45.,70.,length(hw-wp))); c = textureLod(tC,h,0.).rgb; mv = textureLod(tV,h,0.).xyz; D = length(hw-wp); }
+      conf = e.x*e.y*step(dh,.999999)*(1.-smoothstep(-.1,.1,dot(hn,R)))*(1.-smoothstep(45.,70.,length(hw-wp))); c = textureLod(tC,h,0.).rgb; mv = textureLod(tV,h,0.).xyz; D = length(hw-wp); }
   }
   c = min(c, vec3(14.)); conf *= k; if (c.r+c.g+c.b+conf+D < 1e5) { o0 = vec4(c*conf, conf); o1 = vec4(D, mv); }
 #endif
@@ -185,7 +186,7 @@ void main(){
     for (int i=0;i<4;i++){ ivec2 o = ivec2(i&1,i>>1); vec2 t = texelFetch(tVol,clamp(b+o,ivec2(0),ivec2(vs)-1),0).xy; float g = (o.x==1?f.x:1.-f.x)*(o.y==1?f.y:1.-f.y)*(max(1.-abs(t.y-z)/(min(t.y,z)*.15+.2),0.)+.002); s += t.x*g; w += g; }
     col += uSunColor*(s/w*uShaft*phase(dot(I,uSunDir))*(sky ? .35 : 1.)); }
 #endif
-  o0 = vec4(col.r+col.g+col.b < 1e6 ? col : vec3(0.), 1.);
+  o0 = vec4(col.r+col.g+col.b < 1e6 ? col : ${BAD}, 1.);
   vec3 mv = sky ? vec3(0.) : texelFetch(tV,p,0).xyz; vec4 pc = uPrevVP*vec4(wp-mv,1.), nc = uVPn*vec4(wp,1.);
   o1 = vec4(nc.xy/nc.w*.5-pc.xy/pc.w*.5, z, sky ? 4000. : texelFetch(tV,p,0).w < 0. ? -pc.w : pc.w);      // w: linear depth of the same point one frame ago, negative on the hero
 }`;
@@ -254,7 +255,7 @@ void main(){
   for (int i=0;i<MB_TAPS;i++){ float t = mix(-1.,1.,(float(i)+.5+(n-.5)*.95)/float(MB_TAPS)); bool own = (i&1)==1; vec2 dv = (own?wc:vn)*t, uv = clamp(vUv+dv*px,px*.5,1.-px*.5); float D = length(dv);
     vec4 q = textureLod(tVel,uv,0.); float lq = min(length(q.xy*K)*(q.w<0.?HEROBLUR:1.),uMax), sc = .04*min(v4.z,q.z)+.05; float fr = saturate(1.-(q.z-v4.z)/sc), ba = saturate(1.-(v4.z-q.z)/sc);   // q in front / behind
     float g = fr*cone(D,lq)+ba*cone(D,lc)+cyl(D,min(lq,lc))*2.; vec3 cq = textureLod(tC,uv,0.).rgb; g *= 1./(1.+luma(cq)*.25); s += cq*g; W += g; }
-  o = vec4(s/W, max(yg*.6, smoothstep(.55,.15,w*lo/W))); }`;                      // alpha: how much of the pixel is streak; the grade softens the dither there instead of sharpening it
+  o = vec4(s/W, max(yg*.6, (1.-smoothstep(.15,.55,w*lo/W)))); }`;                      // alpha: how much of the pixel is streak; the grade softens the dither there instead of sharpening it
 
 // --- bloom pyramid -----------------------------------------------------------------------------------------------------
 export const DOWN = GLSL_COMMON + /* glsl */`uniform sampler2D tC; uniform float uFirst; out vec4 o;

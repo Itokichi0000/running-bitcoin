@@ -3,6 +3,7 @@
 //   vInst = (kind 0..5 + 8 * name 0..9, flags 1: turned round (bow towards the runner) | 2: first hull of a chain | 4: last one | 8: rides on the water (hulls; coins must not carry it), seed 0..1, block number)
 // Kinds: 0 屋形船 guest boat | 1 俵船 rice-bale freighter | 2 蔵船 floating storehouse | 3 御座船 state barge | 4 炭船 charcoal boat | 5 花火船 fireworks boat
 // One program for every hull / coin instance, one (non-instanced) for the obstacles and pickups.
+//   * looks: 0 oiled cedar or (seed > .6) soft brown cypress bark | 1 woven mats | 2 old copper or (seed > .52) diagonal clay tiles with white joints | 3 lacquer | 4 tarred boards | 5 pale cypress
 //   * TS.ROOF + kind : the whole running surface, drawn in boat space (planks, woven bamboo, copper sheet, lacquer), box filtered, so that every distance shows the same roof
 //   * every boat surface: wet band at the waterline, warm light of the lantern row under the eaves, and the season that lies on top of it:
 //     cherry petals in spring, maple leaves in the gorge, snow in the castle town, rain-wet boards at night. The place on the ring decides (season()).
@@ -38,7 +39,7 @@ registerSign('bt-koban', 192, 288, (c, w, h) => {
 // ---------------------------------------------------------------------------
 const PARS = /* glsl */`
 uniform vec4 uNames, uDigT, uInk, uCoinT; uniform float uLampB;
-#define COIN_GAIN .68
+#define COIN_GAIN .80
 vec4 atl(vec4 r, vec2 p, vec2 dx, vec2 dy){ vec2 s = r.zw-r.xy; return textureGrad(uSignTex, r.xy+s*clamp(p,0.,1.), dx*s, dy*s); }
 // what lies on the boats at this place of the ring: x cherry petals, y maple leaves, z snow, w rain
 vec4 season(){ float S = mod(-vWPos.z, uLoop); return vec4(1.-smoothstep(345.,400.,S)+smoothstep(2030.,2040.,S), smoothstep(1058.,1080.,S)*(1.-smoothstep(1490.,1512.,S)), smoothstep(1488.,1535.,S)*(1.-smoothstep(1792.,1836.,S)), smoothstep(1800.,1850.,S)*(1.-smoothstep(2022.,2040.,S))); }
@@ -88,11 +89,24 @@ void roofSurf(inout Surf s, int t, float seed, vec3 V, vec3 Ng, vec3 dpx, vec3 d
     vec3 c0 = mix(vec3(.43,.305,.150), vec3(.585,.455,.265), h.z); alb = c0*(.72+.5*mix(.5,hash11(id_*1.7+seed*9.),max(nr,.35)))*mix(.75,1.15,lum); alb *= mix(vec3(1.), vec3(1.10,1.04,.92), warp ? nr : 0.); alb *= mix(1.,mix(.32,1.,gapS)*mix(.55,1.,dive),nr); ao *= mix(.92,mix(.6,1.,gapS*dive),nr);
     N = normalize(Ng+((warp ? vec3(1.,0.,0.) : vec3(0.,0.,-1.))*(ac-.5)*.55+(warp ? vec3(0.,0.,-1.) : vec3(1.,0.,0.))*(lng-.5)*.34)*nr); alb = mix(alb, vec3(.30,.25,.17)*(.8+.4*lum), .30*smoothstep(.4,.8,cl)+.12*feet); rough = .46+.14*cl-.08*feet;
     float bd = max(1.-cov(f.x,.028,c.x-.028,pw.x), 1.-cov(f.y,.020,c.y-.020,pw.y)), gp = max(1.-cov(f.x,.005,c.x-.005,pw.x), 1.-cov(f.y,.005,c.y-.005,pw.y)); alb = mix(alb, vec3(.040,.055,.085)*(.8+.4*h.y), bd*.9); rough = mix(rough,.9,bd); N = normalize(mix(N,Ng,bd)); alb *= 1.-.8*gp; ao *= 1.-.6*gp;
-  } else if (t == 2) {                                 // sheet copper, laid like bricks: brown where feet polish it, green along the joints and where water stands
-    vec2 c = vec2(.61,.86); float r = floor(u/c.y); vec2 m = vec2(x+1.525+.305*mod(r,2.), u); vec2 i = floor(m/c), f = m-i*c; vec3 h = hash32(i+seed*50.); surfLib(s, 22, m+h.xy*2., .7); N = normalize(mix(Ng,s.N,.35*saturate(1.2-dist*.03))+vec3(h.x-.5,0.,h.y-.5)*.035*saturate(1.5-dist*.015));
-    float n = vnoise(m*3.1+seed*20.)*.55+vnoise(m*11.)*.30+vnoise(m*31.)*.15, d = min(min(f.x,c.x-f.x),min(f.y,c.y-f.y)); float gr = smoothstep(.40,.66,n*.72+.30*exp(-d*22.)+.30*cl+.12*h.z-.40*feet+.12*edge);
-    vec3 cu = mix(vec3(.30,.135,.065), vec3(.46,.235,.125), h.z)*(.75+.5*n); cu = mix(cu, vec3(.62,.36,.20), feet*.45); alb = mix(cu, mix(vec3(.115,.265,.215),vec3(.22,.42,.35),n), gr*.82); metal = mix(.92,.12,gr); rough = mix(.34-.08*feet+.12*n, .72, gr); ns = .4;
-    float fd = max(1.-cov(f.x,.004,c.x-.004,pw.x), 1.-cov(f.y,.004,c.y-.004,pw.y)), lip = max(cov(f.x,.004,.022,pw.x), cov(f.y,.004,.022,pw.y)); N = normalize(N+vec3(cov(f.x,.004,.022,pw.x),0.,-cov(f.y,.004,.022,pw.y))*.5*saturate(1.5-pm/.02)); alb *= 1.-.65*fd; ao *= 1.-.6*fd; metal *= 1.-.5*fd; alb *= 1.+.2*lip*(1.-gr);
+  } else if (t == 2) {                                 // old copper roof (dobanbuki): long narrow sheets folded together, brown gone green evenly over a hundred years. Rain has drawn fine streaks down it, feet keep a brown path
+    vec2 c = vec2(.4357,2.866); float col_ = floor((x+1.525)/c.x); vec2 m = vec2(x+1.525, u+.955*mod(col_,3.)); vec2 i = floor(m/c), f = m-i*c; vec3 h = hash32(i+seed*50.);
+    float st1 = vnoise(vec2(x*52.+seed*90.,u*.55)), st2 = vnoise(vec2(x*19.+seed*30.,u*.28+7.)), st3 = vnoise(vec2(x*130.,u*1.4)), nr = saturate(1.6-pm/.02), str = mix(.5,st1,nr)*.42+st2*.38+mix(.5,st3,saturate(1.6-pm/.008))*.20, grn = vnoise(m*24.)*.6+vnoise(m*61.)*.4;
+    float gr = saturate(.66+(str-.5)*.70+(h.z-.5)*.24+(cl-.5)*.22+.16*edge-.34*feet);
+    vec3 br = mix(vec3(.082,.058,.040), vec3(.150,.100,.064), str*.7+h.x*.3), vg = mix(vec3(.088,.158,.124), vec3(.150,.245,.192), saturate(.5+(st2-.5)*.9+(grn-.5)*.35*nr)); alb = mix(br, vg, gr*.86); alb = mix(alb, vec3(.25,.33,.27), .26*smoothstep(.72,.92,st1)*gr*nr); alb = mix(alb, vec3(.190,.112,.064), feet*.36);
+    metal = mix(.42,.06,gr); rough = mix(.42,.74,gr)-.08*feet; ns = .5; N = normalize(Ng+vec3((h.x-.5)*.030+(st2-.5)*.020,0.,(h.y-.5)*.022)*saturate(1.5-dist*.012));
+    // the standing fold between two sheets: a rib 1.5 cm wide, light on its edge, dark beside it; the cross joint is only a thin lap
+    float rb = covP(x+1.525,c.x,-.011,.011,pw.x), sh = covP(x+1.525,c.x,.011,.036,pw.x), lap = covP(m.y,c.y,-.005,.005,pw.y), lp2 = covP(m.y,c.y,.005,.030,pw.y); alb *= 1.-.68*sh; alb = mix(alb, alb*1.7+vec3(.040,.055,.045), rb*.85); alb *= 1.-.60*lap; alb *= 1.+.22*lp2; ao *= 1.-.45*sh-.3*lap;
+    N = normalize(N+vec3((covP(x+1.525,c.x,.002,.010,pw.x)-covP(x+1.525,c.x,-.010,-.002,pw.x))*.8,0.,0.)*saturate(1.6-pm/.012));
+  } else if (t == 6) {                                 // cypress bark (hiwadabuki): strips of bark laid course over course, trodden into one soft brown felt. Every course ends in a torn, wavy lip; fibres run with the ship
+    const float C = .118; float wv = (vnoise(vec2(x*1.7+seed*31.,u*.7))-.5)*.040+(vnoise(vec2(x*11.+seed*17.,u*2.3))-.5)*.026, y = u+wv, rw = floor(y/C), f = y-rw*C, nr = saturate(1.7-pw.y/.050); float h = hash11(rw*3.7+seed*41.), st = floor((x+1.6)/.21+h*5.), h2 = hash12(vec2(st,rw+seed*70.));
+    float fib = vnoise(vec2(x*120.,u*4.+h*30.))*.6+vnoise(vec2(x*310.,u*11.))*.4, fk = saturate(1.6-pm/.007), wx = vnoise(vec2(x*1.6+seed*9.,u*.5)); alb = mix(vec3(.066,.042,.029), vec3(.128,.086,.058), saturate(mix(.5,h*.5+h2*.5,nr)*.75+(wx-.5)*.5+.12)); alb *= .74+.52*mix(.5,fib,fk);
+    alb = mix(alb, vec3(.150,.128,.104), .30*smoothstep(.45,.80,wx)*(1.-feet)); alb = mix(alb, vec3(.052,.066,.030), .50*smoothstep(.50,.80,wx*.5+cl*.5+.20*edge)*(1.-feet)); alb = mix(alb, vec3(.122,.080,.053), .34*feet);
+    float lip = cov(f,0.,.011,pw.y); alb *= mix(1.,mix(.70,1.16,smoothstep(.0,.85,f/C)),nr); alb *= 1.-.62*lip; ao *= 1.-.45*lip; rough = .88; ns = .45; N = normalize(Ng+vec3((h2-.5)*.05,0.,.10)*nr+vec3((fib-.5)*.20,0.,0.)*fk);
+  } else if (t == 7) {                                 // smoked clay tiles laid flat and diagonal, pointed with white lime (shihanjiki): the roof that belongs to the black and white walls of a storehouse
+    const float C = .30; vec2 p = vec2(x+u,x-u)*.70710678, w2 = vec2((pw.x+pw.y)*.70710678), i = floor(p/C), f = p-i*C; vec3 h = hash32(i+seed*50.); float jt = saturate(covP(p.x,C,-.0095,.0095,w2.x)+covP(p.y,C,-.0095,.0095,w2.y)), nr = saturate(1.6-pm/.09), n = vnoise(p*17.+h.xy*9.)*.6+vnoise(p*53.)*.4;
+    alb = mix(vec3(.040,.043,.048), vec3(.098,.103,.112), mix(.5,h.z,nr)*.75+n*.25); alb = mix(alb, vec3(.150,.150,.145), .30*smoothstep(.45,.8,cl)+.16*feet); vec3 lime = vec3(.42,.41,.38)*(.72+.35*n)*(1.-.40*feet)*(1.-.35*smoothstep(.4,.8,cl)); alb = mix(alb, lime, jt*.88); rough = mix(.36+.20*n-.06*feet, .88, jt); ns = .7; coat = .10*(1.-jt);
+    N = normalize(Ng+(vec3((h.x-.5)*.030,0.,(h.y-.5)*.030)+vec3((f.x/C-.5)*.05,0.,(f.y/C-.5)*.05))*nr*(1.-jt));
   } else {                                             // 3: black lacquer over broad boards, vermilion border between two gold lines. Feet have worn it to the red ground coat
     Plank k = planks(vec2(u,x+1.525), .3813, 8.6, seed, pw.yx); surfLib(s, 19, vec2(x,u)+k.h.xy*3., .6); N = normalize(mix(Ng,s.N,.5*saturate(1.2-dist*.03))+vec3((k.f.y/k.sz.y-.5)*.045*k.near+(k.h.x-.5)*.010,0.,(k.h.y-.5)*.008));
     float w = vnoise(vec2(x*7.+seed*9.,u*1.1))*.5+vnoise(vec2(x*23.,u*3.7))*.5; float wear = smoothstep(.55,.80,w*.55+feet*.50), dust = smoothstep(.35,.8,cl); alb = mix(vec3(.0065,.0055,.0055), vec3(.115,.018,.009), wear*.75); alb = mix(alb, vec3(.16,.14,.12), .10*dust+.05); rough = .20+.16*dust+.22*wear; coat = .85*(1.-.8*wear);
@@ -100,7 +114,9 @@ void roofSurf(inout Surf s, int t, float seed, vec3 V, vec3 Ng, vec3 dpx, vec3 d
     gl = min(gl,1.)*(1.-.5*smoothstep(.5,.75,w)); alb = mix(alb, vec3(.86,.56,.19), gl); metal = gl; rough = mix(rough,.30,gl); coat *= 1.-gl; alb *= 1.-.6*k.seam; ao *= 1.-.4*k.seam; ns = .8;
   }
   float en = min(u, 17.2-u); ao *= mix(.6,1.,smoothstep(0.,.05,en))*mix(1.,.62,smoothstep(1.36,1.46,a)); alb *= mix(.72,1.,smoothstep(0.,.30,en));                       // shade beside the rim, dirt at both ends
-  s.albedo = alb*vCol.rgb; s.metal = metal; s.rough = clamp(rough,.07,1.); s.N = N; s.ao = ao*vCol.a; s.coat = coat; s.emissive = vec3(0.); s.specOcc = ns+.45*(1.-ns);
+  s.albedo = alb*vCol.rgb; s.metal = metal; s.rough = clamp(rough,.07,1.); s.N = N; s.ao = ao*vCol.a; s.coat = coat; s.specOcc = ns+.45*(1.-ns);
+  // at night the lanterns of the boats beside this one and of the banks reach the roof from both sides: a warm light that is strongest along the edges, in soft pools one lantern apart. Without it a dark roof is a hole under his feet
+  s.emissive = (alb*vCol.rgb+.006)*vec3(1.,.56,.27)*uNight*(.10+.34*smoothstep(.35,1.7,abs(x))*(.70+.30*cos(u*4.39)))*ao;
   litter(s, se, vec2(x*rs,u*rs+seed*40.), 1., .30+.9*edge-.42*feet+.3*exp(-en*1.6), pm, dist);
 }
 `;
@@ -111,7 +127,7 @@ const SURF = (inst) => /* glsl */`
     surfLib(s, id, vUv, 1.); s.albedo *= vCol.rgb*(id == 3 ? (vMat.w > 239.5 ? 2.6 : 1.55) : id == 2 ? 1.25 : 1.);      // boats are oiled every spring: their timber is younger than that of the houses. seed 240: pale new paulownia (chests)
      s.rough = clamp(s.rough+(vMat.z-128.)/128., .04, 1.); s.emissive = vCol.rgb*em; solid = true;
   } else if (id < 60) { specialSurf(s, id, V, Ng, id == 40 || id == 48 ? em*${inst ? '(.7+.6*hash11(I.z*77.))' : '1.'} : em);
-  } else if (id < ${TS.NAME}) roofSurf(s, id-${TS.ROOF}, I.z, V, Ng, dpx, dpy, dist, se, rs);
+  } else if (id < ${TS.NAME}) roofSurf(s, id == ${TS.ROOF} && I.z > .60 ? 6 : id == ${TS.ROOF + 2} && I.z > .52 ? 7 : id-${TS.ROOF}, I.z, V, Ng, dpx, dpy, dist, se, rs);
   else if (id == ${TS.NAME}) {                 // name board, uv 0..1. vCol.r: 1 = plain wood with black ink, 0 = black lacquer with gold letters
     vec2 q = vec2((float(name%2)+clamp(vUv.x,.004,.996))*.5, 1.-(float(name/2)+1.-clamp(vUv.y,.01,.99))/5.), k = vec2(.5,.2); float m = smoothstep(.25,.65,atl(uNames,q,ux*k,uy*k).r), pl = step(.5,vCol.r); surfLib(s, 3, vUv*vec2(2.,.4)+I.z*9., .7);
     vec3 wd = mix(vec3(.0085), s.albedo*1.35+vec3(.10,.065,.03), pl), ink = mix(vec3(.86,.56,.19), vec3(.012,.011,.010), pl); s.albedo = mix(wd, ink, m); s.metal = m*(1.-pl); s.rough = mix(mix(.16,s.rough,pl), mix(.32,.5,pl), m); s.coat = (1.-pl)*(1.-m)*.8; s.emissive = s.albedo*em*uLampB; solid = true;
@@ -142,12 +158,14 @@ const SURF = (inst) => /* glsl */`
     float fld = 1.-pol, face = step(.5,abs(Ng.z*0.+vOPos.z)*60.);
     if (!flat_ && fld > .02) { float row = floor(vOPos.y/.0145), cell = floor(vOPos.x/.052+hash11(row+7.)*3.), h = hash12(vec2(cell,row)), y = fract(vOPos.y/.0145)-.5, k = saturate(1.8-pr/.006); s.N = normalize(s.N+tb[1]*y*(1.0+.8*h)*fld*k+tb[0]*(h-.5)*.22*fld*k); s.ao *= 1.-.30*smoothstep(.30,.5,abs(y))*fld*k; }
     s.N = normalize(s.N+(tb[0]*q.x*.42+tb[1]*q.y*.50)*mix(.35,1.,fld));      // beaten from behind: the face is a little domed, the light runs over it while it turns
-    s.albedo = mix(vec3(.98,.475,.105), vec3(1.,.67,.27), pol)*vCol.rgb; s.ao = mix(1.,s.ao,.35+.65*pol); s.metal = 1.; s.rough = mix(.30,.15,pol)+.10*n+(vMat.z-128.)/128.;
+    s.albedo = mix(vec3(1.,.545,.120), vec3(1.,.70,.27), pol)*vCol.rgb; s.ao = mix(1.,s.ao,.35+.65*pol); s.metal = 1.; s.rough = mix(.30,.15,pol)+.10*n+(vMat.z-128.)/128.;
     // what gold lives from: a bright horizon, blue above it, dark below. The probes average that away, so it is painted into the mirror here, as bright as the place is
     ZoneInfo zi = zoneAt(vWPos.z); vec3 up = envDiff(vec3(0.,1.,0.), zi), R = reflect(-V, s.N); float ln = luma(up); up = mix(vec3(1.06,.98,.86), up/max(ln,1e-3), .30);      // blue sky in yellow metal would make it green
-    vec3 stu = vec3(.09,.065,.05)+up*vec3(1.05,1.10,1.22)*smoothstep(.10,.70,R.y)*.80+vec3(2.3,1.75,1.15)*exp(-sq((R.y-.12)*mix(3.6,6.5,pol)));
+    vec3 stu = vec3(.30,.20,.10)+up*vec3(1.05,1.10,1.22)*smoothstep(.10,.70,R.y)*.80+vec3(2.3,1.75,1.15)*exp(-sq((R.y-.12)*mix(3.6,6.5,pol)));
     vec3 K = normalize(vec3(-.40,.55,.73)), H = normalize(K+V); float nh = saturate(dot(s.N,H)); float key = pow(nh,mix(40.,190.,pol))*mix(1.8,5.5,pol);                                          // a soft key light from behind us, high on the left
-    float lum = clamp(ln,.16,1.6); s.emissive = s.albedo*(stu*mix(.72,1.,pol)+vec3(1.,.93,.80)*key)*lum*COIN_GAIN*mix(.26,1.55,smoothstep(-.62,.55,R.x+R.y*.55))*s.ao+vec3(1.,.53,.09)*(mix(.030,.085,far)+.13*far*sq(saturate(dot(s.N,V))))*em*s.ao; s.ao = mix(s.ao,1.,.15);
+    float lum = clamp(ln,.30,1.7); s.emissive = s.albedo*(stu*mix(.72,1.,pol)+vec3(1.,.93,.80)*key)*lum*COIN_GAIN*mix(.62,1.55,smoothstep(-.62,.55,R.x+R.y*.55))*s.ao+vec3(1.,.56,.085)*(mix(.085,.170,far)+.17*far*sq(saturate(dot(s.N,V))))*em*s.ao;
+    { float gl = q.x*.8+q.y*.6-(fract(uTime*.42+vWPos.z*.021)*5.2-1.6), sw = exp(-sq(gl*3.1)); s.emissive += vec3(1.,.80,.42)*sw*lum*(.45+1.15*pol)*mix(.9,1.5,far)*s.ao; }      // a glint that wanders over the face, coin after coin down the row
+    s.ao = mix(s.ao,1.,.15);
   }
   ${inst ? `if (solid) {                            // everything made of boards, cloth and metal: wet band at the waterline, lantern light, the season on top
     float wl = .30+.10*vnoise(vec2(vOPos.z*.8+I.z*30.,1.)); float w = 1.-smoothstep(wl-.07,wl+.05,vOPos.y); s.albedo *= mix(vec3(1.), vec3(.34,.38,.30), w); s.rough = mix(s.rough,.16,w); float al = smoothstep(.16,.02,abs(vOPos.y-.10))*w; s.albedo = mix(s.albedo, vec3(.030,.045,.014), al*.6);
@@ -180,6 +198,7 @@ export function boatMaterials(ctx) {
   };
 }
 
+const put = (to, from, at, n, w) => { for (let i = 0, o = at * w; i < n * w; i++) to[o + i] = from[i]; };      // n instances of w numbers each, to place `at`
 // InstancedMesh with per-instance matrix (translation or full), velocity (m/s, relative to the boat frame) and payload; refilled every frame.
 export class Batch {
   constructor(geo, mat, max, { visible = true, cast = false, noMirror = false, name = '' } = {}) {
@@ -190,11 +209,15 @@ export class Batch {
     if (visible) { m.layers.set(0); if (cast) m.layers.enable(1); } else m.layers.set(1);
   }
   begin() { this.n = 0; }
+  // stand in for `near` in the water: the mirror is small and rippled, nobody can tell a hull of 4k triangles from one of 11k there. Its instances are appended behind our own at end(); the passes only differ in how many they draw
+  mirrorFor(near) { this.near = near; const m = this.mesh; near.mesh.userData.noMirror = true; m.onBeforeRender = (r, s, c) => { const e = c.projectionMatrix.elements; m.count = !c.isOrthographicCamera && Math.abs(e[2]) + Math.abs(e[6]) > 1e-6 ? this.all : this.n; }; m.onAfterRender = () => { m.count = this.all; }; return this; }
   add(x, y, z, vx, vy, vz, a, b, c, d) { const i = this.n; if (i >= this.max) return -1; this.n++; const m = this.mat, o = i * 16; m[o] = m[o + 10] = 1; m[o + 12] = x; m[o + 13] = y; m[o + 14] = z; const v = i * 3; this.vel[v] = vx; this.vel[v + 1] = vy; this.vel[v + 2] = vz; const p = i * 4; this.dat[p] = a; this.dat[p + 1] = b; this.dat[p + 2] = c; this.dat[p + 3] = d; return i; }
   addS(x, y, z, sz, vx, vy, vz, a, b, c, d) { const i = this.add(x, y, z, vx, vy, vz, a, b, c, d); if (i >= 0) this.mat[i * 16 + 10] = sz; }   // stretched along the car
   // turned round by half a circle about its middle (bow towards the runner)
   addTurned(x, y, z, len, vx, vy, vz, a, b, c, d) { const i = this.add(x, y, z - len, vx, vy, vz, a, b, c, d); if (i >= 0) { this.mat[i * 16] = -1; this.mat[i * 16 + 10] = -1; } return i; }
   // full transform: rotation y then local x, uniform scale k
   addRot(x, y, z, ry, rx, k, vx, vy, vz, a, b, c, d) { const i = this.add(x, y, z, vx, vy, vz, a, b, c, d); if (i < 0) return; const m = this.mat, o = i * 16, ca = Math.cos(ry) * k, sa = Math.sin(ry) * k, cb = Math.cos(rx), sb = Math.sin(rx); m[o] = ca; m[o + 1] = 0; m[o + 2] = -sa; m[o + 4] = sa * sb; m[o + 5] = cb * k; m[o + 6] = ca * sb; m[o + 8] = sa * cb; m[o + 9] = -sb * k; m[o + 10] = ca * cb; }
-  end() { const m = this.mesh; m.count = this.n; m.visible = this.n > 0; if (this.n) { m.instanceMatrix.needsUpdate = true; this.aVel.needsUpdate = true; this.aDat.needsUpdate = true; } }
+  end() {
+    const m = this.mesh, q = this.near; let n = this.n; if (q && q.n) { const k = Math.min(q.n, this.max - n); put(this.mat, q.mat, n, k, 16); put(this.vel, q.vel, n, k, 3); put(this.dat, q.dat, n, k, 4); n += k; } this.all = n;
+    m.count = n; m.visible = n > 0; if (n) { m.instanceMatrix.needsUpdate = true; this.aVel.needsUpdate = true; this.aDat.needsUpdate = true; } }
 }

@@ -62,7 +62,8 @@ export default async function build(ctx) {
 
   life.strip = (group, o) => strip(life, group, o);
 
-  function sync(dt, t) { cam.dt = dt; cam.t = t; for (let i = 0; i < pools.length; i++) pools[i].begin(); for (let i = 0; i < parts.length; i++) parts[i].sync(dt, t); for (let i = 0; i < pools.length; i++) pools[i].end(); }
+  // the lower the sun, the further ahead stands what throws its shadow to here (trees of up to 12 m)
+  function sync(dt, t) { cam.dt = dt; cam.t = t; const L = ctx.G.uSunDir.value, N = Pool.near; N[0] = cam.z + 24; N[1] = cam.z - 50 - Math.min(120, 12 * Math.max(0, -L.z) / Math.max(L.y, .08)); for (let i = 0; i < pools.length; i++) pools[i].begin(); for (let i = 0; i < parts.length; i++) parts[i].sync(dt, t); for (let i = 0; i < pools.length; i++) pools[i].end(); }
   const fwd = new THREE.Vector3();
   life.postUpdate = (dt, t) => { const c = ctx.camera; fwd.set(0, 0, -1).applyQuaternion(c.quaternion); const l = Math.hypot(fwd.x, fwd.z) || 1; cam.fx = fwd.x / l; cam.fz = fwd.z / l; cam.x = c.position.x; cam.y = c.position.y; cam.z = c.position.z; cam.k = c.projectionMatrix.elements[0] * Math.max(.4, l); cam.cull = true; sync(dt, t); };
   // reflection probes: show the pools (cheap models) around the capture point too

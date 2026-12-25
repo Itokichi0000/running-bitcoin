@@ -120,6 +120,8 @@ export function rbox(hx, hy, hz, r = .003) {
     for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) { const a = b + j * 4 + i; if (s > 0) I.push(a, a + 1, a + 5, a, a + 5, a + 4); else I.push(a, a + 5, a + 1, a, a + 4, a + 5); } }
   return { P: Float32Array.from(P), N: Float32Array.from(N), I };
 }
+// the same without the rounding: 12 triangles, for spokes and strips nobody sees close by
+export function sbox(hx, hy, hz) { const H = [hx, hy, hz], P = [], N = [], I = []; for (let ax = 0; ax < 3; ax++) for (const s of [1, -1]) { const u = (ax + 1) % 3, v = (ax + 2) % 3, b = P.length / 3; for (const [a, c] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const p = [0, 0, 0], n = [0, 0, 0]; p[ax] = s * H[ax]; p[u] = a * H[u]; p[v] = c * H[v]; n[ax] = s; P.push(...p); N.push(...n); } s > 0 ? I.push(b, b + 1, b + 2, b, b + 2, b + 3) : I.push(b, b + 2, b + 1, b, b + 3, b + 2); } return { P: Float32Array.from(P), N: Float32Array.from(N), I }; }
 // flat plate with a hole (or without: inner = null, then star-shaped about c): outlines are [x,y] lists of equal length, thickness +-t along z, hard edges
 export function plate(outer, inner, t, c = [0, 0]) {
   const n = outer.length, parts = [], strip = (A, B, za, zb) => loftMesh([A.map(p => [p[0], p[1], za]), B.map(p => [p[0], p[1], zb])]); const hole = inner || outer.map(() => c), all = [];

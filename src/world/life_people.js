@@ -76,7 +76,7 @@ export function peopleMaterial(ctx) {
       mat2 rot2(float a){ float c=cos(a), s=sin(a); return mat2(c,s,-s,c); }
       // shoulder: x pitch (forward +), y spread outwards, z elbow. Arm hangs along -y at |x| = .2
       void arm(inout vec3 p, inout vec3 n, vec3 a, float sd){
-        if (p.y < 1.16) { float k = a.z*smoothstep(1.16,1.04,p.y); mat2 e = rot2(k); vec2 c = vec2(1.10,0.); p.yz = e*(p.yz-c)+c; n.yz = e*n.yz; }
+        if (p.y < 1.16) { float k = a.z*(1.-smoothstep(1.04,1.16,p.y)); mat2 e = rot2(k); vec2 c = vec2(1.10,0.); p.yz = e*(p.yz-c)+c; n.yz = e*n.yz; }
         mat2 s = rot2(a.x); vec2 c = vec2(1.37,0.); p.yz = s*(p.yz-c)+c; n.yz = s*n.yz; mat2 t = rot2(a.y*sd); c = vec2(.17*sd,1.37); p.xy = t*(p.xy-c)+c; n.xy = t*n.xy; }`,
     vertexDeform: /* glsl */`
       int lim = int(mod(aMat.w+.5, 16.)), part = int(aMat.w+.5) >> 4, opt = int(aMat.y+.5), bits = int(aInstData.w+.5); float ph = aInstData.x, pose = floor(aInstData.y*.5), amp = aInstData.y-pose*2., sd = fract(aInstData.z);
@@ -132,20 +132,20 @@ export function peopleMaterial(ctx) {
       bool haori = ((bits>>3)&1) == 1; vec3 o = vOPos; s.rough = .85; s.sheen = .45; float fold = vnoise(vec2(o.x*34.+o.z*22., o.y*5.)+h*40.);
       if (part == 14) part = haori ? 5 : 2;
       if (part == 2) { vec3 c = pick(d, h), e = luma(c) > .22 ? pick(d, .36)*.8 : mix(c*2.6+.04, vec3(.66,.62,.54), .55); bool worker = d == 5 || ((bits>>10)&1) == 1; float f = pattern(q, worker ? .1+h1*.15 : h1, px);
-        if (worker && o.y < .80 && o.y > .72) f = step(.5, fract(q.x*9.))*saturate(1.5-px*18.); if (d == 0 && h2 > .5) f *= smoothstep(1.0,.3,o.y);                    // blossoms gather at the hem
+        if (worker && o.y < .80 && o.y > .72) f = step(.5, fract(q.x*9.))*saturate(1.5-px*18.); if (d == 0 && h2 > .5) f *= (1.-smoothstep(.3,1.0,o.y));                    // blossoms gather at the hem
         s.albedo = mix(c, mix(c, e, .62), f); if (o.z < 0. && o.y > 1.0) { float v = abs(o.x-.02+(1.40-o.y)*.24*(o.x > -.02 ? -.2 : .2)); float w = (1.44-o.y)*.36; if (abs(abs(o.x)-w) < (worker ? .013 : .017)) s.albedo = worker ? mix(c, vec3(.55,.53,.47), .55) : mix(e, vec3(.70,.67,.60), .5); else if (abs(o.x) < w && o.y > 1.24) s.albedo = o.y > 1.34 ? vec3(.62,.38,.27) : vec3(.72,.70,.66); }
         s.albedo *= .80+.32*fold;
       } else if (part == 5) { vec3 c = pick(d, fract(h*3.7+.29)); c = mix(c, vec3(luma(c)), .35)*.75; if (d == 4) c = pick(4, h); s.albedo = c*(.80+.32*fold); if (vP.x < 13.5 && o.z < 0. && abs(o.x) < .05 && haori) s.albedo = pick(d, h)*(.8+.3*fold); s.sheen = .6; }
       else if (part == 3) { vec3 c = pick(d, fract(h*5.3+.47)); c = luma(c) < .06 ? c*3.+vec3(.05,.035,.02) : c; float f = pattern(q*1.3, .3+h2*.6, px); s.albedo = mix(c, vec3(.62,.46,.18), f*.6)*(.86+.2*fold); s.rough = .6; }
       else if (part == 0) { s.albedo = mix(vec3(.60,.37,.255), vec3(.44,.25,.155), h2); s.rough = .52; s.sheen = 0.; s.trans = .10; s.transCol = vec3(.7,.22,.12);
-        if (o.y > 1.44 && o.z < -.03) { vec2 e = vec2(abs(o.x)-.030, o.y-1.565); float a = smoothstep(.0135,.0085,length(e*vec2(1.,2.1))), b = smoothstep(.022,.012,length((e-vec2(.002,.024))*vec2(1.,4.5))); s.albedo = mix(s.albedo, vec3(.02,.012,.01), a*.95); s.albedo = mix(s.albedo, vec3(.05,.03,.022), b*.6); float m = smoothstep(.017,.010,length(vec2(o.x,(o.y-1.497)*2.6))); s.albedo = mix(s.albedo, vec3(.40,.10,.08), m*.7); s.albedo *= 1.+.10*smoothstep(.02,.0,length(vec2(o.x,o.y-1.53))); } }
+        if (o.y > 1.44 && o.z < -.03) { vec2 e = vec2(abs(o.x)-.030, o.y-1.565); float a = (1.-smoothstep(.0085,.0135,length(e*vec2(1.,2.1)))), b = (1.-smoothstep(.012,.022,length((e-vec2(.002,.024))*vec2(1.,4.5)))); s.albedo = mix(s.albedo, vec3(.02,.012,.01), a*.95); s.albedo = mix(s.albedo, vec3(.05,.03,.022), b*.6); float m = (1.-smoothstep(.010,.017,length(vec2(o.x,(o.y-1.497)*2.6)))); s.albedo = mix(s.albedo, vec3(.40,.10,.08), m*.7); s.albedo *= 1.+.10*(1.-smoothstep(.0,.02,length(vec2(o.x,o.y-1.53)))); } }
       else if (part == 1) { bool old = ((bits>>8)&1) == 1; s.albedo = old ? mix(vec3(.34,.33,.32), vec3(.55), h2) : d == 4 && h2 > .85 ? mix(vec3(.35,.05,.10), vec3(.05,.20,.24), h3) : mix(vec3(.010,.008,.008), vec3(.045,.026,.016), h2*h2); s.rough = .42; s.sheen = .15; s.f0 = .05; }
       else if (part == 4) { s.albedo = vec3(.70,.68,.63); }
       else if (part == 6) { s.albedo = d == 5 || d == 1 ? (h2 < .55 ? vec3(.62,.58,.48) : vec3(.030,.045,.09)) : d == 4 ? mix(vec3(.012,.013,.018), vec3(.05,.055,.075), h2) : vec3(.035,.038,.055); s.albedo *= .84+.24*fold; }
       else if (part == 7) { s.albedo = d == 4 ? vec3(.02) : d == 3 ? vec3(.42,.32,.17) : h3 < .5 ? vec3(.44,.34,.19) : vec3(.03,.035,.06); }
       else if (part == 8) { float r = length(o.xz-vec2(0.,.01)); float w = .5+.5*sin(atan(o.x,o.z-.01)*46.), l = .5+.5*sin(o.y*160.); s.albedo = mix(vec3(.30,.21,.10), vec3(.60,.46,.24), o.y > 1.6 ? .35+.5*w*saturate(1.5-px*30.) : .2+.8*vnoise(vec2(atan(o.x,o.z)*60., o.y*9.))); if (o.y < 1.6) s.albedo *= .7+.5*fold; s.sheen = .2; s.trans = .15; s.transCol = vec3(.5,.35,.15); }
       else if (part == 9) { // umbrella or fan: oiled paper over thin ribs, ring patterns
-        vec3 c = h2 < .30 ? vec3(.52,.045,.025) : h2 < .45 ? vec3(.030,.055,.17) : h2 < .58 ? vec3(.17,.045,.22) : h2 < .72 ? vec3(.62,.50,.30) : h2 < .84 ? vec3(.05,.17,.13) : vec3(.60,.24,.28), pap = vec3(.70,.64,.52); if (d == 4) c = h2 < .5 ? vec3(.62,.70,.76) : c; float r = vUv.y, aa = px*2.; float ring = smoothstep(.40-aa,.40+aa,r)*smoothstep(.62+aa,.62-aa,r); float a = fract(vUv.x*20.+.5); float rib = smoothstep(.10+px*14.,.02,abs(a-.5)*2.*r)*saturate(1.3-px*20.);
+        vec3 c = h2 < .30 ? vec3(.52,.045,.025) : h2 < .45 ? vec3(.030,.055,.17) : h2 < .58 ? vec3(.17,.045,.22) : h2 < .72 ? vec3(.62,.50,.30) : h2 < .84 ? vec3(.05,.17,.13) : vec3(.60,.24,.28), pap = vec3(.70,.64,.52); if (d == 4) { pap = vec3(.82,.44,.13); c = h2 < .6 ? vec3(.72,.10,.03) : vec3(.66,.24,.05); } float r = vUv.y, aa = px*2.; float ring = smoothstep(.40-aa,.40+aa,r)*(1.-smoothstep(.62-aa,.62+aa,r)); float a = fract(vUv.x*20.+.5); float rib = smoothstep(.10+px*14.,.02,abs(a-.5)*2.*r)*saturate(1.3-px*20.);
         s.albedo = h3 < .45 ? mix(c, pap, ring) : h3 < .7 ? mix(pap, c, smoothstep(.70-aa,.70+aa,r)) : c; s.albedo *= 1.-.42*rib; if (r < .06) s.albedo = vec3(.02); s.rough = .42; s.sheen = 0.; s.trans = .75; s.transCol = s.albedo*vec3(1.15,1.,.8);
         if (d == 4 && vP.w > 31.) { s.emissive = pow(s.albedo, vec3(.8))*(1.-.5*rib)*(.35+1.3*(1.-r))*mix(.2,2.4,uNight); } }
       else if (part == 10) { s.albedo = vec3(.17,.10,.055)*(.7+.6*vnoise(o.yz*vec2(30.,8.))); s.sheen = 0.; s.rough = .6; }
@@ -153,6 +153,6 @@ export function peopleMaterial(ctx) {
       else if (part == 12) { vec3 c = h3 < .3 ? vec3(.70,.67,.60) : h3 < .5 ? vec3(.48,.05,.035) : h3 < .75 ? vec3(.035,.065,.16) : vec3(.20,.30,.16); s.albedo = mix(c, vec3(.72,.70,.64), .7*pattern(q*1.6+o.zx, h1, px))*(.82+.28*fold); }
       else if (part == 13) { vec3 c = h3 < .6 ? vec3(1.,.56,.22) : vec3(1.,.28,.12); float rb = .86+.14*sin(o.y*260.)*saturate(1.4-px*60.); s.albedo = vec3(.7,.55,.4); s.emissive = c*rb*mix(.5,6.5,uNight)*(.6+.4*saturate(dot(Ng,V))); }
       // at night people on a quay stand in the light of the shops behind them: warm, from the side away from the water
-      s.emissive += s.albedo*vec3(1.,.60,.29)*uNight*.34*saturate(.42+.58*Ng.x*sign(vWPos.x))*(.55+.45*smoothstep(2.4,.4,o.y));
+      s.emissive += s.albedo*vec3(1.,.60,.29)*uNight*.34*saturate(.42+.58*Ng.x*sign(vWPos.x))*(.55+.45*(1.-smoothstep(.4,2.4,o.y)));
       s.ao *= .80+.20*smoothstep(0.,.5,o.y);` });
 }

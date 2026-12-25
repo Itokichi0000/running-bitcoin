@@ -60,7 +60,7 @@ export function clothMaterial(ctx) {
     surf: /* glsl */`
       int id = int(vMat.x+.5); if (id == 43) {
         vec3 c; if (vInst.x < -.5) { float h = vInst.z*7.; vec3 a = h < 1. ? vec3(.022,.05,.16) : h < 2. ? vec3(.10,.22,.42) : h < 3. ? vec3(.70,.67,.60) : h < 4. ? vec3(.42,.045,.03) : h < 5. ? vec3(.55,.33,.06) : h < 6. ? vec3(.12,.24,.14) : vec3(.40,.20,.30);
-          vec2 q = vUv*vec2(4., 13.); float px = max(length(dFdx(q)),length(dFdy(q))); vec2 g = abs(fract(q)-.5); float f = smoothstep(.22+px,.22-px,max(g.x,g.y))*saturate(1.6-px*2.)*step(.45,fract(vInst.z*31.)); c = mix(a, a*.35+vec3(.45,.44,.40), f*.8); }
+          vec2 q = vUv*vec2(4., 13.); float px = max(length(dFdx(q)),length(dFdy(q))); vec2 g = abs(fract(q)-.5); float f = (1.-smoothstep(.22-px,.22+px,max(g.x,g.y)))*saturate(1.6-px*2.)*step(.45,fract(vInst.z*31.)); c = mix(a, a*.35+vec3(.45,.44,.40), f*.8); }
         else c = texture(uSignTex, vUv2).rgb;
         s.albedo = c*.86*vCol.rgb; s.rough = .82; s.sheen = .35; s.trans = .55; s.transCol = pow(s.albedo, vec3(.85))*vec3(1.1,1.,.82); s.ao = vCol.a; float weave = vnoise(vUv*vec2(170.,500.)); s.albedo *= .93+.14*weave;
       } else { surfLib(s, id, vUv, 1.); s.albedo *= vCol.rgb; if (id == 27) { s.trans = .5; s.transCol = s.albedo; } }` });
@@ -70,7 +70,7 @@ const WIND = .78;      // yaw of everything that flies along +x: the wind of wea
 export async function cloth(core) {
   const { ctx, cam, A, active, seen, dens } = core, mat = clothMaterial(ctx), P = (geo, cap, name, o = {}) => core.pool(ctx.scene, geo.geometry(), mat, cap, { data: true, name: 'life-' + name, ...o });
   const pB = [P(banner(0), 26, 'nobori-0'), P(banner(1), 90, 'nobori-1', { passes: 'vms', lateCap: 40 })], pK = [P(koi(0), 26, 'koi-0'), P(koi(1), 90, 'koi-1', { passes: 'vms', lateCap: 40 })]; await core.pause();
-  const pR = P(ribbons(), 12, 'ribbons', { passes: 'vm' }), pF = P(flag(), 420, 'flag', { passes: 'vm' }), pC = P(strip(), 60, 'strip', { passes: 'vms' }), pS = core.pSail = P(sail(), 10, 'sail', { passes: 'vms' }), pM = P(mast(), 20, 'mast', { passes: 'vms' }), pL = P(rope(), 700, 'line', { passes: 'v' });
+  const pR = P(ribbons(), 12, 'ribbons'), pF = P(flag(), 420, 'flag'), pC = P(strip(), 60, 'strip', { passes: 'vms' }), pS = core.pSail = P(sail(), 10, 'sail', { passes: 'vms' }), pM = P(mast(), 20, 'mast', { passes: 'vms' }), pL = P(rope(), 700, 'line', { passes: 'v' });
   core.D0 = D0; const items = [], lines = [];
   const nob = n => D0.nobori + Math.max(0, typeof n === 'number' ? n % NOBORI.length : NOBORI_NAMES.indexOf(n));
   // list: [[x, y, z, scale?, yaw?, name or number?]]
