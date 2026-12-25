@@ -97,7 +97,7 @@ out vec4 o;
 float hg(float c, float g){ float g2=g*g; return (1.-g2)/pow(1.+g2-2.*g*c,1.5); }
 // clear air
 vec3 clearSky(vec3 d, float mu){
-  float y=max(d.y,0.); vec2 h=normalize(d.xz+1e-5); float sa=dot(h,normalize(uSunDir.xz))*.5+.5;
+  float y=max(d.y,0.); vec2 h=normalize(d.xz+1e-5); float sa=saturate(dot(h,normalize(uSunDir.xz))*.5+.5);
   vec3 hor=mix(uHorA,uHorS,pow(sa,2.6));
   float k=1.-exp(-y*mix(15.,uSkyK.x,pow(sa,7.))); vec3 c=mix(hor,uMid,k); c=mix(c,uZen,smoothstep(.12,1.05,y));
   float a=acos(clamp(mu,-1.,1.)); c=mix(c,uVeil.rgb,uVeil.w*exp(-a*a*13.)*smoothstep(-.02,.10,y)); c+=uGlow*(uGlowK.x*exp(-a*24.)+uGlowK.y*exp(-a*6.5)+uGlowK.z*exp(-a*2.1));
@@ -134,11 +134,11 @@ void cloud(int c, vec3 d, float mu, vec3 air, inout vec3 L, inout float T, float
      vec3 amb=(uAmbT*(.25+.75*h)*open+uAmbB*(.30+.35*(1.-h))*mix(.45,1.1,open));
     float dT=exp(-den*st); acc+=(sun+amb)*Tc*(1.-dT); wd+=t*Tc*(1.-dT); ws+=Tc*(1.-dT); Tc*=dT; t+=st;
   }
-  if(ws>0.){ float dist=wd/ws, sn=pow(dot(normalize(d.xz),normalize(uSunDir.xz))*.5+.5,7.), f=1.-exp(-dist*.013*(1.+7.*exp(-d.y*26.))*(1.+1.5*sn)); acc=mix(acc, mix(mix(uHaze,uHazeS,sn),air,.35)*ws, f); L+=T*acc; T*=Tc; }
+  if(ws>0.){ float dist=wd/ws, sn=pow(saturate(dot(normalize(d.xz),normalize(uSunDir.xz))*.5+.5),7.), f=1.-exp(-dist*.013*(1.+7.*exp(-d.y*26.))*(1.+1.5*sn)); acc=mix(acc, mix(mix(uHaze,uHazeS,sn),air,.35)*ws, f); L+=T*acc; T*=Tc; }
 }
 float seg(vec2 p, vec2 a, vec2 b, out float h){ vec2 pa=p-a, ba=b-a; h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.); return length(pa-ba*h); }
 vec3 highClouds(vec3 d, vec3 c, float mu){
-  float y=max(d.y,0.); if(y<.004) return c; vec2 h=normalize(d.xz+1e-5); float sa=dot(h,normalize(uSunDir.xz))*.5+.5; vec3 lit=mix(uCirA,uCirS,pow(saturate(mu*.5+.5),5.))*(1.+1.1*exp(-acos(clamp(mu,-1.,1.))*4.5));
+  float y=max(d.y,0.); if(y<.004) return c; vec2 h=normalize(d.xz+1e-5); float sa=saturate(dot(h,normalize(uSunDir.xz))*.5+.5); vec3 lit=mix(uCirA,uCirS,pow(saturate(mu*.5+.5),5.))*(1.+1.1*exp(-acos(clamp(mu,-1.,1.))*4.5));
   // cirrus: feathered brush strokes on a high plane, combed along one wind direction that meets the horizon just left of the axis, so they fan out and rise towards the sun
   vec2 p=d.xz/(y+.085), q=vec2(dot(p,vec2(-.139,-.990)), dot(p,vec2(.990,-.139)));
   q+=(vec2(fbm(q*vec2(.45,.8)+3.),fbm(q*vec2(.45,.8)+17.))-.5)*vec2(.9,.55);
@@ -165,7 +165,7 @@ vec3 skyFn(vec3 d){
   if(d.y<.62){ vec3 L=vec3(0); float T=1.; vec3 air=clearSky(normalize(vec3(d.x,max(d.y,.03),d.z)),mu*.9); float jit=hash12(gl_FragCoord.xy);
     for(int i=0;i<${NC};i++){ cloud(i,d,mu,air,L,T,jit); if(T<.02) break; } c=c*T+L; }
   // ground haze swallows the horizon
-  float sn=pow(dot(normalize(d.xz+1e-5),normalize(uSunDir.xz))*.5+.5,8.), hz=exp(-max(d.y,0.)*mix(16.,uSkyK.z,sn)); c=mix(c, mix(clearSky(normalize(vec3(d.x,.02,d.z)),mu),mix(uHaze,uHazeS,sn),.7), hz*uSkyK.w);
+  float sn=pow(saturate(dot(normalize(d.xz+1e-5),normalize(uSunDir.xz))*.5+.5),8.), hz=exp(-max(d.y,0.)*mix(16.,uSkyK.z,sn)); c=mix(c, mix(clearSky(normalize(vec3(d.x,.02,d.z)),mu),mix(uHaze,uHazeS,sn),.7), hz*uSkyK.w);
   return c;
 }
 void main(){ float u,el;
@@ -173,7 +173,7 @@ void main(){ float u,el;
   else { u=(vUv.x*2.-1.)*uFront.x; el=mix(uFront.y,uFront.z,vUv.y); }
   vec3 d=vec3(sin(u)*cos(el), sin(el), -cos(u)*cos(el)); vec3 c;
   if(d.y<0.){ c=skyFn(normalize(vec3(d.x,0.,d.z))); c=mix(c, uAmbB*.42+uCity*.5, smoothstep(0.,-.35,d.y)); } else c=skyFn(d);
-  { float sa=dot(normalize(d.xz+1e-5),normalize(uSunDir.xz))*.5+.5; c*=mix(1.,mix(uNd,1.,.8*pow(sa,9.)),smoothstep(.015,.21,d.y)); }                 // graduated ND filter, like the photographer would use
+  { float sa=saturate(dot(normalize(d.xz+1e-5),normalize(uSunDir.xz))*.5+.5); c*=mix(1.,mix(uNd,1.,.8*pow(sa,9.)),smoothstep(.015,.21,d.y)); }                 // graduated ND filter, like the photographer would use
   o=vec4(min(c,vec3(60.)),1.); }
 `;
 

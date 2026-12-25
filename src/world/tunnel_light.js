@@ -57,7 +57,7 @@ vec3 indoorLight(vec3 wp, vec3 N0, vec3 R0, float rough, out vec3 spec){
       vec3 col = vec3(1.,.985,.955)*2.5; e2 += col*(max(dot(N,l)*.8+.2,0.)/(dl+.6)); float a = max(rough*rough,.05); float pw = min(2./(a*a)-2., 400.); s2 += col*(pow(max(dot(R,l),0.),pw)*(pw+2.)*.034/(dl+1.2)+.85*pow(max(dot(R,l),0.),5.)/(dl+1.4)); }
     if (ax > 5.) { float m = smoothstep(5.,9.,ax); vec2 d = vec2(sd*12.75,5.32)-q.xy; float dl = length(d); e2 += vec3(1.,.95,.85)*1.6*m*max(dot(N.xy,d/dl)*.85+.15,0.)/(dl+.3); s2 += vec3(1.,.95,.88)*m*.85*pow(max(dot(normalize(R.xy+1e-4),d/dl),0.),5.)/(dl+.7);
       vec3 b = vec3(sd*9.3,10.4,940.+floor(u/10.)*10.+2.3); b.z = clamp(q.z,b.z-1.3,b.z+1.3); vec3 bd = b-q; float bl = length(bd); s2 += vec3(1.,.96,.9)*m*.7*pow(max(dot(R,bd/bl),0.),6.)/(bl+.6); e2 += vec3(1.,.96,.9)*m*.5*max(dot(N,bd/bl),0.)/(bl*bl+.5); }
-    if (S < 944.) { vec2 k2 = q.xy-vec2(0.,1.15); float r2 = length(k2), w = 1.5*exp(-pow((r2-12.7)/1.5,2.)); vec3 l = normalize(vec3(-k2/max(r2,.1)*.55, -1.)); E += vec3(1.,.93,.82)*w*(max(dot(N,l),0.)*.8+.12); spec += vec3(1.,.93,.82)*w*.8*pow(max(dot(R,l),0.),3.); }
+    if (S < 944.) { vec2 k2 = q.xy-vec2(0.,1.15); float r2 = length(k2), w = 1.5*exp(-sq((r2-12.7)/1.5)); vec3 l = normalize(vec3(-k2/max(r2,.1)*.55, -1.)); E += vec3(1.,.93,.82)*w*(max(dot(N,l),0.)*.8+.12); spec += vec3(1.,.93,.82)*w*.8*pow(max(dot(R,l),0.),3.); }
     m0 *= 1.-smoothstep(1060.,1070.,S); E += e2*m0; spec += s2*m0; E += vec3(1.,.90,.76)*.085*smoothstep(1058.,1062.,S)*smoothstep(12.5,13.5,ax);   // the exit buttresses catch the light of the bridge approach
   }
   return E;
@@ -114,7 +114,7 @@ const SURF_CODE = /* glsl */`
   else if (id == 69) tieSurf(s, vUv, vCol.rgb, vSeed, tbn(Ng, vWPos, vUv), Ng);
   else specialSurf(s, id, V, Ng, em);
   float zS = mod(-vWPos.z, uLoop); s.ao *= zS < 673. || zS > 1064. ? 1. : zS < 800. ? .55 : zS < 940. ? .20 : .6;                // leave room for the local lamps
-  if (id != 45) { vec3 sp; vec3 R = reflect(-V, s.N); vec3 E = indoorLight(vWPos, s.N, R, s.rough, sp); vec3 F0 = mix(vec3(s.f0), s.albedo, s.metal); float fr = pow(1.-max(dot(s.N,V),0.),5.);
+  if (id != 45) { vec3 sp; vec3 R = reflect(-V, s.N); vec3 E = indoorLight(vWPos, s.N, R, s.rough, sp); vec3 F0 = mix(vec3(s.f0), s.albedo, s.metal); float fr = pow(saturate(1.-dot(s.N,V)),5.);
     float ao = mix(s.ao, 1., .25); s.emissive += (s.albedo*(1.-s.metal)*E + sp*(F0+(1.-F0)*fr*(1.-s.rough)))*ao; }
 `;
 

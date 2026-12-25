@@ -29,7 +29,7 @@ addEventListener('wheel', e => e.preventDefault(), { passive: false }); addEvent
 addEventListener('keydown', e => { if (/^(Arrow|Space$|Page|Home$|End$)/.test(e.code) && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest?.('button')) e.preventDefault(); });      // from the first second on, the game itself listens later
 
 // Typical share of the loading time per step (ms on a laptop). The real times of this machine are remembered for the next visit, so the bar tells the truth.
-const COST = { ui: 20, audio: 5, fonts: 60, signs: 420, surfaces: 260, sky: 420, streetkit: 120, trains: 160, props: 60, track: 200, genesis: 380, avenue: 380, tunnel: 380, bridge: 300, midtown: 380, square: 300, skyline: 260, runner: 260, game: 40, textures: 300, shaders: 1500, probe0: 60, probe: 130, upload: 600, tour: 600, warmup: 200 };
+const COST = { ui: 20, audio: 5, fonts: 60, signs: 420, surfaces: 260, sky: 420, streetkit: 120, trains: 160, props: 60, track: 200, genesis: 380, avenue: 380, tunnel: 380, bridge: 300, midtown: 380, square: 300, skyline: 260, runner: 60, game: 40, textures: 300, shaders: 1500, probe0: 60, probe: 130, upload: 600, tour: 600, warmup: 200 };
 
 // Everything is drawn into half-float targets. EXT_color_buffer_float is the usual way to get them, some phones only have the half-float extension; what counts is whether a framebuffer is complete.
 function halfFloatTargets(gl) {

@@ -142,7 +142,7 @@ vec3 gFa;            // hue of the env-specular weight of the last shade() call 
 // returns lit colour; ambRatio = share of ambient light (post AO is applied only to that share); refl = env-specular weight for SSR
 vec3 shade(Surf s, vec3 wp, vec3 V, vec2 fragCoord, out float ambRatio, out float refl){
   ZoneInfo zi = zoneAt(wp.z);
-  vec3 N = s.N; float NoV = max(dot(N,V), 1e-3);
+  vec3 N = s.N; float NoV = clamp(dot(N,V), 1e-3, 1.);
   vec3 L = uSunDir; float NoLr = dot(N,L); float NoL = saturate(NoLr);
   float sun = 1.;
   if (zi.indoorW > 0. && abs(wp.x) < zi.indoorW && wp.y < zi.indoorH) sun = 0.;

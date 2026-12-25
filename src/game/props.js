@@ -42,7 +42,8 @@ export default function build(ctx) {
     for (let i = 0, n = 7 + 4 * k; i < n; i++) { const a = -.5 + (i + rng() * .8) / n * 4.14, c = Math.cos(a), s = Math.sin(a), v = rng.range(1.5, 3.0) * big; fx.spawn(1, p.x + c * .24, p.y + .12 + s * .22, z, c * v, s * v + .5, -21.5 + rng.range(-1.5, 1.5), rng.range(.20, .38), .0105, .003, 15, 8.8, 2.2, 0, -5, 2.2); }      // upper fan: it opens around his shoulders
   }
   const puff = (x, y, z, k, vz) => fx.spawn(2, x + rng.range(-.16, .16), y + rng.range(.02, .08), z + rng.range(-.1, .15), rng.range(-.7, .7), rng.range(.15, .6), vz + rng.range(-1, 1), rng.range(.35, .7), .10, rng.range(.30, .55) * (.6 + k * .6), rng(), rng(), 0, .22 + .26 * k, -.2, 2.2, rng.range(-1, 1));
-  function sparks(p, k = 1) { const z = L(p); for (let i = 0; i < 1 + 5 * k; i++) fx.spawn(1, p.x + rng.range(-.22, .22), p.y + .03, z + rng.range(-.1, .5), rng.range(-1.6, 1.6), rng.range(.6, 3.0), rng.range(-9, -1), rng.range(.18, .46), .014, .005, 34, 15, 3.4, 0, -13, 1.0); }
+  // side -1 | 1: the way they fly off, 0: both
+  function sparks(p, k = 1, side = 0) { const z = L(p), n = Math.floor(.6 + 4 * k + rng()); for (let i = 0; i < n; i++) fx.spawn(1, p.x + rng.range(-.05, .05), p.y + .02, z + rng.range(-.05, .15), side ? side * rng.range(.3, 2.2) : rng.range(-1.6, 1.6), rng.range(.4, 2.2), rng.range(-13, -5), rng.range(.12, .34), .0055, .002, 30, 13, 3.0, 0, -13, 1.0); }
   function dust(p, k = .5, slide = false) { const z = L(p); if (slide) { sparks(p, k); if (rng.chance(.55)) puff(p.x, p.y, z + .25, k * .7, -5); return; } const n = Math.round(1 + 8 * k); for (let i = 0; i < n; i++) puff(p.x, p.y, z, k, -6 * (1 - k * .5)); if (k > .55) sparks(p, k * .6); }
 
   const blink = (t, ph) => { const f = Math.abs(((t * 1.15 + ph) % 1) - .5) * 2, x = clamp((f - .35) / .1, 0, 1); return x * x * (3 - 2 * x); };

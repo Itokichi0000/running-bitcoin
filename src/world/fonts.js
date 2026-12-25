@@ -11,4 +11,4 @@ import inter5 from '../fonts/inter-latin-500-normal.woff2';
 import playfair from '../fonts/playfair-display-latin-700-normal.woff2';
 import mono from '../fonts/share-tech-mono-latin-400-normal.woff2';
 const F = [['Anton', anton, 400], ['Abril', abril, 400], ['Alfa', alfa, 400], ['Lobster', lobster, 400], ['Oswald', oswald, 600], ['Inter', inter8, 800], ['Inter', inter5, 500], ['Playfair', playfair, 700], ['ShareMono', mono, 400]];
-export async function loadFonts() { await Promise.all(F.map(async ([n, u, w]) => { try { const f = new FontFace(n, `url(${u})`, { weight: String(w) }); await f.load(); document.fonts.add(f); } catch (e) { console.warn('font', n, e.message); } })); }
+export async function loadFonts() { await Promise.all(F.map(async ([n, u, w]) => { try { const f = new FontFace(n, Uint8Array.from(atob(u.slice(u.indexOf(',') + 1)), c => c.charCodeAt(0)).buffer, { weight: String(w) }); await f.load(); document.fonts.add(f); } catch (e) { console.warn('font', n, e.message); } })); }

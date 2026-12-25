@@ -83,7 +83,7 @@ const LAMPS = /* glsl */`
   if (abs(vWPos.x) < 26. && vWPos.y < 18.) { float zS = mod(-vWPos.z, uLoop); if (zS > 674. && zS < 1064. && vMat.x != 45.) {
     vec3 sp, E = indoorLight(vWPos, s.N, reflect(-V, s.N), s.rough, sp), F0 = mix(vec3(s.f0), s.albedo, s.metal); float w = smoothstep(674.,686.,zS)*smoothstep(1064.,1050.,zS);
     float mir = smoothstep(.75,.9,s.N.y)*(1.-smoothstep(.2,.5,abs(vWPos.y-3.8)))*smoothstep(.62,.44,s.rough);              // roofs already mirror the lamps
-    s.emissive += (s.albedo*(1.-s.metal)*E + sp*(F0+(1.-F0)*pow(1.-max(dot(s.N,V),0.),5.)*(1.-s.rough))*(1.-.8*mir))*mix(s.ao,1.,.2)*w; s.ao *= mix(1., mix(zS < 800. ? .55 : zS < 940. ? .35 : .6, 1., s.metal), w); } }`;
+    s.emissive += (s.albedo*(1.-s.metal)*E + sp*(F0+(1.-F0)*pow(saturate(1.-dot(s.N,V)),5.)*(1.-s.rough))*(1.-.8*mir))*mix(s.ao,1.,.2)*w; s.ao *= mix(1., mix(zS < 800. ? .55 : zS < 940. ? .35 : .6, 1., s.metal), w); } }`;
 const FRAG = (pars, surf, lamps) => /* glsl */`
 layout(location=0) out vec4 oColor;    // rgb HDR, a = ambient ratio
 layout(location=1) out vec4 oNormal;   // oct normal, roughness, reflectance
@@ -130,7 +130,7 @@ void main(){
   ${lamps ? LAMPS : ''}
   float amb, refl;
   vec3 c = shade(s, vWPos, V, gl_FragCoord.xy, amb, refl);
-  oColor = vec4(min(c, vec3(400.)), amb);
+  bool fin = c.r+c.g+c.b < 1e6 && amb <= 1.; oColor = fin ? vec4(min(c, vec3(400.)), amb) : vec4(0.);
   oNormal = vec4(octEnc(normalize(s.N)), s.rough, refl);
   oVel = vec4(vVel, packHue(gFa));
 #ifdef HERO

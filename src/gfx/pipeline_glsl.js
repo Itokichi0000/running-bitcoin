@@ -127,7 +127,7 @@ void main(){
     }
   }
 #endif
-  c = min(c, vec3(14.)); conf *= k; o0 = vec4(c*conf, conf); o1 = vec4(D, mv);
+  c = min(c, vec3(14.)); conf *= k; if (c.r+c.g+c.b+conf+D < 1e5) { o0 = vec4(c*conf, conf); o1 = vec4(D, mv); }
 }`;
 export const REFLECT_T = GLSL_COMMON + CAM + /* glsl */`
 uniform sampler2D tR, tR1, tH, tD; uniform mat4 uPrevVP; uniform float uReset; out vec4 o;
@@ -201,7 +201,7 @@ void main(){
     for (int i=0;i<4;i++){ ivec2 o = ivec2(i&1,i>>1); vec2 t = texelFetch(tVol,clamp(b+o,ivec2(0),ivec2(vs)-1),0).xy; float g = (o.x==1?f.x:1.-f.x)*(o.y==1?f.y:1.-f.y)*(max(1.-abs(t.y-z)/(min(t.y,z)*.15+.2),0.)+.002); s += t.x*g; w += g; }
     col += uSunColor*(s/w*uShaft*phase(dot(I,uSunDir))*(sky ? .35 : 1.)); }
 #endif
-  o0 = vec4(col, 1.);
+  o0 = vec4(col.r+col.g+col.b < 1e6 ? col : vec3(0.), 1.);
   vec3 mv = sky ? vec3(0.) : texelFetch(tV,p,0).xyz; vec4 pc = uPrevVP*vec4(wp-mv,1.), nc = uVPn*vec4(wp,1.);
   o1 = vec4(nc.xy/nc.w*.5-pc.xy/pc.w*.5, z, sky ? 4000. : texelFetch(tV,p,0).w < 0. ? -pc.w : pc.w);      // w: linear depth of the same point one frame ago, negative on the hero
 }`;

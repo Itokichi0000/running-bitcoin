@@ -53,7 +53,7 @@ Use `ctx.quality.density` (0.45…1) to thin out people/cars/leaves/details. No 
 ## Theme
 Runner: orange hoodie with a white ₿ on the back. Coins: gold ₿. Zones: GENESIS QUARTER (2009, brick tenements) → HODL AVENUE → GENESIS TUNNEL → MEMPOOL CENTRAL station (transactions waiting…, mining racks behind the platforms) → COLD STORAGE (steel vault tunnel with a giant vault-door ring) → LIGHTNING BRIDGE → HASHRATE CANYON → SATOSHI SQUARE (LED billboards).
 Vocabulary for signs: RUN A NODE · HODL · 21,000,000 · VIRES IN NUMERIS · STACK SATS · NOT YOUR KEYS, NOT YOUR COINS · DON'T TRUST, VERIFY · TICK TOCK NEXT BLOCK · PROOF OF WORK · 10,000 ₿ PIZZA · WHITEPAPER BOOKS · SEED PHRASE FLORIST · LEDGER & SONS · MERKLE TREE NURSERY · NONCE NOODLES · HALVING DINER · GENESIS BLOCK 03/JAN/2009 · LIGHTNING LAUNDRY · DIFFICULTY GYM · MEMPOOL BAR · SATS SALOON · COLD STORAGE CO. · BLOCK 981,000 …
-Train destinations: GENESIS LOCAL, MOON EXPRESS, HALVING LOOP, HODL LINE, LIGHTNING EXP, MEMPOOL SHUTTLE, with coloured round bullets (₿ ⚡ N S H M).
+Train destinations: GENESIS LOCAL, MERKLE EXP, HALVING LOOP, HODL LINE, LIGHTNING EXP, MEMPOOL SHUTTLE, with coloured round bullets (₿ ⚡ N S H M).
 
 ## Module contracts
 | module | file(s) | API |

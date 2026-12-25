@@ -12,7 +12,7 @@ export const ROOFS = 6;   // roof types, see roofSurf()
 
 export const LINES = [
   { name: 'GENESIS LOCAL', color: '#ff7a12', glyph: 'B' },
-  { name: 'MOON EXPRESS', color: '#1f7dff', glyph: 'M' },
+  { name: 'MERKLE EXP', color: '#1f7dff', glyph: 'M' },
   { name: 'HALVING LOOP', color: '#ee2030', glyph: 'H' },
   { name: 'HODL LINE', color: '#8a45ff', glyph: 'N' },
   { name: 'LIGHTNING EXP', color: '#ffc400', glyph: '*' },
