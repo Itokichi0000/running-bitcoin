@@ -13,7 +13,7 @@ float linZ(float d){ return uZp.y/(d*2.-1.+uZp.x); }
 // the sun, cooler away). Inside the tunnel box: uniform dust lit by the local probe. Exact box split, no zone popping.
 // ---------------------------------------------------------------------------------------------------------------------
 export const GLSL_AIR = /* glsl */`
-uniform sampler2D tFogSky; uniform vec4 uTun, uFog;    // uTun: zNear, zFar, halfW, height   uFog: density, 1/scale height, indoor density, unused
+uniform sampler2D tFogSky; uniform vec4 uTun, uFog; uniform float uPhase;    // uTun: zNear, zFar, halfW, height   uFog: density, 1/scale height, indoor density, unused
 vec3 skyBlur(vec3 d){ return textureLod(tFogSky, vec2(atan(d.x,-d.z)/6.2831853+.5, saturate((asin(clamp(d.y,-1.,1.))+.1745)/1.2217)), 0.).rgb; }
 float phase(float mu){ float g = .62; return .9*(1.-g*g)/(12.566*pow(1.+g*g-2.*g*mu, 1.5))+.012; }
 vec2 tunSpan(vec3 ro, vec3 rd, float dist){
@@ -24,12 +24,12 @@ vec2 tunSpan(vec3 ro, vec3 rd, float dist){
 float airOut(vec3 ro, vec3 rd, float a, float b){           // transmittance of outside air between a and b
   if (b <= a) return 1.; float k = rd.y*uFog.y, y0 = max(ro.y+rd.y*a, -7.), L = b-a;
   float h = exp(-max(y0,0.)*uFog.y)*(abs(k*L) < 1e-3 ? L : (1.-exp(-clamp(k*L,-6.,40.)))/k);
-  return exp(-pow(uFog.x*mix(.5,1.15,smoothstep(.0,.97,dot(rd,uSunDir)))*max(h,0.), 1.3));      // Mie haze: thicker towards the sun
+  return exp(-pow(uFog.x*mix(.62,uFog.w,smoothstep(.0,.97,dot(rd,uSunDir)))*max(h,0.), 1.3));      // Mie haze: thicker towards the sun
 }
 // returns in-scattered light, T = transmittance. inside only (sky pixels): the outside part is already in the sky
 vec3 air(vec3 ro, vec3 rd, float dist, bool sky, out float T){
   vec2 s = tunSpan(ro, rd, dist); vec3 c = vec3(0.); T = 1.;
-  vec3 hz = skyBlur(normalize(vec3(rd.x, max(rd.y,0.)*.7+.035, rd.z)))*mix(.5,.9,smoothstep(-.1,.85,dot(rd,uSunDir)))+uSunColor*phase(dot(rd,uSunDir))*.18; hz = mix(luma(hz)*vec3(1.035,.985,1.), hz, .68);   // city haze is a pinkish grey, only the forward scattering stays golden
+  vec3 hz = skyBlur(normalize(vec3(rd.x, max(rd.y,0.)*.7+.035, rd.z)))*mix(.5,.9,smoothstep(-.1,.85,dot(rd,uSunDir)))+uSunColor*phase(dot(rd,uSunDir))*uPhase; hz = mix(luma(hz)*vec3(1.035,.985,1.), hz, .68);   // city haze is a pinkish grey, only the forward scattering stays golden
   if (!sky) { float t = airOut(ro, rd, 0., s.x); c = hz*(1.-t); T = t; }
   if (s.y > s.x) {
     ZoneInfo z = zoneAt(clamp(ro.z+rd.z*min(mix(s.x,s.y,.5), s.x+45.), uTun.y+28., uTun.x-28.));

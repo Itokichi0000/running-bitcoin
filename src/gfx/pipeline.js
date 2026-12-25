@@ -27,14 +27,14 @@ export class Pipeline {
     this.renderer = renderer; this.q = quality; this.w = this.h = 0; this.frame = 0; this.reset = true; this.fogAge = 0;
     this.pp = { exposure: 1, blur: 1, flash: 0, tint: new THREE.Color(1, 1, 1), sat: 1, dead: 0, focus: 0 };
     // look: shared knobs, live-tweakable from the console (RB.ctx.pipeline.look)
-    this.look = { fog: .0013, fogH: 1 / 70, dust: .0046, shaft: .0013, shutter: 1 / 72, bloom: .055, sharp: .55, veil: 1, local: .16, wb: .5, exposure: 1, key: .19, aeMin: .62, aeMax: 2.1, aeK: .65 };
+    this.look = { fog: .0009, fogSun: .8, phase: .07, fogH: 1 / 70, dust: .0046, shaft: .0002, shutter: 1 / 72, bloom: .055, sharp: .55, veil: 1, local: .16, wb: .5, exposure: 1, key: .19, aeMin: .62, aeMax: 2.1, aeK: .65 };
     const q = quality, u = this.u = {
       uCam: T(new THREE.Vector3()), uInvVP: T(new THREE.Matrix4()), uVPj: T(new THREE.Matrix4()), uVPn: G.uVP, uPrevVP: G.uPrevVP, uV3: T(new THREE.Matrix3()), uPj: T(new THREE.Vector4()), uZp: T(new THREE.Vector2()), uProjPx: T(1),
       uRes: G.uRes, uFrame: G.uFrame, uTime: G.uTime, uDt: G.uDt, uReset: T(1), uSunDir: G.uSunDir, uSunColor: G.uSunColor, uShadowMap: G.uShadowMap, uShadowM: G.uShadowM, uShadowTexel: G.uShadowTexel, uShadowOn: G.uShadowOn,
-      uEnvTex: G.uEnvTex, uEnvInt: G.uEnvInt, uZoneLUT: G.uZoneLUT, uLoop: G.uLoop, uSkyTex: G.uSkyTex, tFogSky: T(), uTun: T(new THREE.Vector4(0, 0, TUNNEL.HALF_W, TUNNEL.HEIGHT)), uFog: T(new THREE.Vector4()), uShaft: T(1),
+      uEnvTex: G.uEnvTex, uEnvInt: G.uEnvInt, uZoneLUT: G.uZoneLUT, uLoop: G.uLoop, uSkyTex: G.uSkyTex, tFogSky: T(), uTun: T(new THREE.Vector4(0, 0, TUNNEL.HALF_W, TUNNEL.HEIGHT)), uFog: T(new THREE.Vector4()), uPhase: T(.1), uShaft: T(1),
       tC: T(), tN: T(), tD: T(), tV: T(), tAO: T(), tRf: T(), tVol: T(), tMir: T(), tMirV: T(), tMirD: T(), uMir: T(new THREE.Vector4()), uMirVP: T(new THREE.Matrix4()), uMirIVP: T(new THREE.Matrix4()),
     };
-    this.airUniforms = { uCam: u.uCam, uSunDir: G.uSunDir, uSunColor: G.uSunColor, tFogSky: u.tFogSky, uTun: u.uTun, uFog: u.uFog, uEnvTex: G.uEnvTex, uEnvInt: G.uEnvInt, uZoneLUT: G.uZoneLUT, uLoop: G.uLoop };
+    this.airUniforms = { uCam: u.uCam, uSunDir: G.uSunDir, uSunColor: G.uSunColor, tFogSky: u.tFogSky, uTun: u.uTun, uFog: u.uFog, uPhase: u.uPhase, uEnvTex: G.uEnvTex, uEnvInt: G.uEnvInt, uZoneLUT: G.uZoneLUT, uLoop: G.uLoop };
     const M = (frag, own = {}, defines = {}, extra = {}) => fsMaterial(frag, { ...u, ...own }, { defines, ...extra }); const D = {};
     if (q.ao) D.USE_AO = 1; if (q.ssr || q.mirror) D.USE_RF = 1; if (q.vol) D.USE_VOL = 1;
     this.mFog = M(SH.FOGSKY); this.mCombine = M(SH.COMBINE, {}, D); this.mTAA = M(SH.TAA, { tC: T(), tH: T(), tVel: T() }); this.mCopy = M(SH.COPY, { tC: T() });
@@ -104,7 +104,7 @@ export class Pipeline {
     G.uVP.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); if (V) G.uPrevVP.value.copy(G.uVP.value);
     const [jx, jy] = JIT[f % 16], P = camera.projectionMatrix.elements; P[8] += jx * 2 / w; P[9] += jy * 2 / h; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     u.uVPj.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); u.uInvVP.value.copy(u.uVPj.value).invert(); u.uV3.value.setFromMatrix4(camera.matrixWorldInverse); u.uPj.value.set(1 / P[0], 1 / P[5], P[8], P[9]); u.uZp.value.set(P[10], P[14]); u.uProjPx.value = P[5] * h * .5;
-    u.uReset.value = V ? 1 : 0; u.uFog.value.set(K.fog, K.fogH, K.dust, 0); u.uShaft.value = K.shaft;
+    u.uReset.value = V ? 1 : 0; u.uFog.value.set(K.fog, K.fogH, K.dust, K.fogSun); u.uPhase.value = K.phase; u.uShaft.value = K.shaft;
     { const cz = camera.position.z, k = Math.ceil((-cz - TUNNEL.S1 - 40) / LOOP) * LOOP; u.uTun.value.x = -(TUNNEL.S0 + 1 + k); u.uTun.value.y = -(TUNNEL.S1 - 1 + k); }   // nearest tunnel copy that is not behind us
     if (V || (f % 60 === 0) || this.fogTex !== G.uSkyTex.value) { this.fogTex = G.uSkyTex.value; fsPass(r, this.mFog, this.fogSky); }
 

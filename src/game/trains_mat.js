@@ -128,10 +128,10 @@ const SURF = (inst) => /* glsl */`
     float st = vnoise(vec2(q.x*31., q.y*.28))*.55+vnoise(vec2(q.x*9., q.y*.16))*.45, cl = vnoise(q*vec2(1.3,.31)+3.)*.65+vnoise(q*vec2(3.1,.8)+17.)*.35, sp = vnoise(q*vec2(9.,2.1));
     float dirt = smoothstep(.34,.84, st*.20+cl*.82);
     vec2 k = q*vec2(1.55,.42); float w0 = vnoise(k+5.); vec2 w = vec2(vnoise(k+vec2(5.3,5.))-w0, vnoise(k+vec2(5.,5.3))-w0);
-    if (roof) s.N = normalize(mix(Ng,s.N,.5)+vec3(w.x*.030, 0., w.y*.018)*fade); else s.N = normalize(mix(Ng,s.N,.6)+vec3(0., w.x*.04, w.y*.04)*fade);
+    if (roof) s.N = normalize(mix(Ng,s.N,.32)+vec3(w.x*.018, 0., w.y*.011)*fade); else s.N = normalize(mix(Ng,s.N,.6)+vec3(0., w.x*.04, w.y*.04)*fade);
     s.albedo = mix(s.albedo, vec3(.50,.51,.53), .62)*vCol.rgb*mix(1.12,.93,dirt)*(.98+.04*sp);
     s.metal = mix(.84,.70,dirt);
-    s.rough = clamp(s.rough*.22+.262+.075*dirt+.05*(sp-.5)*fade+(vMat.z-128.)/128., .06, 1.);
+    s.rough = clamp(s.rough*.2+(roof?.155:.24)+.075*dirt+.05*(sp-.5)*fade+(vMat.z-128.)/128., .06, 1.);
     s.emissive = vec3(0.);
   } else if (id == ${TS.PAINT}) {              // satin enamel, washed but not new
     vec2 q = vUv+I.z*53.+vSeed*17.; float n = fbm(q*vec2(2.1,1.1)), st = vnoise(vec2(q.x*22.,q.y*1.3)); float d = smoothstep(.45,.8,n*.7+st*.35);

@@ -1,0 +1,13 @@
+#!/usr/bin/env node
+// Same frame, several settings, one boot: node tools/ab.mjs --html x.html --out .shots/ab --S 60,1290 --set "name=js" --set "name2=js2" [--w --h --q --query --pose jump:12]
+// Each --set runs (cumulatively) before its shot; files: <out>-<S>-<name>.png plus a sheet <out>.png
+import { createRequire } from 'node:module'; import { writeFileSync } from 'node:fs'; import { resolve } from 'node:path'; import { execFileSync } from 'node:child_process';
+const require = createRequire(import.meta.url); let chromium; try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require('/opt/node22/lib/node_modules/playwright')); }
+const A = {}, SET = []; const av = process.argv.slice(2); for (let i = 0; i < av.length; i++) if (av[i].startsWith('--')) { const k = av[i].slice(2), v = av[i + 1] === undefined || av[i + 1].startsWith('--') ? true : av[++i]; if (k === 'set') { const j = v.indexOf('='); SET.push([v.slice(0, j), v.slice(j + 1)]); } else A[k] = v; } if (!SET.length) SET.push(['base', '0']);
+const b = await chromium.launch({ args: ['--allow-file-access-from-files', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: +(A.w || 960), height: +(A.h || 540) }, deviceScaleFactor: 1 }); let e = 0;
+p.on('console', m => { if (m.type() === 'error' && e++ < 6) console.log('[error]', m.text().slice(0, 900)); }); p.on('pageerror', x => console.log('[pageerror]', x.message));
+await p.goto(`file://${resolve(A.html || 'index.html')}?manual&q=${A.q || 'medium'}&${A.query || ''}`); await p.waitForFunction(() => window.RB?.bootMs || window.__fatal, null, { timeout: 200000, polling: 300 }); const files = []; const out = A.out || '.shots/ab';
+for (const S of String(A.S || '60').split(',').map(Number)) for (const [n, js] of SET) {
+  await p.evaluate(([S, js, pose]) => { const { ctx } = RB, look = ctx.pipeline.look, u = ctx.G; (0, eval)(`(function(ctx,look,G,RB){${js}})`)(ctx, look, u, RB); RB.seek(S); if (pose) { const [a, k] = pose.split(':'), g = ctx.mods.game, r = ctx.pipeline.render; g.auto = false; RB.step(1); g.player.inv = 9; g.player.input(a); ctx.pipeline.render = () => {}; RB.step(+k); ctx.pipeline.render = r; } }, [S, js, A.pose || '']);
+  for (let i = 0; i < +(A.steps || 6); i++) await p.evaluate(() => RB.step(1)); const f = `${out}-${S}-${n}.png`; const d = await p.evaluate(() => document.getElementById('gl').toDataURL('image/png')); writeFileSync(f, Buffer.from(d.split(',')[1], 'base64')); files.push(f); }
+await b.close(); execFileSync('bash', [resolve(new URL('.', import.meta.url).pathname, 'sheet.sh'), out + '.png', ...files]); console.log(files.join('\n'));
