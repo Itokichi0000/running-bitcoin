@@ -44,7 +44,7 @@ export const TUNNEL = { S0: 680, S1: 1060, HALF_W: 17, HEIGHT: 17 };
 export const SUN_AZIMUTH = 26;    // degrees to the right of the direction of travel
 export const SUN_ELEVATION = 13;  // degrees above horizon
 
-// Camera rig relative to the runner's feet (matches the reference framing).
-export const CAM = { BACK: 3.5, UP: 2.5, PITCH: -9.4, FOV: 60, NEAR: 0.25, FAR: 2600 };
+// Camera rig relative to the runner's feet while he runs (matches the reference framing). Slides, jumps, show places and portrait: game/camera.js
+export const CAM = { BACK: 3.4, UP: 2.45, PITCH: -11.8, FOV: 60, NEAR: 0.25, FAR: 2600 };
 
 export const VIEW_DIST = 760;     // chunks further ahead than this are culled

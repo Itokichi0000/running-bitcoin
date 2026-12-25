@@ -15,6 +15,9 @@ float vnoise3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
              mix(mix(hash13(i+vec3(0,0,1)),hash13(i+vec3(1,0,1)),f.x), mix(hash13(i+vec3(0,1,1)),hash13(i+vec3(1,1,1)),f.x), f.y), f.z); }
 float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*vnoise(p); p=mat2(1.6,1.2,-1.2,1.6)*p+7.3; a*=.5; } return s; }
 float luma(vec3 c){ return dot(c, vec3(.2126,.7152,.0722)); }
+// chroma of a colour in 2 x 5 bit, exact in a half float
+float packHue(vec3 c){ c /= max(c.r+c.g+c.b,1e-4); vec2 q = floor(saturate(c.rb*1.4)*31.+.5); return q.x*32.+q.y; }
+vec3 unpackHue(float p){ if (p < 0.) p = -1.-p; float r = floor(p/32.); vec2 q = vec2(r, p-r*32.)/43.4; vec3 c = vec3(q.x, max(1.-q.x-q.y,0.), q.y); return c/max(luma(c),.05); }
 vec3 toLin(vec3 c){ return c*(c*(c*.305306011+.682171111)+.012522878); }
 vec2 octEnc(vec3 n){ n /= (abs(n.x)+abs(n.y)+abs(n.z)); vec2 e = n.y>=0. ? n.xz : (1.-abs(n.zx))*vec2(n.x>=0.?1.:-1., n.z>=0.?1.:-1.); return e; }
 vec3 octDec(vec2 e){ vec3 n = vec3(e.x, 1.-abs(e.x)-abs(e.y), e.y); if(n.y<0.) n.xz = (1.-abs(n.zx))*vec2(n.x>=0.?1.:-1., n.z>=0.?1.:-1.); return normalize(n); }
@@ -54,7 +57,7 @@ vec3 envSpec(vec3 d, float rough, ZoneInfo z){
 vec3 envDiff(vec3 n, ZoneInfo z){
   vec3 c = envLayer(n, z.a*ENV_STRIDE+6.);
   if (z.t > .001 && z.b != z.a) c = mix(c, envLayer(n, z.b*ENV_STRIDE+6.), z.t);
-  return c*uEnvInt*z.ambient;            // = irradiance / PI
+  return c*uEnvInt*z.ambient*(z.indoorW > 0. ? vec3(1.) : vec3(.96,1.10,1.30));            // = irradiance / PI. Outdoors the share of open sky is lifted: 128 px probes at deck height see too much brick and too little blue
 }
 // Parallax-corrected lookup: treats a zone as a street canyon (or a vault) that is invariant along the track, probe at (0, 7.5)
 vec3 envParallax(vec3 wp, vec3 R, ZoneInfo z){
@@ -94,14 +97,15 @@ float sunShadow(vec3 wp, vec3 Ng, vec2 fragCoord){
   if (uShadowOn < .5) return 1.;
   float n = ign(fragCoord + mod(uFrame,32.)*5.588238);
   vec3 q; int c = -1; float m = .012+.05*n;
-  for (int k=0;k<4;k++){ q = (uShadowM[k]*vec4(wp,1.)).xyz; vec3 a = abs(q-.5); if (max(a.x,a.y) < .5-m && a.z < .5) { c = k; break; } }
+  for (int k=0;k<4;k++){ q = (uShadowM[k]*vec4(wp,1.)).xyz; vec3 a = abs(q-.5); if (max(a.x,a.y) < .5-(k==3 ? .012 : m) && a.z < .5) { c = k; break; } }
   if (c < 0) return 1.;
+  float fade = 1.; if (c == 3) { vec2 a = abs(q.xy-.5); fade = saturate((.488-max(a.x,a.y))*9.); }       // the outermost map ends in a gradient: a dithered end would leave stipple on far facades
   float texel = uShadowTexel[c], half_ = float(textureSize(uShadowMap,0).x>>1);
   float rw = max(c==0 ? .03 : c==1 ? .055 : c==2 ? .11 : .25, texel*1.15);       // penumbra radius in metres
   q = (uShadowM[c]*vec4(wp + Ng*(rw+texel*.8), 1.)).xyz;                          // offset that exactly clears a plane for any light angle
   float ang = n*6.2831853, rad = rw/max(texel,1e-4)/half_, s = 0.;
   for (int i=0;i<8;i++){ float r = sqrt((float(i)+.5)/8.)*rad, a = ang + float(i)*2.39996; s += shadowTap(vec3(q.xy+vec2(cos(a),sin(a))*r, q.z), c); }
-  return s/8.;
+  return mix(1., s/8., fade);
 }
 `;
 
@@ -134,6 +138,7 @@ Surf surfInit(){ Surf s; s.albedo=vec3(.5); s.metal=0.; s.rough=.7; s.N=vec3(0,1
 float D_GGX(float NoH, float a){ float a2=a*a; float d=(NoH*a2-NoH)*NoH+1.; return a2/(PI*d*d+1e-7); }
 float V_Smith(float NoV, float NoL, float a){ float k=a*.5; return .25/((NoV*(1.-k)+k)*(NoL*(1.-k)+k)); }
 vec3 F_Sch(vec3 f0, float u){ return f0+(max(vec3(0),1.-f0))*pow(1.-u,5.); }
+vec3 gFa;            // hue of the env-specular weight of the last shade() call (metal colour), stored for the reflection pass
 // returns lit colour; ambRatio = share of ambient light (post AO is applied only to that share); refl = env-specular weight for SSR
 vec3 shade(Surf s, vec3 wp, vec3 V, vec2 fragCoord, out float ambRatio, out float refl){
   ZoneInfo zi = zoneAt(wp.z);
@@ -147,6 +152,7 @@ vec3 shade(Surf s, vec3 wp, vec3 V, vec2 fragCoord, out float ambRatio, out floa
   vec3 F0 = mix(vec3(s.f0), s.albedo, s.metal);
   vec3 dif = s.albedo*(1.-s.metal);
   float a = max(s.rough*s.rough, .003);
+  { vec3 dx = dFdx(N), dy = dFdy(N); a = sqrt(a*a+min(.35*(dot(dx,dx)+dot(dy,dy)), .16)); }      // specular anti-aliasing: normals that vary inside the pixel widen the sun highlight (direct light only, reflections stay sharp)
   vec3 H = normalize(L+V); float NoH = saturate(dot(N,H)), VoH = saturate(dot(V,H));
   vec3 F = F_Sch(F0, VoH);
   vec3 spec = D_GGX(NoH, max(a,.012))*V_Smith(NoV, NoL, a)*F;
@@ -166,7 +172,7 @@ vec3 shade(Surf s, vec3 wp, vec3 V, vec2 fragCoord, out float ambRatio, out floa
   if (s.coat > 0.) { coatF = (.04+.96*pow(1.-NoV,5.))*s.coat; vec3 Rc = reflect(-V, s.Ng); amb = amb*(1.-coatF)+envSpec(envParallax(wp,Rc,zi),.04,zi)*coatF*s.ao; direct *= 1.-coatF; }
   vec3 c = direct+amb+s.emissive;
   ambRatio = saturate(luma(amb)/(luma(c)+1e-4));
-  refl = saturate(luma(Fa)*so + coatF);
+  refl = saturate(luma(Fa)*so + coatF); gFa = Fa*so + coatF;
   return c;
 }
 `;

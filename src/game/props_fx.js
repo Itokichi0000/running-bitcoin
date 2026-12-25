@@ -26,7 +26,7 @@ export class Fx {
         void main(){ float r = length(vP); vec3 c = vec3(0.); float a = 0.;
           if (vT < 1.) { float g = saturate(1.-r); c = vC.rgb*(pow(g,3.5)*.55+pow(g,14.)*1.6); }
           else if (vT < 2.) { float g = saturate(1.-abs(vP.y))*smoothstep(1.,.2,abs(vP.x)); c = vC.rgb*g*g; }
-          else if (vT < 3.) { float n = fbm(vP*1.7+vC.xy*91.); float g = smoothstep(1.,.15,r+(n-.5)*.9); a = g*vC.a; if (a < .002) discard; ZoneInfo z = zoneAt(vW.z); vec3 L = envDiff(normalize(vec3(vP.x*.6,1.,vP.y*.4)),z)*1.0+(z.indoorW>0.&&abs(vW.x)<z.indoorW?vec3(0.):uSunColor*.13*(.6+.6*saturate(vP.x*.5+.5))); c = vec3(.60,.545,.47)*L*a; }
+          else if (vT < 3.) { float n = fbm(vP*1.7+vC.xy*91.); float g = smoothstep(1.,0.,r+(n-.5)*.8); g *= g*saturate(1.6-1.6*r); a = g*vC.a*.62; if (a < .002) discard; ZoneInfo z = zoneAt(vW.z); vec3 L = envDiff(normalize(vec3(vP.x*.6,1.,vP.y*.4)),z)*1.0+(z.indoorW>0.&&abs(vW.x)<z.indoorW?vec3(0.):uSunColor*.045*(.6+.6*saturate(vP.x*.5+.5))); c = vec3(.50,.47,.43)*L*a; }
           else if (vT < 4.) { vec2 q = abs(vP); float s = max(pow(saturate(1.-q.x),6.)*exp(-q.y*q.y*900.*(.02+q.x)), pow(saturate(1.-q.y),6.)*exp(-q.x*q.x*900.*(.02+q.y))); c = vC.rgb*(s+pow(saturate(1.-r*1.6),4.)*.6); }
           else { float g = exp(-sq((r-.86)*30.)); c = vC.rgb*g; }
           o = vec4(min(c, vec3(60.)), a); }`,

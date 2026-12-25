@@ -1,16 +1,17 @@
 // HASHRATE CANYON + SATOSHI SQUARE: one shared sheet of small signs (banners, neon blades, shop fascias, marquee boards, crown letters).
 import { registerSign, signUV, bitcoinB } from './signs.js';
 
-const W = 1400, H = 1056, NAME = 'mid-sheet';
+const W = 1400, H = 1398, NAME = 'mid-sheet';
 export const R = {};
 const row = (y, h, x, w, gap, names) => names.forEach((n, i) => { R[n] = [x + i * (w + gap), y, w, h]; });
 row(6, 420, 6, 190, 10, ['b-node', 'b-bolt', 'b-hash', 'b-key', 'b-party']);                 // banners
 row(6, 420, 1010, 88, 10, ['v-hash', 'v-node', 'v-keys', 'v-roof']);                         // vertical neon blades
 for (let k = 0; k < 4; k++) row(434 + k * 66, 60, 6, 400, 8, [`s-${k * 3}`, `s-${k * 3 + 1}`, `s-${k * 3 + 2}`]); // shop fascias
 row(434, 118, 1232, 160, 0, ['f-orange']); row(560, 118, 1232, 160, 0, ['f-navy']);          // flags
-row(702, 132, 6, 456, 10, ['m-0', 'm-1', 'm-2']);                                             // marquee boards
+row(702, 130, 6, 456, 10, ['v-mempool', 'v-lightning', 'v-theatre']);                        // long vertical signs, stored lying on their side like v-vault
+row(1042, 170, 6, 688, 12, ['m-0', 'm-1']); row(1220, 170, 6, 688, 12, ['m-2', 'm-3']);      // marquee boards
 row(842, 92, 6, 680, 10, ['c-square', 'c-hash']); row(942, 92, 6, 680, 10, ['c-chain']);      // crown letters (cut out)
-row(942, 88, 696, 420, 10, ['v-vault']); R['l-genesis'] = [1126, 942, 264, 92];                // v-vault is stored lying on its side; l-genesis = 7 letter cells
+row(942, 88, 696, 420, 10, ['v-vault']); R['l-node'] = [1126, 942, 264, 92];                // v-vault is stored lying on its side; l-node = 4 letter cells
 
 registerSign(NAME, W, H, c => {
   const box = (k, bg, fn) => { const [x, y, w, h] = R[k]; c.save(); c.beginPath(); c.rect(x - 3, y - 3, w + 6, h + 6); c.clip(); if (bg) { c.fillStyle = bg; c.fillRect(x - 3, y - 3, w + 6, h + 6); } c.translate(x, y); c.textAlign = 'center'; c.textBaseline = 'middle'; fn(w, h); c.restore(); };
@@ -25,7 +26,9 @@ registerSign(NAME, W, H, c => {
   // --- neon blades
   const vert = (k, word, bg, ink, line, f, dy, y0) => box(k, bg, (w, h) => { c.fillStyle = lg(0, 0, 0, h, 'rgba(255,255,255,.10)', 'rgba(0,0,0,.25)'); c.fillRect(-3, -3, w + 6, h + 6); c.strokeStyle = line; c.lineWidth = 5; c.strokeRect(6, 6, w - 12, h - 12); c.shadowColor = ink; c.shadowBlur = 14; [...word].forEach((ch, i) => t(ch, w / 2, y0 + i * dy, f, ink)); });
   vert('v-hash', 'HASH', '#b3121c', '#fff1d8', '#ffd0a8', '82px Anton', 98, 66); vert('v-node', 'NODE', '#0a5fc0', '#eaf8ff', '#a8e4ff', '82px Anton', 98, 66); vert('v-keys', 'KEYS', '#0a7f6e', '#f2fff4', '#a8ffe0', '82px Anton', 98, 66); vert('v-roof', 'ROOFTOP', '#2c1247', '#f3d8ff', '#b46cff', '50px Anton', 57, 40);
-  box('v-vault', '#14161c', (w, h) => { c.strokeStyle = '#ffb347'; c.lineWidth = 5; c.strokeRect(6, 6, w - 12, h - 12); c.translate(w / 2, h / 2); c.rotate(-Math.PI / 2); c.shadowColor = '#ff9a2e'; c.shadowBlur = 14;[...'VAULT'].forEach((ch, i) => t(ch, 0, -156 + i * 78, '70px Anton', '#ffd9a0')); });
+  // lying signs: turned so that the blade shows them upright, letters stacked
+  const lying = (k, word, bg, ink, line, f, px) => box(k, bg, (w, h) => { c.fillStyle = lg(0, 0, 0, h, 'rgba(255,255,255,.14)', 'rgba(0,0,0,.16)'); c.fillRect(-3, -3, w + 6, h + 6); c.strokeStyle = line; c.lineWidth = 6; c.strokeRect(7, 7, w - 14, h - 14); c.translate(w / 2, h / 2); c.rotate(Math.PI / 2); c.shadowColor = line; c.shadowBlur = 10; const n = word.length, d = (w - 40) / n; [...word].forEach((ch, i) => t(ch, 0, (i - (n - 1) / 2) * d + px, f, ink)); });
+  lying('v-vault', 'VAULT', '#14161c', '#ffd9a0', '#ffb347', '70px Anton', 3); lying('v-mempool', 'MEMPOOL', '#c2121c', '#fff4e2', '#fff1dc', '800 62px Inter', 3); lying('v-lightning', 'LIGHTNING', '#0b63c8', '#f2faff', '#cfeaff', '800 48px Inter', 3); lying('v-theatre', 'THEATRE', '#4a0e14', '#ffeed2', '#e8a25a', '64px Anton', 3);
   // --- shop fascias
   [['ZERO CONF ESPRESSO', '#f4ead2', '#5a2a16', '40px Alfa'], ['THE ORANGE PILL', '#e87a12', '#fff7e8', '46px Anton'], ['UTXO TAILORS', '#1b2a3a', '#f0dfba', '700 42px Playfair'],
    ['BLOCKSPACE REALTY', '#f6d22e', '#1d1a14', '44px Anton'], ['MERKLE & ROOT', '#1f4a33', '#f4e7c4', '42px Lobster'], ['SATS SQUARE DELI', '#a8181c', '#fff2d8', '42px Alfa'],
@@ -35,12 +38,12 @@ registerSign(NAME, W, H, c => {
   box('f-orange', '#f28a12', (w, h) => { c.fillStyle = '#fff4e0'; c.beginPath(); c.arc(w / 2, h / 2, 42, 0, 7); c.fill(); c.fillStyle = '#e67d0c'; bitcoinB(c, w / 2, h / 2, 52); });
   box('f-navy', '#14264f', (w, h) => { c.strokeStyle = '#ffce5a'; c.lineWidth = 12; c.beginPath(); c.arc(w * .4, h / 2, 26, 0, 7); c.stroke(); c.beginPath(); c.arc(w * .6, h / 2, 26, 0, 7); c.stroke(); });
   // --- marquee boards: black letters on a white light box
-  const board = (k, a, b, bc) => box(k, '#fff6e6', (w, h) => { c.fillStyle = 'rgba(120,90,60,.35)'; for (const y of [h * .06, h * .50, h * .94]) c.fillRect(0, y, w, 1.5); t(a, w / 2, h * .30, '800 45px Inter', '#1a1414', w - 26); t(b, w / 2, h * .73, '800 34px Inter', bc, w - 34); });
-  board('m-0', 'THE HALVING', 'NIGHTLY · 21 SEATS LEFT', '#c0231c'); board('m-1', 'A MUSICAL IN 33 ACTS', 'EVERY 210,000 BLOCKS', '#1a1414'); board('m-2', 'GENESIS THEATRE', 'STANDING OVATION ONLY', '#c0231c');
+  const board = (k, a, b, bc) => box(k, '#fff8ea', (w, h) => { c.fillStyle = lg(0, 0, 0, h, 'rgba(255,240,215,.0)', 'rgba(120,80,40,.10)'); c.fillRect(-3, -3, w + 6, h + 6); c.fillStyle = 'rgba(90,70,50,.42)'; for (const y of [h * .05, h * .105, h * .52, h * .575, h * .955]) c.fillRect(0, y, w, 1.6); t(a, w / 2, h * .325, '800 62px Inter', '#141012', w - 40); t(b, w / 2, h * .775, '800 47px Inter', bc, w - 60); });
+  board('m-0', 'MIDNIGHT IN MEMPOOL', 'TONIGHT 8 PM · LAST SEATS', '#c0231c'); board('m-1', 'THE HALVING', 'EVERY 210,000 BLOCKS', '#c0231c'); board('m-2', 'GENESIS THEATRE', 'OPEN SINCE BLOCK ZERO', '#c0231c'); board('m-3', 'LIGHTNING JAZZ', 'ALL CHANNELS OPEN TONIGHT', '#c0231c');
   // --- crown letters
   const cut = (k, s, f) => box(k, null, (w, h) => t(s, w / 2, h / 2 + 3, f, '#ffffff', w - 10));
   cut('c-square', 'SATOSHI SQUARE', '86px Anton'); cut('c-hash', 'HASHRATE', '800 96px Inter'); cut('c-chain', 'TIMECHAIN', '800 92px Inter');
-  box('l-genesis', null, (w, h) => [...'GENESIS'].forEach((ch, i) => t(ch, (i + .5) * w / 7, h / 2 + 3, '78px Anton', '#ffffff', w / 7 - 3)));
+  box('l-node', null, (w, h) => [...'NODE'].forEach((ch, i) => t(ch, (i + .5) * w / 4, h / 2 + 3, '88px Anton', '#ffffff', w / 4 - 6)));
 });
 
 export function rect(k) { const u = signUV(NAME), [x, y, w, h] = R[k], a = u[2] - u[0], b = u[3] - u[1]; return [u[0] + x / W * a, u[3] - (y + h) / H * b, u[0] + (x + w) / W * a, u[3] - y / H * b]; }

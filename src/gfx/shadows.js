@@ -12,15 +12,17 @@ const RANGE = 1100;                                            // depth range al
 const _p = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _c = new THREE.Vector3(), _m = new THREE.Matrix4(), _b = new THREE.Matrix4();
 
 export class Shadows {
-  constructor(renderer, size = 2048) {
+  // every instance owns its atlas and matrices; bind() makes it the one the shaders read (probes re-light with a small private one while the game keeps running)
+  constructor(renderer, size = 2048, bind = true) {
     this.renderer = renderer; this.size = size; this.frame = 0; this.dirty = true;
     const depth = new THREE.DepthTexture(size * 2, size * 2, THREE.FloatType); depth.format = THREE.DepthFormat;
     depth.compareFunction = THREE.LessEqualCompare; depth.minFilter = depth.magFilter = THREE.LinearFilter;
     this.rt = new THREE.WebGLRenderTarget(size * 2, size * 2, { format: THREE.RedFormat, type: THREE.UnsignedByteType, depthTexture: depth, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     renderer.initRenderTarget(this.rt); renderer.setRenderTarget(this.rt); renderer.clear(true, true, false); renderer.setRenderTarget(null);
-    this.rt.scissorTest = true; G.uShadowMap.value = depth; this.mat = createDepthMaterial();
+    this.rt.scissorTest = true; this.depth = depth; this.M = [0, 1, 2, 3].map(() => new THREE.Matrix4()); this.texel = new THREE.Vector4(1, 1, 1, 1); if (bind) this.bind(); this.mat = createDepthMaterial();
     this.cams = SPLIT.map(() => { const c = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); c.layers.set(1); c.matrixAutoUpdate = c.matrixWorldAutoUpdate = false; return c; });
   }
+  bind() { G.uShadowMap.value = this.depth; G.uShadowM.value = this.M; G.uShadowTexel.value = this.texel; }
   // force: update every cascade now (camera cut); centered: symmetric cascades around `camera.position` (probe capture)
   render(scene, camera, force = false, centered = false) {
     const { renderer, size } = this, L = G.uSunDir.value, f = this.frame++, camZ = camera.position.z;
@@ -40,10 +42,10 @@ export class Shadows {
       renderer.setRenderTarget(this.rt); renderer.clear(true, true, false); renderer.render(scene, cam);
       // the acne-free offset along the normal is done in the shader (sunShadow); only a tiny depth bias here
       _b.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5 - (.006 + texel * .5) / RANGE, 0, 0, 0, 1);
-      G.uShadowM.value[c].copy(_b).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse); G.uShadowTexel.value.setComponent(c, texel);
+      this.M[c].copy(_b).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse); this.texel.setComponent(c, texel);
     }
     renderer.autoClear = ac; scene.overrideMaterial = om; scene.background = bg; renderer.setRenderTarget(null); if (centered) this.dirty = true;
   }
   // floating-origin shift
-  shift(dz) { _m.makeTranslation(0, 0, -dz); for (const m of G.uShadowM.value) m.multiply(_m); }
+  shift(dz) { _m.makeTranslation(0, 0, -dz); for (const m of this.M) m.multiply(_m); }
 }

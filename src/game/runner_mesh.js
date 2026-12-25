@@ -81,7 +81,7 @@ export class Folds {
 // ------------------------------------------------------------------------------------------------
 // Vertex accumulator
 export class Acc {
-  constructor() { this.p = []; this.n = []; this.l = []; this.c = []; this.m = []; this.si = []; this.sw = []; this.i = []; this.uv = []; this.W = []; }
+  constructor() { this.p = []; this.n = []; this.l = []; this.c = []; this.m = []; this.si = []; this.sw = []; this.i = []; this.uv = []; this.W = []; this.h = [[], [], [], []]; }
   get count() { return this.p.length / 3; }
   w(b, v) { if (v > 1e-3) { for (const e of this.W) if (e[0] === b) { e[1] += v; return; } this.W.push([b, v]); } }
   // region id, sRGB tint 0..255, ao 0..1, limb vec4, weights previously given through w()
@@ -89,9 +89,16 @@ export class Acc {
     this.p.push(x, y, z); this.n.push(nx, ny, nz); this.l.push(lx, ly, lz, lw); this.c.push(r, g, b, Math.max(0, Math.min(255, ao * 255))); this.m.push(reg, 0, rough, seed);
     const W = this.W; W.sort((a, b) => b[1] - a[1]); W.length = Math.min(W.length, 4); let s = 0; for (const e of W) s += e[1]; for (let k = 0; k < 4; k++) { this.si.push(W[k] ? W[k][0] : 0); this.sw.push(W[k] ? W[k][1] / s : 0); } this.W = []; return this.count - 1;
   }
+  // cloth modes of the vertex pushed last: heights in metres, see hoodieModes()
+  mode(v) { const i = this.count - 1; for (let k = 0; k < 4; k++) if (v[k]) this.h[k][i] = v[k]; }
   mesh(m, fn) { const b = this.count, n = m.P.length / 3, map = new Int32Array(n).fill(-1); for (const q of m.I) { if (map[q] < 0) { map[q] = this.count; const j = q * 3; fn(this, m.P[j], m.P[j + 1], m.P[j + 2], m.N[j], m.N[j + 1], m.N[j + 2], q); } this.i.push(map[q]); } return b; }
   geometry() { const g = new THREE.BufferGeometry(), f = (n, a, s) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, s)); f('position', this.p, 3); const nn = new Int16Array(this.n.length); for (let i = 0; i < nn.length; i++) nn[i] = Math.round(Math.max(-1, Math.min(1, this.n[i])) * 32767); g.setAttribute('normal', new THREE.BufferAttribute(nn, 3, true)); f('aLimb', this.l, 4); f('uv', this.uv, 2);
     g.setAttribute('aCol', new THREE.BufferAttribute(Uint8Array.from(this.c), 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(Uint8Array.from(this.m), 4)); g.setAttribute('skinIndex', new THREE.BufferAttribute(Uint8Array.from(this.si), 4)); const w = new Uint8Array(this.sw.length); for (let i = 0; i < w.length; i += 4) { let s = 0; for (let k = 1; k < 4; k++) s += w[i + k] = Math.round(this.sw[i + k] * 255); w[i] = 255 - s; } g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4, true));
+    // modes: rest-space gradient (so that the normal follows the blended relief) + height, packed as i16
+    { const n = this.count, P = this.p, I = this.i, A = new Float32Array(n), Gx = this.h.map(() => new Float32Array(n * 3)), H = this.h.map(h => { const f = new Float32Array(n); for (const i in h) f[i] = h[i]; return f; });
+      for (let t = 0; t < I.length; t += 3) { const a = I[t], b = I[t + 1], c = I[t + 2]; if (!H.some(h => h[a] || h[b] || h[c])) continue; const a3 = a * 3, b3 = b * 3, c3 = c * 3, ux = P[b3] - P[a3], uy = P[b3 + 1] - P[a3 + 1], uz = P[b3 + 2] - P[a3 + 2], vx = P[c3] - P[a3], vy = P[c3 + 1] - P[a3 + 1], vz = P[c3 + 2] - P[a3 + 2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, q = nx * nx + ny * ny + nz * nz + 1e-18, ar = Math.sqrt(q);
+        A[a] += ar; A[b] += ar; A[c] += ar; for (let k = 0; k < 4; k++) { const d1 = H[k][b] - H[k][a], d2 = H[k][c] - H[k][a]; if (!d1 && !d2) continue; const wx = d1 * vx - d2 * ux, wy = d1 * vy - d2 * uy, wz = d1 * vz - d2 * uz, s = ar / q, gx = (wy * nz - wz * ny) * s, gy = (wz * nx - wx * nz) * s, gz = (wx * ny - wy * nx) * s, G = Gx[k]; for (const o of [a3, b3, c3]) { G[o] += gx; G[o + 1] += gy; G[o + 2] += gz; } } }
+      const enc = v => Math.round(Math.max(-1, Math.min(1, v)) * 32767); for (let k = 0; k < 4; k++) { const o = new Int16Array(n * 4); for (let i = 0; i < n; i++) if (A[i]) { for (let q = 0; q < 3; q++) o[i * 4 + q] = enc(Gx[k][i * 3 + q] / A[i] / 2); o[i * 4 + 3] = enc(H[k][i] / .05); } g.setAttribute('aF' + (k + 1), new THREE.BufferAttribute(o, 4, true)); } }
     g.setIndex(this.count > 65535 ? new THREE.Uint32BufferAttribute(this.i, 1) : new THREE.Uint16BufferAttribute(this.i, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .95, 0), 1.6); g.boundingBox = new THREE.Box3(new THREE.Vector3(-1.3, -.3, -1.3), new THREE.Vector3(1.3, 2.3, 1.3)); return g; }
 }
 // Grid of rings -> mesh {P,N,I}. rings[j] = array of [x,y,z]; closed around, optional caps (single centre vertices).

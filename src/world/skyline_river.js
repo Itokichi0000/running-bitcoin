@@ -1,18 +1,18 @@
 // The river world around the LIGHTNING BRIDGE (S 1060-1500). Everything except the bridge itself (|x| <= 16).
 //   left : cove + quay with stone arcade, waterfront road, brick warehouses, dense downtown
-//   right: open harbour towards the sun, far shore skyline, a second (hazy) suspension bridge, warehouse + copper pavilion on the landing
+//   right: open harbour towards the sun, low far shore, warehouse + chimney + copper pavilion on the landing. Nothing tall: see capRight in skyline.js
 import * as THREE from 'three';
 import { GeoBuilder, instanced, M4 } from '../gfx/geo.js';
 import { GLSL_SKY } from '../gfx/glsl.js';
 import { makeRng, mod } from '../util.js';
-import { DECK, LOOP } from '../config.js';
-import { F, building, beacon, pyramid, BRICKS } from './skyline_facade.js';
-import { registerSign, signUV, signAspect, bitcoinB } from './signs.js';
+import { DECK } from '../config.js';
+import { F, beacon, BRICKS } from './skyline_facade.js';
+import { registerSign, signUV, signAspect } from './signs.js';
 
 const W = DECK.WATER_Y, Y0 = -7;
 const txt = (c, s, font, x, y, col, max) => { c.font = font; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = col; const w = c.measureText(s).width; c.save(); c.translate(x, y); if (max && w > max) c.scale(max / w, 1); c.fillText(s, 0, 0); c.restore(); };
 registerSign('sky-nakamoto', 512, 128, (c, w, h) => { txt(c, 'NAKAMOTO', '118px Alfa', w / 2, 48, '#ffe3ac', 500); txt(c, 'WORKS  EST. 2009', '800 34px Inter', w / 2, 110, '#fff', 420); });
-registerSign('sky-hashrate', 512, 144, (c, w, h) => { txt(c, 'HASHRATE', '108px Anton', w / 2, 52, '#ff7f73', 500); txt(c, 'POWER & LIGHT CO.', '800 38px Inter', w / 2, 125, '#fff4ea', 480); });
+registerSign('sky-hashrate', 512, 132, (c, w, h) => { txt(c, 'HASHRATE', '900 100px Inter', w / 2, 46, '#ff6a5c', 505); txt(c, 'POWER & LIGHT CO.', '800 30px Inter', w / 2, 112, '#fff4ea', 400); });
 registerSign('sky-pier', 384, 72, (c, w, h) => { c.fillStyle = '#21404a'; c.fillRect(0, 0, w, h); txt(c, 'PIER 21 · SOUND MONEY', '600 44px Oswald', w / 2, h / 2 + 2, '#f3ead6', 360); });
 registerSign('sky-ferry', 256, 48, (c, w, h) => { txt(c, 'SATOSHI  FERRY', '800 36px Inter', w / 2, h / 2 + 2, '#16334a', 240); });
 
@@ -21,7 +21,7 @@ const LEFT = [[-16, 1084], [-90, 1088], [-196, 1112], [-172, 1168], [-138, 1232]
 const RIGHT = [[16, 1488], [60, 1482], [116, 1474], [128, 1494], [130, 1640], [182, 1720], [420, 1790], [700, 1930], [900, 2150]];
 const S0 = 1040;
 
-export function buildRiver(ctx, mat, put) {
+export function buildRiver(ctx, mat, put, { group, add, capRight }) {
   const { world, mats, SURF } = ctx, z = S => -(S - S0); const chunkO = { behind: 70, far: 1000 };
   // --- quay walls + land surfaces ---------------------------------------------------------------
   const land = new GeoBuilder();
@@ -49,54 +49,48 @@ export function buildRiver(ctx, mat, put) {
 
   // --- downtown on the left, in three draw calls -----------------------------------------------------
   const shoreX = S => { for (let i = 0; i < LEFT.length - 1; i++) if (LEFT[i][1] <= S && LEFT[i + 1][1] >= S && LEFT[i + 1][0] > LEFT[i][0] && LEFT[i][0] < -20) { const k = (S - LEFT[i][1]) / (LEFT[i + 1][1] - LEFT[i][1]); return LEFT[i][0] + (LEFT[i + 1][0] - LEFT[i][0]) * k; } return S > 1482 ? -66 : -196; };
-  const secs = [[1100, 1240], [1240, 1380], [1380, 1560]];
-  secs.forEach(([a, b], k) => { const g = new GeoBuilder(), q = makeRng(5000 + k * 7), zl = S => -(S - a);
-    for (let S = a + 8; S < b - 10; S += q.range(36, 46)) { if (S > 1478) break; const w = q.range(28, 36), x = shoreX(S) - 22 - w / 2; building(g, q, 'loft', { x, z: zl(S + 14), w, d: 34, h: q.range(20, 32), near: true, tint: q.pick(BRICKS) }); }       // brick waterfront
-    const row = (off, step, ws, hs, types, near) => { for (let S = a + q.range(0, 12); S < b; S += step * q.range(.85, 1.2)) { const w = q.range(...ws), d = Math.min(step * .82, q.range(...ws)); const h = hs[0] + (hs[1] - hs[0]) * Math.pow(q(), 1.25); building(g, q, q.pick(types), { x: Math.min(-86, shoreX(Math.min(S + 14, 1470)) - off - q.range(0, 14)), z: zl(S + d / 2), w, d, h, near }); } };
-    row(92, 46, [30, 40], [48, 135], ['glass', 'dark', 'prewar', 'deco', 'slab', 'dark'], true); row(148, 54, [32, 44], [100, 215], ['deco', 'glass', 'dark', 'glass'], true); row(218, 66, [36, 48], [130, 260], ['glass', 'deco', 'dark', 'crane']); row(330, 88, [42, 58], [160, 310], ['deco', 'glass', 'dark']);
-    if (k === 2) landmark(g, -176, zl(1452));
-    put(g, a, b, 'downtown', { behind: 60, far: 1000 }); });
+  const secs = [[1100, 1240], [1240, 1380], [1380, 1560]].map(([a, b]) => group(a, b, 'downtown', { behind: 60, far: 1000 })), sec = S => secs[S < 1240 ? 0 : S < 1380 ? 1 : 2];
+  const q = makeRng(5000), BR = [...BRICKS, '#9a8468'];
+  // brick waterfront: long low blocks shoulder to shoulder, a gap for a street here and there
+  for (let S = 1112; S < 1424; ) { const d = q.range(22, 36), w = q.range(26, 36); add(sec(S), { type: 'loft', x: shoreX(S + d / 2) - 20 - w / 2, S: S + d / 2, w, d, h: q.range(17, 29), near: true, tint: q.pick(BR) }); S += d + (q.chance(.3) ? 11 : 3.5); }
+  // second line: mid-rise slabs and terraces, uneven roofline
+  for (let S = 1120, i = 2; S < 1556; S += q.range(36, 54), i++) { if (q.chance(.12)) continue; const w = q.range(24, 32); add(sec(S), { type: ['bands', 'prewar', 'slab', 'grid', 'loft', 'bands', 'deco'][i % 7], x: S > 1420 ? -196 - q.range(0, 16) : Math.min(-104, shoreX(S + 14) - 66 - q.range(0, 16)), S: S + 14, w, d: q.range(24, 32), h: 30 + 34 * Math.pow(q(), 1.2), near: true }); }
+  add(sec(1540), { type: 'loft', x: -144, S: 1545, w: 42, d: 30, h: 33, near: true, tint: '#7d4e3e', seed: 60, fix: 1 });      // carries the roof sign, open to the water
+  // towers, placed by hand: from the first bridge tower their crowns step up inside the frame with sky between them, later they pass overhead
+  for (const [x, S, w, d, h, type, o] of TOWERS) add(sec(S), { type, x, S, w, d, h, fix: 1, ...o });
 
   // --- right landing + far shore + second bridge -------------------------------------------------------
-  { const g = new GeoBuilder(), q = makeRng(6100);
-    building(g, q, 'loft', { x: 88, z: z(1512), w: 44, d: 36, h: 27, near: true, tint: '#7b4030', seed: 14 }); building(g, q, 'loft', { x: 70, z: z(1552), w: 30, d: 34, h: 20, near: true, tint: '#8a5140', seed: 33 }); building(g, q, 'loft', { x: 104, z: z(1560), w: 36, d: 40, h: 33, near: true, tint: '#64382b', seed: 90 });
-    g.set(F.PLAIN, '#7c4c3a', { ao: .9 }).cyl([112, Y0, z(1530)], [112, 62, z(1530)], 3.4, 2.1, 14, { caps: false }); g.set(F.PLAIN, '#d8cdbb').cyl([112, 54, z(1530)], [112, 58.5, z(1530)], 2.55, 2.45, 14, { caps: false }); beacon(g, 112, 62.5, z(1530), '#ff4a22', 20, .5);
-    pavilion(g, 134, z(1486)); for (const [x, S, h, t] of [[98, 1610, 25, 'slab'], [102, 1662, 40, 'glass'], [96, 1712, 80, 'deco'], [170, 1765, 84, 'dark'], [250, 1800, 60, 'slab'], [330, 1830, 96, 'deco'], [440, 1870, 70, 'dark'], [560, 1930, 88, 'glass']]) building(g, q, t, { x, z: z(S), w: 32, d: 32, h, near: S < 1700 });
-    // far shore: low waterfront strip, then rows of towers thinning out
+  { const R = group(S0, 1500, 'river-right', chunkO), g = R.g, q = makeRng(6100);
+    for (const o of [{ x: 88, S: 1512, w: 44, d: 36, h: 27, tint: '#96442c', seed: 14 }, { x: 70, S: 1552, w: 30, d: 34, h: 20, tint: '#a04c34', seed: 33 }, { x: 108, S: 1562, w: 32, d: 36, h: 23, tint: '#8a3f2a', seed: 90 }]) add(R, { type: 'loft', near: true, ...o });
+    g.set(F.PLAIN, '#7c4c3a', { ao: .9 }).cyl([95, Y0, z(1534)], [95, 45, z(1534)], 2.8, 1.8, 14, { caps: false }); g.set(F.PLAIN, '#d8cdbb').cyl([95, 38.6, z(1534)], [95, 42, z(1534)], 2.15, 2.05, 14, { caps: false }); beacon(g, 95, 45.5, z(1534), '#ff4a22', 20, .45);
+    pavilion(g, 148, z(1528)); for (const [x, S, h, t] of [[176, 1690, 24, 'loft'], [232, 1772, 34, 'slab'], [300, 1800, 28, 'bands'], [372, 1826, 46, 'grid'], [452, 1868, 40, 'loft'], [560, 1930, 58, 'dark']]) add(R, { type: t, x, S, w: 32, d: 32, h: Math.min(h, capRight(x + 16, S) + 1) });
+    // far shore: low waterfront strip, then a thin, hazy line of towers; nothing higher than a finger's breadth above the water
     const shore = S => 860 + 90 * Math.sin(S * .004) - Math.max(0, S - 1700) * .25; g.set(F.GROUND, '#4c4a40'); for (let S = 700; S < 2300; S += 80) { const a = shore(S), b = shore(S + 80); g.quad([a, W, z(S)], [b, W, z(S + 80)], [b, W + 9 + q.range(0, 5), z(S + 80)], [a, W + 9 + q.range(0, 5), z(S)]); g.quad([a, W + 9, z(S)], [b, W + 9, z(S + 80)], [b + 500, W + 30, z(S + 80)], [a + 500, W + 30, z(S)]); }
-    for (let S = 720; S < 2280; S += q.range(13, 30)) { const w = q.range(18, 46), x = shore(S) + q.range(12, 60), c = .5 + .5 * Math.sin(S * .011 + 1.2); g.set(q.pick([F.STONE, F.LOFT, F.BANDS, F.RIBS]), q.pick(['#a59681', '#7d5747', '#8d8c88', '#b8aa92']), { seed: q.int(0, 255) }).box(x, W + 8, z(S) - w / 2, x + w, W + 22 + q.range(0, 34) + 60 * c * c * q(), z(S) + w / 2, { skip: '-y' }); }
-    for (let S = 760; S < 2250; S += q.range(34, 74)) { const c = Math.pow(.5 + .5 * Math.sin(S * .0075 - .8), 2); building(g, q, q.pick(['deco', 'glass', 'dark', 'deco', 'slab']), { x: shore(S) + q.range(110, 260), z: z(S), w: q.range(30, 46), d: 36, h: 50 + 190 * c * q.range(.4, 1), y: W + 10 }); }
-    farBridge(g, z); put(g, S0, 1500, 'river-right', chunkO); }
+    for (let S = 720; S < 2280; S += q.range(13, 30)) { const w = q.range(18, 46), x = shore(S) + q.range(12, 60), c = .5 + .5 * Math.sin(S * .011 + 1.2); g.set(q.pick([F.STONE, F.LOFT, F.BANDS, F.RIBS]), q.pick(['#a59681', '#7d5747', '#8d8c88', '#b8aa92']), { seed: q.int(0, 255) }).box(x, W + 8, z(S) - w / 2, x + w, W + 22 + q.range(0, 24) + 34 * c * c * q(), z(S) + w / 2, { skip: '-y' }); }
+    for (let S = 760; S < 2250; S += q.range(34, 74)) { const c = Math.pow(.5 + .5 * Math.sin(S * .0075 - .8), 2); add(R, { type: q.pick(['deco', 'glass', 'dark', 'deco', 'slab']), x: shore(S) + q.range(110, 220), S, w: q.range(24, 38), d: 32, h: 26 + 52 * c * q.range(.4, 1), y: W + 10 }); }
+    }
 
   // --- rooftop letter signs ---------------------------------------------------------------------------
   { const g = new GeoBuilder(), fr = new GeoBuilder(); const sign = (name, x, y, zz, w, emit, ry = 0) => { const h = w / signAspect(name); g.push().translate(x, y, zz).rotateY(ry); g.set(SURF.SIGN, '#fff', { emit }).quad([-w / 2, 0, 0], [w / 2, 0, 0], [w / 2, h, 0], [-w / 2, h, 0], { uv: signUV(name) }); g.pop(); fr.push().translate(x, y, zz).rotateY(ry); fr.set(F.METAL, '#4b443d'); for (let k = -4; k <= 4; k++) { fr.box(k * w / 8.6 - .12, -2.4, -.7, k * w / 8.6 + .12, h, -.5, { skip: '-y' }); fr.cyl([k * w / 8.6, h * .8, -.6], [k * w / 8.6, -2.2, -4], .09, .09, 4, { caps: false }); } for (const yy of [-.2, h * .33, h * .66, h]) fr.box(-w / 2, yy - .1, -.72, w / 2, yy + .1, -.5); fr.pop(); return h; };
-    sign('sky-nakamoto', shoreX(1392) - 40, 25.5, z(1385), 34, 3.4, .16); sign('sky-hashrate', 88, 23.6, z(1495), 36, 3.6, -.04);
+    sign('sky-nakamoto', -141, 29, z(1531), 38, 2.5, .2); sign('sky-hashrate', 86, 23.4, z(1495), 36, 2.4, -.04);
     g.set(SURF.SIGN, '#fff', { emit: .9 }).quad([-51.7, W + 7.4, z(1330)], [-51.7, W + 7.4, z(1346)], [-51.7, W + 10.4, z(1346)], [-51.7, W + 10.4, z(1330)], { uv: signUV('sky-pier') });
     put(fr, S0, 1500, 'river-frames', chunkO); const o = new THREE.Group(); o.add(g.mesh(mats.surface2, { cast: false, name: 'river-signs' })); world.add({ s0: S0, s1: 1500, object: o, name: 'river-signs', ...chunkO }); }
 
   // --- waterfront life through the street kit --------------------------------------------------------
-  const kit = ctx.kit; if (kit?.trees) { const o = new THREE.Group(); world.add({ s0: S0, s1: 1500, object: o, name: 'river-trees', ...chunkO, far: 560 }); const L = [], n = Math.round(24 * ctx.quality.density); for (let i = 0; i < n; i++) { const S = 1130 + (1474 - 1130) * (i + .5) / n; L.push([shoreX(S) - 5.5, Y0, z(S), .85 + .3 * r()]); } for (const [x, S] of [[48, 1493], [72, 1490], [118, 1500], [123, 1516], [121, 1536], [123, 1560]]) L.push([x, Y0, z(S), .85 + .2 * r()]); kit.trees(o, { list: L, seed: 61 }); }
+  const kit = ctx.kit; if (kit?.trees) { const o = new THREE.Group(); world.add({ s0: S0, s1: 1500, object: o, name: 'river-trees', ...chunkO, far: 560 }); const L = [], n = Math.round(13 * ctx.quality.density); for (let i = 0; i < n; i++) { const S = 1130 + (1474 - 1130) * (i + .5) / n; L.push([shoreX(S) - 5.5, Y0, z(S), .85 + .3 * r()]); } kit.trees(o, { list: L, seed: 61 }); }
   const boats = buildBoats(ctx, z), water = buildWater(ctx, z, boats);
-  const birds = buildGulls(ctx, z), heli = buildHeli(ctx, z);
+  buildGulls(ctx, z); buildHeli(ctx, z);
   return { update(dt, t) { } , water, boats };
 }
 
-function landmark(g, x, z) { // the tallest downtown tower: stepped shaft, open lantern, orange beacon
-  const t = '#d3c3a2', y = -7, T = (w, a, b, st = F.RIBS) => g.set(st, t, { seed: 41 }).box(x - w / 2, y + a, z - w / 2, x + w / 2, y + b, z + w / 2, { skip: '-y', aoY: [a ? .85 : .5, 1] });
-  T(46, 0, 58, F.STONE); T(38, 58, 150); T(30, 150, 212); T(23, 212, 246); T(16, 246, 266, F.STONE); g.set(F.EMIT, '#ffb45a', { emit: 4 }).box(x - 5.5, y + 266, z - 5.5, x + 5.5, y + 274, z + 5.5, { skip: '-y' }); g.set(F.PLAIN, t); for (const a of [-1, 1]) for (const b of [-1, 1]) g.box(x + a * 6.5 - 1, y + 266, z + b * 6.5 - 1, x + a * 6.5 + 1, y + 275, z + b * 6.5 + 1); g.set(F.COPPER, '#5f8f7c'); pyramid(g, x - 8, z - 8, x + 8, z + 8, y + 275, y + 296, .08); g.set(F.METAL, '#b9b2a4').cyl([x, y + 294, z], [x, y + 330, z], .8, .12, 6, { caps: false }); beacon(g, x, y + 331, z, '#ff8a2a', 45, 1.5);
-}
+// [x, S, w, d, h above the street, type, options]
+const TOWERS = [[-151, 1466, 26, 26, 160, 'spire', { tint: '#a39d92' }], [-184, 1302, 26, 28, 84, 'dark', { tint: '#3f3d3b' }], [-206, 1362, 25, 25, 88, 'deco', { crown: 4, tint: '#b9ab96' }], [-238, 1436, 28, 28, 148, 'dark', { tint: '#4a443e' }], [-162, 1386, 23, 31, 98, 'glass', { v: 0, tint: '#7f949c' }], [-190, 1476, 24, 24, 92, 'grid', {}], [-222, 1512, 24, 24, 112, 'deco', { crown: 2, tint: '#a39a8c' }],
+  [-268, 1330, 30, 30, 104, 'glass', { v: 1, tint: '#5d7689' }], [-300, 1408, 30, 30, 132, 'deco', { crown: 1, tint: '#c4b6a0' }], [-262, 1530, 26, 34, 128, 'slab', { tint: '#b5b0a6' }], [-352, 1492, 34, 34, 176, 'glass', { v: 2, tint: '#43586b' }], [-236, 1246, 26, 26, 66, 'prewar', {}], [-330, 1262, 30, 30, 96, 'grid', {}], [-420, 1390, 36, 36, 168, 'deco', { crown: 0, tint: '#cdc2ae' }], [-318, 1548, 28, 28, 158, 'deco', { crown: 3, tint: '#978b7c' }]];
 function pavilion(g, x, z) { // round ferry pavilion with a copper dome on its own little pier
   g.set(F.ARCADE, '#a3968a').cyl([x, DECK.WATER_Y - 1, z], [x, -7, z], 15, 15, 24, { caps: false }); g.set(F.PLAIN, '#a89c8a').cyl([x, -7.02, z], [x, -6.4, z], 15.4, 15.4, 24); g.push().translate(x, 0, z);
   g.set(F.STONE, '#cbbb9c', { seed: 9 }).lathe([[9.6, -6.4], [9.6, 1.6]], 16); g.set(F.PLAIN, '#d9ccb2', { ao: .9 }).lathe([[9.6, 1.4], [10.6, 1.7], [10.6, 2.6], [10, 2.9]], 24); for (let i = 0; i < 16; i++) { const a = i / 16 * 6.2832; g.cyl([Math.cos(a) * 10.4, -6.4, Math.sin(a) * 10.4], [Math.cos(a) * 10.4, 1.6, Math.sin(a) * 10.4], .42, .36, 7, { caps: false }); }
   g.set(F.COPPER, '#5da08a', { seed: 3 }).lathe([[11, 2.7], [10.2, 4.2], [8.4, 6.6], [5.6, 8.6], [2.4, 9.8], [2, 10]], 24); g.set(F.PLAIN, '#e5dac4').lathe([[2, 10], [1.8, 10.2], [1.8, 12.6], [2.3, 12.9]], 10); g.set(F.EMIT, '#ffd08a', { emit: 5 }).lathe([[1.5, 10.6], [1.5, 12.4]], 10); g.set(F.COPPER, '#5da08a').lathe([[2.4, 12.8], [1.5, 14], [.2, 15], [.12, 18]], 10); g.pop();
 }
-function farBridge(g, z) { // hazy suspension bridge crossing the harbour further up-river
-  const A = [128, 1700], B = [880, 1760], at = k => [A[0] + (B[0] - A[0]) * k, z(A[1] + (B[1] - A[1]) * k)], c = '#6d7f8c', deck = 14, T = [.24, .72]; const [ax, az] = at(0), [bx, bz] = at(1); g.set(F.METAL, c);
-  const beam = (k0, k1, y0, y1, w) => { const [a, b] = at(k0), [d, e] = at(k1); for (const s of [1]) { g.quad([a, y0, b + w], [d, y0, e + w], [d, y1, e + w], [a, y1, b + w]); } }; beam(0, 1, deck - 5, deck, 6);
-  for (const k of T) { const [x, zz] = at(k); g.set(F.METAL, c); for (const s of [-1, 1]) g.box(x - 3, DECK.WATER_Y, zz + s * 9 - 2.4, x + 3, 104, zz + s * 9 + 2.4); for (const y of [30, 60, 98]) g.box(x - 2.4, y, zz - 9, x + 2.4, y + 5, zz + 9); g.set(F.PLAIN, '#8b8275').box(x - 9, DECK.WATER_Y - 1, zz - 16, x + 9, -14, zz + 16); beacon(g, x, 107, zz, '#ff5a28', 22, 1.2); }
-  g.set(F.METAL, c); const cable = (k0, y0, k1, y1, sag, n) => { let p = null; for (let i = 0; i <= n; i++) { const t = i / n, k = k0 + (k1 - k0) * t, [x, zz] = at(k), y = y0 + (y1 - y0) * t - sag * 4 * t * (1 - t), q = [x, y, zz + 9]; if (p) g.cyl(p, q, .55, .55, 4, { caps: false }); p = q; if (i && i < n) g.box(x - .13, deck, zz + 8.9, x + .13, y, zz + 9.1, { skip: '+y-y' }); } }; cable(T[0], 104, T[1], 104, 84, 34); cable(0, 16, T[0], 104, 14, 14); cable(T[1], 104, 1, 16, 14, 14);
-}
-
 // ---------------------------------------------------------------- water
 const WATER_PARS = GLSL_SKY + /* glsl */`
 uniform vec4 uBoat[6]; uniform vec4 uBoatP[6];

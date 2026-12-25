@@ -1,13 +1,14 @@
 // ---------------------------------------------------------------------------
 // Train material: the uber-material plus train-only surfaces (ids >= 60), driven by a per-instance payload
-//   vInst = (line 0..5, kind 0 tail | 1 head | 2 parked, seed 0..1, car number)
+//   vInst = (line 0..5 + 8 * roof type, kind 0 tail | 1 head | 2 parked  (+4: first car, +8: last car of a train), seed 0..1, car number)
 // One program for every car / coin instance, one (non-instanced) for gantries and barriers.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { registerSign, signUV, bitcoinB } from '../world/signs.js';
 import { makeRng } from '../util.js';
 
-export const TS = { ROOF: 60, STRIPE: 61, LED: 62, BULLET: 63, LAMP: 64, WINDOW: 65, FAN: 66, VENT: 67, CAB_GLASS: 68, HAZARD: 69, PLATE: 70, COIN: 71, BLINK: 72, COIN_FACE: 73, STEEL: 74, PAINT: 75 };
+export const TS = { ROOF: 60, STRIPE: 61, LED: 62, BULLET: 63, LAMP: 64, WINDOW: 65, VENT: 67, CAB_GLASS: 68, HAZARD: 69, PLATE: 70, COIN: 71, BLINK: 72, COIN_FACE: 73, STEEL: 74, PAINT: 75, FLUTE: 76 };
+export const ROOFS = 6;   // roof types, see roofSurf()
 
 export const LINES = [
   { name: 'GENESIS LOCAL', color: '#ff7a12', glyph: 'B' },
@@ -115,24 +116,80 @@ vec3 cabInterior(vec3 ro, vec3 rd, float seed, vec2 dx, vec2 dy, float dist){
   return c;
 }
 `;
+// The whole roof sheet in car space: x across, u along the car (0 = near end). Everything is box filtered with the pixel footprint pw, so one shader serves all distances.
+// type 0 single ribs, two fan wells | 1 rib pairs, long narrow grilles | 2 single ribs, wide grille | 3 rib pairs, small vents, hatch | 4 fine ribs, hatches | 5 enamelled, rib pairs, grille
+const ROOF = /* glsl */`
+void roofSurf(inout Surf s, int t, float seed, vec3 V, vec3 Ng, vec3 dpx, vec3 dpy, float dist){
+  float x = vOPos.x, u = -vOPos.z, a = abs(x), sx = x < 0. ? -1. : 1.; vec2 pw = max(vec2(abs(dpx.x)+abs(dpy.x), abs(dpx.z)+abs(dpy.z)), vec2(1e-4)); float py = max(abs(dpx.y)+abs(dpy.y), 1e-4);
+  bool pairs = t == 1 || t == 3 || t == 5; float sh = smoothstep(1.10, 1.16, a);                 // sh: on the rounded shoulder
+  // --- sheet: rolled stainless, brushed along the car, six panels per car that sit at very slightly different angles
+  vec2 q = vUv+vec2(seed*37., seed*91.); surfLib(s, 18, q, .5); float fade = exp(-dist*.022), pn = floor(u/2.867)+seed*50.; vec3 ph = hash32(vec2(pn, sx*.5+3.))-.5;
+  float st = vnoise(vec2(q.x*31., q.y*.28))*.55+vnoise(vec2(q.x*9., q.y*.16))*.45, cl = vnoise(q*vec2(1.3,.31)+3.)*.65+vnoise(q*vec2(3.1,.8)+17.)*.35; float dirt = smoothstep(.36,.86, st*.22+cl*.80);
+  vec2 k = q*vec2(1.55,.42); float w0 = vnoise(k+5.); vec2 wv = vec2(vnoise(k+vec2(5.3,5.))-w0, vnoise(k+vec2(5.,5.3))-w0);
+  vec3 N = normalize(mix(Ng,s.N,.22)+vec3(wv.x*.014+ph.x*.010, 0., wv.y*.010+ph.y*.008)*fade);
+  float gz = 1.-smoothstep(.12,.60,dot(V,Ng)); vec3 alb = mix(s.albedo, mix(vec3(.215,.295,.425), vec3(.41,.44,.49), gz), .86)*mix(1.08,.90,dirt)*(1.+.10*ph.z); float metal = mix(.90,.74,dirt), rough = s.rough*.18+.090+.085*dirt, coat = 0.;
+  if (t == 5) { vec3 h = hash32(vec2(floor(seed*91.),7.)); vec3 c = h.x < .4 ? vec3(.030,.058,.085) : h.x < .7 ? vec3(.030,.066,.052) : vec3(.105,.022,.018); float wn = smoothstep(.55,.85,cl*.7+st*.35); c = mix(c, vec3(dot(c,vec3(.4)))+.03, .35*wn); alb = mix(c, alb, sh); metal *= sh; rough = mix(.30+.16*wn, rough, sh); coat = (1.-sh)*(.75-.45*wn); }
+  // shoulders: coarser brushing, warm run-off stains
+  float stain = smoothstep(.46,.78, vnoise(vec2(u*.42+seed*60., sx*5.))*.62+vnoise(vec2(u*2.6, sx*9.+seed*9.))*.38)*smoothstep(1.0,1.30,a); alb = mix(alb, alb*.22+vec3(.062,.057,.050), sh*.92); alb *= mix(vec3(1.), vec3(.72,.56,.44), stain*.8); rough += .15*sh+.10*stain; metal *= 1.-.25*stain;
+  float ao = 1., seam = 0.; vec3 add = vec3(0.);
+  // --- where the ribs are interrupted, and what sits there
+  float c0 = u < 8.6 ? 4.5 : 12.7, e = u-c0; vec2 gh = vec2(0.); float hole = 0.;
+  if (t == 0) hole = step(abs(e),1.17)*step(a,.80); else if (t == 1) gh = vec2(.225,1.18); else if (t == 2) { e = u-8.6; gh = vec2(.475,1.60); hole = step(abs(e),1.66)*step(a,.53); }
+  else if (t == 3) gh = vec2(.29,.52); else if (t == 5) { e = u-8.6; gh = vec2(.225,1.45); } float ae = abs(e);
+  // --- ribs: d = signed distance to the nearest one, w = half width
+  float w = .0078, d = 9.; if (t == 4) { d = (fract(x/.16)-.5)*.16; w = .0050; if (a > 1.05) d = 9.; } else if (!pairs) { d = (fract(x/.26)-.5)*.26; if (a > 1.05) d = 9.; } else { float p = a < .60 ? .385 : .82, o = a-p; d = (abs(o)-.033)*(o < 0. ? -1. : 1.)*sx; w = .0068; }
+  if (hole > .5) d = 9.; { float g = a-1.085; if (abs(g) < .03) { d = g*sx; w = .010; } } d = abs(u-8.6) > 8.79 ? 9. : d; float ad = abs(d);
+  float rib = cov(ad,-w,w,pw.x), foot = cov(ad,w,w+.009,pw.x)+cov(ad,w+.009,w+.020,pw.x)*.35, near = 1.-smoothstep(.65,1.7,pw.x/(2.*w)); float tt = clamp(d/w,-1.,1.);
+  // --- transverse joints with a rolled lip and rivets
+  float su = mod(u+.001,2.867); if (hole < .5 && !(gh.x > 0. && a < gh.x+.04 && ae < gh.y+.04)) { seam = cov(su,0.,.0045,pw.y); float lip = cov(su,.0045,.020,pw.y)*(1.-rib); N = normalize(N+vec3(0.,0.,.22*lip*saturate(2.-pw.y/.02))); ao *= 1.-.55*seam;
+    vec2 bp = vec2((fract(x/.13+.5)-.5)*.13, su-.045); float bo = 1.-smoothstep(.0065-pw.x*.5, .0065+pw.x*.5, length(bp)); bo *= saturate(1.6-pw.x/.012)*step(a,1.05)*step(su,.08); N = normalize(N+vec3(bp.x,0.,bp.y)*70.*bo); alb *= 1.-.35*bo; }
+  // short expansion slots beside the pairs, hatch covers
+  if (pairs) { float o = cov(a,.322,.334,pw.x)*covP(u+seed*3.,5.733,1.0,1.30,pw.y)*step(gh.x+.05,.30); alb *= 1.-.94*o; ao *= 1.-.8*o; metal *= 1.-o; }
+  if (t == 3 || t == 4) { float c1 = t == 3 ? 8.6 : (u < 8.6 ? 4.4 : 12.8); vec2 h = vec2(a-.27, abs(u-c1)-.46)+.05; float sd = length(max(h,0.))+min(max(h.x,h.y),0.)-.05, wd = max(pw.x,pw.y*.7);
+    if (sd < .03) { float l = cov(sd,-.0055,.0045,wd), bv = cov(sd,-.026,-.0055,wd); vec2 g = h.x > h.y ? vec2(sx,0.) : vec2(0.,sign(c1-u)); if (sd < 0.) { rib = 0.; foot = 0.; near = 0.; } N = normalize(N+vec3(g.x,0.,g.y)*.35*bv*saturate(1.6-wd/.02)); ao *= 1.-.75*l; alb *= 1.-.8*l; metal *= 1.-.8*l; rough += .06*step(sd,0.);
+      float bo = 1.-smoothstep(.013-wd*.5,.013+wd*.5,length(vec2(a-.215,abs(u-c1)-.40))); alb *= 1.-.55*bo; ao *= 1.-.3*bo; } }
+  N = normalize(mix(N, normalize(vec3(tt*1.05, sqrt(1.02-tt*tt*.96), 0.)+Ng*vec3(1.,0.,0.)*sh), rib*near)); rough = mix(rough, .33, rib*.85); alb = mix(alb, vec3(.40,.375,.34), rib*(t == 5 ? .2 : .65)); foot = min(foot,1.); alb *= 1.-.72*foot; ao *= 1.-.55*foot; metal *= 1.-.4*foot;
+  if (rib*(1.-near) > .004 && t != 5) {       // ribs thinner than a pixel: average sun glint of a round bar along the car
+    vec3 H = normalize(uSunDir+V); float hl = length(H.xy), nl = saturate(dot(H.xy/hl, uSunDir.xy)); ZoneInfo zi = zoneAt(vWPos.z); if (!(zi.indoorW > 0. && abs(vWPos.x) < zi.indoorW)) add += uSunColor*shadow1(vWPos+vec3(0.,.06,0.))*nl*D_GGX(hl,.11)*.019/max(dot(V,Ng),.18)*rib*(1.-near)*vec3(.50,.44,.36); }
+  // fine pressed lines low on the shoulder
+  if (a > 1.2) { float yy = vOPos.y, f = covP(yy-3.440,.022,0.,.008,py)*step(3.440,yy)*step(yy,3.506), h = covP(yy-3.440,.022,.008,.016,py)*step(3.440,yy)*step(yy,3.506); alb *= 1.-.55*f; ao *= 1.-.4*f; N = normalize(N+vec3(0.,.45*h*saturate(1.8-py/.012),0.)); float r = cov(yy,3.396,3.408,py); alb *= 1.-.85*r; ao *= 1.-.7*r; metal *= 1.-r; }
+  // --- slatted grille: bars along the car over a deep well
+  if (gh.x > 0. && a < gh.x+.05 && ae < gh.y+.05) {
+    float fr = max(a-gh.x, ae-gh.y), wd = a-gh.x > ae-gh.y ? pw.x : pw.y, in_ = cov(fr,-9.,0.,wd), rim = cov(fr,0.,.022,wd), out_ = cov(fr,.022,.032,wd);
+    float P = t == 2 ? .038 : .0281, res = 1.-smoothstep(.45,1.2,pw.x/P), f = fract(x/P), bar = covP(x,P,P*.32,P*.68,pw.x), cr = covP(e,t == 2 ? .20 : .59,-.008,.008,pw.y)*.55; float m = max(bar,cr);
+    vec3 rd = -V; float dx = rd.x/max(-rd.y,.08), side = covP(x+dx*.016,P,P*.32,P*.68,pw.x); vec3 well = vec3(.0045,.005,.006)+vec3(.075,.078,.085)*side*.55*(1.-bar); float edge = smoothstep(0.,.05,-fr);
+    vec3 ga = mix(well, vec3(.13,.135,.145)*(.35+.65*edge), m); alb = mix(alb, ga, in_); metal = mix(metal, .45*m, in_); rough = mix(rough, mix(.90,.55,m), in_); ao = mix(ao, mix(.22,1.,m)*(.4+.6*edge), in_); coat *= 1.-in_; add *= 1.-in_;
+    N = normalize(mix(N, normalize(vec3((f-.5)*2.2*res,1.,0.)), in_*m)); vec2 g = a-gh.x > ae-gh.y ? vec2(sx,0.) : vec2(0.,sign(-e)); alb = mix(alb, vec3(.40,.41,.43), rim); rough = mix(rough,.26,rim); N = normalize(N+vec3(g.x,0.,g.y)*(smoothstep(.011,.022,fr)-smoothstep(.011,.0,fr))*.8*rim*saturate(1.5-wd/.015)); alb *= 1.-.75*out_; ao *= 1.-.6*out_;
+  }
+  // --- pair of fan wells in a flat panel: slim steel ring, dark shallow well, turning blades under guard bars that run along the car
+  if (t == 0 && a < .82 && ae < 1.22) {
+    float bx = max(a-.80, ae-1.17), wb = a-.80 > ae-1.17 ? pw.x : pw.y, ln = cov(bx,-.006,.004,wb); alb *= 1.-.7*ln; ao *= 1.-.5*ln; float sl = covP(x,.036,0.,.018,pw.x)*cov(ae,1.075,1.125,pw.y)*step(a,.74); alb *= 1.-.85*sl; ao *= 1.-.6*sl; metal *= 1.-.8*sl;
+    float se = e < 0. ? -1. : 1.; vec2 p = vec2(x, e-se*.53); float r = length(p), wr = max(pw.x,pw.y*.75), in_ = 1.-smoothstep(.405-wr*.5,.405+wr*.5,r);
+    if (r < .50) { vec2 rd = vec2(-V.x, V.z)/max(V.y,.14); vec2 b = p+rd*.045; float rb = length(b), an = atan(b.y,b.x)*se+uTime*1.6+seed*20.; float f = fract((an+rb*1.3)*.7957747), bl = smoothstep(0.,.06+wr,f)*(1.-smoothstep(.60,.68+wr,f)), hub = 1.-smoothstep(.095,.095+wr,rb);
+      vec3 deep = mix(vec3(.006,.007,.008), vec3(.105,.11,.125)*(.25+1.15*f*f), bl*smoothstep(.40,.30,rb)); deep = mix(deep, vec3(.20,.205,.22)*(1.25-rb*7.), hub); float wall = smoothstep(.385,.41,rb); deep = mix(deep, vec3(.10,.10,.11)*(.35+1.1*saturate(dot(b/max(rb,.01),vec2(.35,.9)))), wall); deep *= mix(1.,.6,smoothstep(.20,.40,rb)*(1.-wall));
+      float gd = max(covP(p.x,.066,-.0040,.0040,pw.x), cov(abs(r-.21),-9.,.0035,wr)*.8); vec3 fa = mix(deep, vec3(.20,.205,.22), gd);
+      alb = mix(alb, fa, in_); metal = mix(metal, .85*gd, in_); rough = mix(rough, mix(.75,.42,gd), in_); ao = mix(ao, mix(.45,1.,gd), in_); add *= 1.-in_; coat *= 1.-in_; vec3 Nb = normalize(vec3(.22*bl*(1.-gd)*sin(an),1.,.22*bl*(1.-gd)*cos(an))); N = normalize(mix(N, Nb, in_));
+      float rg = cov(r,.405,.440,wr), ro = cov(r,.440,.456,wr); vec2 g = p/max(r,.01); alb = mix(alb, vec3(.46,.47,.49), rg); metal = mix(metal,.9,rg); rough = mix(rough,.26,rg); ao = mix(ao,1.,rg); N = normalize(mix(N, normalize(vec3(g.x,0.,-g.y)*((r-.4225)/.0175)*.55*saturate(1.5-wr/.022)+vec3(0.,1.,0.)), rg)); alb *= 1.-.75*ro; ao *= 1.-.65*ro; }
+  }
+  // soot and shade right beside the hoops
+  float en = min(u+.25, 17.45-u); ao *= mix(.45,1.,smoothstep(0.,.05,en)); alb *= mix(.80,1.,smoothstep(.0,.35,en));
+  s.albedo = alb*vCol.rgb; s.metal = metal; s.rough = clamp(rough+(vMat.z-128.)/128.,.06,1.); s.N = N; s.ao = ao*vCol.a; s.coat = coat; s.emissive = add;
+}
+`;
 const SURF = (inst) => /* glsl */`
   int id = int(vMat.x+.5); float em = vMat.y/255.; em = em*em*60.;
-  ${inst ? 'vec4 I = vInst;' : 'vec4 I = vec4(0.,0.,vSeed,981.);'}
+  ${inst ? 'vec4 I = vInst; int roofT = int(I.x*.125+.01); I.x -= 8.*float(roofT); I.y = mod(I.y+.01,4.)-.01;' : 'vec4 I = vec4(0.,0.,vSeed,981.); int roofT = 0;'}
   vec3 dpx = dFdx(vOPos), dpy = dFdy(vOPos); vec2 fuv = fwidth(vUv); float dist = length(cameraPosition-vWPos);
   if (id < 40) {
     surfLib(s, id, vUv, 1.); s.albedo *= vCol.rgb; s.rough = clamp(s.rough+(vMat.z-128.)/128., .04, 1.); s.emissive = vCol.rgb*em;
   } else if (id < 60) specialSurf(s, id, V, Ng, em);
-  else if (id == ${TS.ROOF} || id == ${TS.STEEL}) {   // weathered stainless sheet: brushed along the car, long streaks, dull patches, slight oil-canning
-    bool roof = id == ${TS.ROOF}; vec2 q = vUv + vec2(I.z*37., I.z*91.); if (!roof) q = q.yx+vec2(0.,vSeed*40.);
-    surfLib(s, roof ? 18 : 20, q, .5); float fade = exp(-dist*.022);
-    float st = vnoise(vec2(q.x*31., q.y*.28))*.55+vnoise(vec2(q.x*9., q.y*.16))*.45, cl = vnoise(q*vec2(1.3,.31)+3.)*.65+vnoise(q*vec2(3.1,.8)+17.)*.35, sp = vnoise(q*vec2(9.,2.1));
-    float dirt = smoothstep(.34,.84, st*.20+cl*.82);
-    vec2 k = q*vec2(1.55,.42); float w0 = vnoise(k+5.); vec2 w = vec2(vnoise(k+vec2(5.3,5.))-w0, vnoise(k+vec2(5.,5.3))-w0);
-    if (roof) s.N = normalize(mix(Ng,s.N,.32)+vec3(w.x*.018, 0., w.y*.011)*fade); else s.N = normalize(mix(Ng,s.N,.6)+vec3(0., w.x*.04, w.y*.04)*fade);
-    s.albedo = mix(s.albedo, vec3(.50,.51,.53), .62)*vCol.rgb*mix(1.12,.93,dirt)*(.98+.04*sp);
-    s.metal = mix(.84,.70,dirt);
-    s.rough = clamp(s.rough*.2+(roof?.155:.24)+.075*dirt+.05*(sp-.5)*fade+(vMat.z-128.)/128., .06, 1.);
-    s.emissive = vec3(0.);
+  else if (id == ${TS.ROOF}) roofSurf(s, roofT, I.z, V, Ng, dpx, dpy, dist);
+  else if (id == ${TS.STEEL} || id == ${TS.FLUTE}) {   // weathered stainless: brushed along the car, long streaks, dull patches, slight oil-canning
+    vec2 q = (vUv+vec2(I.z*37., I.z*91.)).yx+vec2(0.,vSeed*40.); surfLib(s, 20, q, .5); float fade = exp(-dist*.022);
+    float st = vnoise(vec2(q.x*31., q.y*.28))*.55+vnoise(vec2(q.x*9., q.y*.16))*.45, cl = vnoise(q*vec2(1.3,.31)+3.)*.65+vnoise(q*vec2(3.1,.8)+17.)*.35, dirt = smoothstep(.34,.84, st*.20+cl*.82);
+    vec2 k = q*vec2(1.55,.42); float w0 = vnoise(k+5.); vec2 w = vec2(vnoise(k+vec2(5.3,5.))-w0, vnoise(k+vec2(5.,5.3))-w0); s.N = normalize(mix(Ng,s.N,.6)+vec3(0., w.x*.04, w.y*.04)*fade);
+    s.albedo = mix(s.albedo, vec3(.50,.51,.53), .62)*vCol.rgb*mix(1.12,.93,dirt); s.metal = mix(.84,.70,dirt); s.rough = clamp(s.rough*.2+.24+.075*dirt+(vMat.z-128.)/128., .06, 1.); s.emissive = vec3(0.);
+    if (id == ${TS.FLUTE}) { float P = .098, py = max(abs(dpx.y)+abs(dpy.y),1e-4), f = fract((vOPos.y-1.0)/P), t = clamp((f-.58)/.40,-1.,1.), g = covP(vOPos.y-1.0,P,0.,P*.17,py), r = 1.-smoothstep(.35,1.1,py/P); s.N = normalize(s.N+vec3(0.,(t+.10)*.95*(1.-g)*r,0.)); s.albedo = mix(s.albedo*mix(1.,1.35,smoothstep(-.4,.7,t)), s.albedo*.10, g)*(1.-.12*(1.-r)); s.metal *= .82; s.ao *= mix(1.,.3,g); s.metal *= 1.-.6*g; }
   } else if (id == ${TS.PAINT}) {              // satin enamel, washed but not new
     vec2 q = vUv+I.z*53.+vSeed*17.; float n = fbm(q*vec2(2.1,1.1)), st = vnoise(vec2(q.x*22.,q.y*1.3)); float d = smoothstep(.45,.8,n*.7+st*.35);
     s.albedo = vCol.rgb*mix(1.05,.78,d)+vec3(.012,.010,.007)*d; s.rough = clamp(.40+.18*d+(vMat.z-128.)/128.,.08,1.); s.coat = .35*(1.-d); s.emissive = vCol.rgb*em;
@@ -150,13 +207,6 @@ const SURF = (inst) => /* glsl */`
     s.N = normalize(Ng+vec3(0.,(hash12(vec2(floor(vOPos.z*.34),I.z*99.))-.5)*.02,(hash12(vec2(floor(vOPos.z*.34)+7.,I.z*77.))-.5)*.02));
   } else if (id == ${TS.CAB_GLASS}) {
     vec3 c = cabInterior(vOPos, -V, I.z, dpx.xy, dpy.xy, dist); s.albedo = vec3(.015,.015,.013); s.rough = .06; s.f0 = .05; s.emissive = c*em; s.specOcc = .55;
-  } else if (id == ${TS.FAN}) {                // round fan grille, uv = metres from the centre: slats at roof level, rotor + dark well below (parallax)
-    vec3 rd = -V; vec2 p = vUv; float r = length(p), R = .44; vec2 o = rd.xz/max(-rd.y,.12); float aa = fuv.x+fuv.y;
-    vec2 b = p+o*.10; float an = atan(b.y,b.x)+uTime*7.+I.z*20.; float rb = length(b); float bl = smoothstep(.0,.25,abs(fract(an/6.2831853*5.)-.5)-.16)*step(rb,.40)*step(.10,rb);
-    vec3 deep = mix(vec3(.006), vec3(.075,.078,.085), bl); deep = mix(deep, vec3(.12), step(rb,.10)); deep *= mix(1.,.25,smoothstep(.28,.46,rb));
-    float sl = abs(fract(p.y/.066)-.5)*2.; float w = clamp(aa/.066*1.4,0.,1.); float slat = mix(smoothstep(.60-w,.60+w,sl), .40, smoothstep(.6,1.6,w)); float rad = 1.-smoothstep(.010,.010+aa,abs(p.x)); 
-    float ring = smoothstep(R-.028,R-.028+aa,r); float m = max(max(slat,rad),ring);
-    s.albedo = mix(deep, vec3(.20,.20,.215)*vCol.rgb, m); s.metal = m*.55; s.rough = mix(.8,.5,m); s.ao *= mix(.25,1.,m); s.N = normalize(vec3(0.,1.,0.)+vec3(0.,0.,(fract(p.y/.066)-.5)*1.1*slat*(1.-ring)*exp(-w)));
   } else if (id == ${TS.VENT}) {               // louvre grille with bars along the car, uv metres
     vec3 rd = -V; vec2 p = vUv; vec2 o = rd.xz/max(-rd.y,.12); float w = clamp(fuv.x/.05*1.3,0.,1.); float f = abs(fract(p.x/.05)-.5)*2.; float bar = mix(smoothstep(.5-w,.5+w,f), .45, smoothstep(.7,1.8,w));
     float x2 = p.x+o.x*.03; float side = smoothstep(.45,.55,abs(fract(x2/.05)-.5)*2.); float cr = 1.-smoothstep(.006,.006+fuv.y,abs(fract(p.y/.42)-.5)*.42);
@@ -169,23 +219,25 @@ const SURF = (inst) => /* glsl */`
     float d = floor(vUv.x*4.); float num = floor(I.w+.5); float dg = floor(mod(num/pow(10.,3.-d)+.0001,10.)); vec2 k = vec2(.4,1.);
     s.albedo = atl(uDig, vec2((dg+clamp(fract(vUv.x*4.),.04,.96))/10., vUv.y), dFdx(vUv)*k, dFdy(vUv)*k).rgb*vCol.rgb; s.rough = .5; s.emissive = s.albedo*em;
   } else if (id == ${TS.COIN} || id == ${TS.COIN_FACE}) {
-    float n = fbm(vOPos.xy*31.+vOPos.z*9.); s.albedo = vec3(1.,.69,.235)*vCol.rgb; s.metal = 1.; s.rough = .20+.16*n+(vMat.z-128.)/128.;
+    float n = fbm(vOPos.xy*54.+vOPos.z*16.); s.albedo = vec3(1.,.635,.175)*vCol.rgb*mix(.62,1.,vCol.a); s.metal = 1.; s.rough = .17+.16*n+(vMat.z-128.)/128.;
     float hgt = 0.;
     if (id == ${TS.COIN_FACE}) { vec2 gx = dFdx(vUv), gy = dFdy(vUv); float e = .012; float h0 = atl(uCoinT,vUv,gx,gy).r; vec2 gr = vec2(atl(uCoinT,vUv+vec2(e,0.),gx,gy).r-h0, atl(uCoinT,vUv+vec2(0.,e),gx,gy).r-h0);
       vec3 T = normalize(dFdx(vWPos)*gy.y-dFdy(vWPos)*gx.y), B = normalize(cross(Ng,T)); s.N = normalize(Ng-(T*gr.x+B*gr.y)*1.1*sign(gx.x*gy.y-gx.y*gy.x)); s.ao *= mix(.45,1.,h0); s.albedo *= mix(.6,1.,h0); }
-    float ndv = saturate(dot(s.N,V)); s.emissive = vec3(1.,.50,.075)*(.075+.22*ndv*ndv)*em*vCol.a*s.ao; s.ao = mix(s.ao,1.,.3);
+    float ndv = saturate(dot(s.N,V)); s.emissive = vec3(1.,.47,.05)*(.075+.17*ndv*ndv)*em*vCol.a*s.ao; s.ao = mix(s.ao,1.,.15);
   } else if (id == ${TS.BLINK}) {              // blinking lamp. seed = phase, vCol = colour
     float k = smoothstep(.35,.45,abs(fract(uTime*1.15+vSeed)-.5)*2.); s.albedo = vCol.rgb*.35; s.rough = .15; s.coat = 1.; s.emissive = vCol.rgb*em*mix(.06,1.,k);
   }
 `;
 const V4 = n => ({ value: new THREE.Vector4(...signUV(n)) });
 function uniforms(ctx) { return { uVel: ctx.mats.train.uniforms.uVel, uPax: V4('tr-pax'), uBul: V4('tr-bul'), uDig: V4('tr-dig'), uDrv: V4('tr-drv'), uCoinT: V4('tr-coin'), uLed: { value: LINES.map((l, i) => new THREE.Vector4(...signUV('tr-led-' + i))) } }; }
+// the ends of a train pull in the skirt that otherwise reaches under the hoops
+const DEFORM = 'if (aInstData.y > 3.5) { float e = floor(aInstData.y*.25+.01); if (mod(e,2.) > .5) p.z = min(p.z, -.04); if (e > 1.5) p.z = max(p.z, -17.2); }';
 // memoised on ctx so that trains.js and props.js share the programs
 export function trainMaterials(ctx) {
   if (ctx._trainMats) return ctx._trainMats; const u = uniforms(ctx);
   return ctx._trainMats = {
-    inst: ctx.mats.make({ name: 'train-inst', uniforms: u, defines: { INST_VEL: 1, INST_DATA: 1 }, fragmentPars: PARS, surf: SURF(true) }),
-    solo: ctx.mats.make({ name: 'train-solo', uniforms: u, fragmentPars: PARS, surf: SURF(false) }),
+    inst: ctx.mats.make({ name: 'train-inst', uniforms: u, defines: { INST_VEL: 1, INST_DATA: 1 }, vertexDeform: DEFORM, fragmentPars: PARS + ROOF, surf: SURF(true) }),
+    solo: ctx.mats.make({ name: 'train-solo', uniforms: u, fragmentPars: PARS + ROOF, surf: SURF(false) }),
   };
 }
 
@@ -200,6 +252,7 @@ export class Batch {
   }
   begin() { this.n = 0; }
   add(x, y, z, vx, vy, vz, a, b, c, d) { const i = this.n; if (i >= this.max) return -1; this.n++; const m = this.mat, o = i * 16; m[o + 12] = x; m[o + 13] = y; m[o + 14] = z; const v = i * 3; this.vel[v] = vx; this.vel[v + 1] = vy; this.vel[v + 2] = vz; const p = i * 4; this.dat[p] = a; this.dat[p + 1] = b; this.dat[p + 2] = c; this.dat[p + 3] = d; return i; }
+  addS(x, y, z, sz, vx, vy, vz, a, b, c, d) { const i = this.add(x, y, z, vx, vy, vz, a, b, c, d); if (i >= 0) this.mat[i * 16 + 10] = sz; }   // stretched along the car
   // full transform: rotation y then local x, uniform scale k
   addRot(x, y, z, ry, rx, k, vx, vy, vz, a, b, c, d) { const i = this.add(x, y, z, vx, vy, vz, a, b, c, d); if (i < 0) return; const m = this.mat, o = i * 16, ca = Math.cos(ry) * k, sa = Math.sin(ry) * k, cb = Math.cos(rx), sb = Math.sin(rx); m[o] = ca; m[o + 1] = 0; m[o + 2] = -sa; m[o + 4] = sa * sb; m[o + 5] = cb * k; m[o + 6] = ca * sb; m[o + 8] = sa * cb; m[o + 9] = -sb * k; m[o + 10] = ca * cb; }
   end() { const m = this.mesh; m.count = this.n; m.visible = this.n > 0; if (this.n) { m.instanceMatrix.needsUpdate = true; this.aVel.needsUpdate = true; this.aDat.needsUpdate = true; } }

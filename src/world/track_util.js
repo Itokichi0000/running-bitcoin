@@ -29,6 +29,13 @@ export function vault(g, prof, z0, z1, { segs = 1, swap = true, uv0 = 0 } = {}) 
     for (let k = 0; k < segs; k++) { const a = rows[i][k], b = rows[i + 1][k], c = rows[i + 1][k + 1], d = rows[i][k + 1]; s > 0 ? g.tri(a, b, c).tri(a, c, d) : g.tri(a, c, b).tri(a, d, c); } }
   return g;
 }
+// Same between two different sections of equal point count (splayed reveals, funnels). Winding from the normals of A.
+export function splay(g, A, zA, B, zB, aoA = 1, aoB = 1) {
+  const a = [], b = []; let v = 0; const L = Math.abs(zB - zA);
+  for (let i = 0; i < A.length; i++) { const p = A[i], q = B[i]; if (i) v += Math.hypot(p[0] - A[i - 1][0], p[1] - A[i - 1][1]); const k = Math.hypot(p[0] - q[0], p[1] - q[1]) / L, l = Math.hypot(1, k); a.push(g.v(p[0], p[1], zA, p[2] / l, p[3] / l, k / l, 0, v, aoA)); b.push(g.v(q[0], q[1], zB, p[2] / l, p[3] / l, k / l, L, v, aoB)); }
+  for (let i = 0; i < A.length - 1; i++) { const p = A[i], q = A[i + 1], s = ((q[0] - p[0]) * (p[3] + q[3]) - (q[1] - p[1]) * (p[2] + q[2])) * (zB < zA ? 1 : -1); s > 0 ? g.tri(a[i], a[i + 1], b[i + 1]).tri(a[i], b[i + 1], b[i]) : g.tri(a[i], b[i + 1], a[i + 1]).tri(a[i], b[i], b[i + 1]); }
+  return g;
+}
 // Flat ring band between two profiles of equal length at depth z, facing dir (+1 towards the camera)
 export function band(g, A, B, z, dir = 1, aoA = 1, aoB = 1) {
   const ia = [], ib = []; for (let i = 0; i < A.length; i++) { ia.push(g.v(A[i][0], A[i][1], z, 0, 0, dir, A[i][0], A[i][1], aoA)); ib.push(g.v(B[i][0], B[i][1], z, 0, 0, dir, B[i][0], B[i][1], aoB)); }

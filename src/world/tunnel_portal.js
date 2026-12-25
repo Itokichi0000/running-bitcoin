@@ -1,92 +1,103 @@
-// Tunnel portal at S = 680 (monumental granite arch, turrets, balustrade, terrace with old houses on the hill), the vault-door
-// ring and the exit buttresses at S = 1060. Local z = 0 is the portal face; the building extends towards -z. (owner: tunnel)
+// Tunnel portal at S = 672: one wide wall of calm warm-grey ashlar across the whole street (|x| <= 46), a clean arch of long voussoirs,
+// two projecting pylons with lantern niches and copper roofs, fan windows in the wings, planted terraces and old houses on the hill.
+// Also the vault-door ring and the exit buttresses at S = 1060. Local z = 0 is the stone face, the block extends towards -z. (owner: tunnel)
 import { GeoBuilder } from '../gfx/geo.js';
 import { makeRng } from '../util.js';
-import { TUBE } from './tunnel_light.js';
-import { vault, band, tunnelProfile, beam, quadX, signZ, soffit } from './track_util.js';
+import { TUBE, PORTAL, IN } from './tunnel_light.js';
+import { vault, splay, band, tunnelProfile, beam, quadX, signZ, soffit } from './track_util.js';
 
 const SK = { skip: '-y-z' };
-const TOP = 19.2, STONE = '#bdb9b4', TRIM = '#d8d3cc';
-
-// rectangular block wall with a stone cap
-const block = (g, SURF, x0, y0, z0, x1, y1, z1, tint = STONE, o = {}) => g.set(SURF.LIMESTONE, tint, { ao: 1, rough: .06 }).box(x0, y0, z0, x1, y1, z1, { skip: '-z-y', ...o });
-const cornice = (g, SURF, x0, x1, y, z, d = .5, zb = -1) => { g.set(SURF.LIMESTONE, TRIM); g.box(x0 - d * .4, y, zb, x1 + d * .4, y + .28, z + d * .4, { skip: '-z' }); g.box(x0 - d * .75, y + .28, zb, x1 + d * .75, y + .5, z + d * .75, { skip: '-z' }); g.box(x0 - d, y + .5, zb, x1 + d, y + .82, z + d, { skip: '-z' }); };
+const STONE = '#867a6b', PALE = '#a59884', TRIM = '#a0937f', PLINTH = '#8d8477', COPPER = '#ffffff', IRON = '#2c4339';
+const XC = 18.8, XP = 25.8, XW = 46;                                            // half width of the centre bay, outer edge of the pylons, outer edge of the wings
+const Y1 = 17.55, YF = 18.2, YC = 20.35, YT = 21.45, WT = 15.2;                 // architrave, frieze, cornice, terrace; top of the wing walls
+const ROAD = { x0: 13.6, x1: 41, y: -1.72 };                                     // the right half stands on the roof of the road underpass (avenue.js, S 669-690)
 
 export function portal(SURF) {
-  const g = new GeoBuilder(), { W, SPRING, CROWN } = TUBE, n = 40;
-  // --- main wall with the arch cut out: fan from the arch to the rectangle |x| <= 15.4, y -7 .. TOP
-  const A = tunnelProfile(W, SPRING, CROWN, -.35, n), out = r => tunnelProfile(W, SPRING, CROWN, -.35, n, -r), R1 = out(1.9), R2 = out(2.6);
-  { const X = 15.45; const wallTo = R1.map(p => { const x = p[0], y = p[1]; if (y <= SPRING + .01) return [Math.sign(x) * X, y]; const dx = x, dy = y - 1.0; const t = Math.min(X / Math.max(Math.abs(dx), 1e-3), (TOP - 1.0) / Math.max(dy, 1e-3)); return [dx * t, 1.0 + dy * t]; });
-    // rectangle corners are filled with two triangles
-    g.set(SURF.LIMESTONE, '#c2beb8', { rough: .05 }); band(g, R1, wallTo, 0, 1, .92, 1); for (const s of [-1, 1]) { const P = wallTo.filter(p => p[0] * s > 0); let a = null, b = null; for (const p of P) { if (Math.abs(Math.abs(p[0]) - X) < 1e-3 && (!a || p[1] > a[1])) a = p; if (Math.abs(p[1] - TOP) < 1e-3 && (!b || Math.abs(p[0]) > Math.abs(b[0]))) b = p; } if (a && b) { const c = [s * X, TOP]; const i = [a, c, b].map(p => g.v(p[0], p[1], 0, 0, 0, 1, p[0], p[1])); s > 0 ? g.tri(i[0], i[1], i[2]) : g.tri(i[0], i[2], i[1]); } }
-    g.set(SURF.GRANITE_BLOCK, '#4a4744', { ao: .25 }).box(-X, -7, -1.2, X, -.36, 0, { skip: '-z-y' }); }
-  // voussoirs: alternating long and short wedge stones, slightly proud of the wall, with open joints
-  { const N = 41, prof = r => t => { const a = W + r, b = CROWN - SPRING + r; return [a * Math.cos(t), SPRING + b * Math.sin(t)]; }; const rng = makeRng(77);
-    for (let i = 0; i < N; i++) { if (i === (N - 1) / 2) continue; const t0 = (i + .035) / N * Math.PI, t1 = (i + .965) / N * Math.PI, len = i % 2 ? 1.95 : 2.6, z = .22 + (i % 2 ? 0 : .06), P = prof(0), Q = prof(len); const a = P(t0), b = Q(t0), c = Q(t1), d = P(t1); const tone = rng.range(.86, 1.06); g.set(SURF.LIMESTONE, '#d6d1ca', { rough: .05 }); g._rgb = g._rgb.map(v => Math.min(255, v * tone | 0)); const u = rng() * 6;
-      const f = (p, zz) => [p[0], p[1], zz]; g.quad(f(b, z), f(c, z), f(d, z), f(a, z), { uvo: [u, u], ao: [1, 1, .9, .9] });
-      g.ao(.6); g.quad(f(b, 0), f(c, 0), f(c, z), f(b, z)); g.quad(f(c, 0), f(d, 0), f(d, z), f(c, z)); g.quad(f(a, 0), f(b, 0), f(b, z), f(a, z)); }
-    g.set(SURF.PLAIN, '#3b342b', { ao: .4 }); band(g, A, R1, .012, 1);
-    for (const s of [-1, 1]) for (let y = -.35; y < SPRING - .1; y += .9) { const w = (Math.round(y / .9) % 2 ? 1.6 : 2.0), h = Math.min(.86, SPRING - y); g.set(SURF.LIMESTONE, '#e2dfda'); const a = s * W, b = s * (W + w); g.box(Math.min(a, b), y, 0, Math.max(a, b), y + h, .24, { skip: '-z' }); } }
-  // arch soffit: deep reveal, green steel lining ring
-  g.set(SURF.LIMESTONE, '#dad7d2'); vault(g, A, .24, -2.4); g.set(SURF.RIVETED_STEEL, '#3d574c'); vault(g, tunnelProfile(W, SPRING, CROWN, -.35, n, .22), .02, -.6); band(g, A, tunnelProfile(W, SPRING, CROWN, -.35, n, .22), .02, 1);
-  // keystone with the B
-  { const y0 = CROWN - .75, y1 = 16.75; g.set(SURF.LIMESTONE, TRIM); const f = [[-.62, y0], [.62, y0], [1.05, y1], [-1.05, y1]]; g.poly(f, .62, 1); g.quad([.62, y0, .62], [.62, y0, 0], [1.05, y1, 0], [1.05, y1, .62]); g.quad([-.62, y0, 0], [-.62, y0, .62], [-1.05, y1, .62], [-1.05, y1, 0]); g.ao(.45); g.quad([-.62, y0, 0], [.62, y0, 0], [.62, y0, .62], [-.62, y0, .62]); g.surf(SURF.SIGN).tint('#fff').ao(1).emit(0); signZ(g, 'tn-key', 0, 14.75, .64, 1.3, 1.62); }
-  // entablature: architrave, lettered frieze, cornice, parapet with balusters
-  g.set(SURF.LIMESTONE, TRIM); g.box(-15.45, 15.9, -1, 15.45, 16.35, .3, { skip: '-z' }); g.set(SURF.LIMESTONE, '#eeebe6').box(-15.45, 16.35, -1, 15.45, 18.55, .1, SK); g.surf(SURF.SIGN).tint('#fff').ao(1); signZ(g, 'tn-genesis', 0, 17.45, .115, 19.6, 1.4);
-  cornice(g, SURF, -15.45, 15.45, 18.55, .1, .8); for (let x = -15; x <= 15.1; x += .75) g.set(SURF.LIMESTONE, '#dcd8d2', { ao: .8 }).box(x - .17, 18.2, .1, x + .17, 18.62, .5, SK);
-  const balus = (x0, x1, y, z) => { g.set(SURF.LIMESTONE, TRIM); g.box(x0, y, z - .35, x1, y + .22, z + .1, SK); g.box(x0, y + .98, z - .38, x1, y + 1.18, z + .14, SK); const m = Math.max(1, Math.round((x1 - x0) / 4)); for (let i = 0; i <= m; i++) { const x = x0 + (x1 - x0) * i / m; g.box(x - .28, y + .2, z - .36, x + .28, y + 1.32, z + .14, SK); }
-    for (let x = x0 + .32; x < x1; x += .36) { g.push().translate(x, y + .22, z - .13); g.lathe([[.1, 0], [.06, .1], [.115, .28], [.05, .58], [.09, .76]], 5); g.pop(); } };
-  balus(-15.4, 15.4, 19.37, .5);
+  const g = new GeoBuilder(), { W, SPRING, CROWN } = PORTAL, n = 48, rng = makeRng(77), ST = IN.ASHLAR;
+  const flat = (x0, y0, x1, y1, z, o) => g.quad([Math.min(x0, x1), y0, z], [Math.max(x0, x1), y0, z], [Math.max(x0, x1), y1, z], [Math.min(x0, x1), y1, z], { uvo: [Math.min(x0, x1), y0], ...o });
+  const mould = (x0, x1, y, h, z, d, tint = TRIM, zb = -1) => g.set(SURF.STUCCO, tint, { rough: -.05 }).box(Math.min(x0, x1), y, zb, Math.max(x0, x1), y + h, z + d, { skip: '-z' });
+  const cornice = (x0, x1, y, z, k = 1, zb = -1) => { const a = Math.min(x0, x1), b = Math.max(x0, x1); mould(a - .1 * k, b + .1 * k, y, .26 * k, z, .16 * k, TRIM, zb); g.set(SURF.STUCCO, PALE); for (let x = a + .2; x < b - .1; x += .62) g.box(x, y + .26 * k, z, x + .3, y + .52 * k, z + .42 * k, { skip: '-z+y' }); mould(a, b, y + .26 * k, .26 * k, z, .12 * k, '#8f8370', zb); mould(a - .3 * k, b + .3 * k, y + .52 * k, .3 * k, z, .62 * k, PALE, zb); mould(a - .4 * k, b + .4 * k, y + .82 * k, .2 * k, z, .78 * k, TRIM, zb); };
+  const balus = (x0, x1, y, z) => { g.set(SURF.STUCCO, TRIM); g.box(x0, y, z - .35, x1, y + .2, z + .1, SK); g.box(x0, y + 1.0, z - .38, x1, y + 1.2, z + .14, SK); const m = Math.max(1, Math.round((x1 - x0) / 4.2)); for (let i = 0; i <= m; i++) { const x = x0 + (x1 - x0) * i / m; g.box(x - .3, y + .1, z - .4, x + .3, y + 1.34, z + .18, SK); }
+    g.set(SURF.STUCCO, PALE); for (let x = x0 + .4; x < x1; x += .42) g.push().translate(x, y + .2, z - .13).lathe([[.1, 0], [.06, .1], [.12, .3], [.05, .6], [.09, .8]], 5).pop(); };
+  // --- centre bay with the arch cut out: fan from the opening to the rectangle |x| <= XC, y <= Y1
+  const A = tunnelProfile(W, SPRING, CROWN, -.35, n);
+  { const to = A.map(p => { const [x, y] = p; if (y <= SPRING + .01) return [Math.sign(x) * XC, y]; const dy = y - 1, t = Math.min(XC / Math.max(Math.abs(x), 1e-3), (Y1 + .1 - 1) / Math.max(dy, 1e-3)); return [x * t, 1 + dy * t]; }); g.set(ST, STONE); band(g, A, to, 0, 1, .96, 1);
+    for (const s of [-1, 1]) { let a = null, b = null; for (const p of to) { if (p[0] * s <= 0) continue; if (Math.abs(Math.abs(p[0]) - XC) < 1e-3 && (!a || p[1] > a[1])) a = p; if (Math.abs(p[1] - Y1 - .1) < 1e-3 && (!b || Math.abs(p[0]) > Math.abs(b[0]))) b = p; } if (a && b) { const i = [a, [s * XC, Y1 + .1], b].map(p => g.v(p[0], p[1], 0, 0, 0, 1, p[0], p[1])); s > 0 ? g.tri(i[0], i[1], i[2]) : g.tri(i[0], i[2], i[1]); } } }
+  // long voussoirs normal to the curve, a hand's breadth proud of the wall, with open joints; plain jamb stones below the springing
+  { const N = 37, H = CROWN - SPRING, P = t => { const c = Math.cos(t), s = Math.sin(t), nx = c / W, ny = s / H, l = Math.hypot(nx, ny); return [W * c, SPRING + H * s, nx / l, ny / l]; }, off = (p, r) => [p[0] + p[2] * r, p[1] + p[3] * r], z = .13;
+    // equal arc length, not equal angle
+    const arc = [0]; for (let i = 1; i <= 400; i++) { const a = P((i - 1) / 400 * Math.PI), b = P(i / 400 * Math.PI); arc.push(arc[i - 1] + Math.hypot(a[0] - b[0], a[1] - b[1])); } const at = u => { const L = u * arc[400]; let i = 1; while (arc[i] < L && i < 400) i++; return (i - 1 + (L - arc[i - 1]) / (arc[i] - arc[i - 1])) / 400 * Math.PI; };
+    for (let i = 0; i < N; i++) { const k = Math.abs(i - (N - 1) / 2); if (k < 1) continue; const len = (i % 2 ? 2.75 : 3.25) * (k > 13 ? .82 : 1), t0 = at((i + .09) / N), t1 = at((i + .91) / N), tm = at((i + .5) / N), v = rng.range(.93, 1.08);
+      g.set(ST, STONE); g._rgb = g._rgb.map(q => Math.min(255, q * v * 1.04 | 0)); const a = P(t0), m = P(tm), b = P(t1), y0 = CROWN; const O = p => { const q = off(p, len); return q[1] > Y1 ? off(p, (Y1 - p[1]) / p[3]) : q; }, a1 = O(a), b1 = O(b), u = rng() * 9, f = (p, zz) => [p[0], p[1], zz];
+      g.quad(f(a1, z), f(b1, z), f(b, z), f(a, z), { uv: [u, u, u + 1.05, u + len], ao: [1, 1, .94, .94] }); g.poly([a, m, b].map(p => [p[0], p[1]]), z, 1);
+      g.ao(.55); g.quad(f(b1, 0), f(b1, z), f(b, z), f(b, 0)); g.quad(f(a, 0), f(a, z), f(a1, z), f(a1, 0)); g.quad(f(a1, 0), f(b1, 0), f(b1, z), f(a1, z));
+      const c = P(at(i / N)), jl = 2.7 * (k > 13 ? .82 : 1), d = c[1] + c[3] * jl > Y1 ? off(c, (Y1 - c[1]) / c[3]) : off(c, jl), w = .125; g.set(SURF.PLAIN, '#4c4033', { ao: .6 }); g.quad([c[0] - c[3] * w, c[1] + c[2] * w, .05], [c[0] + c[3] * w, c[1] - c[2] * w, .05], [d[0] + c[3] * w, d[1] - c[2] * w, .05], [d[0] - c[3] * w, d[1] + c[2] * w, .05]); }
+    for (const s of [-1, 1]) for (let y = -.35, i = 0; y < SPRING - .1; y += .94, i++) { const h = Math.min(.9, SPRING - .04 - y), w = i % 2 ? 2.1 : 2.7; { const v = rng.range(.96, 1.1); g.set(ST, STONE); g._rgb = g._rgb.map(q => q * v | 0); } g.box(s * W, y, 0, s * (W + w), y + h, z, { skip: '-z' }); } }
+  // steel lip of the opening, splayed stone reveal down to the brick tube
+  { const L0 = tunnelProfile(W, SPRING, CROWN, -.35, n, .30), T = tunnelProfile(TUBE.W, TUBE.SPRING, TUBE.CROWN, -.35, n, .02); g.set(SURF.PAINTED_METAL, IRON, { rough: -.12 }); band(g, A, L0, .24, 1); vault(g, A.map(p => [p[0], p[1], -p[2], -p[3]]), .24, .0); vault(g, L0, .24, -.42); g.set(ST, '#7d6f5c'); splay(g, L0, -.42, T, PORTAL.S - PORTAL.TUBE0, .9, .7); }
+  // keystone
+  { const y0 = CROWN - .55, y1 = Y1 + .02, z = .62, a = .82, b = 1.08; g.set(SURF.STUCCO, PALE, { rough: -.05 }); g.poly([[-a, y0], [a, y0], [b, y1], [-b, y1]], z, 1); g.ao(.8); g.quad([a, y0, z], [a, y0, 0], [b, y1, 0], [b, y1, z]); g.quad([-a, y0, 0], [-a, y0, z], [-b, y1, z], [-b, y1, 0]); g.ao(.5); g.quad([-a, y0, 0], [a, y0, 0], [a, y0, z], [-a, y0, z]); g.surf(SURF.SIGN).tint('#fff').ao(1).emit(0); signZ(g, 'tn-key', 0, 15.7, z + .02, 1.36, 1.7); }
+  // entablature with the name, terrace balustrade
+  mould(-XC, XC, Y1, .3, 0, .26); mould(-XC, XC, Y1 + .3, .36, 0, .4, PALE); g.set(ST, PALE); flat(-XC, YF, XC, YC, .12); g.set(ST, STONE).ao(.7); flat(-XC, Y1 - .5, XC, Y1, .02); g.surf(SURF.SIGN).tint('#fff').ao(1).emit(0); signZ(g, 'tn-genesis', 0, 19.27, .14, 23, 1.64);
+  cornice(-XC, XC, YC, .1, 1.05); balus(-XC, XC, YT, .55);
+  // below the deck
+  g.set(SURF.GRANITE_BLOCK, '#4a4744', { ao: .3 }).box(-XC, -7, -1.2, ROAD.x0, -.36, 0, { skip: '-z-y' });
   for (const s of [-1, 1]) {
-    const S = (a, b) => s > 0 ? [a, b] : [-b, -a];
-    // --- turret |x| 15.45 .. 20.2, projecting 1.4 m, with lantern niche and copper roof
-    const [a, b] = S(15.45, 20.2), zf = 1.5, xc = s * 17.82; const nx0 = xc - .95, nx1 = xc + .95, ny0 = 3.4, ny1 = 9.6;
-    block(g, SURF, a, -7, -6, nx0, 20.6, zf, STONE); block(g, SURF, nx1, -7, -6, b, 20.6, zf, STONE); g.quad([nx0, -7, zf], [nx1, -7, zf], [nx1, ny0, zf], [nx0, ny0, zf], { uvo: [nx0, -7] }); g.quad([nx0, ny1, zf], [nx1, ny1, zf], [nx1, 20.6, zf], [nx0, 20.6, zf], { uvo: [nx0, ny1] });
-    g.set(SURF.PLAIN, '#15120f', { ao: .5 }); g.quad([nx0, ny0, zf - .9], [nx1, ny0, zf - .9], [nx1, ny1, zf - .9], [nx0, ny1, zf - .9]); g.set(SURF.LIMESTONE, '#b9ac97', { ao: .55 }); quadX(g, nx0, ny0, ny1, zf, zf - .9, 1); quadX(g, nx1, ny0, ny1, zf, zf - .9, -1); g.quad([nx0, ny0, zf], [nx1, ny0, zf], [nx1, ny0, zf - .9], [nx0, ny0, zf - .9]);
-    g.set(SURF.LIMESTONE, TRIM); g.box(nx0 - .32, ny0 - .35, zf, nx1 + .32, ny0, zf + .2, SK); g.box(nx0 - .32, ny1, zf, nx1 + .32, ny1 + .4, zf + .16, SK); g.box(nx0 - .32, ny0, zf, nx0, ny1, zf + .12, SK); g.box(nx1, ny0, zf, nx1 + .32, ny1, zf + .12, SK);
-    { g.push().translate(xc, 4.35, zf - .28); g.set(SURF.COPPER_PATINA, '#ffffff'); g.lathe([[.05, 0], [.2, .1], [.14, .3], [.4, .62]], 8); g.set(SURF.LIGHT, '#ffe3b4', { emit: 15 }); g.lathe([[.4, .62], [.52, 2.3]], 8); g.set(SURF.COPPER_PATINA, '#fff'); for (let i = 0; i < 8; i++) { const t = i / 8 * 6.2832; beam(g, [Math.cos(t) * .42, .6, -Math.sin(t) * .42], [Math.cos(t) * .54, 2.32, -Math.sin(t) * .54], .05, .05); } g.lathe([[.64, 2.28], [.6, 2.42], [.3, 2.95], [.1, 3.35], [.04, 3.7], [.0, 4.1]], 8); beam(g, [0, 4, 0], [0, 5.2, 0], .05, .05); g.pop(); }
-    for (const y of [2.2, 11.4]) { g.set(SURF.LIMESTONE, TRIM).box(a, y, zf, b, y + .42, zf + .16, SK); }
-    for (let y = -6.5; y < 20; y += 1.5) for (const [p, q] of [[a, a + .75], [b - .75, b]]) g.set(SURF.LIMESTONE, '#e8e5e1').box(p, y, zf, q, y + .72, zf + .07, SK);
-    cornice(g, SURF, a, b, 20.6, zf, .6, -6); for (const [p, q] of [[a, a + .9], [b - .9, b], [xc - .45, xc + .45]]) g.set(SURF.LIMESTONE, TRIM).box(p, 21.42, zf - .9, q, 22.3, zf + .2, SK);
-    g.set(SURF.LIMESTONE, '#e8e5e1').box(a + .35, 21.42, -5.2, b - .35, 23.4, zf - .35, SK); for (const d of [-1.1, 0, 1.1]) g.set(SURF.PLAIN, '#1d1b18', { ao: .6 }).box(xc + d - .28, 21.9, zf - .35, xc + d + .28, 23.0, zf - .33, SK); g.set(SURF.LIMESTONE, TRIM).box(a, 23.4, -5.6, b, 23.75, zf + .05, { skip: '-z' });
-    { const y0 = 23.75, y1 = 28.6, xa = a - .1, xb = b + .1, za = zf + .15, zb = -5.4, c = [xc, y1, (za + zb) / 2]; g.set(SURF.COPPER_PATINA, '#ffffff', { rough: -.05 }); const T = (p, q) => { const i = [[p, 0, 0], [q, 1, 0], [c, .5, 1]]; const e1 = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], e2 = [c[0] - p[0], c[1] - p[1], c[2] - p[2]]; const N = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]; const w = Math.hypot(...e1), h = Math.hypot(...e2); const id = i.map(([v, u, t]) => g.v(v[0], v[1], v[2], ...N, u * w, t * h)); g.tri(...id); };
-      T([xa, y0, za], [xb, y0, za]); T([xb, y0, za], [xb, y0, zb]); T([xa, y0, zb], [xa, y0, za]); for (const [x, z] of [[xa, za], [xb, za]]) beam(g, [x, y0 + .05, z], c, .16, .12); g.push().translate(...c); g.lathe([[.22, -.3], [.3, 0], [.12, .3], [.2, .5], [.03, .8], [.02, 1.8]], 8); g.pop(); }
-    // --- wing wall |x| 20.2 .. 25 with an arched fan window and a road arch at street level
-    const [c0, d0] = S(20.2, 25.4), wc = s * 22.8, ww = 1.75, sp = 7.2; const Wn = []; for (let i = 0; i <= 14; i++) { const t = i / 14 * Math.PI; Wn.push([wc + ww * Math.cos(t), sp + ww * Math.sin(t)]); } const hole = [[wc + ww, 2.4], ...Wn, [wc - ww, 2.4]];
-    const rc = s * 22.0, rw = 2.9; // road arch (cars disappear into the hill)
-    g.set(SURF.LIMESTONE, STONE, { rough: .06 }); { const rh = []; for (let i = 0; i <= 10; i++) { const t = i / 10 * Math.PI; rh.push([rc + rw * Math.cos(t), -3.6 + 1.9 * Math.sin(t)]); } const out2 = [[c0, -7], [rc - rw, -7], ...rh.slice().reverse(), [rc + rw, -7], [d0, -7], [d0, 14.2], [c0, 14.2]]; g.shape(out2, [hole], 0, 1);
-      g.set(SURF.PLAIN, '#0c0b0a', { ao: .4 }); g.quad([rc - rw, -7, -5], [rc + rw, -7, -5], [rc + rw, -1.6, -5], [rc - rw, -1.6, -5]); g.set(SURF.LIMESTONE, '#9d917e', { ao: .5 }); soffit(g, [[rc + rw, -7], ...rh, [rc - rw, -7]], 0, -5); g.set(SURF.ASPHALT, '#8a8a8a', { ao: .5 }).box(rc - rw, -7.2, -5, rc + rw, -6.98, 0, SK); g.set(SURF.LIGHT, '#ffb04a', { emit: 14 }); for (const z of [-1.5, -3.8]) g.box(rc - .5, -2.0, z - .1, rc + .5, -1.92, z + .1, {});
-      g.set(SURF.LIMESTONE, TRIM); band(g, [[rc + rw, -7], ...rh, [rc - rw, -7]], [[rc + rw + .5, -7], ...rh.map(p => [rc + (p[0] - rc) * 1.17, -3.6 + (p[1] + 3.6) * 1.26]), [rc - rw - .5, -7]], .1, 1); }
-    g.set(SURF.LIMESTONE, TRIM); const ho = [[wc + ww + .42, 2.1], ...Wn.map(p => [wc + (p[0] - wc) * 1.24, sp + (p[1] - sp) * 1.24]), [wc - ww - .42, 2.1]]; band(g, hole, ho, .12, 1); g.box(wc - ww - .6, 1.75, 0, wc + ww + .6, 2.1, .3, SK); g.set(SURF.LIMESTONE, '#b3a690', { ao: .6 }); soffit(g, hole, .12, -.5);
-    g.set(SURF.LIGHT, '#ffd59a', { emit: 1.5 }); g.shape([...hole], [], -.45, 1); g.set(SURF.PAINTED_METAL, '#33483f'); for (const x of [-1, -.35, .35, 1]) g.box(wc + x * 1.15 - .04, 2.4, -.44, wc + x * 1.15 + .04, sp, -.34, SK); for (const y of [3.6, 4.8, 6, sp]) g.box(wc - ww, y - .04, -.44, wc + ww, y + .04, -.34, SK); for (let i = 1; i < 8; i++) { const t = i / 8 * Math.PI; beam(g, [wc, sp, -.38], [wc + ww * Math.cos(t), sp + ww * Math.sin(t), -.38], .07, .08, { up: [0, 0, 1] }); } for (const r of [.6, 1.2]) for (let i = 0; i < 10; i++) { const t = i / 10 * Math.PI, u = (i + 1) / 10 * Math.PI; beam(g, [wc + r * Math.cos(t), sp + r * Math.sin(t), -.38], [wc + r * Math.cos(u), sp + r * Math.sin(u), -.38], .06, .08, { up: [0, 0, 1] }); }
-    cornice(g, SURF, c0, d0, 14.2, 0, .5); balus(Math.min(c0, d0) + .1, Math.max(c0, d0) - .1, 15.02, .25);
-    g.set(SURF.LIMESTONE, TRIM).box(c0, .35, 0, d0, .8, .12, SK); g.set(SURF.GRANITE_BLOCK, '#c4b7a2'); quadX(g, s * 25.4, -7, 15, 0, -14, s); g.set(SURF.GRANITE_BLOCK, '#b7aa96').box(Math.min(c0, d0), -7, 0, Math.max(c0, d0), -6.2, .25, { skip: '-z-y' });
+    const S = (a, b) => s > 0 ? [a, b] : [-b, -a], low = s > 0 ? ROAD.y : -7;   // underside of the masonry on this side
+    g.set(ST, STONE); flat(s * W, low, s * XC, -.34, 0);
+    // --- pylon |x| 18.8 .. 25.8, 1.3 m proud, with a lantern niche and a copper roof
+    const zf = 1.3, xc = s * 22.3, hw = 1.32, ny0 = 2.9, ny1 = 11.3, top = 22.5, [a, b] = S(XC, XP), za = zf + .1;
+    g.set(ST, STONE); flat(a, low, xc - hw, top, zf); flat(xc + hw, low, b, top, zf); flat(xc - hw, low, xc + hw, ny0, zf); flat(xc - hw, ny1, xc + hw, top, zf);
+    g.set(ST, PALE); quadX(g, s * XC, low, top, zf, -8, -s, { uvo: [0, low] }); quadX(g, s * XP, low, top, zf, -8, s, { uvo: [0, low] });
+    for (let y = Math.ceil(low / .62) * .62, i = 0; y < top - .7; y += .62, i++) for (const [e, d] of [[s * XC, s], [s * XP, -s]]) { const w = i % 2 ? .62 : .95; { const v = rng.range(.84, .96); g.set(ST, TRIM); g._rgb = g._rgb.map(q => q * v | 0); } flat(e, y + .02, e + d * w, y + .60, zf + .045); g.set(SURF.PLAIN, '#6d6251'); quadX(g, e + d * w, y + .02, y + .6, zf + .045, zf, d); }
+    g.set(SURF.PLAIN, '#1c1814', { ao: .5 }); flat(xc - hw, ny0, xc + hw, ny1, zf - 1); g.set(ST, '#6f6456', { ao: .6 }); quadX(g, xc - hw, ny0, ny1, zf, zf - 1, 1, { ao: [1, .4, .4, 1] }); quadX(g, xc + hw, ny0, ny1, zf, zf - 1, -1, { ao: [.4, 1, 1, .4] }); g.quad([xc - hw, ny0, zf], [xc + hw, ny0, zf], [xc + hw, ny0, zf - 1], [xc - hw, ny0, zf - 1]);
+    { const f = .36, x0 = xc - hw, x1 = xc + hw; mould(x0 - f, x0, ny0 - f, ny1 - ny0 + 2 * f, zf, .14, PALE, zf); mould(x1, x1 + f, ny0 - f, ny1 - ny0 + 2 * f, zf, .14, PALE, zf); mould(x0, x1, ny1, f, zf, .14, PALE, zf); mould(x0 - .12, x1 + .12, ny0 - f, f, zf, .26, PALE, zf); }
+    // lantern: teardrop copper cap, eight-sided frosted glass, bronze foot, hung from the niche head
+    { g.push().translate(xc, 4.35, zf - .36); g.set(SURF.COPPER_PATINA, COPPER); g.lathe([[.02, 0], [.12, .12], [.10, .32], [.30, .5], [.46, .78]], 10); g.set(IN.PANE, '#ffe9c6', { emit: 11 }); { const R0 = .5, R1 = .66, y0 = .8, y1 = 2.75; for (let i = 0; i < 8; i++) { const t = i / 8 * 6.2832, u = (i + 1) / 8 * 6.2832; g.quad([Math.sin(t) * R0, y0, Math.cos(t) * R0], [Math.sin(u) * R0, y0, Math.cos(u) * R0], [Math.sin(u) * R1, y1, Math.cos(u) * R1], [Math.sin(t) * R1, y1, Math.cos(t) * R1], { uv: [i * .4, 5, i * .4 + .4, 6.9] }); } g.set(SURF.COPPER_PATINA, '#a9b8ae'); for (let i = 0; i < 8; i++) { const t = i / 8 * 6.2832; beam(g, [Math.sin(t) * R0, y0, Math.cos(t) * R0], [Math.sin(t) * R1, y1, Math.cos(t) * R1], .05, .05, { up: [0, 0, 1] }); } }
+      g.set(SURF.COPPER_PATINA, COPPER); g.lathe([[.80, 2.72], [.78, 2.86], [.60, 3.12], [.34, 3.62], [.15, 4.2], [.05, 4.75], [.02, 5.2]], 10); beam(g, [0, 5, 0], [0, ny1 - 4.35, 0], .06, .06); g.pop(); }
+    // architrave runs around the pylon, then its own cornice, attic and roof
+    mould(a - .1, b + .1, Y1, .3, zf, .14, TRIM, -8); mould(a - .18, b + .18, Y1 + .3, .34, zf, .26, PALE, -8); cornice(a, b, top, zf, 1, -8);
+    g.set(ST, PALE); flat(a + .5, 23.5, b - .5, 25.2, zf - .5); quadX(g, s * (XC + .5), 23.5, 25.2, zf - .5, -7, -s); g.set(SURF.PLAIN, '#231f1a', { ao: .6 }); for (const d of [-1.5, 0, 1.5]) flat(xc + d - .34, 23.9, xc + d + .34, 24.8, zf - .48); mould(a + .3, b - .3, 25.2, .34, zf - .5, .2, TRIM, -7.4);
+    { const y0 = 25.54, y1 = 31, xa = a + .1, xb = b - .1, zn = zf - .1, zb = -7.2, c = [xc, y1, (zn + zb) / 2]; g.set(SURF.COPPER_PATINA, COPPER, { rough: -.05 }); const T = (p, q) => { const e1 = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], e2 = [c[0] - p[0], c[1] - p[1], c[2] - p[2]], N = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]], w = Math.hypot(...e1), h = Math.hypot(...e2); g.tri(...[[p, 0, 0], [q, 1, 0], [c, .5, 1]].map(([v, u, t]) => g.v(v[0], v[1], v[2], ...N, u * w, t * h))); };
+      T([xa, y0, zn], [xb, y0, zn]); T([xb, y0, zn], [xb, y0, zb]); T([xa, y0, zb], [xa, y0, zn]); for (const x of [xa, xb]) beam(g, [x, y0 + .05, zn], c, .18, .13); g.push().translate(...c); g.lathe([[.24, -.3], [.32, 0], [.13, .3], [.22, .5], [.03, .8], [.02, 1.9]], 8); g.pop(); }
+    // --- wing |x| 25.8 .. 46 with two tall fan windows
+    const [c0, d0] = S(XP, XW), hole = (wc, hw2) => { const sp = 6.1, sill = -.35, p = [[wc + hw2, sill]]; for (let i = 0; i <= 18; i++) { const t = i / 18 * Math.PI; p.push([wc + hw2 * Math.cos(t), sp + hw2 * Math.sin(t)]); } p.push([wc - hw2, sill]); return { p, wc, sp, sill, hw: hw2 }; };
+    const wins = [hole(s * 31.4, 2.75), hole(s * 40.3, 2.75)]; g.set(ST, STONE); g.shape([[c0, low], [d0, low], [d0, WT], [c0, WT]], wins.map(w => w.p), 0, 1); if (s > 0) { g.set(SURF.GRANITE_BLOCK, PLINTH); flat(ROAD.x1, -7, XW, low, 0); }
+    for (const { p, wc, sp, sill, hw: q } of wins) {
+      const out = r => p.map(([x, y]) => y <= sp + .01 ? [x + Math.sign(x - wc) * r, y] : [wc + (x - wc) * (1 + r / q), sp + (y - sp) * (1 + r / q)]); g.set(SURF.STUCCO, PALE, { rough: -.05 }); band(g, p, out(.55), .16, 1); soffit(g, out(.55), .16, 0, { flip: -1 }); g.set(ST, '#8f826e', { ao: .7 }); soffit(g, p, .16, -.55); mould(wc - q - .75, wc + q + .75, sill - .36, .36, 0, .34, TRIM);
+      g.set(IN.PANE, '#ffe6bd', { emit: 1.9 }); g.push().translate(wc, sill, -.5).shape(p.map(([x, y]) => [x - wc, y - sill]), [], 0, 1).pop(); }   // own origin: uv 0 = sill
+    for (const { wc, sp, sill, hw: q } of wins) { g.set(SURF.PAINTED_METAL, IRON, { rough: -.1 }); const z = -.42; for (const x of [-.62, -.31, 0, .31, .62]) g.box(wc + x * q - .045, sill, z - .06, wc + x * q + .045, sp, z + .06, SK); for (const y of [1.4, 3.1, 4.7]) g.box(wc - q, y - .035, z - .05, wc + q, y + .035, z + .05, SK); g.box(wc - q, sp - .16, z - .1, wc + q, sp + .06, z + .12, { skip: '-z' });
+      const R = (r, t) => [wc + r * Math.cos(t), sp + r * Math.sin(t), z]; for (let i = 1; i < 9; i++) beam(g, R(.5, i / 9 * Math.PI), R(q, i / 9 * Math.PI), .07, .09, { up: [0, 0, 1] }); for (const r of [.5, q * .62]) for (let i = 0; i < 12; i++) beam(g, R(r, i / 12 * Math.PI), R(r, (i + 1) / 12 * Math.PI), .07, .09, { up: [0, 0, 1] }); }
+    mould(c0, d0, 10.6, .34, 0, .14, TRIM); cornice(c0, d0, WT, 0, .9); balus(Math.min(c0, d0) + .1, Math.max(c0, d0) - .1, WT + .92, .3); g.set(ST, STONE); quadX(g, s * XW, -7, WT, 0, -18, s, { uvo: [0, -7] });
+    if (s < 0) g.set(SURF.GRANITE_BLOCK, PLINTH).box(c0, -7, 0, d0, -5.4, .3, { skip: '-z-y' }).box(a, -7, 0, b, -5.4, zf + .25, { skip: '-z-y' });
   }
   return g;
 }
 
-// terrace, retaining wall and old houses on the hill behind the parapet
+// planted terraces behind the balustrades and the old houses on the hill (local z = 0 is S = 672)
 export function hillTown(SURF, trees) {
   const g = new GeoBuilder(), rng = makeRng(2009); const plane = (x0, z0, x1, z1, y, id, c) => { g.set(id, c); g.quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]); };
-  plane(-25.4, -.6, 25.4, -9, 19.3, SURF.SIDEWALK, '#b6ab98'); g.set(SURF.STUCCO, '#5c5f3c'); g.box(-24.8, 19.3, -4.6, 24.8, 19.85, -2.2, SK);
-  for (let i = 0; i < 90; i++) { const x = rng.range(-24, 24), z = rng.range(-4.4, -2.4), r = rng.range(.35, .75); g.set(SURF.STUCCO, rng.pick(['#8a7a2c', '#6d6b2f', '#a37a25', '#55602f', '#9c8a35']), { ao: .85 }); g.sphere(x, 19.9 + r * .35, z, r, 7, 5, .75); }
-  for (const x of [-21, -13.5, -7, .5, 6.5, 13, 21]) trees.push([x + rng.range(-1, 1), 19.6, -6.4 + rng.range(-.8, .8), rng.range(.6, .85)]);
+  plane(-XC, -.6, XC, -20, YT - .02, SURF.SIDEWALK, '#b6ab98'); g.set(SURF.STUCCO, '#5c5f3c'); g.box(-XC, YT, -4.6, XC, YT + .55, -1.8, SK);
+  for (const s of [-1, 1]) { const a = Math.min(s * XP, s * XW), b = Math.max(s * XP, s * XW); plane(a, -.4, b, -18, WT + .9, SURF.STUCCO, '#6f7040'); }
+  const tone = ['#8a7a2c', '#6d6b2f', '#a37a25', '#55602f', '#9c8a35'];
+  for (let i = 0; i < 80; i++) { const x = rng.range(-XC + .5, XC - .5), z = rng.range(-4.4, -1.9), r = rng.range(.35, .8); g.set(SURF.STUCCO, rng.pick(tone), { ao: .85 }); g.sphere(x, YT + .6 + r * .35, z, r, 7, 5, .75); }
+  for (let i = 0; i < 90; i++) { const s = i % 2 ? 1 : -1, x = s * rng.range(XP + .6, XW - .6), z = rng.range(-3.6, -1), r = rng.range(.4, .95); g.set(SURF.STUCCO, rng.pick(tone), { ao: .85 }); g.sphere(x, WT + 1 + r * .4, z, r, 7, 5, .8); }
+  for (const x of [-15.5, -9.5, -3, 3.8, 10, 16]) trees.push([x + rng.range(-1, 1), YT, -7.4 + rng.range(-.8, .8), rng.range(.6, .85)]);
+  for (const s of [-1, 1]) for (const x of [28, 33.5, 39, 44]) trees.push([s * x + rng.range(-1, 1), WT + .9, -7 + rng.range(-2.5, 1.5), rng.range(.6, .82)]);
   // hillside behind, then two rows of houses
-  g.set(SURF.STUCCO, '#7d7346'); g.quad([-30, 14, -9], [30, 14, -9], [30, 25.5, -26], [-30, 25.5, -26]); g.set(SURF.LIMESTONE, '#a99c86'); g.box(-25.4, 19.3, -9.4, 25.4, 21.4, -8.6, SK);
-  const house = (x, w, y, h, z, d, id, tint, o = {}) => {
+  g.set(SURF.STUCCO, '#7d7346'); g.quad([-30, 15, -20], [30, 15, -20], [30, 25.5, -33], [-30, 25.5, -33]);
+  const house = (x, w, y, h, z, d, id, tint, chim) => {
     g.set(id, tint).box(x, y - 8, z - d, x + w, y + h, z, { skip: '-z-y' }); g.set(SURF.LIMESTONE, '#cdbfa6'); g.box(x - .15, y + h - .1, z - d, x + w + .15, y + h + .25, z + .35, SK); g.box(x - .3, y + h + .25, z - d, x + w + .3, y + h + .55, z + .6, SK); g.set(SURF.ROOF_TAR, '#777').box(x, y + h + .3, z - d, x + w, y + h + .56, z + .3, { skip: '-z-y+z' });
     const n = Math.max(2, Math.round(w / 2.3)), st = w / n; for (let f = 0; f * 3.3 + 2.6 < h; f++) for (let i = 0; i < n; i++) { const cx = x + (i + .5) * st, cy = y + f * 3.3 + .9; g.set(SURF.WINDOW, '#d9cfbd', { seed: rng.int(0, 255) }); g.quad([cx - .5, cy, z + .012], [cx + .5, cy, z + .012], [cx + .5, cy + 1.75, z + .012], [cx - .5, cy + 1.75, z + .012], { uv: [0, 0, 1, 1] }); g.set(SURF.LIMESTONE, '#d5c8b0'); g.box(cx - .68, cy + 1.75, z, cx + .68, cy + 2.02, z + .12, SK); g.box(cx - .62, cy - .16, z, cx + .62, cy, z + .16, SK); }
     if (h > 9 && rng() < .55) { const tx = x + w * rng.range(.3, .7), tz = z - d * .5, ty = y + h + .5; g.set(SURF.PAINTED_METAL, '#4b4038'); for (const a of [-1, 1]) for (const b of [-1, 1]) beam(g, [tx + a * .7, ty, tz + b * .7], [tx + a * .6, ty + 1.8, tz + b * .6], .12, .12); g.set(SURF.WOOD_PLANK, '#8a6a4c').cyl([tx, ty + 1.8, tz], [tx, ty + 4.4, tz], 1.15, 1.05, 12); g.set(SURF.PAINTED_METAL, '#5d4c3e').cyl([tx, ty + 4.4, tz], [tx, ty + 5.4, tz], 1.25, .04, 12); }
-    if (o.chim !== false) { const cx = x + w * rng.range(.1, .8); g.set(SURF.BRICK_RED, '#b98f7a').box(cx, y + h, z - d * .7, cx + .8, y + h + 1.8, z - d * .7 + .8, SK); }
+    if (chim) { const cx = x + w * rng.range(.1, .8); g.set(SURF.BRICK_RED, '#b98f7a').box(cx, y + h, z - d * .7, cx + .8, y + h + 1.8, z - d * .7 + .8, SK); }
   };
   const B = [[SURF.BRICK_RED, '#c9a693'], [SURF.BRICK_BROWN, '#e0cdb8'], [SURF.BRICK_TAN, '#dad7d2'], [SURF.LIMESTONE, '#c7baa3'], [SURF.BRICK_RED, '#a9877a'], [SURF.STUCCO, '#c4ad8c']];
-  let x = -44; while (x < 42) { const w = rng.range(6.5, 11), h = rng.range(7, 13.5), [id, c] = rng.pick(B); house(x, w - .02, 24.6, h, -27 - rng() * 1.2, 9, id, c); x += w; }
-  x = -48; while (x < 46) { const w = rng.range(9, 15), h = rng.range(15, 27), [id, c] = rng.pick(B); if (rng() < .85) house(x, w - .4, 27, h, -44 - rng() * 5, 11, id, c, { chim: false }); x += w + rng.range(0, 1.6); }
-  // houses at street level flanking the wing walls, closing the view beside the portal
-  for (const s of [-1, 1]) for (let i = 0, xx = 25.5; i < 3; i++) { const w = rng.range(8, 11), h = rng.range(19, 29), [id, c] = rng.pick(B); house(s > 0 ? xx : -xx - w, w - .05, -6.4, h + 6, -2.5 - rng() * 1.5 + i * .6, 14, id, c); xx += w; }
+  let x = -24.5; while (x < 24) { const w = Math.min(rng.range(6.5, 11), 29.4 - x), h = rng.range(7, 12.5), [id, c] = rng.pick(B); house(x, w - .02, 25, h, -34 - rng() * 1.2, 9, id, c, true); x += w; }
+  x = -24; while (x < 20) { const w = Math.min(rng.range(9, 14), 29 - x), h = rng.range(14, 23), [id, c] = rng.pick(B); if (rng() < .85) house(x, w - .4, 27, h, -50 - rng() * 5, 11, id, c, false); x += w + rng.range(0, 1.6); }
   // string lights on the terrace
-  g.set(SURF.LIGHT, '#ffcf8a', { emit: 14 }); for (let i = 0; i < 46; i++) { const u = i / 45, X = -23 + u * 46; g.sphere(X, 22.6 - Math.abs(Math.sin(u * Math.PI * 6)) * .7, -1.6, .07, 5, 4); }
-  g.set(SURF.PAINTED_METAL, '#2c332f'); for (let i = 0; i <= 6; i++) { const X = -23 + i / 6 * 46; beam(g, [X, 19.4, -1.6], [X, 22.8, -1.6], .07, .07); }
+  g.set(SURF.LIGHT, '#ffcf8a', { emit: 14 }); for (let i = 0; i < 40; i++) { const u = i / 39, X = -18 + u * 36; g.sphere(X, YT + 3.3 - Math.abs(Math.sin(u * Math.PI * 5)) * .7, -1.3, .07, 5, 4); }
+  g.set(SURF.PAINTED_METAL, '#2c332f'); for (let i = 0; i <= 5; i++) { const X = -18 + i / 5 * 36; beam(g, [X, YT, -1.3], [X, YT + 3.5, -1.3], .07, .07); }
   return g;
 }
 
@@ -100,8 +111,8 @@ export function vaultRing(SURF) {
   for (let i = 0; i <= 30; i++) { const t = -.08 + (Math.PI + .16) * i / 30, c = Math.cos(t), s = Math.sin(t), P = (r, z) => [c * r, CY + s * r, z]; g.set(SURF.STEEL_BRUSHED, '#e4e7e9', { rough: -.14 }); g.cyl(P(13.05, -.32), P(13.05, .34), .3, .3, 14); g.set(SURF.GOLD, '#ffe2a8').cyl(P(13.05, .34), P(13.05, .4), .21, .17, 12);
     g.set(SURF.STEEL_BRUSHED, '#7c8387', { rough: .08 }); if (i < 30) { const u = t + .053, C = Math.cos(u), S2 = Math.sin(u); g.cyl([C * 13.95, CY + S2 * 13.95, -.02], [C * 13.95, CY + S2 * 13.95, .1], .11, .1, 6); }
     if (i % 2 === 0) { g.set(SURF.STEEL_BRUSHED, '#d9dcde', { rough: -.12 }); g.cyl(P(12.1, -1.7), P(11.45, -1.7), .16, .16, 10); } }
-  // back-lit motto plate under the crown
-  g.set(SURF.PAINTED_METAL, '#23282b').box(-5.5, 11.42, -.3, 5.5, 12.42, .1, { skip: '-z' }); g.set(SURF.LIGHT, '#ffe9c4', { emit: 1.6 }); g.quad([-5.38, 11.5, .105], [5.38, 11.5, .105], [5.38, 12.34, .105], [-5.38, 12.34, .105]); g.surf(SURF.SIGN).tint('#fff').ao(1).emit(0); signZ(g, 'tn-vires', 0, 11.92, .115, 10.4, .975);
+  // name plate under the crown: glowing letters on dark steel
+  g.set(SURF.PAINTED_METAL, '#1c2529').box(-5.0, 11.36, -.3, 5.0, 12.48, .1, { skip: '-z' }); g.set(SURF.GOLD, '#ffe0a4', { rough: .06 }); for (const y of [11.4, 12.38]) g.box(-4.94, y, .1, 4.94, y + .06, .13, { skip: '-z' }); g.surf(SURF.SIGN).tint('#ffe0b0').ao(1).emit(2.2); signZ(g, 'tn-cold', 0, 11.92, .115, 8.6, .86);
   // hinge blocks + gear racks at the sides
   for (const s of [-1, 1]) for (const y of [2.4, 6.2]) { const x = s * Math.sqrt(13.95 ** 2 - (y - CY) ** 2); g.set(SURF.PAINTED_METAL, '#3b4448').bevelBox(x - .55, y - .7, .02, x + .55, y + .7, .55, .06); g.set(SURF.STEEL_BRUSHED, '#d5d9db', { rough: -.1 }).cyl([x, y - .95, .3], [x, y + .95, .3], .2, .2, 12); }
   g.surf(SURF.SIGN).tint('#fff').ao(1).emit(0); return g;
@@ -112,8 +123,8 @@ export function exitStone(SURF) {
   const g = new GeoBuilder(); const { W, SPRING, CROWN } = TUBE, n = 40;
   const A = tunnelProfile(W, SPRING, CROWN, -.35, n); g.set(SURF.LIMESTONE, '#d4d0c8'); vault(g, A, .4, -1.2);
   g.set(SURF.STEEL_BRUSHED, '#98a0a5'); vault(g, tunnelProfile(W, SPRING, CROWN, -.35, n, .4), .6, .1, { swap: false }); band(g, A, tunnelProfile(W, SPRING, CROWN, -.35, n, .4), .6, 1);
-  for (const s of [-1, 1]) { const x0 = 13.3, x1 = 18; const top = z => 11.5 + z * .62; g.set(SURF.GRANITE_BLOCK, '#e6e2dc', { rough: .1 }); const L = 11, m = 6; for (let i = 0; i < m; i++) { const za = -1 - L * i / m, zb = -1 - L * (i + 1) / m, ya = top(za), yb = top(zb); s > 0 ? g.quad([x0, -8, zb], [x0, -8, za], [x0, ya, za], [x0, yb, zb], { uv: [zb, -8, za, (ya + yb) / 2] }) : g.quad([-x0, -8, za], [-x0, -8, zb], [-x0, yb, zb], [-x0, ya, za], { uv: [-za, -8, -zb, (ya + yb) / 2] });
-      g.set(SURF.LIMESTONE, '#dcd8d0'); const a = s > 0 ? x0 - .15 : -x1, b = s > 0 ? x1 : -x0 + .15; g.quad([a, ya, za], [b, ya, za], [b, yb, zb], [a, yb, zb]); g.quad([a, ya - .3, za], [b, ya - .3, za], [b, ya, za], [a, ya, za]); g.set(SURF.GRANITE_BLOCK, '#e6e2dc'); }
+  for (const s of [-1, 1]) { const x0 = 13.3, x1 = 18; const top = z => 11.5 + z * .62; g.set(IN.ASHLAR, '#6a5d4d'); const L = 11, m = 6; for (let i = 0; i < m; i++) { const za = -1 - L * i / m, zb = -1 - L * (i + 1) / m, ya = top(za), yb = top(zb); s > 0 ? g.quad([x0, -8, zb], [x0, -8, za], [x0, ya, za], [x0, yb, zb], { uv: [zb, -8, za, (ya + yb) / 2] }) : g.quad([-x0, -8, za], [-x0, -8, zb], [-x0, yb, zb], [-x0, ya, za], { uv: [-za, -8, -zb, (ya + yb) / 2] });
+      g.set(SURF.STUCCO, '#857662'); const a = s > 0 ? x0 - .15 : -x1, b = s > 0 ? x1 : -x0 + .15; g.quad([a, ya, za], [b, ya, za], [b, yb, zb], [a, yb, zb]); g.quad([a, ya - .3, za], [b, ya - .3, za], [b, ya, za], [a, ya, za]); g.set(IN.ASHLAR, '#6a5d4d'); }
     g.box(s * x0, -8, -1, s * x1, 11, -.98, SK); }
   return g;
 }

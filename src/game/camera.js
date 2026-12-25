@@ -1,0 +1,64 @@
+// ---------------------------------------------------------------------------
+// Chase camera — pure logic (no three.js, also runs in node for tests/feel.test.mjs).
+//
+// Four framings, blended by critically damped springs so that nothing ever snaps:
+//   RUN   above and behind him: horizon at 30 % of the frame height, runner from 48 % to 90 %
+//   DUCK  while he slides (and until the camera itself is past the board): 1 m above the roof, looking level.
+//         He sits in the middle of the frame, his mirror image below him
+//   HERO  low and further back on long clear roofs at the show places (bridge, square)
+//   air   the camera follows little more than half of a jump, so he climbs against the sky
+// Portrait windows see a narrow slice of the city and get their own numbers; everything between 4:3 and 3:4 is a mix of both.
+// ---------------------------------------------------------------------------
+import { CAM, TRAIN } from '../config.js';
+import { clamp, damp, lerp, sat, smooth } from '../util.js';
+
+const ROOF = TRAIN.ROOF_Y;
+//                 back      up      pitch      fov       landscape, then portrait
+const RUN  = [[CAM.BACK, CAM.UP, CAM.PITCH, CAM.FOV], [5.5, 3.6, -14.2, 72]];
+const DUCK = [[3.95,     1.0,    -2.2,      CAM.FOV], [5.6, 1.0,  1.5,  72]];
+const HERO = [[4.55,     .96,    -2.4,      CAM.FOV], [6.8, 1.9, -2.5,  72]];
+// smooth-damp: critically damped spring, stable for every frame rate; s = [value, velocity]
+const spring = (s, goal, w, dt) => { const x = s[0] - goal, v = s[1], e = Math.exp(-w * dt), j = (v + w * x) * dt; s[0] = goal + (x + j) * e; s[1] = (v - w * j) * e; return s[0]; };
+
+export class ChaseCam {
+  constructor() { this.out = { x: 0, y: 0, dz: 0, pitch: 0, yaw: 0, roll: 0, fov: CAM.FOV }; this.reset(); }
+  reset(x = 0) {
+    this.sx = [x, 0]; this.sy = [0, 0]; this.duck = [0, 0]; this.hero = [0, 0]; this.yaw = [0, 0]; this.roll = [0, 0]; this.pit = [0, 0]; this.fov = 0; this.kick = 0; this.dip = 0; this.dipV = 0;
+    this.shake = 0; this.t = 0; this.held = 0; this.blend = 0;
+  }
+  // impulses: landing with v m/s, near miss
+  land(v) { this.dipV -= Math.min(16, v) * .085; }
+  punch(k) { this.kick = Math.max(this.kick, k); }
+  // P: player. o = { dt, aspect, calm: reduced motion, vx: lateral speed, low: 0..1 how much the place wants the hero framing, clear: s of free roof, under: a board is over him or over the camera, over: a barrier is between him and the camera, phase: 0..1 of two footsteps, 0 and .5 = touch-down }
+  update(P, o) {
+    const dt = o.dt, port = smooth(1.3, .72, o.aspect), q = this.out, k = sat((P.speed - 15) / 10), h = P.y - ROOF, run = !P.dead; this.t += dt; const t = this.t, calm = o.calm ? .35 : 1;
+    // which framing
+    spring(this.duck, run && (o.under || (P.slideT > 0 && !o.over)) ? 1 : 0, this.duck[0] < .5 && P.slideT > 0 ? 17 : 9, dt);
+    const lowOk = run && o.low > 0 && !o.over && o.clear > 1.5 && h > -.5; spring(this.hero, lowOk ? o.low : 0, lowOk ? 2.6 : 5.5, dt); const d = sat(this.duck[0]), r = sat(this.hero[0]) * (1 - d);
+    const mix = i => { const a = lerp(RUN[0][i], RUN[1][i], port), b = lerp(DUCK[0][i], DUCK[1][i], port), c = lerp(HERO[0][i], HERO[1][i], port); return a + (b - a) * d + (c - a) * r; };
+    // follow: a good half of a jump; most of a fall onto the tracks. On the way down it hurries, or his feet would leave the picture on landing
+    const goalY = h > 0 ? Math.max(0, h * lerp(.62, .45, d) + P.vy * (P.vy < 0 ? .05 : .03)) : h * .86; spring(this.sy, goalY, h > 0 || P.y > ROOF - .1 ? (P.vy > 0 ? 13 : 19) : 7, dt);
+    spring(this.sx, P.x * lerp(.96, .9, port) + clamp(o.vx * .018, -.4, .4), 11, dt);
+    // leaning into a lane change: look where he is going, roll with him
+    spring(this.yaw, clamp(-o.vx * .16, -2.6, 2.6) * calm, 10, dt); spring(this.roll, clamp(-o.vx * .15, -2.3, 2.3) * calm, 9, dt); spring(this.pit, -sat(h / 2) * .9 + (h < -1 ? -3 : 0), 8, dt);
+    // landing: the camera sinks a hand's width and comes back
+    const n = Math.max(1, Math.ceil(dt / .008)), s = dt / n; for (let i = 0; i < n; i++) { this.dipV += (-this.dip * 330 - this.dipV * 21) * s; this.dip += this.dipV * s; }
+    this.kick = Math.max(0, this.kick - dt * 2.8); this.shake = Math.max(0, this.shake - dt * 3.2); this.fov = damp(this.fov, k * 5 + (P.bolt > 0 ? 7 * calm : 0), 4, dt);
+    const e = this.shake * this.shake * (o.calm ? .25 : 1), sx = (Math.sin(t * 61) + Math.sin(t * 97.3)) * .5 * e, sy = (Math.sin(t * 73.7 + 1) + Math.sin(t * 111.1)) * .5 * e;
+    // hand-held life: slow drift, and the footsteps while he runs
+    const a = o.phase * Math.PI * 2, foot = P.grounded && P.slideT <= 0 && run ? sat(P.speed / 12) * calm : 0;
+    q.x = this.sx[0] + sx * .16 + Math.sin(t * .83) * .03 * calm; q.y = ROOF + this.sy[0] + mix(1) + Math.max(-.22, this.dip) * calm + sy * .13 + Math.sin(t * 1.13 + 1) * .02 * calm - Math.cos(a * 2) * .017 * foot;
+    q.dz = mix(0) - k * .12 + (P.bolt > 0 ? .25 * calm : 0); q.fov = mix(3) + this.fov + this.kick * 2.4 * calm;
+    q.pitch = mix(2) + this.pit[0] + this.dip * 7 * calm + sy * .7 + Math.sin(t * .67) * .10 * calm; q.yaw = this.yaw[0] + Math.sin(t * .51 + 2) * .12 * calm; q.roll = this.roll[0] + sx * .8 + Math.sin(t * .39) * .15 * calm + Math.sin(a) * .14 * foot;
+    // very wide windows: keep the horizontal angle below 112 degrees and step back by what the lens got longer
+    if (o.aspect > 2) { const w = Math.tan(q.fov * Math.PI / 360), m = 1.4826 / o.aspect; if (w > m) { q.dz *= 1 + (w / m - 1) * .8; q.fov = Math.atan(m) * 360 / Math.PI; } }
+    q.y = Math.max(q.y, P.y > ROOF - 1 ? ROOF + .72 : ROOF - 2.4); return q;
+  }
+  // title: low three-quarter view over his shoulder, he stands in the right third, the street runs away behind the letters; slowly drifting. `blend` 0..1 eases into the chase camera
+  title(P, aspect, time, calm) {
+    if (this.blend >= 1) return; const q = this.out, port = smooth(1.3, .72, aspect), b = smooth(0, 1, this.blend), a = time * .13 * (calm ? 0 : 1), T = TITLE[0].map((v, i) => lerp(v, TITLE[1][i], port));
+    q.x = lerp(P.x + T[0] + Math.sin(a) * .16, q.x, b); q.y = lerp(ROOF + T[1] + Math.sin(a * .7) * .08, q.y, b); q.dz = lerp(T[2] + Math.cos(a) * .2, q.dz, b); q.pitch = lerp(T[3], q.pitch, b); q.yaw = lerp(T[4] + Math.sin(a) * 1.2, q.yaw, b); q.roll = lerp(0, q.roll, b); q.fov = lerp(T[5], q.fov, b);
+  }
+}
+//               x     y     dz    pitch yaw  fov
+const TITLE = [[-1.05, .92, 3.05, 2.6, -1.8, 46], [-.35, 1.1, 5.0, -11.5, -1.5, 56]];

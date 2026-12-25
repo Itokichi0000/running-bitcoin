@@ -16,10 +16,10 @@ export class Pool {
     scene.add(m);
   }
   begin() { this.n = 0; }
-  // yaw c/s = cos/sin; scale sx,sy,sz; returns instance index or -1 when full
-  push(x, y, z, c, s, sx, sy, sz) {
+  // yaw c/s = cos/sin; scale sx,sy,sz; k = rise per metre towards the nose (-z), for cars on a slope; returns instance index or -1 when full
+  push(x, y, z, c, s, sx, sy, sz, k = 0) {
     if (this.n >= this.cap) return -1; const i = this.n++, M = this.M, o = i * 16;
-    M[o] = c * sx; M[o + 1] = 0; M[o + 2] = -s * sx; M[o + 4] = 0; M[o + 5] = sy; M[o + 6] = 0; M[o + 8] = s * sz; M[o + 9] = 0; M[o + 10] = c * sz; M[o + 12] = x; M[o + 13] = y; M[o + 14] = z; M[o + 15] = 1; return i;
+    M[o] = c * sx; M[o + 1] = 0; M[o + 2] = -s * sx; M[o + 4] = 0; M[o + 5] = sy; M[o + 6] = 0; M[o + 8] = s * sz; M[o + 9] = -k * sz; M[o + 10] = c * sz; M[o + 12] = x; M[o + 13] = y; M[o + 14] = z; M[o + 15] = 1; return i;
   }
   vel(i, x, y, z) { const V = this.V, o = i * 3; V[o] = x; V[o + 1] = y; V[o + 2] = z; }
   data(i, a, b, c, d) { const D = this.D, o = i * 4; D[o] = a; D[o + 1] = b; D[o + 2] = c; D[o + 3] = d; }

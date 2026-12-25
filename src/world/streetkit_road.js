@@ -1,10 +1,11 @@
 // Roads, pavements and their paint. Geometry goes into the caller's GeoBuilder. Mesh it with ctx.kit.roadMat for the full look
 // (worn paint, cracks, tar seams, polished wheel tracks, wet patches); with mats.surface it still reads correctly, just plainer.
+import { OPEN_GLSL } from './avenue_light.js';
 import { SURF } from '../gfx/surf_ids.js';
 import { makeRng } from '../util.js';
 
 export function roadMaterial(ctx) {
-  return ctx.mats.make({ name: 'road', fragmentPars: /* glsl */`
+  return ctx.mats.make({ name: 'road', fragmentPars: OPEN_GLSL + /* glsl */`
       float ridge(vec2 p){ return abs(vnoise(p)-.5)*2.; }`,
     surf: /* glsl */`
       int id = int(vMat.x+.5); vec2 q = vUv; float wetAmt = clamp((128.-vMat.z)/128., 0., 1.);
@@ -25,8 +26,9 @@ export function roadMaterial(ctx) {
         c *= 1.-.3*damp; r = max(r, .74); r = mix(mix(r, .62, damp), .1, wet); s.N = normalize(mix(N1, Ng, max(damp*.4, wet*.96)));
         s.albedo = c; s.rough = clamp(r, .05, 1.); s.f0 = mix(mix(.02,.032,damp),.05,wet); s.ao = max(s.ao, .7)*(id==0 ? 1. : vCol.a); s.metal = 0.;
       } else if (id < 40) { surfLib(s, id, vUv, 1.); vec3 c0 = s.albedo; float st = fbm(q*vec2(.31,.23)); s.albedo = c0*vCol.rgb*(.7+.5*st); s.rough = clamp(s.rough+(vMat.z-128.)/128., .05, 1.);
-        if (id == 13) { float sp = smoothstep(.79,.83,vnoise(q*4.3+9.)); s.albedo *= 1.-.45*sp; } }
-      else specialSurf(s, id, V, Ng, vMat.y/255.*vMat.y/255.*60.);` });
+        if (id == 13) { float sp = smoothstep(.79,.83,vnoise(q*4.3+9.)); s.albedo *= 1.-.45*sp; s.rough = max(s.rough, .66); s.f0 = .028; s.albedo *= 1.-.35*aveOpen(vWPos); } }
+      else specialSurf(s, id, V, Ng, vMat.y/255.*vMat.y/255.*60.);
+      if (id < 40) s.emissive += s.albedo*openFill(vWPos, s.N)*.34*s.ao;` });
 }
 
 const PAINT = '#d9d4c6', YEL = '#d9a520';

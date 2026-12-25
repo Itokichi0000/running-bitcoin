@@ -71,7 +71,7 @@ export class Pose {
   // c1/c2: curl of the proximal / distal phalanges; spread fans the fingers; th = thumb opposition 0..1
   fingers(s, c1, c2, spread = 0, th = .4, grad = .12) {
     const k = s > 0 ? 'R' : 'L'; FINGERS.forEach((f, j) => { const a = c1 * (1 + grad * (j - 1)), b = c2 * (1 + grad * (j - 1)); this.set(IDX[f.n + k], f.s * (1 + spread * 1.6), 0, -s * a); this.set(IDX[f.n + '2' + k], 0, 0, -s * b); });
-    this.set(IDX['th' + k], .72 - .42 * th, 0, -s * (.12 + .55 * th)); this.set(IDX['th2' + k], -.10 - .15 * th, 0, -s * (.12 + .4 * th)); return this;
+    this.set(IDX['th' + k], .66 - .42 * th, 0, -s * (.10 + .80 * th)); this.set(IDX['th2' + k], -.10 - .85 * th, 0, -s * (.12 + .45 * th)); return this;
   }
   leg(s, flex, abd, tw, knee, ankle = 0, toe = 0) { const k = s > 0 ? 'R' : 'L'; this.set(IDX['thigh' + k], flex, 0, s * abd, s * tw); this.set(IDX['shin' + k], -knee); this.set(IDX['foot' + k], ankle); this.set(IDX['toe' + k], toe); return this; }
   spine(x, y = 0, z = 0) { this.set(IDX.spine1, x * .36, y * .3, z * .36); this.set(IDX.spine2, x * .34, y * .35, z * .34); this.set(IDX.chest, x * .30, y * .35, z * .30); return this; }

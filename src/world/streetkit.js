@@ -5,6 +5,7 @@
 //     kit.road(g, {x0,x1,z0,z1,y,dir:'z'|'x',lanes,center,marks,crosswalks:[z..],busLane,wet,v0,seed})   mesh g with kit.roadMat for the best look
 //     kit.sidewalk(g, {x0,x1,z0,z1,y,kerb:'both'|'x0'|'x1'|'all'|'none'})                                 top is at y + .15
 //     kit.traffic(group, {x,y,z0,z1,dir:+1 away|-1 towards,speed,gap,mix,seed, stops:[{z,signal}]})        axis:'x' + {x0,x1,z} for cross streets
+//         path:[[x,z],...] instead of x/z0/z1 = any polyline with rounded corners (stops:[{at: metres along it, signal}]); h: z => height above y (ramps)
 //     kit.parked(group, {x,y,z0,z1,dir,seed,fill,mix})
 //     kit.people(group, {x0,x1,y,z0,z1,count,walk:0..1,seed}) | cross:{x0,x1,z,depth,signal} for a crowd on a zebra
 //     kit.trees(group, {list:[[x,y,z,scale]],seed})
@@ -25,6 +26,15 @@ import { makeRoad, roadMaterial } from './streetkit_road.js';
 import { parts } from './streetkit_furniture.js';
 import { G } from '../gfx/uniforms.js';
 import { GLSL_COMMON, GLSL_SHADOW } from '../gfx/glsl.js';
+
+// polyline [[x,z],...] with corners rounded over r metres: at(s, out) -> out.x, out.z, unit direction out.dx, out.dz
+function makePath(P, r) {
+  const n = P.length - 1, S = [0], D = []; for (let i = 0; i < n; i++) { const dx = P[i + 1][0] - P[i][0], dz = P[i + 1][1] - P[i][1], l = Math.hypot(dx, dz); D.push([dx / l, dz / l]); S.push(S[i] + l); }
+  return { L: S[n], at(s, o) { let i = 0; while (i < n - 1 && s > S[i + 1]) i++; const k = s - S[i] < r && i > 0 ? i : S[i + 1] - s < r && i < n - 1 ? i + 1 : 0;   // k = the corner next to s
+    if (!k) { const d = D[i], t = s - S[i]; o.x = P[i][0] + d[0] * t; o.z = P[i][1] + d[1] * t; o.dx = d[0]; o.dz = d[1]; return o; }
+    const a = D[k - 1], b = D[k], t = (s - S[k] + r) / (2 * r), u = 1 - t; o.x = P[k][0] - a[0] * r * u * u + b[0] * r * t * t; o.z = P[k][1] - a[1] * r * u * u + b[1] * r * t * t; o.dx = a[0] * u + b[0] * t; o.dz = a[1] * u + b[1] * t; const l = Math.hypot(o.dx, o.dz); o.dx /= l; o.dz /= l; return o; } };
+}
+const PT = { x: 0, z: 0, dx: 0, dz: 0 };
 
 const LOD_CAR = 62, LOD_MAN = 48, LOD_TREE = 78, SHADOW_DIST = 190;
 export const MIX = { avenue: { taxi: 5, taxi2: 3, sedan: 4, suv: 3, van: 1.5, van2: .8, truck: .6, truck2: .3 }, bus: { bus: 1, tour: .7, taxi: 1.2 }, side: { sedan: 4, suv: 3, taxi: 2, van: .7 }, parked: { sedan: 5, suv: 4, van: .8, taxi: .5 } };
@@ -65,20 +75,20 @@ export default function build(ctx) {
   const kit = ctx.kit = { roadMat, treeMat, vehMat, parts: parts(), ...makeRoad(uvK), MIX,
     signal(group, z, o = {}) { const s = { group, z, red: true, t: 6, c: 0, near: false, period: 34, ...o }; signals.push(s); return s; },
     traffic(group, o) {
-      const { y = -7, dir = 1, speed = 8, gap = 9, seed = 1, axis = 'z' } = o, r = makeRng(seed * 97 + 13), mix = mixOf(o.mix); const L = axis === 'x' ? Math.abs(o.x1 - o.x0) : Math.abs(o.z0 - o.z1); const cars = []; let p = r.range(0, 4); const D = gap / Math.max(.4, dens);
+      const { y = -7, dir = 1, speed = 8, gap = 9, seed = 1, axis = 'z' } = o, r = makeRng(seed * 97 + 13), mix = mixOf(o.mix); const path = o.path && makePath(o.path, o.turn ?? 8), L = path ? path.L : axis === 'x' ? Math.abs(o.x1 - o.x0) : Math.abs(o.z0 - o.z1); const cars = []; let p = r.range(0, 4); const D = gap / Math.max(.4, dens);
       while (p < L) { const v = pickMix(r, mix), V = veh[v], c = r.pick(V.colors); cars.push({ v, s: p + V.len / 2, u: 0, len: V.len, r: r(), c, lat: r.range(-.18, .18), v0: speed * r.range(.9, 1.1) }); p += V.len + D * r.range(.55, 1.5); }
-      if (!cars.length) return null; const ring = Math.max(L + 13, p + 6); const it = { group, axis, dir, y, L, ring, speed, x: o.x, z: o.z, a: axis === 'x' ? (dir > 0 ? Math.min(o.x0, o.x1) : Math.max(o.x0, o.x1)) : dir > 0 ? Math.max(o.z0, o.z1) : Math.min(o.z0, o.z1), cars, fade: o.fade ?? 5, stops: (o.stops || []).map(s => ({ signal: s.signal, invert: s.invert, at: axis === 'x' ? 0 : 0, pos: s.z ?? s.x })), warm: false };
+      if (!cars.length) return null; const ring = Math.max(L + 13, p + 6); const it = { group, axis, dir, y, L, ring, speed, path, h: o.h || null, x: o.x, z: o.z, a: path ? 0 : axis === 'x' ? (dir > 0 ? Math.min(o.x0, o.x1) : Math.max(o.x0, o.x1)) : dir > 0 ? Math.max(o.z0, o.z1) : Math.min(o.z0, o.z1), cars, fade: o.fade ?? 5, stops: (o.stops || []).map(s => ({ signal: s.signal, invert: s.invert, at: 0, pos: path ? s.at : s.z ?? s.x })), warm: false };
       for (const s of it.stops) s.at = Math.abs(s.pos - it.a); for (const c of cars) c.u = c.v0; lanes.push(it); return null; },
     parked(group, o) { const { y = -7, dir = 1, seed = 1, fill = .8 } = o, r = makeRng(seed * 61 + 29), mix = mixOf(o.mix || 'parked'), zN = Math.max(o.z0, o.z1), zF = Math.min(o.z0, o.z1), list = []; let z = zN - 1; while (z > zF + 6) { const v = pickMix(r, mix), V = veh[v]; if (r() < fill) list.push({ v, x: o.x + r.range(-.12, .12), y, z: z - V.len / 2, yaw: (dir > 0 ? 0 : Math.PI) + r.range(-.025, .025), c: r.pick(V.colors), r: r() * .98 + .01 }); z -= V.len + r.range(.7, 1.8); } lots.push({ group, list }); return null; },
     people(group, o) {
       const { y = -7, seed = 1, walk = .6 } = o, r = makeRng(seed * 41 + 3), n = Math.round((o.count || 10) * dens), list = []; const wf = walk === true ? 1 : +walk;
       const mk = e => list.push({ k: r.int(0, PEOPLE_VARIANTS - 1), h: r.range(.9, 1.07), w: r.range(.95, 1.12), a: r(), b: r(), ph: r() * 6.283, spd: 0, ...e });
-      if (o.cross) { const c = o.cross; for (let i = 0; i < n; i++) mk({ side: r.chance(.55) ? 1 : -1, off: r.range(-.5, .5) * (c.depth ?? 3.4), delay: Math.pow(r(), 1.6) * 9, v: r.range(1.15, 1.75), wait: r.range(.3, 3.2), drift: r.range(-.6, .6) }); crowds.push({ group, y, cross: c, list }); return null; }
+      if (o.cross) { const c = o.cross; for (let i = 0; i < n; i++) mk({ side: r.chance(.55) ? 1 : -1, off: r.range(-.5, .5) * (c.depth ?? 3.4), delay: Math.pow(r(), 1.4) * 8, v: r.range(1.15, 1.75), wait: r.range(.3, 3.2), drift: r.range(-.6, .6) }); crowds.push({ group, y, cross: c, list }); return null; }
       const x0 = Math.min(o.x0, o.x1), x1 = Math.max(o.x0, o.x1), zN = Math.max(o.z0, o.z1), zF = Math.min(o.z0, o.z1), ax = (x1 - x0) > (zN - zF) ? 'x' : 'z', walkers = Math.round(n * wf);
       for (let i = 0; i < walkers; i++) { const x = r.range(x0, x1), z = r.range(zF, zN), d = r.sign(), s = r.range(1.05, 1.65), pair = r.chance(.35), cols = [r(), r()]; mk({ x, z, d, spd: s }); if (pair && i < walkers - 1) { i++; mk({ x: x + (ax === 'z' ? .62 : .1), z: z + (ax === 'z' ? .1 : .62), d, spd: s }); } }
       while (list.length < n) { const m = Math.min(n - list.length, r.int(1, 4)), x = r.range(x0, x1), z = r.range(zF, zN), a0 = r() * 6.283; for (let i = 0; i < m; i++) { const a = a0 + i / m * 6.283 + r.range(-.3, .3), R = m > 1 ? .48 + .08 * m : 0, px = clamp(x + Math.sin(a) * R, x0, x1), pz = clamp(z + Math.cos(a) * R, zF, zN); mk({ x: px, z: pz, yaw: a + r.range(-.35, .35) }); } }
       crowds.push({ group, y, list, ax, x0, x1, zN, zF }); return null; },
-    trees(group, o) { const r = makeRng((o.seed ?? 1) * 23 + 7); groves.push({ group, list: o.list.map(([x, y, z, s = 1]) => ({ x, y, z, s: s * r.range(.92, 1.1), v: r.int(0, TREE_VARIANTS - 1), yaw: r() * 6.283, sy: r.range(.94, 1.08) })) }); return null; },
+    trees(group, o) { const r = makeRng((o.seed ?? 1) * 23 + 7); groves.push({ group, list: o.list.map(([x, y, z, s = 1]) => ({ x, y, z, s: s * r.range(.86, 1.06), v: r.int(0, TREE_VARIANTS - 1), yaw: r() * 6.283, sy: r.range(1.0, 1.2) })) }); return null; },
     steam(group, list) { vents.push({ group, list }); return null; },       // list: [[x,y,z,scale], ...]
     furniture(g, o) { return kit.parts.row(g, { every: 24, ...o, x: o.x, side: o.side ?? 1, y: (o.y ?? -7) }); },
   };
@@ -95,11 +105,11 @@ export default function build(ctx) {
   // conservative horizontal frustum test around (dx,dz) with radius r
   const seen = (dx, dz, r) => { if (!cam.cull) return true; const f = dx * cam.fx + dz * cam.fz, s = Math.abs(-dx * cam.fz + dz * cam.fx); return f > -r && s * cam.k < f + r * 1.6 + 1; };
   const LK = { x: 0, z: 0 };
-  function pushVeh(v, x, y, z, yaw, c, w, vx, vz, sc) {
+  function pushVeh(v, x, y, z, yaw, c, w, vx, vz, sc, k = 0) {
     const V = veh[v], dx = x - cam.x, dz = z - cam.z, d = Math.hypot(dx, dz), cs = Math.cos(yaw), sn = Math.sin(yaw);
-    if (d < SHADOW_DIST && dx * cam.fx + dz * cam.fz > -30) { const q = proxy[V.box > .5 ? 1 : 0]; q.push(x, y, z, cs, sn, V.wid * sc, V.hgt * sc, V.len * sc); }
-    if (!seen(dx, dz, V.len * .6)) return; const near = d < LOD_CAR && cam.cull; let p = near ? V.hi : V.lo; let i = p.push(x, y, z, cs, sn, sc, sc, sc); if (i < 0 && near) { p = V.lo; i = p.push(x, y, z, cs, sn, sc, sc, sc); } if (i < 0) return; p.data(i, c[0], c[1], c[2], w); p.vel(i, vx, 0, vz);
-    if (d < 170) blob.push(x, y + .035, z, cs, sn, V.wid * 1.42 * sc, 1, V.len * 1.13 * sc);
+    if (d < SHADOW_DIST && dx * cam.fx + dz * cam.fz > -30) { const q = proxy[V.box > .5 ? 1 : 0]; q.push(x, y, z, cs, sn, V.wid * sc, V.hgt * sc, V.len * sc, k); }
+    if (!seen(dx, dz, V.len * .6)) return; const near = d < LOD_CAR && cam.cull; let p = near ? V.hi : V.lo; let i = p.push(x, y, z, cs, sn, sc, sc, sc, k); if (i < 0 && near) { p = V.lo; i = p.push(x, y, z, cs, sn, sc, sc, sc, k); } if (i < 0) return; p.data(i, c[0], c[1], c[2], w); p.vel(i, vx, 0, vz);
+    if (d < 170) blob.push(x, y + .035, z, cs, sn, V.wid * 1.42 * sc, 1, V.len * 1.13 * sc, k);
   }
   function pushMan(m, x, y, z, yaw, ph, amp, vx, vz, sc) {
     const dx = x - cam.x, dz = z - cam.z, d = Math.hypot(dx, dz), cs = Math.cos(yaw), sn = Math.sin(yaw); if (d > 420) return; const M = man[m.k], h = m.h * sc, w = m.w * sc;
@@ -108,11 +118,13 @@ export default function build(ctx) {
   }
   function sync(dt, t) {
     for (const p of pools) p.begin(); const jump = dt <= 0;
-    for (const s of signals) { if (!active(s)) { s.near = false; continue; } const d = cam.z - (s.group.matrixWorld.elements[14] + s.z), near = d > -25 && d < 140; s.t += dt; if (near) { if (!s.near) { if (!s.red || s.t > 5) s.t = Math.max(0, (140 - d) / 23); s.red = true; } } else { const T = s.red ? s.period * .55 : s.period * .45; if (s.t > T) { s.red = !s.red; s.t = 0; } } s.near = near; }
+    for (const s of signals) { if (!active(s)) { s.near = false; continue; } const d = cam.z - (s.group.matrixWorld.elements[14] + s.z), near = d > -25 && d < 200; s.t += dt; if (near) { if (!s.near) { if (!s.red || s.t > 5) s.t = Math.max(0, (200 - d) / 23); s.red = true; } } else { const T = s.red ? s.period * .55 : s.period * .45; if (s.t > T) { s.red = !s.red; s.t = 0; } } s.near = near; }
     for (const it of lanes) {
       if (!active(it)) { it.warm = false; continue; } if (!it.warm) { it.warm = true; for (let i = 0; i < 90; i++) drive(it, .15); } else if (dt > 0) drive(it, dt);
       const e = it.group.matrixWorld.elements, ox = e[12], oy = e[13], oz = e[14], X = it.axis === 'x', yaw = X ? (it.dir > 0 ? -Math.PI / 2 : Math.PI / 2) : it.dir > 0 ? 0 : Math.PI;
-      for (const c of it.cars) { if (c.s < -c.len / 2 || c.s > it.L + c.len / 2) continue; const sc = it.fade > 0 ? clamp(Math.min(c.s + c.len * .5, it.L - c.s + c.len * .5) / it.fade, 0.01, 1) : 1; const q = it.a + (X ? it.dir : -it.dir) * c.s, vv = c.u * (X ? it.dir : -it.dir); const wob = c.lat + Math.sin(c.s * .05 + c.r * 9.) * .1; pushVeh(c.v, ox + (X ? q : it.x + wob), oy + it.y, oz + (X ? it.z + wob : q), yaw, c.c, c.r * .98 + (c.acc < -.8 || c.u < .4 ? 1 : 0), X ? vv : 0, X ? 0 : vv, sc); }
+      for (const c of it.cars) { if (c.s < -c.len / 2 || c.s > it.L + c.len / 2) continue; const sc = it.fade > 0 ? clamp(Math.min(c.s + c.len * .5, it.L - c.s + c.len * .5) / it.fade, 0.01, 1) : 1, w = c.r * .98 + (c.acc < -.8 || c.u < .4 ? 1 : 0), wob = c.lat + Math.sin(c.s * .05 + c.r * 9.) * .1;
+        if (it.path) { it.path.at(c.s, PT); const x = PT.x - PT.dz * wob, z = PT.z + PT.dx * wob; pushVeh(c.v, ox + x, oy + it.y + (it.h ? it.h(z) : 0), oz + z, Math.atan2(-PT.dx, -PT.dz), c.c, w, PT.dx * c.u, PT.dz * c.u, sc, it.h ? (it.h(z + PT.dz * 2) - it.h(z - PT.dz * 2)) / 4 : 0); continue; }
+        const q = it.a + (X ? it.dir : -it.dir) * c.s, vv = c.u * (X ? it.dir : -it.dir); pushVeh(c.v, ox + (X ? q : it.x + wob), oy + it.y + (it.h ? it.h(q) : 0), oz + (X ? it.z + wob : q), yaw, c.c, w, X ? vv : 0, X ? 0 : vv, sc, it.h ? (it.h(q - it.dir * 2) - it.h(q + it.dir * 2)) / 4 : 0); }
     }
     for (const it of lots) { if (!active(it)) continue; const e = it.group.matrixWorld.elements; for (const c of it.list) pushVeh(c.v, e[12] + c.x, e[13] + c.y, e[14] + c.z, c.yaw, c.c, -c.r, 0, 0, 1); }
     for (const it of crowds) { if (!active(it)) continue; const e = it.group.matrixWorld.elements, ox = e[12], oy = e[13] + it.y, oz = e[14];

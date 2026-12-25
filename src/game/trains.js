@@ -1,21 +1,23 @@
 // ---------------------------------------------------------------------------
 // Trains. acquire() hands out light-weight Object3D handles; every frame all cars (lane trains + the endless
 // decorative trains on the outer tracks) are gathered into a handful of InstancedMeshes, so the whole railway
-// costs ~10 draw calls whatever the number of cars. Local z of a handle: 0 = cab facing the runner, -length = far end.
+// costs ~9 draw calls whatever the number of cars. Local z of a handle: 0 = cab facing the runner, -length = far end.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
-import { TRAIN, CAR_PITCH, DECK } from '../config.js';
+import { TRAIN, CAR_PITCH, DECK, LOOP } from '../config.js';
 import { makeRng, mod, damp, clamp } from '../util.js';
 import { LINES, trainMaterials, Batch } from './trains_mat.js';
-import { NV, bodyNear, bodyFar, cab, cabFar, bellows, proxy } from './trains_car.js';
+import { body, cab, cabFar, bellows, housing, proxy } from './trains_car.js';
 
 const KIND = { tail: 0, head: 1, parked: 2 };
+// roof types (roofSurf in trains_mat.js) and the air-conditioning housings that go with them: [centre along the car, stretch]
+const HOUSINGS = [[[4.5, .92], [12.7, .92]], [], [[2.9, 1.08], [8.6, 1.08], [14.3, 1.08]], [[4.6, 1.0], [12.6, 1.0]], [[2.7, .8], [14.5, .8]], [[3.6, .9], [13.6, .9]]];
+const DECK_OF = [0, 0, 0, 1, 1, 1, 1, 2, 2, 3, 3, 4, 4, 5];       // how often each type turns up
 export default function build(ctx) {
-  const { trainFrame, camera, quality } = ctx, mat = trainMaterials(ctx).inst, VIEW = quality.view; let LOD_DIST = quality.name === 'low' ? 58 : quality.name === 'medium' ? 92 : 112;
+  const { trainFrame, camera, quality } = ctx, mat = trainMaterials(ctx).inst, VIEW = quality.view; let LOD0 = quality.name === 'low' ? 20 : quality.name === 'medium' ? 30 : 44, LOD1 = quality.name === 'low' ? 60 : quality.name === 'medium' ? 100 : 130;
   const all = [], batch = (geo, max, o) => { const b = new Batch(geo, mat, max, o); trainFrame.add(b.mesh); all.push(b); return b; };
-  const NEAR = 40, FARN = 320;
-  const near = [], prox = []; for (let k = 0; k < NV; k++) { near.push(batch(bodyNear(k), NEAR, { name: 'car' + k })); prox.push(batch(proxy(k), NEAR, { visible: false, name: 'carShadow' + k })); }
-  const bCab = batch(cab(), 24, { name: 'cab' }), bBel = batch(bellows(), 64, { name: 'bellows' }), bFar = batch(bodyFar(), FARN, { name: 'carFar' }), bCabFar = batch(cabFar(), 48, { name: 'cabFar' }), bProxFar = batch(proxy(-1), FARN, { visible: false, name: 'carShadowFar' });
+  const FARN = 320, bB = [batch(body(0), 40, { name: 'car' }), batch(body(1), 60, { name: 'carMid' }), batch(body(2), FARN, { name: 'carFar' })];
+  const bCab = batch(cab(), 24, { name: 'cab' }), bBel = batch(bellows(), 90, { name: 'bellows' }), bCabFar = batch(cabFar(), 48, { name: 'cabFar' }), bHouse = batch(housing(0), 90, { name: 'housing', cast: true }), bHouseFar = batch(housing(1), 700, { name: 'housingFar' }), bProx = batch(proxy(), FARN, { visible: false, name: 'carShadow' });
   // lamps visible this frame (read by props.js for its glow sprites): x, y, z in frame space, r, g, b, size
   const lamps = { n: 0, max: 160, a: new Float32Array(160 * 7) }; const lamp = (x, y, z, r, g, b, s) => { if (lamps.n >= lamps.max) return; const o = lamps.n++ * 7, A = lamps.a; A[o] = x; A[o + 1] = y; A[o + 2] = z; A[o + 3] = r; A[o + 4] = g; A[o + 5] = b; A[o + 6] = s; };
 
@@ -23,9 +25,11 @@ export default function build(ctx) {
   function emit(t, x, y, z, vx, vy, vz, camZ) {
     const { cars, line, kind } = t; if (z - cars * CAR_PITCH > camZ + 12 || camZ - z > VIEW) return;
     for (let i = 0; i < cars; i++) {
-      const cz = z - i * CAR_PITCH, d = camZ - cz; if (d < -CAR_PITCH - 12) continue; if (d > VIEW) break; const seed = t.seeds[i], num = t.nums[i], v = t.vars[i];
-      if (d < LOD_DIST) { prox[v].add(x, y, cz, 0, 0, 0, line, kind, seed, num); if (d < -CAR_PITCH - 1) continue; near[v].add(x, y, cz, vx, vy, vz, line, kind, seed, num); if (i < cars - 1) bBel.add(x, y, cz, vx, vy, vz, line, kind, seed, num); if (!i && d > -1) bCab.add(x, y, cz, vx, vy, vz, line, kind, seed, num); }
-      else { if (d < 430) bProxFar.add(x, y, cz, 0, 0, 0, line, kind, seed, num); bFar.add(x, y, cz, vx, vy, vz, line, kind, seed, num); if (!i) bCabFar.add(x, y, cz, vx, vy, vz, line, kind, seed, num); }
+      const cz = z - i * CAR_PITCH, d = camZ - cz; if (d < -CAR_PITCH - 12) continue; if (d > VIEW) break; const seed = t.seeds[i], num = t.nums[i], v = t.vars[i], ln = line + 8 * v;
+      if (d < 430) bProx.add(x, y, cz, 0, 0, 0, 0, 0, 0, 0); if (d < -CAR_PITCH - 1) continue;
+      const l = d < LOD0 ? 0 : d < LOD1 ? 1 : 2; bB[l].add(x, y, cz, vx, vy, vz, ln, kind + (i ? 0 : 4) + (i < cars - 1 ? 0 : 8), seed, num); if (l < 2 && i < cars - 1) bBel.add(x, y, cz, vx, vy, vz, line, kind, seed, num);
+      if (!i && d > -1) (l < 2 ? bCab : bCabFar).add(x, y, cz, vx, vy, vz, line, kind, seed, num);
+      const H = HOUSINGS[v]; if (d < 420) for (let j = 0; j < H.length; j++) (d + H[j][0] < 52 ? bHouse : bHouseFar).addS(x, y, cz - H[j][0], H[j][1], vx, vy, vz, line, kind, seed, num);
       if (!i && d > 1 && d < 520) { const far = clamp(d / 260, 0, 1); if (kind === 1) for (let s = -1; s < 2; s += 2) lamp(x + s * 1.13, y + 1.435, cz + .3, 1, .86, .64, .95 + 2.6 * far); else if (kind === 0) for (let s = -1; s < 2; s += 2) lamp(x + s * .845, y + 1.435, cz + .15, 1, .05, .03, .42 + .5 * far); }
     }
   }
@@ -33,8 +37,9 @@ export default function build(ctx) {
   // --- pooled handles ---------------------------------------------------------
   const pool = [], active = [];
   function setup(t, { cars = 3, line = 0, kind = 'tail', seed = 0 } = {}) {
-    const r = makeRng(seed * 131 + line * 17 + 7); t.cars = cars; t.line = mod(typeof line === 'string' ? Math.max(0, LINES.findIndex(l => l.name === line)) : line | 0, LINES.length); t.kind = KIND[kind] ?? 0;
-    let last = -1; for (let i = 0; i < cars; i++) { let v = r.int(0, NV - 1); if (v === last) v = (v + 1 + r.int(0, NV - 2)) % NV; last = v; t.vars[i] = v; t.seeds[i] = r(); t.nums[i] = r.int(1009, 9809); } return t;
+    const r = makeRng(seed * 131 + line * 17 + 7 + (Math.floor(mod(-trainFrame.position.z, LOOP) / 60) * 977 | 0));      // the place counts too: other cars in other parts of the city
+    t.cars = cars; t.line = mod(typeof line === 'string' ? Math.max(0, LINES.findIndex(l => l.name === line)) : line | 0, LINES.length); t.kind = KIND[kind] ?? 0;
+    const own = r.pick(DECK_OF); for (let i = 0; i < cars; i++) { t.vars[i] = r.chance(.62) ? own : r.pick(DECK_OF); t.seeds[i] = r(); t.nums[i] = r.int(1009, 9809); } return t;
   }
   const blank = () => ({ cars: 0, line: 0, kind: 0, vars: new Uint8Array(64), seeds: new Float32Array(64), nums: new Uint16Array(64), px: 0, py: 0, pz: 0, fresh: true });
   function acquire(o = {}) { const h = pool.pop() || new THREE.Object3D(); if (!h.userData.train) h.userData.train = blank(); h.name = 'train'; h.visible = true; h.position.set(0, 0, 0); h.rotation.set(0, 0, 0); const t = setup(h.userData.train, { ...o, cars: Math.min(64, o.cars ?? 3) }); t.fresh = true; h.userData.length = length(t.cars); active.push(h); return h; }
@@ -64,5 +69,5 @@ export default function build(ctx) {
     for (const o of outer) for (const t of o.trains) emit(t, o.x, 0, camZ - t.d, 0, 0, -o.v - fv, camZ);
     for (const b of all) b.end();
   }
-  return { acquire, release, length, lines: LINES, lamps, active, outer, postUpdate, shift(dz) { if (prevCam !== null) prevCam += dz; }, seek() { reset(); for (let i = active.length - 1; i >= 0; i--) if (!active[i].userData.train.fresh) release(active[i]); }, setLod: d => { LOD_DIST = d; }, stats: () => all.map(b => [b.mesh.name, b.n, b.mesh.geometry.index.count / 3 | 0]) };
+  return { acquire, release, length, lines: LINES, lamps, active, outer, postUpdate, shift(dz) { if (prevCam !== null) prevCam += dz; }, seek() { reset(); for (let i = active.length - 1; i >= 0; i--) if (!active[i].userData.train.fresh) release(active[i]); }, setLod: (a, b) => { LOD0 = a; LOD1 = b; }, stats: () => all.map(b => [b.mesh.name, b.n, b.mesh.geometry.index.count / 3 | 0]) };
 }

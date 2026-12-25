@@ -3,27 +3,40 @@ import * as THREE from 'three';
 import { finishMesh } from '../gfx/geo.js';
 import { buildBody } from './runner_body.js';
 import { runnerMaterial } from './runner_mat.js';
-import { RunnerSkeleton, Frames, NB } from './runner_rig.js';
+import { RunnerSkeleton, Frames, B } from './runner_rig.js';
+import { ContactShadow } from './runner_shadow.js';
+import { TRAIN, DECK } from '../config.js';
 import { Animator, cadence } from './runner_anim.js';
 
+const SIDES = [['R', 0], ['L', 2]];
 export default function build(ctx) {
-  const body = buildBody(ctx.quality.name === 'low' ? .55 : 1), skeleton = new RunnerSkeleton(), mat = runnerMaterial(ctx, skeleton);
+  const body = buildBody(ctx.quality.name === 'low' ? .45 : 1), skeleton = new RunnerSkeleton(), mat = runnerMaterial(ctx, skeleton);
   const mesh = new THREE.SkinnedMesh(body.geometry, mat); mesh.bindMode = 'detached'; mesh.bind(skeleton, new THREE.Matrix4()); mesh.frustumCulled = false;
   mesh.boundingSphere = body.geometry.boundingSphere; mesh.boundingBox = body.geometry.boundingBox; finishMesh(mesh, { dynamic: true, name: 'runner' });
   const group = new THREE.Group(); group.name = 'runner'; group.add(mesh); ctx.scene.add(group);
   const anim = new Animator(), fr = new Frames(), u = mat.uniforms; const last = new THREE.Vector3(1e6, 0, 0); let dbg = null;
+  // only the first shadow cascade ever contains him: the others (and the hair strands in every shadow / mirror view) are skipped
+  const all = body.geometry.index.count, solid = body.solid * 3; mesh.onBeforeRender = (r, s, cam) => { const S = ctx.shadows, o = cam.isOrthographicCamera; body.geometry.setDrawRange(0, o && S && cam !== S.cams[0] ? 0 : cam === ctx.camera ? all : solid); };
+  const contact = new ContactShadow(ctx, { a: u.uCapA, b: u.uCapB }), v3 = [0, 0, 0], A = u.uCapA.value, C = u.uCapB.value;
+  const put = (v, b, x, y, z, r) => { fr.toWorld(b, x, y, z, v3); const p = group.position; v.set(v3[0] + p.x, v3[1] + p.y, v3[2] + p.z, r); };
+  // body capsules for the analytic occlusion, world space
+  const capsules = () => { put(A[0], B.head, 0, .06, 0, .10); put(C[0], B.head, 0, .16, 0, .10); put(A[1], B.hips, 0, .0, 0, .150); put(C[1], B.chest, 0, .10, .02, .150);
+    for (const [k, i] of SIDES) { put(A[2 + i], B['arm' + k], 0, 0, 0, .062); put(C[2 + i], B['fore' + k], 0, 0, 0, .058); A[3 + i].copy(C[2 + i]); put(C[3 + i], B['hand' + k], 0, -.10, 0, .042); put(A[6 + i], B['thigh' + k], 0, 0, 0, .085); put(C[6 + i], B['shin' + k], 0, 0, 0, .062); A[7 + i].copy(C[6 + i]); put(C[7 + i], B['foot' + k], 0, 0, 0, .046);
+      put(contact.feet[i], B['foot' + k], 0, -.075, .045, .045); put(contact.feet[i + 1], B['toe' + k], 0, .008, -.035, .040); } };
   const step = (dt, st) => {
     group.updateMatrix(); group.updateMatrixWorld(true);
     // motion vector = what the group really moved (floating-origin jumps and seeks fall back to the nominal velocity)
     const v = u.uVel.value.subVectors(group.position, last); if (v.lengthSq() > 9) v.copy(st.vel).multiplyScalar(dt); last.copy(group.position); anim.update(dt, st, fr); skeleton.write(fr);
-    u.uSway.value.set(anim.sway[0], anim.sway[1], anim.sway[2], anim.clock); u.uWind.value = anim.wind; u.uTwist.value = anim.twist;
+    u.uSway.value.set(anim.sway[0], anim.sway[1], anim.sway[2], anim.clock); u.uWind.value = anim.wind; const M = anim.modes; u.uFoldT.value.fromArray(M.T); u.uFoldA.value[0].fromArray(M.AR); u.uFoldA.value[1].fromArray(M.AL); u.uFoldL.value[0].fromArray(M.LR); u.uFoldL.value[1].fromArray(M.LL);
+    const g = u.uGround.value = group.position.y > TRAIN.ROOF_Y - 1.1 ? TRAIN.ROOF_Y : DECK.TIE_Y; capsules(); contact.update(group.position, g, group.visible);
   };
   const api = {
     group, height: 1.8, mesh, anim, skeleton, body, cadence,   // cadence(speed) = footsteps/s; anim.phase: 0 = right foot touches down, .5 = left
     update(dt, st) { if (!dbg) step(dt, st); },
-    // Inspect: debug('run', .25) freezes that state at phaseT (for 'run' phaseT = cycle phase 0..1), debug('run', null) plays it, debug(null) returns control to the game.
-    debug(state, phaseT = null, o = {}) { if (!state) { dbg = null; return; } dbg = { state, t: phaseT ?? 0, frozen: phaseT !== null, speed: o.speed ?? 15, vy: o.vy ?? 0, lean: o.lean ?? 0, side: o.side ?? 0, vel: new THREE.Vector3(), time: 0, wind: o.wind ?? 1 }; if (o.at) group.position.set(...o.at); if (o.snap !== false) anim.snap = true; return `runner ${state} ${phaseT}`; },
-    postUpdate(dt, t) { if (!dbg) return; if (!dbg.frozen) dbg.t += dt; dbg.time = t; step(dt, { state: dbg.state, phaseT: dbg.t, speed: dbg.speed, vy: dbg.vy, vel: dbg.vel, lean: dbg.lean, side: dbg.side, time: t, frozen: dbg.frozen }); },
+    seek() { anim.snap = true; },                                   // camera cut: no blending from the old pose
+    // Inspect: debug('run', .25) freezes that state at phaseT (for 'run' phaseT = cycle phase 0..1, for 'jump' 0 take-off .. 1 landing, o.lead -1 mirrors), debug('run', null) plays it, debug(null) returns control to the game.
+    debug(state, phaseT = null, o = {}) { if (!state) { dbg = null; return; } dbg = { state, t: phaseT ?? 0, frozen: phaseT !== null, speed: o.speed ?? 15, vy: o.vy ?? 0, lean: o.lean ?? 0, side: o.side ?? 0, vel: new THREE.Vector3(), time: 0, w: state === 'jump' && phaseT !== null ? phaseT : undefined }; if (state === 'jump') { anim.state = ''; anim.phase = o.lead < 0 ? .3 : .7; } if (o.at) group.position.set(...o.at); if (o.snap !== false) anim.snap = true; return `runner ${state} ${phaseT}`; },
+    postUpdate(dt, t) { if (!dbg) return; if (!dbg.frozen) dbg.t += dt; dbg.time = t; step(dt, { state: dbg.state, phaseT: dbg.t, speed: dbg.speed, vy: dbg.vy, vel: dbg.vel, lean: dbg.lean, side: dbg.side, time: t, frozen: dbg.frozen, w: dbg.w }); },
   };
   step(1 / 60, { state: 'idle', phaseT: 0, speed: 0, vy: 0, vel: new THREE.Vector3(), lean: 0, side: 0, time: 0 });
   return api;

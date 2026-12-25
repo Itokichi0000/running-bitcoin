@@ -4,9 +4,11 @@
 // GLSL_INDOOR is self-contained (only needs the uniform uLoop) so that other materials may adopt it:
 //   vec3 indoorLight(vec3 worldPos, vec3 N, vec3 R, float rough, out vec3 spec)   -> irradiance/PI ; spec = specular radiance for F=1
 import * as THREE from 'three';
+import { TSURF, GLSL_TSURF } from './tunnel_surf.js';
 
 export const HALL = { S0: 800, S1: 940, BAY: 17.5, W: 17, SPRING: 5.2, CROWN: 17.2, CH_X: 7.6, CH_Y: 12.3, PLAT: 1.05 };
 export const TUBE = { W: 13.4, SPRING: 3.2, CROWN: 13 };
+export const PORTAL = { S: 672, TUBE0: 674, W: 14.6, SPRING: 3.4, CROWN: 13.9 };   // stone face, start of the brick tube, clear opening of the arch
 
 export const GLSL_INDOOR = /* glsl */`
 // d: point -> light, soft = squared source radius
@@ -17,49 +19,54 @@ void tnPt(vec3 d, vec3 N, vec3 R, float rough, float soft, vec3 col, inout vec3 
 }
 vec3 indoorLight(vec3 wp, vec3 N0, vec3 R0, float rough, out vec3 spec){
   spec = vec3(0.); float S = mod(-wp.z, uLoop); vec3 E = vec3(0.);
-  if (S < 660. || S > 1066.) return E;
+  if (S < 645. || S > 1078.) return E;
   vec3 q = vec3(wp.xy, S), N = vec3(N0.xy, -N0.z), R = vec3(R0.xy, -R0.z); float sd = q.x < 0. ? -1. : 1.; float ax = abs(q.x);
-  if (S < 682.) {                                                                 // shaded portal face: bounce from the street, warm wash from deck lamps, lanterns
-    float f = max(-N.z,0.)*.85+.15; E += f*(vec3(.10,.105,.115)+vec3(1.,.8,.58)*.26*exp(-max(q.y-1.,0.)*.16)*smoothstep(-3.,1.5,q.y));
-    tnPt(vec3(sd*17.82,6.1,677.7)-q, N, R, rough, .7, vec3(1.,.82,.58)*4.2, E, spec);
-    E += vec3(1.,.86,.66)*f*.5*smoothstep(15.2,16.6,q.y)*smoothstep(19.4,17.6,q.y)*smoothstep(12.,8.,ax);
+  if (S < 674.) {                                                                 // shaded portal face: warm bounce from the sunlit street and the train roofs, lanterns, light spilling out of the arch
+    float f = max(-N.z,0.)*.80+.20; float hy = saturate((q.y+1.)/22.); E += f*mix(vec3(.222,.195,.166), vec3(.138,.124,.111), hy);
+    tnPt(vec3(sd*22.3,6.2,669.9)-q, N, R, rough, .9, vec3(1.,.82,.58)*1.7, E, spec);
+    vec2 a = vec2(q.x/14.6, (q.y-3.4)/10.5); float e = length(vec2(a.x,max(a.y,0.))); E += vec3(1.,.86,.66)*.26*exp(-max(e-1.,0.)*4.)*step(S,673.5)*(.35+.65*f);
   }
-  if (S > 679.5 && S < 800.) {                                                                 // GENESIS TUNNEL: 6 m bays
-    float u = S-680., k = clamp(floor(u/6.+.5), 0., 19.);
-    for (int i=-1;i<=1;i++){ float z = 680.+(k+float(i))*6.; if (z < 681. || z > 799.) continue; vec3 L = vec3(clamp(q.x,-4.4,4.4), 9.25, z)-q; 
-      tnPt(L, N, R, rough, .5, vec3(1.,.93,.82)*(L.y > -.1 ? 9.5 : 3.2), E, spec); }
+  if (S > 673.5 && S < 800.) {                                                    // GENESIS TUNNEL: 6 m bays
+    float u = S-680., k = clamp(floor(u/6.+.5), -1., 19.), up = smoothstep(7.,11.5,q.y);
+    for (int i=-1;i<=1;i++){ float z = 680.+(k+float(i))*6.; if (z < 673. || z > 799.) continue; vec3 L = vec3(clamp(q.x,-4.6,4.6), 9.2, z)-q; 
+      tnPt(L, N, R, rough, .5, vec3(1.,.93,.82)*(L.y > -.1 ? 8.5 : 2.4), E, spec); }
     if (ax > 5.) { float m = smoothstep(5.,8.5,ax); vec3 e2 = vec3(0.), s2 = vec3(0.); float w0 = floor(u/6.)*6.+3.; float w1 = w0+(u > w0 ? 6. : -6.); 
-      tnPt(vec3(sd*12.95,3.95,680.+w0)-q, N, R, rough, .2, vec3(1.,.82,.6)*4.4, e2, s2); tnPt(vec3(sd*12.95,3.95,680.+w1)-q, N, R, rough, .2, vec3(1.,.82,.6)*4.4, e2, s2);
-      vec2 d = vec2(sd*12.75, 5.5)-q.xy; float dl = length(d); e2 += vec3(1.,.87,.7)*1.3*max(dot(N.xy,d/dl)*.9+.1,0.)/(dl+.22);
+      tnPt(vec3(sd*12.8,3.97,680.+w0)-q, N, R, rough, .32, vec3(1.,.82,.61)*6.2, e2, s2); tnPt(vec3(sd*12.8,3.97,680.+w1)-q, N, R, rough, .32, vec3(1.,.82,.61)*6.2, e2, s2);
+      vec3 b = vec3(sd*9.35, 10.55, 680.+w0); b.z = clamp(q.z, b.z-.9, b.z+.9); tnPt(b-q, N, R, rough, .30, vec3(1.,.95,.86)*2.4, e2, s2);
+      vec2 d = vec2(sd*12.7, 5.5)-q.xy; float dl = length(d); e2 += vec3(1.,.86,.68)*.95*max(dot(N.xy,d/dl)*.9+.1,0.)/(dl+.22);
       E += e2*m; spec += s2*m; }
+    E *= 1.-.45*up;
   }
   if (S > 795. && S < 945.) {                                                     // MEMPOOL CENTRAL: chandeliers, platform lamps, light shafts
     float edge = smoothstep(795.,804.,S)*(1.-smoothstep(936.,945.,S)); vec3 e2 = vec3(0.), s2 = vec3(0.);
     float u = S-800., k = clamp(floor(u/17.5), 0., 7.);
     for (int i=-1;i<=1;i++){ float kk = k+float(i); if (kk < -.5 || kk > 7.5) continue; float z = 800.+(kk+.5)*17.5;
-      vec3 c = vec3(1.,.85,.68)*21.; tnPt(vec3(7.6*sd,12.2,z)-q, N, R, rough, 2.2, c, e2, s2); tnPt(vec3(-7.6*sd,12.2,z)-q, N, R, rough, 3.2, c, e2, s2); }
-    if (ax > 13.) { float z = 800.+(k+.5)*17.5; float m = smoothstep(14.,17.5,ax); vec3 c = vec3(1.,.88,.7)*3.6; 
-      e2 += (max(dot(N,normalize(vec3(sd*20.,4.2,z-3.4)-q))*.9+.1,0.)/(dot(vec3(sd*20.,4.2,z-3.4)-q,vec3(sd*20.,4.2,z-3.4)-q)+.5)+max(dot(N,normalize(vec3(sd*20.,4.2,z+3.4)-q))*.9+.1,0.)/(dot(vec3(sd*20.,4.2,z+3.4)-q,vec3(sd*20.,4.2,z+3.4)-q)+.5))*c*m; }
-    float z = 800.+(floor(u/35.)+.5)*35.; vec2 h = q.xz-vec2(0.,z); e2 += vec3(1.,.96,.88)*(max(N.y,0.)*2.4*smoothstep(3.4,1.2,length(h)));
+      vec3 c = vec3(1.,.80,.70)*13.2; tnPt(vec3(7.6*sd,12.2,z)-q, N, R, rough, 7., c, e2, s2); tnPt(vec3(-7.6*sd,12.2,z)-q, N, R, rough, 7., c, e2, s2); }
+    e2 += vec3(1.,.81,.72)*(.032+.050*saturate(.6-.4*N.y));                         // light that went round the room: the roofs and the platforms below push it back up
+    if (ax > 13.) { float z = 800.+(k+.5)*17.5; float m = smoothstep(14.,17.5,ax); vec3 c = vec3(1.,.86,.68)*7.; 
+      vec3 d0 = vec3(sd*20.,4.2,z-3.4)-q, d1 = vec3(sd*20.,4.2,z+3.4)-q; e2 += ((max(dot(N,normalize(d0)),0.)*.8+.2)/(dot(d0,d0)+.7)+(max(dot(N,normalize(d1)),0.)*.8+.2)/(dot(d1,d1)+.7))*c*m;
+      e2 += vec3(1.,.89,.75)*.42*smoothstep(12.,16.,ax)*smoothstep(7.5,1.5,q.y); }  // poster cabinets and lamps under the arches
+    float z = 800.+(floor(u/35.)+.5)*35.; vec2 h = q.xz-vec2(0.,z); e2 += vec3(1.,.96,.88)*(max(N.y,0.)*2.4*smoothstep(3.6,1.2,length(h))+.07*max(-N.y,0.)*exp(-dot(h,h)*.02));
     E += e2*edge; spec += s2*edge;
   }
-  if (S > 936.) {                                                                 // COLD STORAGE: light rings every 10 m, wall strips
-    float m0 = smoothstep(936.,943.,S); float u = S-940., k = clamp(floor(u/10.), 0., 9.); vec2 c = q.xy-vec2(0.,3.2); float r = max(length(c),.01); vec2 dir = c/r; dir = r < 3. ? vec2(0.,1.) : normalize(vec2(dir.x, max(dir.y,.05)));
+  if (S > 930.) {                                                                 // COLD STORAGE: light rings every 20 m, tubes over the walls; vault ring at the entrance
+    float m0 = smoothstep(938.,943.,S); float u = S-940., k = clamp(floor(u/20.), 0., 5.); vec2 c = q.xy-vec2(0.,3.2); float r = max(length(c),.01); vec2 dir = c/r; dir = r < 3. ? vec2(0.,1.) : normalize(vec2(dir.x, max(dir.y,.05)));
     vec2 on = vec2(0.,3.2)+dir*vec2(12.95,9.35); vec3 e2 = vec3(0.), s2 = vec3(0.);
-    for (int i=-1;i<=1;i++){ float kk = k+float(i); if (kk < -.5 || kk > 9.5) continue; float z = 940.+(kk+.5)*10.; vec3 d = vec3(on, z)-q; float dl = length(d); vec3 l = d/max(dl,1e-3);
-      vec3 col = vec3(1.,.985,.95)*1.75; e2 += col*(max(dot(N,l)*.9+.1,0.)/(dl+.25)); float a = max(rough*rough,.03); float pw = min(2./(a*a)-2., 600.); s2 += col*(pow(max(dot(R,l),0.),pw)*(pw+2.)*.035/(dl+1.)+.34*pow(max(dot(R,l),0.),5.)/(dl+.5)); }
-    if (ax > 6.) { vec2 d = vec2(sd*12.8,5.35)-q.xy; float dl = length(d); e2 += vec3(1.,.98,.94)*1.05*smoothstep(6.,9.,ax)*max(dot(N.xy,d/dl)*.9+.1,0.)/(dl+.2); s2 += vec3(1.,.98,.94)*smoothstep(6.,9.,ax)*.4*pow(max(dot(normalize(R.xy+1e-4),d/dl),0.),6.)/(dl+.5); }
-    if (S > 1036.) { vec2 k2 = q.xy-vec2(0.,1.15); float r2 = length(k2); vec3 l = normalize(vec3(-k2/max(r2,.1)*.55, -1.)); e2 += vec3(1.,.95,.86)*(2.1*exp(-pow((r2-12.7)/1.3,2.))*smoothstep(1041.,1043.5,S)*(1.-smoothstep(1046.,1048.,S))*(max(dot(N,l),0.)+.12)); s2 += vec3(1.,.95,.86)*(1.6*exp(-pow((r2-12.7)/1.3,2.))*smoothstep(1041.,1043.5,S)*pow(max(dot(R,l),0.),4.)); }
-    E += e2*m0; spec += s2*m0;
+    for (int i=-1;i<=1;i++){ float kk = k+float(i); if (kk < -.5 || kk > 5.5) continue; float z = 940.+(kk+.5)*20.; vec3 d = vec3(on, z)-q; float dl = length(d); vec3 l = d/max(dl,1e-3);
+      vec3 col = vec3(1.,.985,.955)*2.5; e2 += col*(max(dot(N,l)*.8+.2,0.)/(dl+.6)); float a = max(rough*rough,.05); float pw = min(2./(a*a)-2., 400.); s2 += col*(pow(max(dot(R,l),0.),pw)*(pw+2.)*.022/(dl+1.2)+.50*pow(max(dot(R,l),0.),4.)/(dl+1.4)); }
+    if (ax > 5.) { float m = smoothstep(5.,9.,ax); vec2 d = vec2(sd*12.75,5.32)-q.xy; float dl = length(d); e2 += vec3(1.,.95,.85)*1.6*m*max(dot(N.xy,d/dl)*.85+.15,0.)/(dl+.3); s2 += vec3(1.,.94,.84)*m*.55*pow(max(dot(normalize(R.xy+1e-4),d/dl),0.),5.)/(dl+.7);
+      vec3 b = vec3(sd*9.3,10.4,940.+floor(u/10.)*10.+2.3); b.z = clamp(q.z,b.z-1.3,b.z+1.3); vec3 bd = b-q; float bl = length(bd); s2 += vec3(1.,.96,.9)*m*.7*pow(max(dot(R,bd/bl),0.),6.)/(bl+.6); e2 += vec3(1.,.96,.9)*m*.5*max(dot(N,bd/bl),0.)/(bl*bl+.5); }
+    if (S < 944.) { vec2 k2 = q.xy-vec2(0.,1.15); float r2 = length(k2), w = 1.5*exp(-pow((r2-12.7)/1.5,2.)); vec3 l = normalize(vec3(-k2/max(r2,.1)*.55, -1.)); E += vec3(1.,.93,.82)*w*(max(dot(N,l),0.)*.8+.12); spec += vec3(1.,.93,.82)*w*.8*pow(max(dot(R,l),0.),3.); }
+    m0 *= 1.-smoothstep(1060.,1070.,S); E += e2*m0; spec += s2*m0; E += vec3(1.,.90,.76)*.085*smoothstep(1058.,1062.,S)*smoothstep(12.5,13.5,ax);   // the exit buttresses catch the light of the bridge approach
   }
   return E;
 }
 `;
 
 // extra surface ids understood only by the interior material
-export const IN = { RACK: 60, DEPOSIT: 61, GLASS: 62, SKYLIGHT: 63 };
+export const IN = { RACK: 60, DEPOSIT: 61, SKYLIGHT: 63, ...TSURF };
 
-const PARS = GLSL_INDOOR + /* glsl */`
+const PARS = GLSL_INDOOR + GLSL_TSURF + /* glsl */`
 float rr(vec2 p, vec2 b, float r){ vec2 q = abs(p)-b+r; return length(max(q,0.))+min(max(q.x,q.y),0.)-r; }
 // wall of mining machines: uv in metres. Every unit .42 x .25 m: two fans, status LEDs, cables
 void rackSurf(inout Surf s, vec2 uv, float seed){
@@ -98,8 +105,14 @@ const SURF_CODE = /* glsl */`
   else if (id == 61) depositSurf(s, vUv, vCol.rgb, tbn(Ng, vWPos, vUv), Ng);
   else if (id == 63) { vec2 p = vUv; float r = length(p), a = atan(p.y,p.x); float w = fwidth(r); float bar = 1.-smoothstep(.018,.018+w,abs(fract(a/6.2831853*12.)-.5)/12.*6.2831853*r*2.);
     bar = max(bar, 1.-smoothstep(.02,.02+w,abs(r-.36))); bar = max(bar, smoothstep(.95-w,.95,r)); s.albedo = vec3(.05); s.rough = .5; s.emissive = vCol.rgb*em*(1.-bar)*(.8+.2*vnoise(p*3.)); }
+  else if (id == 64) ashlarSurf(s, vUv, vCol.rgb, tbn(Ng, vWPos, vUv), Ng);
+  else if (id == 65) plasterSurf(s, vUv, vCol.rgb, tbn(Ng, vWPos, vUv), Ng);
+  else if (id == 66) liningSurf(s, vUv, vCol.rgb, tbn(Ng, vWPos, vUv), Ng);
+  else if (id == 67) paneSurf(s, vUv, vCol.rgb, em);
+  else if (id == 68) deckSurf(s, vUv, vCol.rgb, vSeed, tbn(Ng, vWPos, vUv), Ng);
+  else if (id == 69) tieSurf(s, vUv, vCol.rgb, vSeed, tbn(Ng, vWPos, vUv), Ng);
   else specialSurf(s, id, V, Ng, em);
-  float zS = mod(-vWPos.z, uLoop); s.ao *= zS < 682. ? 1. : zS < 800. ? .8 : zS < 940. ? .58 : .8;                // leave room for the local lamps
+  float zS = mod(-vWPos.z, uLoop); s.ao *= zS < 673. || zS > 1064. ? 1. : zS < 800. ? .55 : zS < 940. ? .20 : .6;                // leave room for the local lamps
   if (id != 45) { vec3 sp; vec3 R = reflect(-V, s.N); vec3 E = indoorLight(vWPos, s.N, R, s.rough, sp); vec3 F0 = mix(vec3(s.f0), s.albedo, s.metal); float fr = pow(1.-max(dot(s.N,V),0.),5.);
     float ao = mix(s.ao, 1., .25); s.emissive += (s.albedo*(1.-s.metal)*E + sp*(F0+(1.-F0)*fr*(1.-s.rough)))*ao; }
 `;

@@ -1,18 +1,18 @@
-// MEMPOOL CENTRAL (S 800-940): tiled vault with cross lunettes, platforms, chandeliers, skylights, mining racks. (owner: tunnel)
+// MEMPOOL CENTRAL (S 800-940): smooth plaster vault with cross lunettes, platforms, chandeliers, skylights, mining racks. (owner: tunnel)
 // Modelled in chunks of two 17.5 m bays (35 m): hallBase() is shared, hallTrim(i) is unique per chunk.
 import { GeoBuilder } from '../gfx/geo.js';
 import { makeRng } from '../util.js';
 import { HALL, IN } from './tunnel_light.js';
 import { vault, band, tunnelProfile, beam, quadX, signX, signZ } from './track_util.js';
 
-const { W, SPRING, CROWN, BAY, PLAT, CH_X, CH_Y } = HALL; const SK = { skip: '-y-z' };
+const { W, SPRING, CROWN, BAY, PLAT, CH_X, CH_Y } = HALL, RC = 2.2; const SK = { skip: '-y-z' };
 const HO = 5.7, ARCH_Y = 4.35, ARCH_H = 5.1, BACK = 22;                         // half width / springing / rise of the side arches, back wall
 const archY = d => ARCH_Y + ARCH_H * Math.sqrt(Math.max(0, 1 - (d / HO) ** 2));
 const vx = y => y <= SPRING ? W : W * Math.sqrt(Math.max(0, 1 - ((y - SPRING) / (CROWN - SPRING)) ** 2));
 const vAt = t => { const c = Math.cos(t), s = Math.sin(t), B = CROWN - SPRING; const nx = -c / W, ny = -s / B, l = Math.hypot(nx, ny); return [W * c, SPRING + B * s, nx / l, ny / l]; };
 
 export function hallBase(SURF) {
-  const g = new GeoBuilder(), L = BAY * 2; const TILE = SURF.TILE_VAULT, tone = '#ecd9d0';
+  const g = new GeoBuilder(), L = BAY * 2; const TILE = IN.PLASTER, tone = '#a5886f';
   for (let b = 0; b < 2; b++) {
     const zc = -(b + .5) * BAY;
     // columns of the main vault: z samples dense across the opening
@@ -28,12 +28,12 @@ export function hallBase(SURF) {
         const row = [g.v(s * xi, y, zc - d, 0, ny / l, -nz / l, 0, u, .95), g.v(s * (xi + 1.4), y, zc - d, 0, ny / l, -nz / l, 1.4, u, 1), g.v(s * BACK, y, zc - d, 0, ny / l, -nz / l, BACK - xi, u, .7)];
         if (pr) for (let k = 0; k < 2; k++) { s < 0 ? g.tri(pr[k], pr[k + 1], row[k + 1]).tri(pr[k], row[k + 1], row[k]) : g.tri(pr[k], row[k + 1], pr[k + 1]).tri(pr[k], row[k], row[k + 1]); } pr = row; }
       // arris moulding around the lunette
-      g.set(SURF.LIMESTONE, '#e8d9bd'); { let q = null; for (let i = 0; i <= n; i++) { const a = i / n * Math.PI; const P = r => { const d = -(HO + r) * Math.cos(a), y = ARCH_Y + (ARCH_H + r) * Math.sin(a); return [s * (vx(y) - .14), y, zc - d]; }; const A = P(-.06), B = P(.42); if (q) { s < 0 ? g.quad(q[0], A, B, q[1]) : g.quad(A, q[0], q[1], B); const dz = (v, k) => [v[0] + s * .5, v[1], v[2]]; s < 0 ? g.quad(dz(q[0]), dz(A), A, q[0]) : g.quad(dz(A), dz(q[0]), q[0], A); } q = [A, B]; } }
+      g.set(TILE, '#ad9078'); { let q = null; for (let i = 0; i <= n; i++) { const a = i / n * Math.PI; const P = r => { const d = -(HO + r) * Math.cos(a), y = ARCH_Y + (ARCH_H + r) * Math.sin(a); return [s * (vx(y) - .14), y, zc - d]; }; const A = P(-.06), B = P(.30); if (q) { s < 0 ? g.quad(q[0], A, B, q[1]) : g.quad(A, q[0], q[1], B); const dz = (v, k) => [v[0] + s * .5, v[1], v[2]]; s < 0 ? g.quad(dz(q[0]), dz(A), A, q[0]) : g.quad(dz(A), dz(q[0]), q[0], A); } q = [A, B]; } }
       // pier: faces from platform to springing (centre at the bay border)
       for (const [d0, d1] of [[-BAY / 2, -HO], [HO, BAY / 2]]) {
-        const za = zc - d0, zb = zc - d1; g.set(TILE, '#e2cfc4'); quadX(g, s * W, PLAT + 1.3, SPRING, za, zb, -s, { uvo: [0, 0], ao: [.85, .85, 1, 1] }); g.set(SURF.GRANITE_BLOCK, '#cfc4b2'); quadX(g, s * (W - .12), PLAT, PLAT + 1.3, za, zb, -s, { ao: [.6, .6, 1, 1] }); g.quad(s > 0 ? [W - .12, PLAT + 1.3, za] : [-W, PLAT + 1.3, za], s > 0 ? [W, PLAT + 1.3, za] : [-W + .12, PLAT + 1.3, za], s > 0 ? [W, PLAT + 1.3, zb] : [-W + .12, PLAT + 1.3, zb], s > 0 ? [W - .12, PLAT + 1.3, zb] : [-W, PLAT + 1.3, zb]);
+        const za = zc - d0, zb = zc - d1; g.set(TILE, '#9f8269'); quadX(g, s * W, PLAT + 1.3, SPRING, za, zb, -s, { uvo: [0, 0], ao: [.85, .85, 1, 1] }); g.set(SURF.STUCCO, '#6f6152'); quadX(g, s * (W - .12), PLAT, PLAT + 1.3, za, zb, -s, { ao: [.6, .6, 1, 1] }); g.quad(s > 0 ? [W - .12, PLAT + 1.3, za] : [-W, PLAT + 1.3, za], s > 0 ? [W, PLAT + 1.3, za] : [-W + .12, PLAT + 1.3, za], s > 0 ? [W, PLAT + 1.3, zb] : [-W + .12, PLAT + 1.3, zb], s > 0 ? [W - .12, PLAT + 1.3, zb] : [-W, PLAT + 1.3, zb]);
         // reveal of the pier facing the runner (only the near side of each opening's far pier is visible)
-        if (d0 > 0) { const z = zc - HO, x0 = s * (W - .12), x1 = s * 19; g.set(TILE, '#e0cfb4'); const q = (y0, y1, t, a, c) => { g.set(a, c); g.quad([Math.min(x0, x1), y0, z + t], [Math.max(x0, x1), y0, z + t], [Math.max(x0, x1), y1, z + t], [Math.min(x0, x1), y1, z + t], { ao: [.8, .8, 1, 1] }); }; q(PLAT + 1.3, ARCH_Y + .1, 0, TILE, '#decbc0'); q(PLAT, PLAT + 1.3, .1, SURF.GRANITE_BLOCK, '#c8bdab'); }
+        if (d0 > 0) { const z = zc - HO, x0 = s * (W - .12), x1 = s * 19; const q = (y0, y1, t, a, c) => { g.set(a, c); g.quad([Math.min(x0, x1), y0, z + t], [Math.max(x0, x1), y0, z + t], [Math.max(x0, x1), y1, z + t], [Math.min(x0, x1), y1, z + t], { ao: [.8, .8, 1, 1] }); }; q(PLAT + 1.3, ARCH_Y + .1, 0, TILE, '#a5886f'); q(PLAT, PLAT + 1.3, .1, SURF.STUCCO, '#6f6152'); }
         // passage behind the pier: ceiling
         g.set(SURF.STUCCO, '#cbb994', { ao: .7 }); const c0 = s * 19, c1 = s * BACK; g.quad([Math.min(c0, c1), ARCH_Y, zb], [Math.max(c0, c1), ARCH_Y, zb], [Math.max(c0, c1), ARCH_Y, za], [Math.min(c0, c1), ARCH_Y, za]);
         quadX(g, s * 19, PLAT, ARCH_Y, zb, za, s, { ao: [.5, .5, .7, .7] });
@@ -46,14 +46,14 @@ export function hallBase(SURF) {
       for (const dz of [-3.4, 3.4]) { const x = s * 21.2, z = zc - dz; g.set(SURF.PAINTED_METAL, '#5c4a2c'); beam(g, [s * BACK, 3.75, z], [x, 4.1, z], .06, .06); g.cyl([x, 4.05, z], [x, 4.16, z], .1, .12, 8); g.set(SURF.LIGHT, '#fff0d2', { emit: 20 }).sphere(x, 4.36, z, .22, 10, 8); }
     }
     // transverse arch on the piers (between bays) with stone edges
-    { const zr = -(b) * BAY, w = .95, o = tunnelProfile(W, SPRING, CROWN, PLAT + 1.3, 40, .32), i0 = tunnelProfile(W, SPRING, CROWN, PLAT + 1.3, 40, 0); g.set(SURF.LIMESTONE, '#dcc7a2'); vault(g, o, zr + (b ? w : 0), zr - w); band(g, i0, o, zr + (b ? w : -.001), 1, .7, 1); if (!b) { vault(g, o, -L + w, -L); band(g, i0, o, -L + w, 1, .7, 1); } }
+    { const zr = -(b) * BAY, w = .95, o = tunnelProfile(W, SPRING, CROWN, PLAT + 1.3, 40, .32), i0 = tunnelProfile(W, SPRING, CROWN, PLAT + 1.3, 40, 0); g.set(TILE, '#b0937a'); vault(g, o, zr + (b ? w : 0), zr - w); band(g, i0, o, zr + (b ? w : -.001), 1, .7, 1); if (!b) { vault(g, o, -L + w, -L); band(g, i0, o, -L + w, 1, .7, 1); } }
     // chandeliers
     for (const s of [-1, 1]) { const x = s * CH_X, z = zc, y = CH_Y; g.set(SURF.GOLD, '#b98a44', { rough: .12 });
-      const ring = (R, yy, r) => { for (let i = 0; i < 28; i++) { const a = i / 28 * 6.2832, b2 = (i + 1) / 28 * 6.2832; beam(g, [x + Math.cos(a) * R, yy, z + Math.sin(a) * R], [x + Math.cos(b2) * R, yy, z + Math.sin(b2) * R], r, r * 1.5); } }; ring(1.75, y, .07); ring(.95, y - .32, .06); ring(1.75, y + .22, .04);
-      for (let i = 0; i < 6; i++) { const a = i / 6 * 6.2832; beam(g, [x + Math.cos(a) * 1.75, y + .2, z + Math.sin(a) * 1.75], [x, y + 1.7, z], .03, .03); beam(g, [x + Math.cos(a) * 1.75, y, z + Math.sin(a) * 1.75], [x + Math.cos(a) * .95, y - .32, z + Math.sin(a) * .95], .035, .035); }
-      const top = SPRING + (CROWN - SPRING) * Math.sqrt(1 - (CH_X / W) ** 2); g.cyl([x, y + 1.7, z], [x, top, z], .03, .03, 5, { caps: false }); g.cyl([x, top - .25, z], [x, top, z], .12, .3, 8); g.sphere(x, y + 1.7, z, .13, 8, 6);
-      for (let i = 0; i < 16; i++) { const a = i / 16 * 6.2832, X = x + Math.cos(a) * 1.75, Z = z + Math.sin(a) * 1.75; g.set(SURF.GOLD, '#b98a44').cyl([X, y + .02, Z], [X, y + .13, Z], .07, .09, 6, { caps: false }); g.set(SURF.LIGHT, '#ffe2ae', { emit: 24 }).sphere(X, y + .29, Z, .175, 9, 7); }
-      for (let i = 0; i < 8; i++) { const a = (i + .5) / 8 * 6.2832; g.set(SURF.LIGHT, '#ffe2ae', { emit: 24 }).sphere(x + Math.cos(a) * .95, y - .53, z + Math.sin(a) * .95, .165, 9, 7); } }
+      const ring = (R, yy, r) => { for (let i = 0; i < 28; i++) { const a = i / 28 * 6.2832, b2 = (i + 1) / 28 * 6.2832; beam(g, [x + Math.cos(a) * R, yy, z + Math.sin(a) * R], [x + Math.cos(b2) * R, yy, z + Math.sin(b2) * R], r, r * 1.5); } }; ring(RC, y, .07); ring(RC * .56, y - .36, .06); ring(RC, y + .24, .04);
+      for (let i = 0; i < 6; i++) { const a = i / 6 * 6.2832; beam(g, [x + Math.cos(a) * RC, y + .2, z + Math.sin(a) * RC], [x, y + 1.95, z], .03, .03); beam(g, [x + Math.cos(a) * RC, y, z + Math.sin(a) * RC], [x + Math.cos(a) * RC * .56, y - .36, z + Math.sin(a) * RC * .56], .035, .035); }
+      const top = SPRING + (CROWN - SPRING) * Math.sqrt(1 - (CH_X / W) ** 2); g.cyl([x, y + 1.95, z], [x, top, z], .03, .03, 5, { caps: false }); g.cyl([x, top - .25, z], [x, top, z], .12, .3, 8); g.sphere(x, y + 1.95, z, .13, 8, 6);
+      for (let i = 0; i < 18; i++) { const a = i / 18 * 6.2832, X = x + Math.cos(a) * RC, Z = z + Math.sin(a) * RC; g.set(SURF.GOLD, '#b98a44').cyl([X, y + .02, Z], [X, y + .13, Z], .07, .09, 6, { caps: false }); g.set(SURF.LIGHT, '#ffce86', { emit: 8 }).sphere(X, y + .31, Z, .20, 9, 7); }
+      for (let i = 0; i < 10; i++) { const a = (i + .5) / 10 * 6.2832; g.set(SURF.LIGHT, '#ffce86', { emit: 8 }).sphere(x + Math.cos(a) * RC * .56, y - .58, z + Math.sin(a) * RC * .56, .19, 9, 7); } }
   }
   // round skylight in the crown, middle of the chunk
   { const z = -L / 2, y = CROWN - .42; g.set(SURF.LIMESTONE, '#e2d3b4'); const R = 2.5; for (let i = 0; i < 36; i++) { const a = i / 36 * 6.2832, b2 = (i + 1) / 36 * 6.2832, P = (r, yy, t) => [Math.cos(t) * r, yy, z + Math.sin(t) * r]; g.quad(P(R, y - .12, a), P(R, y - .12, b2), P(2.02, y - .12, b2), P(2.02, y - .12, a)); g.quad(P(R, y + .5, a), P(R, y + .5, b2), P(R, y - .12, b2), P(R, y - .12, a)); g.quad(P(2.02, y - .12, a), P(2.02, y - .12, b2), P(2.02, y + .3, b2), P(2.02, y + .3, a)); }
@@ -69,7 +69,7 @@ export function hallBase(SURF) {
 export function hallTrim(SURF, k) {
   const g = new GeoBuilder(), rng = makeRng(800 + k);
   for (let b = 0; b < 2; b++) for (const s of [-1, 1]) {
-    const zc = -(b + .5) * BAY, x = s * (BACK - .03), racks = s > 0 && !(k === 0 && b === 0) && !(k === 3 && b === 1);
+    const zc = -(b + .5) * BAY, x = s * (BACK - .03), racks = s > 0 && (k * 2 + b) % 3 === 1;
     if (racks) {                                                                 // glass-fronted machine hall
       g.set(IN.RACK, '#fff', { ao: .9 }); g.seed(k * 2 + b); quadX(g, s * (BACK - .12), PLAT + .35, 4.8, zc + 5.4, zc - 5.4, -s, { uvo: [0, 0] }); g.set(SURF.PAINTED_METAL, '#20262a'); g.box(s * (BACK - .5), PLAT, zc - 5.5, s * BACK, PLAT + .35, zc + 5.5, { skip: '-y-z' }); g.box(s * (BACK - .5), 4.72, zc - 5.5, s * BACK, 5.0, zc + 5.5, { skip: '-z' });
       for (let i = 0; i <= 6; i++) g.box(s * (BACK - .5), PLAT + .3, zc - 5.45 + i * 1.8, s * (BACK - .38), 4.8, zc - 5.37 + i * 1.8, { skip: '-z' }); g.box(s * (BACK - .5), 3.1, zc - 5.45, s * (BACK - .4), 3.16, zc + 5.45, { skip: '-z' });
@@ -93,7 +93,7 @@ export function hallTrim(SURF, k) {
 // end wall S = 940: hall section minus the steel tube, with a voussoir ring and lettering (faces the runner)
 export function hallEnd(SURF, tube) {
   const g = new GeoBuilder(); const n = 40, inner = tunnelProfile(tube.W, tube.SPRING, tube.CROWN, -.35, n), mid = tunnelProfile(tube.W, tube.SPRING, tube.CROWN, -.35, n, -1.15).map(p => [Math.sign(p[0]) * Math.min(Math.abs(p[0]), 16.8), p[1]]), outer = tunnelProfile(24, SPRING, CROWN + 1.2, -.35, n);
-  g.set(SURF.TILE_VAULT, '#e2cfc4'); band(g, mid, outer, 0, 1, .8, .7); g.set(SURF.LIMESTONE, '#e6d6b6'); band(g, inner, mid, .3, 1); vault(g, mid.map((p, i) => [p[0], p[1], -inner[i][2], -inner[i][3]]), .3, 0); vault(g, inner, .3, -.6);
+  g.set(IN.PLASTER, '#a5886f'); band(g, mid, outer, 0, 1, .8, .7); g.set(IN.PLASTER, '#b59880'); band(g, inner, mid, .3, 1); vault(g, mid.map((p, i) => [p[0], p[1], -inner[i][2], -inner[i][3]]), .3, 0); vault(g, inner, .3, -.6);
   g.set(SURF.PLAIN, '#4a4032', { ao: .5 }); for (let i = 4; i < inner.length - 4; i += 2) { const a = inner[i], b = mid[i]; beam(g, [a[0], a[1], .3], [b[0], b[1], .3], .04, .03, { up: [0, 0, 1] }); }
-  g.set(SURF.PAINTED_METAL, '#1b2a30').box(-5.6, 14.55, 0, 5.6, 16.0, .16, { skip: '-z' }); g.surf(SURF.SIGN).tint('#ffe6bd').ao(1).emit(5); signZ(g, 'tn-cold', 0, 15.27, .17, 10.6, 1.06); return g;
+  return g;
 }

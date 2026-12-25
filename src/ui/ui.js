@@ -1,7 +1,19 @@
-// DOM overlay: loading, title, HUD (coin + count, exactly like a console runner), pause, game over.
+// DOM overlay: loading, title, HUD (coin + count, exactly like a console runner), pause, game over, trouble messages.
 import { bitcoinB } from '../world/signs.js';
 const JA = /^ja/i.test(navigator.language || ''); const t = (ja, en) => (JA ? ja : en);
 const TOUCH = matchMedia('(pointer: coarse)').matches;
+// shown one after the other while the city is built
+const TIPS = [t('1ビットコインは1億satoshi。小さく積める。', 'One bitcoin is 100,000,000 sats. Small steps count.'), t('ブロックは、およそ10分にひとつ。', 'A new block arrives about every ten minutes.'), t('発行上限は2,100万枚。', 'There will never be more than 21 million.'), t('鍵を持つ人が、持ち主。', 'Whoever holds the keys owns the coins.'),
+  t('稲妻を取ると、コインが寄ってくる。', 'Lightning pulls the coins towards you.'), t('コールドウォレットは、一度だけ身代わりになる。', 'A cold wallet takes one hit for you.'), t('信じるより、検証しよう。', 'Don’t trust, verify.')];
+const LAPS = [['NEW BLOCK FOUND', t('ブロックが見つかった', 'The chain grows')], ['DIFFICULTY ADJUSTMENT', t('ここから少し速くなる', 'It gets a little harder')], ['TICK TOCK, NEXT BLOCK', t('止まらない', 'It never stops')], ['PROOF OF WORK', t('走りが証明になる', 'Your run is the proof')], ['HALVING', t('ここからが本番', 'Now it counts')]];
+
+// full-screen message for the cases where the game cannot go on; works without any of the rest
+export function message(id) {
+  const [h, b, btn] = { nogl: [t('この環境では表示できません', 'This browser cannot show the game'), t('WebGL 2 が必要です。最新の Chrome、Edge、Safari、Firefox で、ハードウェアアクセラレーションを有効にして開いてください。', 'It needs WebGL 2. Please use a current Chrome, Edge, Safari or Firefox with hardware acceleration switched on.'), ''],
+    lost: [t('描画が中断されました', 'The graphics card took a break'), t('記録は残っています。再読み込みすると続けられます。', 'Your best run is safe. Reload to go on.'), t('再読み込み', 'Reload')],
+    crash: [t('起動できませんでした', 'The game could not start'), t('再読み込みしても直らないときは、ほかのブラウザでお試しください。', 'If reloading does not help, please try another browser.'), t('再読み込み', 'Reload')] }[id];
+  document.querySelector('.msg')?.remove(); const e = document.createElement('section'); e.className = 'msg'; e.setAttribute('role', 'alert'); e.innerHTML = `<h2>${h}</h2><p>${b}</p>${btn ? `<button>${btn}</button>` : ''}`; e.querySelector('button')?.addEventListener('click', () => location.reload()); document.getElementById('ui').append(e);
+}
 
 // struck gold coin, drawn once
 function coinIcon(px) {
@@ -13,29 +25,37 @@ function coinIcon(px) {
 }
 export default function build(ctx) {
   const root = document.getElementById('ui'); root.innerHTML = `
-  <div class="hud" hidden><span class="coin"></span><b class="n">0</b><div class="power"><i class="bolt" hidden><u></u></i><i class="wallet" hidden></i></div></div>
-  <div class="toast" hidden><b></b><span></span></div>
+  <div class="hud" hidden><span class="coin"></span><b class="n">0</b><u class="loss"></u><div class="power"><i class="bolt" hidden><u></u></i><i class="wallet" hidden></i></div></div>
+  <div class="toast" hidden role="status"><b></b><span></span></div>
+  <div class="hint" hidden></div>
   <div class="btns" hidden><button class="mute" aria-label="${t('音のオン・オフ', 'Toggle sound')}"></button><button class="pause" aria-label="${t('一時停止', 'Pause')}"></button></div>
   <section class="title" hidden><h1><span>RUNNING</span><span>BITC<em></em>IN</span></h1><p class="tag">${t('列車の屋根を駆け抜けて、₿を積み上げろ。', 'Run the roofs. Stack the sats.').replace('₿', '<svg class="b" viewBox="-46 -68 92 136"><path fill-rule="evenodd" d="M-40-50H8C28-50 38-40 38-26 38-13 30-5 20-2 34 1 43 10 43 24 43 41 30 50 9 50H-40V37H-28V-37H-40ZM-10-36V-8H2C13-8 18-14 18-22 18-31 12-36 2-36ZM-10 6V36H4C16 36 22 30 22 21 22 11 16 6 4 6ZM-18-66H-7V-49H-18ZM2-66H13V-49H2ZM-18 49H-7V66H-18ZM2 49H13V66H2Z"/></svg>')}</p>
     <p class="go">${TOUCH ? t('タップしてスタート', 'Tap to run') : t('<kbd>SPACE</kbd> かクリックでスタート', 'Press <kbd>SPACE</kbd> or click to run')}</p>
     <dl class="keys">${TOUCH ? `<div><dt>← →</dt><dd>${t('レーン移動', 'Change lane')}</dd></div><div><dt>↑</dt><dd>${t('ジャンプ', 'Jump')}</dd></div><div><dt>↓</dt><dd>${t('スライディング', 'Slide')}</dd></div>` : `<div><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>${t('レーン移動', 'Change lane')}</dd></div><div><dt><kbd>↑</kbd></dt><dd>${t('ジャンプ', 'Jump')}</dd></div><div><dt><kbd>↓</kbd></dt><dd>${t('スライディング', 'Slide')}</dd></div>`}</dl></section>
-  <section class="over" hidden><h2>${t('清算されました', 'Liquidated')}</h2><div class="stack"><span class="coin"></span><b>0</b></div><p class="stats"></p><p class="go">${TOUCH ? t('タップでもう一度', 'Tap to run again') : t('<kbd>SPACE</kbd> でもう一度', '<kbd>SPACE</kbd> to run again')}</p></section>
+  <section class="over" hidden><h2>${t('ランはここまで', 'End of the run')}</h2><div class="stack"><span class="coin"></span><b>0</b></div><p class="stats"></p><p class="go">${TOUCH ? t('タップでもう一度', 'Tap to run again') : t('<kbd>SPACE</kbd> でもう一度', '<kbd>SPACE</kbd> to run again')}</p></section>
   <section class="paused" hidden><h2>${t('一時停止', 'Paused')}</h2><p class="go">${TOUCH ? t('タップで再開', 'Tap to resume') : t('<kbd>ESC</kbd> かクリックで再開', '<kbd>ESC</kbd> or click to resume')}</p></section>
-  <section class="load"><div class="mark"></div><div class="bar"><i></i></div><p>${t('街をつくっています', 'Building the city')}</p></section>`;
+  <section class="load"><div class="mark"></div><div class="bar"><i></i></div><p>${t('街をつくっています', 'Building the city')}</p><p class="tip"></p></section>`;
   const $ = s => root.querySelector(s), show = (e, v) => { if (typeof e === 'string') e = $(e); if (e.hidden === !v) return; e.hidden = !v; };
   for (const e of root.querySelectorAll('.coin')) e.append(coinIcon(160)); $('.mark').append(coinIcon(240)); $('h1 em').append(coinIcon(320));
   const n = $('.hud .n'), hud = $('.hud'), bar = $('.bar i'), toast = $('.toast'); let last = 0, tt = 0;
-  window.__progress = p => { bar.style.transform = `scaleX(${p})`; };
+  // the bar runs on the compositor: it is told where the coming step ends and how long it will take, and keeps moving while the main thread is busy
+  window.__progress = (p, name, ms = 250) => { bar.style.transitionDuration = `${Math.round(Math.min(ms, 6000))}ms`; bar.style.transform = `scaleX(${p})`; };
+  const tip = $('.tip'); let tipI = Math.floor(Math.random() * TIPS.length); const nextTip = () => { tip.textContent = TIPS[tipI++ % TIPS.length]; tip.classList.remove('in'); void tip.offsetWidth; tip.classList.add('in'); }; nextTip(); const tips = setInterval(nextTip, 3200);
+  const HINT = { jump: ['↑', t('ジャンプ', 'Jump')], slide: ['↓', t('スライディング', 'Slide')], left: ['←', t('左のレーンへ', 'Change to the left')], right: ['→', t('右のレーンへ', 'Change to the right')] };
   $('.pause').onclick = e => { e.stopPropagation(); ctx.mods.game?.togglePause?.(); }; $('.mute').onclick = e => { e.stopPropagation(); api.mute(ctx.mods.audio?.toggleMute?.()); e.currentTarget.blur(); };
   const pulse = (el, c) => { el.classList.remove('up', 'down'); void el.offsetWidth; el.classList.add(c); };
   const api = {
-    onReady() { const l = $('.load'); l.classList.add('done'); setTimeout(() => l.remove(), 900); },
-    state(s) { show('.title', s === 'title'); show('.hud', s === 'play' || s === 'over'); show('.over', false); show('.btns', s !== 'over' && !ctx.manual); show('.pause', s === 'play'); hud.classList.toggle('out', s === 'over'); if (s !== 'play') { show('.bolt', false); show('.wallet', false); } },
-    coins(v, d) { if (v !== last || d === 0) { n.textContent = last = v; } if (d) pulse(hud, d > 0 ? 'up' : 'down'); },
+    onReady() { const l = $('.load'); clearInterval(tips); l.classList.add('done'); setTimeout(() => l.remove(), 900); },
+    state(s) { show('.title', s === 'title'); show('.hud', s === 'play' || s === 'over'); show('.over', false); show('.btns', s !== 'over' && !ctx.manual); show('.pause', s === 'play'); root.classList.toggle('playing', s === 'play'); show('.hint', false); hud.classList.toggle('out', s === 'over'); if (s !== 'play') { show('.bolt', false); show('.wallet', false); } },
+    // d: +1 picked up, -1 lost (then `lost` = how many), 0 set
+    coins(v, d, lost) { if (lost) { const l = $('.loss'); l.textContent = `−${lost}`; pulse(l, 'up'); } if (v !== last || d === 0) { n.textContent = last = v; } if (d) pulse(hud, d > 0 ? 'up' : 'down'); },
     power(b, s) { show('.bolt', b > 0); if (b > 0) $('.bolt u').style.transform = `scaleX(${b.toFixed(3)})`; show('.wallet', s); },
+    danger(v) { hud.classList.toggle('danger', v); },
     pause(v) { show('.paused', v); }, mute(m) { root.classList.toggle('muted', !!m); },
     toast(a, b) { toast.children[0].textContent = a; toast.children[1].textContent = b; show(toast, true); pulse(toast, 'up'); clearTimeout(tt); tt = setTimeout(() => show(toast, false), 2600); },
-    over({ coins, taken, dist, best, newBest }) { $('.over .stack b').textContent = taken; $('.over .stats').innerHTML = `${t('走った距離', 'Distance')} <b>${dist.toLocaleString()} m</b><i></i>${newBest ? `<b class="rec">${t('自己ベスト更新', 'New best')}</b>` : `${t('自己ベスト', 'Best')} <b>${best.toLocaleString()} m</b>`}`; setTimeout(() => ctx.mods.game?.state === 'over' && show('.over', true), 750); },
+    lap(n) { const [a, b] = LAPS[(n - 1) % LAPS.length]; api.toast(a, `${t(`${n + 1}周目`, `Lap ${n + 1}`)}  ·  ${b}`); },
+    hint(k) { const e = $('.hint'); show(e, !!k); if (k) { e.innerHTML = `<kbd>${HINT[k][0]}</kbd>${TOUCH ? t('スワイプで', 'Swipe: ') : ''}${HINT[k][1]}`; pulse(e, 'up'); } },
+    over({ coins, taken, dist, best, newBest }) { $('.over .stack b').textContent = taken; $('.over .stats').innerHTML = `${t('走った距離', 'Distance')} <b>${dist.toLocaleString()} m</b><i></i>${newBest ? `<b class="rec">${t('自己ベスト更新', 'New best')}</b>` : `${t('自己ベスト', 'Best')} <b>${best.toLocaleString()} m</b>`}`; setTimeout(() => ctx.mods.game?.state === 'over' && show('.over', true), 380); },
   };
   return api;
 }

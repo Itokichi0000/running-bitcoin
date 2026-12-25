@@ -19,6 +19,7 @@ import { G } from './uniforms.js';
 import { GLSL_COMMON, GLSL_ENV, GLSL_SHADOW, GLSL_SHADE } from './glsl.js';
 import { SPECIAL_PARS } from './special.js';
 import { SURF_GLSL } from './surf_ids.js';
+import { GLSL_INDOOR } from '../world/tunnel_light.js';      // the lamps of the station and the tunnels, evaluated per pixel
 
 const COMMON_KEYS = ['uTime', 'uDt', 'uFrame', 'uRes', 'uLoop', 'uSunDir', 'uSunColor', 'uNight', 'uShadowMap', 'uShadowM', 'uShadowTexel',
   'uShadowOn', 'uEnvTex', 'uEnvInt', 'uZoneLUT', 'uSurfA', 'uSurfN', 'uSignTex', 'uLeafTex'];
@@ -77,10 +78,16 @@ void main(){
   gl_Position = projectionMatrix*(viewMatrix*wp);
 }`;
 
-const FRAG = (pars, surf) => /* glsl */`
+const LAMPS = /* glsl */`
+  // indoors the zone probe is only the light that went round the room; the lamps themselves come from indoorLight()
+  if (abs(vWPos.x) < 26. && vWPos.y < 18.) { float zS = mod(-vWPos.z, uLoop); if (zS > 674. && zS < 1064. && vMat.x != 45.) {
+    vec3 sp, E = indoorLight(vWPos, s.N, reflect(-V, s.N), s.rough, sp), F0 = mix(vec3(s.f0), s.albedo, s.metal); float w = smoothstep(674.,686.,zS)*smoothstep(1064.,1050.,zS);
+    float mir = smoothstep(.75,.9,s.N.y)*(1.-smoothstep(.2,.5,abs(vWPos.y-3.8)))*smoothstep(.62,.44,s.rough);              // roofs already mirror the lamps
+    s.emissive += (s.albedo*(1.-s.metal)*E + sp*(F0+(1.-F0)*pow(1.-max(dot(s.N,V),0.),5.)*(1.-s.rough))*(1.-.8*mir))*mix(s.ao,1.,.2)*w; s.ao *= mix(1., mix(zS < 800. ? .55 : zS < 940. ? .35 : .6, 1., s.metal), w); } }`;
+const FRAG = (pars, surf, lamps) => /* glsl */`
 layout(location=0) out vec4 oColor;    // rgb HDR, a = ambient ratio
 layout(location=1) out vec4 oNormal;   // oct normal, roughness, reflectance
-layout(location=2) out vec4 oVel;      // object motion (world metres since last frame), free
+layout(location=2) out vec4 oVel;      // object motion (world metres since last frame), hue of the reflectance (packHue)
 in vec3 vWPos; in vec3 vN; in vec2 vUv; in vec4 vCol; flat in vec4 vMat; flat in float vSeed; in vec3 vVel; in vec3 vOPos;
 #ifdef INST_DATA
 flat in vec4 vInst;
@@ -120,20 +127,25 @@ void main(){
   #endif
   s.N = s.Ng = Ng; s.ao = vCol.a;
   { ${surf} }
+  ${lamps ? LAMPS : ''}
   float amb, refl;
   vec3 c = shade(s, vWPos, V, gl_FragCoord.xy, amb, refl);
   oColor = vec4(min(c, vec3(400.)), amb);
   oNormal = vec4(octEnc(normalize(s.N)), s.rough, refl);
-  oVel = vec4(vVel, 0.);
+  oVel = vec4(vVel, packHue(gFa));
+#ifdef HERO
+  oVel.w = -1.-oVel.w;      // tag for the motion blur: the hero stays readable
+#endif
 }`;
 
-const ZERO = new THREE.Vector3();
+const ZERO = new THREE.Vector3(), OUTDOOR = /facade|backdrop|avenue|bridge|led|foliage|genesis|water|gulls|road/;   // never seen inside the station: spare them the lamp code
 export function makeMaterial({ name = 'surf', uniforms = {}, defines = {}, side = THREE.FrontSide, vertexPars = '', vertexDeform = '', fragmentPars = '', surf = '' } = {}) {
+  const lamps = !OUTDOOR.test(name) && !fragmentPars.includes('vec3 indoorLight(');       // interiors bring their own version
   const m = new THREE.ShaderMaterial({
-    name, glslVersion: THREE.GLSL3, side, defines: { ...defines },
+    name, glslVersion: THREE.GLSL3, side, defines: /^runner/.test(name) ? { HERO: 1, ...defines } : { ...defines },
     uniforms: sharedUniforms({ uVel: { value: ZERO.clone() }, ...uniforms }),
     vertexShader: VERT(vertexPars, vertexDeform),
-    fragmentShader: FRAG(SPECIAL_PARS + '\n' + fragmentPars, surf),
+    fragmentShader: FRAG(SPECIAL_PARS + '\n' + (lamps ? GLSL_INDOOR : '') + fragmentPars, surf, lamps),
   });
   // clone that shares every global uniform but owns uVel (for moving objects)
   m.moving = () => {

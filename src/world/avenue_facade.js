@@ -4,6 +4,12 @@ import { SURF } from '../gfx/surf_ids.js';
 import { makeRng } from '../util.js';
 
 const ST = (g, s, t, ao = 1, o) => g.set(s, t, { ao, ...o });
+
+// Window casting: the WINDOW shader derives room, lamp and blinds from the 8-bit seed. The same hash here sorts the seeds, so a facade can ask for
+// lit rooms, pale blinds, drapes or plain dark glass that mirrors the sky. rough = lamp level (read by the avenue material only).
+const fr = x => x - Math.floor(x), h32 = (x, y) => { let a = fr(x * .1031), b = fr(y * .1030), c = fr(x * .0973); const d = a * (b + 33.33) + b * (a + 33.33) + c * (c + 33.33); a += d; b += d; c += d; return [fr((a + b) * c), fr((a + c) * b), fr((b + c) * a)]; };
+const CAST = { lit: [], blind: [], drape: [], dark: [] }; for (let k = 0; k < 256; k++) { const A = h32(k + .5, 3.7), B = h32(k + .5, 41.3); (A[1] > .7 ? CAST.lit : B[0] > .58 && B[0] < .9 ? CAST.blind : B[0] < .58 ? CAST.drape : CAST.dark).push(k); }
+export function windowOf(g, m, r, ao) { const q = r(), lit = m.lit ?? .2, k = q < lit ? 'lit' : q < lit + (m.blind ?? .3) ? 'blind' : q < lit + (m.blind ?? .3) + .2 ? 'dark' : 'drape', a = r(); return g.set(SURF.WINDOW, m.frame, { ao, seed: r.pick(CAST[k]), rough: k === 'lit' ? Math.min(.99, (m.lamp ?? 1) * (.25 + 1.1 * a * a) - 1) : 0 }); }
 export const archPts = (cx, cy, r, n, k = 1) => Array.from({ length: n + 1 }, (_, i) => { const a = Math.PI * (1 - i / n); return [cx + Math.cos(a) * r, cy + Math.sin(a) * r * k]; });
 
 // moulding: profile [[z, y], ...] bottom to top swept along x, with end caps
@@ -25,7 +31,7 @@ export function cell(g, x0, x1, y0, y1, o, m, r) {
   if (!flat) { trim(.8); g.quad([a, s, zoff], [b, s, zoff], [b, s, zoff - d], [a, s, zoff - d]); }
   if (o.open) return;
   // glazing
-  const zg = flat ? zoff + .012 : zoff - d + .02, n = o.n || 1; for (let i = 0; i < n; i++) { const p = a + ow * i / n, q = a + ow * (i + 1) / n; g.set(SURF.WINDOW, m.frame, { ao: m.gao ?? (flat ? .7 : .8), seed: r.int(0, 255) }).quad([p, s, zg], [q, s, zg], [q, t, zg], [p, t, zg], { uv: [0, 0, 1, 1] }); if (i && !flat) { trim(.7); g.box(p - .07, s, zg, p + .07, t, zg + .12, { skip: '-z-y+y' }); } }
+  const zg = flat ? zoff + .012 : zoff - d + .02, n = o.n || 1; for (let i = 0; i < n; i++) { const p = a + ow * i / n, q = a + ow * (i + 1) / n; windowOf(g, m, r, m.gao ?? (flat ? .7 : .8)).quad([p, s, zg], [q, s, zg], [q, t, zg], [p, t, zg], { uv: [0, 0, 1, 1] }); if (i && !flat) { trim(.7); g.box(p - .07, s, zg, p + .07, t, zg + .12, { skip: '-z-y+y' }); } }
   if (flat) return;
   if (o.sillBox !== false) { trim(); g.box(a - .1, s - .13, zoff, b + .1, s, zoff + .13, { skip: '-z' }); }
   if (!o.arch && o.hood === 'flat') { trim(); g.box(a - .14, t + .02, zoff, b + .14, t + .24, zoff + .07, { skip: '-z' }).box(a - .2, t + .24, zoff, b + .2, t + .33, zoff + .17, { skip: '-z' }); }
@@ -52,9 +58,9 @@ export function facade(g, spec, r) {
   const { W, y = 0, floors, m } = spec, edge = spec.edge ?? .5, bw = (W - edge * 2) / spec.bays; let Y = y; const lv = [Y]; for (const f of floors) lv.push(Y += f.h); 
   floors.forEach((f, k) => { const y0 = lv[k], y1 = lv[k + 1];
     if (f.shop) { shopfront(g, W, y0, y1, spec, r, f); return; }
-    if (f.blank) { ST(g, m.wall, m.tint).quad([0, y0, 0], [W, y0, 0], [W, y1, 0], [0, y1, 0], { uvo: [0, y0] }); return; }
-    if (edge > 0) { ST(g, m.wall, m.tint); g.quad([0, y0, 0], [edge, y0, 0], [edge, y1, 0], [0, y1, 0], { uvo: [0, y0] }).quad([W - edge, y0, 0], [W, y0, 0], [W, y1, 0], [W - edge, y1, 0], { uvo: [W - edge, y0] }); }
-    for (let i = 0; i < spec.bays; i++) cell(g, edge + bw * i, edge + bw * (i + 1), y0, y1, f.alt && i & 1 ? { ...f, hood: f.alt } : f, m, r);
+    if (f.blank) { ST(g, f.m?.wall ?? m.wall, f.m?.tint ?? m.tint).quad([0, y0, 0], [W, y0, 0], [W, y1, 0], [0, y1, 0], { uvo: [0, y0] }); return; }
+    if (edge > 0) { ST(g, f.m?.wall ?? m.wall, f.m?.tint ?? m.tint); g.quad([0, y0, 0], [edge, y0, 0], [edge, y1, 0], [0, y1, 0], { uvo: [0, y0] }).quad([W - edge, y0, 0], [W, y0, 0], [W, y1, 0], [W - edge, y1, 0], { uvo: [W - edge, y0] }); }
+    for (let i = 0; i < spec.bays; i++) { const a = edge + bw * i, b = a + bw; if ((f.omit || spec.omit)?.includes(i)) ST(g, f.m?.wall ?? m.wall, f.m?.tint ?? m.tint, .9, { seed: 0 }).quad([a, y0, 0], [b, y0, 0], [b, y1, 0], [a, y1, 0], { uvo: [a, y0] }); else cell(g, a, b, y0, y1, f.alt && i & 1 ? { ...f, hood: f.alt } : f, f.m ? { ...m, ...f.m } : m, r); }
     if (f.belt) cornice(g, 0, W, y1, m, 'belt'); if (f.cols && !f.flat) for (let i = 0; i <= spec.bays; i++) column(g, edge + bw * i, y0 + (f.belt ? .0 : 0), y1 - (f.belt ? .3 : 0), 0, f.cols, m, f.round);
   });
   for (const p of spec.pil || []) { const a = lv[p.from], b = lv[p.to]; for (let i = 0; i <= spec.bays; i++) if (!p.skip || i % p.skip === 0) column(g, edge + bw * i, a, b - .3, 0, p.w ?? .5, m, p.round); }
@@ -64,7 +70,7 @@ export function facade(g, spec, r) {
 
 // glazed shop floor with piers, transom sign band and awnings
 export function shopfront(g, W, y0, y1, spec, r, f) {
-  const m = spec.m, n = f.n || Math.max(1, Math.round(W / 5.2)), w = W / n, pal = f.awn || ['#2c5a40', '#7a1f1c', '#e07b12', '#23355c', '#d8c9a4']; const zt = y0 + 3.1;
+  const m = spec.m, n = f.n || Math.max(1, Math.round(W / 5.2)), w = W / n, pal = f.awn || ['#2c5a40', '#7a1f1c', '#e07b12', '#23355c', '#d8c9a4']; const zt = y0 + (f.zt ?? 3.1);
   ST(g, m.trimS, m.trim, .95); for (let i = 0; i <= n; i++) g.box(Math.max(0, w * i - .28), y0, -.4, Math.min(W, w * i + .28), y1, .1, { skip: '-z-y', aoY: [.6, 1] }); g.box(0, zt + .75, -.4, W, y1, .04, { skip: '-z-y' });
   for (let i = 0; i < n; i++) { const a = w * i + .28, b = w * (i + 1) - .28; const L = f.warm ? r.pick(['#ffc98a', '#ffdcae', '#ffe6c4', '#ffd29a']) : '#ffd9a8'; const dc = r.pick(['#1c2a24', '#2a1c16', '#15181c', '#3a2418']);
     ST(g, SURF.PAINTED_METAL, dc, .8).box(a, y0, -.36, b, y0 + .5, -.05, { skip: '-z-y', aoY: [.5, 1] }).box(a, zt, -.36, b, zt + .75, .02, { skip: '-z' }); const nm = Math.max(1, Math.round((b - a) / 3.4)); for (let k = 0; k < nm; k++) { const p = a + (b - a) * k / nm, q = a + (b - a) * (k + 1) / nm; g.set(SURF.SHOPFRONT, L, { seed: r.int(0, 255) }).quad([p, y0 + .5, -.22], [q, y0 + .5, -.22], [q, zt, -.22], [p, zt, -.22], { uv: [0, 0, 1, 1] }); }
@@ -72,6 +78,21 @@ export function shopfront(g, W, y0, y1, spec, r, f) {
     if (f.awnings !== false && r.chance(f.awnP ?? .6)) awning(g, a, b, zt + .02, .02, 1.5, r.pick(pal), r.chance(.6) ? '#efe6d2' : null); }
   if (f.belt !== false) cornice(g, 0, W, y1, m, 'belt');
 }
+// stack of projecting bay windows: canted plan, moulded sills, panelled spandrels, bracketed foot and a copper roof. ys = floor levels, c = joinery colour
+export function bayStack(g, cx, w, ys, h, m, r, { d = 1.35, c = '#4f7a66', c2 = '#3f6655', surf = SURF.PAINTED_METAL } = {}) {
+  const a = w / 2, b = a - d * .62, P = [[-a, 0], [-b, d], [b, d], [a, 0]], F = P.slice(0, 3).map((p, i) => { const q = P[i + 1], l = Math.hypot(q[0] - p[0], q[1] - p[1]); return { p, q, l, ry: Math.atan2(-(q[1] - p[1]), q[0] - p[0]) }; }); const jm = { ...m, frame: m.bayFrame || '#cfd3c4' };
+  const each = fn => { for (const f of F) { g.push().translate(cx + f.p[0], 0, f.p[1]).rotateY(f.ry); fn(f); g.pop(); } }, ring = (y0, y1, o0, o1, ao = 1) => { const O = o => [[-a - o, 0], [-b - o * .5, d + o], [b + o * .5, d + o], [a + o, 0]], A = O(o0), B = O(o1); g.ao(ao); for (let i = 0; i < 3; i++) g.quad([cx + A[i][0], y0, A[i][1]], [cx + A[i + 1][0], y0, A[i + 1][1]], [cx + B[i + 1][0], y1, B[i + 1][1]], [cx + B[i][0], y1, B[i][1]]); };
+  ys.forEach((y, k) => { const sp = .92, wh = Math.min(2.05, h - 1.5), t = y + sp + wh;
+    each(({ l }) => { const e = .13; g.set(surf, c, { ao: .95 }).quad([0, y, 0], [l, y, 0], [l, y + sp, 0], [0, y + sp, 0]).quad([0, y + sp, 0], [e, y + sp, 0], [e, t, 0], [0, t, 0]).quad([l - e, y + sp, 0], [l, y + sp, 0], [l, t, 0], [l - e, t, 0]).quad([0, t, 0], [l, t, 0], [l, y + h, 0], [0, y + h, 0]);
+      const n = l > 1.9 ? 2 : 1, bw = (l - e * 2) / n; for (let i = 0; i < n; i++) { const p = e + bw * i, q = p + bw; windowOf(g, jm, r, .85).quad([p, y + sp, -.02], [q, y + sp, -.02], [q, t, -.02], [p, t, -.02], { uv: [0, 0, 1, 1] }); if (i) g.set(surf, c).box(p - .06, y + sp, -.02, p + .06, t, .06, { skip: '-z-y+y' });
+        g.set(surf, c2, { ao: .7 }).quad([p + .14, y + .2, .012], [q - .14, y + .2, .012], [q - .14, y + sp - .2, .012], [p + .14, y + sp - .2, .012]); g.set(surf, c).box(p + .12, y + sp - .2, 0, q - .12, y + sp - .15, .05, { skip: '-z' }).box(p + .12, y + .15, 0, q - .12, y + .2, .05, { skip: '-z' }); } });
+    g.set(surf, c); ring(y + sp - .1, y + sp - .04, 0, .1, .6); ring(y + sp - .04, y + sp + .02, .1, .1); ring(y + sp + .02, y + sp + .03, .1, 0); ring(t + .12, t + .3, .02, .16, .7); ring(t + .3, t + .42, .16, .16); ring(t + .42, t + .5, .16, 0); });
+  const y0 = ys[0], y1 = ys[ys.length - 1] + h; g.set(surf, c); for (let i = 0; i < 4; i++) { const p = [-1.25, -.8, -.4, -.14, 0], o = [1.3, .9, .5, .18, 0]; ring(y0 + p[i], y0 + p[i + 1], -d * o[i] * .72, -d * o[i + 1] * .72, .42 + .1 * i); }
+  ring(y1, y1 + .16, 0, .22, .7); ring(y1 + .16, y1 + .4, .22, .26); g.set(SURF.COPPER_PATINA, m.cap || '#cfe0d6'); const R = [[-a - .26, 0], [-b - .13, d + .26], [b + .13, d + .26], [a + .26, 0]]; for (let i = 0; i < 3; i++) g.quad([cx + R[i][0], y1 + .4, R[i][1]], [cx + R[i + 1][0], y1 + .4, R[i + 1][1]], [cx + R[i + 1][0] * .3, y1 + 1.5, .01], [cx + R[i][0] * .3, y1 + 1.5, .01]);
+}
+// blade sign: lit box on two brackets, readable from both sides. x = position along the facade
+export function blade(g, x, y0, y1, w, uv, { emit = 2.4, frame = '#2a1c14', gap = .5 } = {}) { const t = .13, a = gap, b = gap + w; g.set(SURF.PAINTED_METAL, frame).box(x - t, y0 - .1, a - .08, x + t, y1 + .1, b + .08, { skip: '+x-x' }); for (const s of [1, -1]) { const X = x + s * t; g.set(SURF.PAINTED_METAL, frame); const q = (z0, z1, p, q2, e = 0) => s > 0 ? g.quad([X + e, p, z1], [X + e, p, z0], [X + e, q2, z0], [X + e, q2, z1]) : g.quad([X - e, p, z0], [X - e, p, z1], [X - e, q2, z1], [X - e, q2, z0]); q(a - .08, b + .08, y0 - .1, y1 + .1); g.set(SURF.SIGN, '#fff', { emit }); s > 0 ? g.quad([X + .01, y0, b], [X + .01, y0, a], [X + .01, y1, a], [X + .01, y1, b], { uv }) : g.quad([X - .01, y0, a], [X - .01, y0, b], [X - .01, y1, b], [X - .01, y1, a], { uv }); } g.set(SURF.PAINTED_METAL, frame).box(x - .04, y0 + (y1 - y0) * .12, 0, x + .04, y0 + (y1 - y0) * .12 + .1, gap).box(x - .04, y1 - (y1 - y0) * .1, 0, x + .04, y1 - (y1 - y0) * .1 + .1, gap); }
+
 export function awning(g, a, b, y, z, out, c0, c1) { const n = c1 ? Math.max(2, Math.round((b - a) / .5)) : 1; for (let i = 0; i < n; i++) { const p = a + (b - a) * i / n, q = a + (b - a) * (i + 1) / n; g.set(SURF.FABRIC, c1 && i & 1 ? c1 : c0).quad([p, y - .85, z + out], [q, y - .85, z + out], [q, y, z], [p, y, z]).quad([p, y - 1.08, z + out], [q, y - 1.08, z + out], [q, y - .85, z + out], [p, y - .85, z + out]); g.ao(.4).quad([q, y - .85, z + out - .01], [p, y - .85, z + out - .01], [p, y - .02, z], [q, y - .02, z]); } }
 
 // ---- roof objects (model space y up from the roof slab) -------------------------------------------------------
@@ -88,7 +109,7 @@ export function roofStuff(g, x0, x1, z0, z1, y, r, tank) { // bulkheads, vents, 
 export function building(g, spec, r) {
   const { W, D, y = -7 } = spec; const top = facade(g, spec, r), m = spec.m, par = spec.cornice ? (spec.cornice === 'big' ? 1 : .6) : .8; const sm = spec.side || m;
   for (const s of ['l', 'r']) { const v = spec[s]; if (!v) continue; g.push(); s === 'l' ? g.rotateY(-Math.PI / 2).translate(-D, 0, 0) : g.translate(W, 0, 0).rotateY(Math.PI / 2); // both frames look outwards with x running 0..D
-    if (v === 'plain') { ST(g, sm.sideS ?? SURF.BRICK_BROWN, sm.sideT ?? '#d8c8b8', 1).quad([0, y, 0], [D, y, 0], [D, top + par, 0], [0, top + par, 0], { uvo: [0, y], ao: [.6, .6, 1, 1] }); for (let i = 0; i < 3; i++) for (let k = 0; k < Math.floor((top - y - 14) / 3.8); k++) if (r.chance(.45)) { const x = D * (i + .7) / 3.4, yy = top - 3 - k * 3.8; g.set(SURF.WINDOW, m.frame, { seed: r.int(0, 255) }).quad([x, yy, .015], [x + 1.1, yy, .015], [x + 1.1, yy + 1.8, .015], [x, yy + 1.8, .015], { uv: [0, 0, 1, 1] }); } }
+    if (v === 'plain') { ST(g, sm.sideS ?? SURF.BRICK_BROWN, sm.sideT ?? '#d8c8b8', 1).quad([0, y, 0], [D, y, 0], [D, top + par, 0], [0, top + par, 0], { uvo: [0, y], ao: [.6, .6, 1, 1] }); for (let i = 0; i < 3; i++) for (let k = 0; k < Math.floor((top - y - 14) / 3.8); k++) if (r.chance(.45)) { const x = D * (i + .7) / 3.4, yy = top - 3 - k * 3.8; windowOf(g, m, r, .9).quad([x, yy, .015], [x + 1.1, yy, .015], [x + 1.1, yy + 1.8, .015], [x, yy + 1.8, .015], { uv: [0, 0, 1, 1] }); } }
     else { const bays = Math.max(1, Math.round((D - 1) / ((W - 1) / spec.bays))); facade(g, { ...spec, W: D, bays, ...(typeof v === 'object' ? v : {}) }, r); }
     g.pop(); }
   // parapet back faces + roof

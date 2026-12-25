@@ -1,4 +1,5 @@
 // Procedural vehicles. Model space: origin on the ground in the middle of the car, nose towards -z, metres.
+import { OPEN_GLSL } from './avenue_light.js';
 import { GeoBuilder } from '../gfx/geo.js';
 import { SURF } from '../gfx/surf_ids.js';
 import { registerSign, signUV, bitcoinB, bitcoinBadge } from './signs.js';
@@ -176,7 +177,7 @@ export const VEHICLES = {
 };
 
 export function vehicleMaterial(ctx) {
-  return ctx.mats.make({ name: 'vehicle', defines: { INST_VEL: 1, INST_DATA: 1 }, surf: /* glsl */`
+  return ctx.mats.make({ name: 'vehicle', defines: { INST_VEL: 1, INST_DATA: 1 }, fragmentPars: OPEN_GLSL, surf: /* glsl */`
     int id = int(vMat.x+.5); float em = vMat.y/255.; em = em*em*60.;
     float brake = step(1., vInst.w), rnd = fract(vInst.w);
     if (id == 47) {
@@ -190,5 +191,6 @@ export function vehicleMaterial(ctx) {
       s.albedo = vec3(.02); s.rough = .06; s.f0 = .06; s.emissive = mix(back, pc, p)*(.25+.5*vUv.y)*vCol.rgb*.9*step(0., vInst.w);
     } else if (id == 45) { float red = step(vCol.g, .08); s.albedo = vCol.rgb*.4; s.rough = .3; s.emissive = vCol.rgb*em*mix(1., 1.+brake*3.2, red)*step(0., vInst.w);
     } else if (id < 40) { surfLib(s, id, vUv, 1.); s.albedo *= vCol.rgb; s.rough = clamp(s.rough+(vMat.z-128.)/128., .04, 1.); s.emissive = vCol.rgb*em; }
-    else specialSurf(s, id, V, Ng, em);` });
+    else specialSurf(s, id, V, Ng, em);
+    if (id != 45) s.emissive += s.albedo*openFill(vWPos, s.N)*.17*s.ao;` });
 }

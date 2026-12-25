@@ -83,9 +83,11 @@ export function treeMaterial(ctx) {
       if (id == 44) {
         vec4 t = texture(uLeafTex, vUv); if (t.a < .4) discard;
         s.N = s.Ng = normalize(vN); float ao = vCol.a;
-        s.albedo = t.rgb*vCol.rgb*.92; s.rough = .5; s.f0 = .035; s.trans = .85; s.transCol = s.albedo*vec3(1.2,1.,.42);
-        // light scattered through the crown: only where the outside of the crown is in the sun
-        float sl = shadow1(vWPos+uSunDir*3.2); s.emissive = s.transCol*uSunColor*sl*(.028+.075*pow(saturate(dot(-V,uSunDir)*.5+.5),3.))*(.35+.65*ao);
+        vec3 c = t.rgb*vCol.rgb; float cl = luma(c); s.albedo = mix(c, cl*vec3(1.2,.95,.36), .5)*.92; s.rough = .62; s.f0 = .03; s.specOcc = .35; s.trans = .85; s.transCol = mix(c*vec3(1.,.86,1.), cl*vec3(1.25,.96,.46), .6);   // straw gold, not lemon: the sun colour adds the rest
+        // Light through the crown. The shadow map only knows that the far side of the crown is in the sun, so the sun is looked up beyond the
+        // whole crown and dimmed by the depth of leaves in between (baked ao); leaves glow yellow-gold when the sun stands behind them.
+        float sl = shadow1(vWPos+uSunDir*7.5), th = mix(.30,1.,smoothstep(.36,.95,ao))*mix(.8,1.,t.a), mu = saturate(dot(-V,uSunDir)*.5+.5);
+        s.emissive = s.transCol*uSunColor*mix(.56,1.,sl)*th*(.045+.08*mu*mu*mu);      // .56: light of the bright sky around the sun
         ZoneInfo zi = zoneAt(vWPos.z); s.emissive += s.transCol*envDiff(normalize(vec3(-V.x,.55,-V.z)), zi)*.42*(.25+.75*ao);   // sky light shining through the leaves
       } else if (id == 43) { specialSurf(s, id, V, Ng, vMat.y/255.*vMat.y/255.*60.); s.ao = 1.; s.trans = .55; s.transCol = s.albedo*vec3(1.1,.95,.7); s.rough = .8; s.sheen = .3;
       } else if (id > 39) specialSurf(s, id, V, Ng, vMat.y/255.*vMat.y/255.*60.);

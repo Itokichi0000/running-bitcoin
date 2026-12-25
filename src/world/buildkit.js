@@ -6,7 +6,7 @@
 //
 // Parts push into an ordinary GeoBuilder `g` (mats.surface). Cloth / foliage / flags go to a second GeoBuilder `c`
 // that must be drawn with clothMaterial(ctx) (double sided, wind sway: weight = sticky state set by sway(c, 0..1)).
-// Painted wall murals go to a third GeoBuilder drawn with muralMaterial(ctx) (paint on real brick relief, soft alpha).
+// Painted wall murals are quads with surface id MURAL + wall id (genesis_mat.js): paint on real brick relief, soft alpha, same draw call.
 // Repeated parts are cached prefabs that are append()ed, so a whole block costs a few milliseconds.
 // Most parts take `lod` (bool): silhouette-preserving cheap version for chunks > ~170 m away.
 // ---------------------------------------------------------------------------
@@ -16,6 +16,7 @@ import { SURF } from '../gfx/surf_ids.js';
 import { makeRng } from '../util.js';
 import { signUV, signAspect } from './signs.js';
 import { leafUV } from './streetkit_trees.js';
+import { iron, appendSeed, windowSeed, CANYON } from './genesis_mat.js';
 
 const PI = Math.PI, HP = PI / 2;
 // --- colour + noise helpers -------------------------------------------------
@@ -85,17 +86,15 @@ export function windowPrefab(o, lod = false) {
       else g.quad([-a, h, -depth], [a, h, -depth], [a, h, 0], [-a, h, 0], { ao: [.25, .25, .6, .6] });
       g.set(ts, tt).quad([-a, 0, 0], [a, 0, 0], [a, .02, -depth], [-a, .02, -depth], { ao: [.8, .8, .5, .5] }); }
     // sashes
-    const F = (x0, y0, x1, y1, z, t = .05) => { // painted timber bar: front, and the faces turned to the opening
-      g.box(x0, y0, z - t, x1, y1, z, { skip: '-z' }); };
     if (o.sash === 'grid') { // multi-pane loft window: every light is its own WINDOW cell
       const nx = o.nx || 3, ny = o.ny || 2, pw = w / nx, ph = H / ny; g.set(SURF.WINDOW, frame, { ao: .75 });
       for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { g.seed(i * 0 + (j > ny / 2 ? 3 : 0)); g.quad([-a + i * pw, j * ph, zg], [-a + (i + 1) * pw, j * ph, zg], [-a + (i + 1) * pw, (j + 1) * ph, zg], [-a + i * pw, (j + 1) * ph, zg], { uv: [0, 0, 1, 1] }); }
-      if (!lod) { g.set(SURF.PAINTED_METAL, frame, { ao: .7 }); for (let i = 0; i <= nx; i++) { const x = -a + i * pw, t = i === 0 || i === nx ? .05 : .035; F(Math.max(-a, x - t), 0, Math.min(a, x + t), H, zg + .06, .06); } for (let j = 0; j <= ny; j++) { const y = j * ph; F(-a, Math.max(0, y - .03), a, Math.min(H, y + .03), zg + .05, .05); } }
+      if (!lod) { g.set(SURF.PAINTED_METAL, frame, { ao: .7 }); for (let i = 0; i <= nx; i++) { const x = -a + i * pw, t = i === 0 || i === nx ? .05 : .035; g.box(Math.max(-a, x - t), 0, zg, Math.min(a, x + t), H, zg + .06, { skip: '-z,-y,+y' }); } for (let j = 0; j <= ny; j++) { const y = j * ph; g.box(-a, Math.max(0, y - .03), zg, a, Math.min(H, y + .03), zg + .05, { skip: '-z,-x,+x' }); } }
     } else {
       g.set(SURF.WINDOW, frame, { ao: .7, seed: 0 }); const m = H * .5;
       if (lod) g.quad([-a, 0, zg], [a, 0, zg], [a, H, zg], [-a, H, zg], { uv: [0, 0, 1, 1] });
       else { g.quad([-a, 0, zg], [a, 0, zg], [a, m, zg], [-a, m, zg], { uv: [0, 0, 1, .5] }); g.quad([-a, m, zg + .035], [a, m, zg + .035], [a, H, zg + .035], [-a, H, zg + .035], { uv: [0, .5, 1, 1] });
-        g.set(SURF.PAINTED_METAL, frame, { ao: .72 }); F(-a, 0, -a + .055, H, zg + .075, .075); F(a - .055, 0, a, H, zg + .075, .075); F(-a, 0, a, .07, zg + .06, .06); F(-a, m - .03, a, m + .035, zg + .07, .07); F(-a, H - .07 - rise, a, H, zg + .075, .075); }
+        g.set(SURF.PAINTED_METAL, frame, { ao: .72 }); g.box(-a, m - .03, zg + .02, a, m + .035, zg + .07, { skip: '-z,-x,+x' }); }
     }
     // stone dressings
     const P = lod ? '-z,-y,-x,+x' : '-z'; g.set(ts, tt);
@@ -120,7 +119,8 @@ export function layoutBays(W, pattern, win, margin = .75, narrow = .34) {
 }
 
 // One storey of punched wall between x0..x1, y0..y0+fh with windows `bays` ([{x, t}]) of types `win` (see windowPrefab), sill height sh
-export function storey(g, { x0, x1, y0, fh, sh = .8, bays, win, wall, shade, seed = 1, lod = false, uo = 0, onWindow }) {
+// lit = share of lit rooms
+export function storey(g, { x0, x1, y0, fh, sh = .8, bays, win, wall, shade, seed = 1, lod = false, uo = 0, onWindow, lit = .25 }) {
   const cuts = [x0, x1], t0 = bays.length ? win[bays[0].t] : null; g.set(wall.surf, wall.tint);
   if (!t0) { if (lod) wallGrid(g, span(x0, x1, 6), [y0, y0 + fh], 0, wall.tint, shade, null, uo); else wallGrid(g, span(x0, x1, 1.7), [y0, y0 + fh * .5, y0 + fh], 0, wall.tint, shade, null, uo); return; }
   if (lod) wallGrid(g, span(x0, x1, 5), [y0, y0 + fh], 0, wall.tint, shade, null, uo);
@@ -136,7 +136,7 @@ export function storey(g, { x0, x1, y0, fh, sh = .8, bays, win, wall, shade, see
       SH[0] = SH[1] = 1; shade && shade(b.x, yT, SH); g.tint(shadeHex(wall.tint, Math.round(SH[0] * 24) / 24)).ao(SH[1] * .9); for (let i = 0; i < n; i++) { const xa = -a + q.w * i / n, xb = -a + q.w * (i + 1) / n; g.quad([b.x + xa, yy(xa), 0], [b.x + xb, yy(xb), 0], [b.x + xb, yT, 0], [b.x + xa, yT, 0], { uv: [0, 0, 1, 1] }); const n0 = g.verts - 4, U = g.U.a; for (let k = 0; k < 4; k++) { const P = [[xa, yy(xa)], [xb, yy(xb)], [xb, yT], [xa, yT]][k]; U[(n0 + k) * 2] = b.x + P[0] + uo; U[(n0 + k) * 2 + 1] = P[1]; } } }
     g.ao(1);
   }
-  bays.forEach((b, i) => { const s = h2(i, Math.round(y0 * 10), seed) * 256 | 0; g.push().translate(b.x, y0 + sh, 0); g.append(windowPrefab(win[b.t], lod), null, { seed: s }); g.pop(); onWindow && onWindow(b, i, y0 + sh, win[b.t], s); });
+  bays.forEach((b, i) => { const s = h2(i, Math.round(y0 * 10), seed) * 256 | 0; g.push().translate(b.x, y0 + sh, 0); g.append(windowPrefab(win[b.t], lod), null, { seed: appendSeed(windowSeed(h2(i, Math.round(y0 * 7), seed + 11), s / 256, lit)) }); g.pop(); onWindow && onWindow(b, i, y0 + sh, win[b.t], s); });
 }
 
 // --- cornices, courses, quoins ------------------------------------------------------
@@ -147,7 +147,7 @@ export function corniceMetal(g, W, y, { tint = '#4a5a50', surf = SURF.PAINTED_ME
   extrudeX(g, lod ? [f(0, 0), f(.1, .1), f(.05, .22), f(.05, .8), f(.6, .95), f(.62, 1.12), f(.84, 1.36), f(.84, 1.42), f(0, 1.5)] : [f(0, 0), f(.07, 0), f(.07, .08), f(.13, .12), f(.13, .19), f(.05, .22), f(.05, .74), f(.12, .78), f(.12, .84), f(.2, .9), f(.6, .93), f(.6, 1.1), f(.66, 1.12), f(.72, 1.2), f(.82, 1.32), f(.86, 1.34), f(.86, 1.42), f(0, 1.52)], 0, W, { capA: true, capB: true, ao: lod ? undefined : [1, 1, 1, 1, 1, .9, .6, .55, .5, .45, .55, .95, 1, 1, 1, 1, 1, 1] });
   const n = Math.max(2, Math.round(W / step)), sp = (W - .4) / n, B = consolePrefab(.17, .72 * s, .52 * p, surf, tint);
   for (let i = 0; i <= n; i++) { const x = .2 + i * sp; if (lod) { if (i % 2 === 0) g.set(surf, tint).box(x - .1, y + .3 * s, 0, x + .1, y + .93 * s, .45 * p, { skip: '-z,+y' }); } else { g.push().translate(x, y + .2 * s, .04 * p); g.append(B); g.pop(); if (i < n) { g.set(surf, tint, { ao: .7 }); g.box(x + .2, y + .32 * s, .05 * p, x + sp - .2, y + .64 * s, .085 * p, { skip: '-z' }); } } }
-  if (dentils && !lod) { g.set(surf, tint, { ao: .7 }); for (let x = .1; x < W - .12; x += .21) g.box(x, y + .8 * s, .12 * p, x + .11, y + .9 * s, .27 * p, { skip: '-z,+y' }); }
+  if (dentils && !lod) { g.set(surf, tint, { ao: .7 }); for (let x = .1; x < W - .16; x += .3) g.box(x, y + .79 * s, .12 * p, x + .15, y + .9 * s, .27 * p, { skip: '-z,+y' }); }
   if (pediment) { const c = W / 2, a = pediment.w || 1.3, H = pediment.h || .95, y1 = y + 1.42 * s; g.set(surf, tint); const pts = pediment.arc ? Array.from({ length: 9 }, (_, i) => { const t = PI * i / 8; return [c + Math.cos(t) * a, y1 + .15 + Math.sin(t) * H * .85]; }) : [[c + a, y1 + .2], [c, y1 + H], [c - a, y1 + .2]]; const poly = [[c - a, y1], [c + a, y1], ...pts]; g.push().translate(0, 0, .72 * p); g.shape(poly, [], .1, 1); g.extrudeZ(poly, .1, -.45, { closed: true, flat: true }); g.pop(); }
   return h;
 }
@@ -165,51 +165,43 @@ export function corniceStone(g, W, y, { surf = SURF.LIMESTONE, tint = '#d8cbb2',
 }
 export const course = (g, W, y, { surf = SURF.LIMESTONE, tint = '#cfc1a6', h = .22, d = .08, x0 = 0, lod = false } = {}) => { g.set(surf, tint); return extrudeX(g, lod ? [[0, y], [d, y + .01], [d, y + h]] : [[0, y], [d * .5, y + .01], [d * .5, y + h * .4], [d, y + h * .55], [d, y + h * .9], [0, y + h]], x0, W, { capA: true, capB: true }); };
 // Quoins on a corner at x (dir: +1 the wall extends to +x of the corner, -1 to -x), wrapping onto the side wall behind (z < 0)
-export function quoins(g, x, dir, y0, y1, { surf = SURF.LIMESTONE, tint = '#cfc3ab', lod = false, wrap = true } = {}) {
-  g.set(surf, tint); const H = .43; let i = 0; for (let y = y0; y < y1 - .1; y += H, i++) { const l = i % 2 ? .62 : .38, m = i % 2 ? .38 : .62, e = .035, t = Math.min(H - .03, y1 - y); g.tint(shadeHex(tint, .9 + .16 * h2(i, 3, 5))); g.box(x - dir * e, y, wrap ? -m : 0, x + dir * l, y + t, e, { skip: (lod ? '-y,+y,-z,' : '-z,') + (wrap ? '' : dir > 0 ? '-x' : '+x') }); }
+export function quoins(g, x, dir, y0, y1, { surf = SURF.LIMESTONE, tint = '#cfc3ab', lod = false, wrap = true, size = 1 } = {}) {
+  g.set(surf, tint); const H = .43 * size; let i = 0; for (let y = y0; y < y1 - .1; y += H, i++) { const l = (i % 2 ? .62 : .38) * size, m = (i % 2 ? .38 : .62) * size, e = .035, t = Math.min(H - .03, y1 - y); g.tint(shadeHex(tint, .9 + .16 * h2(i, 3, 5))); g.box(x - dir * e, y, wrap ? -m : 0, x + dir * l, y + t, e, { skip: (lod ? '-y,+y,-z,' : '-z,') + (wrap ? '' : dir > 0 ? '-x' : '+x') }); }
 }
 // Iron tie-rod star plates, vents: small things scattered on a side wall
 export function ironStars(g, xs, y, z = .02) { g.set(SURF.PAINTED_METAL, '#2c2723'); for (const x of xs) { g.box(x - .16, y - .035, 0, x + .16, y + .035, z + .02, { skip: '-z' }); g.box(x - .035, y - .16, 0, x + .035, y + .16, z + .03, { skip: '-z' }); } }
 
 // --- fire escapes ---------------------------------------------------------------------
 // one level: platform top at y = 0, spans x 0..W, z 0..D. up: stairs to the next level (height fh)
+// Floors, railings and ladders are see-through quads (iron(), genesis_mat.js); beams, rails and stairs are real. The lod keeps every silhouette line.
 function escapeLevel(W, D, fh, tint, style, up, hole, lod) {
   return memo(`fe${W},${D},${fh},${tint},${style},${up},${hole},${lod}`, () => {
-    const g = new GeoBuilder(), RH = .95; g.set(SURF.PAINTED_METAL, tint);
-    if (lod) {
-      g.ao(.7).quad([0, 0, D], [W, 0, D], [W, 0, 0], [0, 0, 0]).quad([0, -.05, 0], [W, -.05, 0], [W, -.05, D], [0, -.05, D], { ao: [.4, .4, .7, .7] }); g.ao(1).quad([0, -.1, D], [W, -.1, D], [W, .02, D], [0, .02, D]);
-      const R = (a, b, r) => g.cyl(a, b, r, r, 3, { caps: false }); R([0, RH, D], [W, RH, D], .035); R([0, RH, 0], [0, RH, D], .035); R([W, RH, 0], [W, RH, D], .035); R([0, RH * .5, D], [W, RH * .5, D], .02); for (let x = 0; x <= W + .01; x += W / Math.round(W / .42)) R([x, 0, D], [x, RH, D], .022);
-      if (up) { const a = .85, b = a + 2.4; g.quad([a, 0, D - .05], [b, fh, D - .05], [b, fh, D - .62], [a, 0, D - .62], { ao: [.6, .6, .6, .6] }).quad([a, 0, D - .62], [b, fh, D - .62], [b, fh, D - .05], [a, 0, D - .05]); R([a, .85, D - .04], [b, fh + .85, D - .04], .025); R([a, 0, D - .04], [b, fh, D - .04], .05); }
-      return g;
-    }
-    // slats with the stair opening
-    const hx = hole ? [W - 3.35, W - 1.8] : null, n = Math.round(D / .092), S = (x0, x1, z) => { if (x1 - x0 > .02) g.box(x0, -.028, z, x1, 0, z + .046, { skip: '-x,+x,-z' }); };
-    g.ao(.8); for (let i = 0; i < n; i++) { const z = .04 + i * (D - .08) / n; if (hx && z > D - .7) { S(0, hx[0], z); S(hx[1], W, z); } else S(0, W, z); }
-    g.ao(1).box(0, -.11, D - .045, W, .012, D, { skip: '-y' }); g.box(0, -.11, 0, W, 0, .045, { skip: '-z' }); g.box(0, -.1, 0, .045, .01, D, { skip: '-z,+z' }); g.box(W - .045, -.1, 0, W, .01, D, { skip: '-z,+z' });
-    for (const x of [W * .33, W * .67]) g.box(x - .02, -.09, 0, x + .02, -.03, D, { skip: '-z,+z,+y' });
-    // wall brackets
-    for (const x of W > 4.4 ? [.1, W / 2, W - .1] : [.1, W - .1]) { beam(g, [x, -.75, .02], [x, -.09, D - .12], .038); beam(g, [x, -.8, .025], [x, -.05, .025], .04); }
-    // railing
-    const post = (x, z) => g.box(x - .02, 0, z - .02, x + .02, RH + .03, z + .02, { skip: '-y' }); post(.02, D - .02); post(W - .02, D - .02); post(.02, .05); post(W - .02, .05); post(W / 2, D - .02);
-    g.box(0, RH - .02, D - .045, W, RH + .012, D + .005); for (const x of [0, W - .045]) g.box(x, RH - .02, 0, x + .045, RH + .012, D, { skip: '-z,+z' });
-    rod(g, [0, .13, D - .02], [W, .13, D - .02], .014); if (style === 1) rod(g, [0, RH - .16, D - .02], [W, RH - .16, D - .02], .012); for (const x of [.02, W - .02]) rod(g, [x, .13, 0], [x, .13, D], .014);
-    const m = Math.round(W / .128); for (let i = 1; i < m; i++) { const x = W * i / m; if (style === 2) { rod(g, [x, .13, D - .02], [x, .38, D + .07], .011); rod(g, [x, .38, D + .07], [x, .62, D + .03], .011); rod(g, [x, .62, D + .03], [x, RH, D - .02], .011); } else rod(g, [x, .13, D - .02], [x, RH, D - .02], .0115); }
-    const e = Math.round(D / .14); for (const x of [.02, W - .02]) for (let i = 1; i < e; i++) rod(g, [x, .13, D * i / e], [x, RH, D * i / e], .0115);
-    if (style === 1) for (let i = 0; i < m; i += 4) { const x = W * (i + 2) / m; if (x < W) { rod(g, [x - .18, RH - .16, D - .02], [x, RH, D - .02], .009); rod(g, [x, RH, D - .02], [x + .18, RH - .16, D - .02], .009); } }
+    const g = new GeoBuilder(), RH = .95, metal = (ao = 1) => g.set(SURF.PAINTED_METAL, tint, { ao });
+    const floor = (x0, x1, z0, z1) => { iron(g, tint, 1, .85).quad([x0, 0, z1], [x1, 0, z1], [x1, 0, z0], [x0, 0, z0], { uv: [x0, z0, x1, z1] }); iron(g, tint, 1, .5).quad([x0, -.03, z0], [x1, -.03, z0], [x1, -.03, z1], [x0, -.03, z1], { uv: [x0, z0, x1, z1] }); };
+    if (hole && !lod) { floor(0, W, 0, D - .7); floor(0, W - 3.35, D - .7, D); floor(W - 1.8, W, D - .7, D); } else floor(0, W, 0, D);
+    metal(.9).box(0, -.12, D - .045, W, .012, D, { skip: '-z,+y' }); for (const x of [0, W]) g.quad([x, -.1, 0], [x, -.1, D], [x, .012, D], [x, .012, 0]).quad([x, -.1, D], [x, -.1, 0], [x, .012, 0], [x, .012, D]);
+    if (!lod) for (const x of W > 4.4 ? [.1, W / 2, W - .1] : [.1, W - .1]) beam(g, [x, -.75, .02], [x, -.09, D - .12], .036);
+    // railing: rails and posts are solid, the bars are a panel (style 2 is bellied)
+    metal(); for (const x of lod ? [.02, W - .02] : [.02, W / 2, W - .02]) g.box(x - .022, 0, D - .045, x + .022, RH + .03, D, { skip: '-y,+y,-z' }); g.box(0, RH - .03, D - .045, W, RH + .014, D + .01, { skip: '-x,+x' + (lod ? ',-y' : '') }); for (const x of [0, W - .045]) g.box(x, RH - .03, 0, x + .045, RH + .014, D, { skip: '-z,+z,-y' });
+    const panel = (a, b, y0, y1, d = 0) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), P = (p, y, o) => [p[0], y, p[1] + o]; iron(g, tint, 0).quad(P(a, y0, d), P(b, y0, d), P(b, y1, d), P(a, y1, d), { uv: [0, y0, L, y1] }).quad(P(b, y0, d), P(a, y0, d), P(a, y1, d), P(b, y1, d), { uv: [L, y0, 0, y1] }); };
+    const zf = D - .02; if (style === 2 && !lod) { const q = [[.09, 0], [.34, .1], [.6, .06], [RH, 0]]; for (let i = 0; i < 3; i++) { const [y0, o0] = q[i], [y1, o1] = q[i + 1]; for (const s of [1, -1]) { const A = [0, y0, zf + o0], B = [W, y0, zf + o0], C = [W, y1, zf + o1], E = [0, y1, zf + o1]; iron(g, tint, 0); s > 0 ? g.quad(A, B, C, E, { uv: [0, y0, W, y1] }) : g.quad(B, A, E, C, { uv: [W, y0, 0, y1] }); } } } else panel([0, zf], [W, zf], .09, RH);
+    panel([.02, 0], [.02, D], .09, RH); panel([W - .02, 0], [W - .02, D], .09, RH);
+    if (style === 1 && !lod) { metal(); const m = Math.round(W / .52); rod(g, [0, RH - .17, zf], [W, RH - .17, zf], .012); for (let i = 0; i < m; i++) { const x = W * i / m, d = W / m; rod(g, [x, RH - .17, zf], [x + d / 2, RH, zf], .009); rod(g, [x + d / 2, RH, zf], [x + d, RH - .17, zf], .009); } }
     if (up) { // stair flight
-      const a = .85, run = 2.4, b = a + run, z1 = D - .06, z0 = D - .62, N = 13, ang = [run, fh]; const L = Math.hypot(...ang), nx = -fh / L * .07, ny = run / L * .07;
-      for (const z of [z0, z1]) { g.quad([a - nx, -ny, z + .015], [b - nx, fh - ny, z + .015], [b + nx, fh + ny, z + .015], [a + nx, ny, z + .015]); g.quad([b - nx, fh - ny, z - .015], [a - nx, -ny, z - .015], [a + nx, ny, z - .015], [b + nx, fh + ny, z - .015]); g.quad([a + nx, ny, z + .015], [b + nx, fh + ny, z + .015], [b + nx, fh + ny, z - .015], [a + nx, ny, z - .015]); g.quad([a - nx, -ny, z - .015], [b - nx, fh - ny, z - .015], [b - nx, fh - ny, z + .015], [a - nx, -ny, z + .015], { ao: [.5, .5, .5, .5] });
-        rod(g, [a, .86, z], [b, fh + .86, z], .018); for (let i = 0; i <= 6; i++) { const t = i / 6; rod(g, [a + run * t, fh * t, z], [a + run * t, fh * t + .86, z], .01); } }
-      g.ao(.85); for (let i = 1; i < N; i++) { const t = i / N; g.box(a + run * t - .1, fh * t - .018, z0, a + run * t + .1, fh * t, z1, { skip: '-z,+z' }); } }
+      const a = .85, run = 2.4, b = a + run, z1 = D - .06, z0 = D - .62, L = Math.hypot(run, fh), nx = -fh / L * .08, ny = run / L * .08; metal();
+      for (const z of [z0, z1]) g.quad([a - nx, -ny, z], [b - nx, fh - ny, z], [b + nx, fh + ny, z], [a + nx, ny, z]).quad([b - nx, fh - ny, z], [a - nx, -ny, z], [a + nx, ny, z], [b + nx, fh + ny, z]);
+      if (lod) { iron(g, tint, 1, .7).quad([a, 0, z1], [b, fh, z1], [b, fh, z0], [a, 0, z0], { uv: [0, 0, z1 - z0, L] }).quad([a, 0, z0], [b, fh, z0], [b, fh, z1], [a, 0, z1], { uv: [0, 0, z1 - z0, L] }); metal(); }
+      else { const N = 12; for (let i = 1; i < N; i++) { const t = i / N, x = a + run * t, y = fh * t; g.ao(.9).quad([x - .11, y, z1], [x + .11, y, z1], [x + .11, y, z0], [x - .11, y, z0]); g.ao(.45).quad([x - .11, y - .02, z0], [x + .11, y - .02, z0], [x + .11, y - .02, z1], [x - .11, y - .02, z1]); } metal(); }
+      for (const z of lod ? [z1] : [z0, z1]) rod(g, [a, .86, z], [b, fh + .86, z], .02); for (let i = 0; i <= 4; i++) { if (lod && i % 2) continue; const t = i / 4; rod(g, [a + run * t, fh * t, z1], [a + run * t, fh * t + .86, z1], .011); } }
     return g;
   });
 }
 // Complete fire escape on a facade: x = left end, W width, levels = platform heights (ascending). ladder: drop ladder down from the first one
 export function fireEscape(g, { x, W, levels, D = 1.05, tint = '#2a2826', style = 0, lod = false, roofY = 0, flip = false, ladder = true }) {
   const n = levels.length; levels.forEach((y, i) => { const up = i < n - 1, fh = up ? levels[i + 1] - y : 0, m = (i % 2 === 1) !== flip; g.push().translate(x + (m ? W : 0), y, 0); if (m) g.scale(-1, 1, 1); g.append(escapeLevel(+W.toFixed(2), D, +fh.toFixed(2), tint, style, up, i > 0, lod)); g.pop(); });
-  g.set(SURF.PAINTED_METAL, tint); const rail = (x0, z, y0, y1) => { for (const s of [-.2, .2]) rod(g, [x0 + s, y0, z], [x0 + s, y1, z], .02, lod ? 3 : 4); if (!lod) for (let y = y0 + .2; y < y1; y += .31) rod(g, [x0 - .2, y, z], [x0 + .2, y, z], .011); };
+  const rail = (x0, z, y0, y1) => { for (const s of [1, -1]) iron(g, tint, 2).quad([x0 - s * .23, y0, z], [x0 + s * .23, y0, z], [x0 + s * .23, y1, z], [x0 - s * .23, y1, z], { uv: [-.23, 0, .23, y1 - y0] }); };
   if (ladder) rail(x + (flip ? W - 1 : 1), D - .12, levels[0] - 2.6, levels[0] + .9);
-  if (roofY) { const lx = x + W * .5 + (flip ? -1.2 : 1.2); rail(lx, .16, levels[n - 1], roofY + .9); if (!lod) for (const s of [-.2, .2]) { rod(g, [lx + s, roofY + .9, .16], [lx + s, roofY + 1.1, -.1], .02); rod(g, [lx + s, roofY + 1.1, -.1], [lx + s, roofY + .9, -.45], .02); rod(g, [lx + s, roofY + .9, -.45], [lx + s, roofY, -.5], .02); } }
+  if (roofY) { const lx = x + W * .5 + (flip ? -1.2 : 1.2); rail(lx, .16, levels[n - 1], roofY + .9); g.set(SURF.PAINTED_METAL, tint); if (!lod) for (const s of [-.2, .2]) { rod(g, [lx + s, roofY + .9, .16], [lx + s, roofY + 1.1, -.1], .02); rod(g, [lx + s, roofY + 1.1, -.1], [lx + s, roofY + .9, -.45], .02); rod(g, [lx + s, roofY + .9, -.45], [lx + s, roofY, -.5], .02); } }
 }
 
 // --- facade furniture --------------------------------------------------------------------
@@ -237,9 +229,9 @@ function garment(c, x, y, z, w, kind, col, rng) {
   else { const h = kind === 'sheet' ? 1.15 + rng() * .4 : .7 + rng() * .25; if (rng() < .35) { const c2 = shadeHex(col, .72), nb = 6; for (let i = 0; i < nb; i++) { c.tint(i % 2 ? c2 : col); strip([[.02 - h * i / nb, -a, a], [.02 - h * (i + 1) / nb, -a, a]]); } } else strip([[.02, -a, a], [-h * .33, -a, a], [-h * .66, -a * .99, a * .99], [-h, -a * 1.01, a * .98]]); }
 }
 // Flag on a raked pole: pole foot on the wall at (x, y), out/up length L, angle a. The cloth hangs from the pole in the plane x = const
-export function flag(g, c, x, y, { L = 3.1, a = 1.08, w = 2.35, h = 1.5, sign, lod = false }) {
+export function flag(g, c, x, y, { L = 3.2, a = .9, w = 2.5, h = 1.66, sign, lod = false }) {
   const dz = Math.cos(a), dy = Math.sin(a); g.set(SURF.PAINTED_METAL, '#d9d2c2').cyl([x, y, 0], [x, y + dy * L, dz * L], .028, .02, 5, { caps: false }); g.set(SURF.GOLD, '#ffd27a').sphere(x, y + dy * L, dz * L, .06, 6, 4); g.set(SURF.PAINTED_METAL, '#3a3632').box(x - .07, y - .12, 0, x + .07, y + .12, .1, { skip: '-z' });
-  const nu = lod ? 3 : 9, nv = lod ? 2 : 5, uv = signUV(sign), row = []; c.set(SURF.SIGN, '#fff', { ao: .95 }); // u along the pole from the tip inwards, v hangs down
+  const nu = lod ? 3 : 9, nv = lod ? 2 : 5, uv = signUV(sign), row = []; c.set(SURF.SIGN, '#fff', { ao: .95, seed: Math.round(x * 31 + y * 17) }); // u along the pole from the tip inwards, v hangs down
   for (let j = 0; j <= nv; j++) { const r = []; for (let i = 0; i <= nu; i++) { const u = i / nu, v = j / nv, t = L - .06 - u * w; const fold = Math.sin(u * 9 + v * 1.4) * .09 * (.25 + v), droop = v * h * (1 - .1 * u), pull = v * .28 * (1 - u); sway(c, .12 + v * .5); r.push(c.v(x + fold, y + dy * t - droop, dz * t - pull + v * .1, -1, 0, .25 * Math.cos(u * 9), uv[0] + (uv[2] - uv[0]) * u, uv[3] + (uv[1] - uv[3]) * v)); } row.push(r); }
   for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) c.tri(row[j][i], row[j + 1][i], row[j + 1][i + 1]).tri(row[j][i], row[j + 1][i + 1], row[j][i + 1]);
 }
@@ -258,7 +250,7 @@ export function shopfront(g, o) {
   const gx0 = x0 + sideWin, gx1 = x1 - sideWin, pw = (gx1 - gx0) / panes, z = lod ? .02 : -dep, y1 = y0 + .55; const rng = makeRng(seed + 5);
   for (let i = 0; i < panes; i++) { g.set(SURF.SHOPFRONT, light, { ao: .6, seed: rng.int(0, 255) }).quad([gx0 + i * pw + .03, y1, z], [gx0 + (i + 1) * pw - .03, y1, z], [gx0 + (i + 1) * pw - .03, yb, z], [gx0 + i * pw + .03, yb, z], { uv: [0, 0, 1, 1] }); }
   g.set(surf, trim, { ao: .75 }); g.quad([gx0, y0, z], [gx1, y0, z], [gx1, y1, z + .001], [gx0, y1, z + .001], { ao: [.4, .4, .8, .8] });
-  if (!lod) { g.quad([gx0, y0, -dep], [gx0, y0, 0], [gx0, yb, 0], [gx0, yb, -dep], { ao: [.3, .7, .6, .25] }); g.quad([gx1, y0, 0], [gx1, y0, -dep], [gx1, yb, -dep], [gx1, yb, 0], { ao: [.7, .3, .25, .6] }); g.quad([gx0, yb, -dep], [gx1, yb, -dep], [gx1, yb, 0], [gx0, yb, 0], { ao: [.3, .3, .6, .6] }); for (let i = 0; i <= panes; i++) { const x = gx0 + i * pw; g.box(x - .04, y1, -dep, x + .04, yb, -dep + .08, { skip: '-z' }); } g.box(gx0, yb - .62, -dep, gx1, yb - .56, -dep + .07, { skip: '-z' }); }
+  if (!lod) { g.quad([gx0, y0, 0], [gx1, y0, 0], [gx1, y0, -dep], [gx0, y0, -dep], { ao: .5 }); g.quad([gx0, y0, -dep], [gx0, y0, 0], [gx0, yb, 0], [gx0, yb, -dep], { ao: [.3, .7, .6, .25] }); g.quad([gx1, y0, 0], [gx1, y0, -dep], [gx1, yb, -dep], [gx1, yb, 0], { ao: [.7, .3, .25, .6] }); g.quad([gx0, yb, -dep], [gx1, yb, -dep], [gx1, yb, 0], [gx0, yb, 0], { ao: [.3, .3, .6, .6] }); for (let i = 0; i <= panes; i++) { const x = gx0 + i * pw; g.box(x - .04, y1, -dep, x + .04, yb, -dep + .08, { skip: '-z' }); } g.box(gx0, yb - .62, -dep, gx1, yb - .56, -dep + .07, { skip: '-z' }); }
   g.set(surf, trim); for (const [a, b] of [[x0, gx0], [gx1, x1]]) { g.box(a, y0, 0, b, yb, .1, { skip: '-z' }); if (!lod) { g.box(a - .02, y0, 0, b + .02, y0 + .35, .14, { skip: '-z' }); g.box(a - .02, yb - .22, 0, b + .02, yb, .15, { skip: '-z' }); } }
   // sign band + small cornice
   g.box(x0, yb, 0, x1, yb + bandH, .13, { skip: '-z' }); extrudeX(g, [[.0, yb + bandH], [.17, yb + bandH], [.2, yb + bandH + .07], [.32, yb + bandH + .12], [.32, yb + bandH + .18], [0, yb + bandH + .24]], x0 - .05, x1 + .05, { capA: true, capB: true });
@@ -329,21 +321,15 @@ export function column(g, x, y0, y1, r, { surf = SURF.PAINTED_METAL, tint = '#d8
 
 // --- materials ----------------------------------------------------------------------------------------
 export function clothMaterial(ctx) {
-  return ctx.mats.cloth ||= ctx.mats.make({ name: 'cloth', side: THREE.DoubleSide,
+  return ctx.mats.cloth ||= ctx.mats.make({ name: 'cloth', side: THREE.DoubleSide, fragmentPars: CANYON,
     vertexDeform: /* glsl */`float w = aMat.z/255.; float ph = position.x*.8+position.z*1.1+aMat.w*.4;
-      float a = sin(uTime*1.9+ph)*.7 + sin(uTime*3.1+ph*1.9+position.y*2.6)*.3 + .35*sin(uTime*.6+position.z*.21);
-      p += n*(a*w*.17); p.y += abs(a)*w*.02;`,
-    surf: /* glsl */`int id = int(vMat.x+.5); if (id >= 40) { specialSurf(s, id, V, Ng, 0.); if (id == 44) { s.albedo *= .82; s.transCol = s.albedo*vec3(.85,.8,.35); } } else { surfLib(s, id, vUv, .5); s.albedo *= vCol.rgb; s.rough = .9; }
-      s.trans = .5; if (id != 44) { s.transCol = s.albedo; s.sheen = .25; }` });
-}
-// Paint on masonry: atlas uv in vUv, wall surface id in aMat.x, wall tint in vCol, relief uvs from the object position.
-export function muralMaterial(ctx) {
-  return ctx.mats.mural ||= ctx.mats.make({ name: 'mural',
-    surf: /* glsl */`int id = int(vMat.x+.5); float em = vMat.y/255.; em = em*em*60.;
-      vec2 m = abs(Ng.x) > abs(Ng.z) ? vec2(-vOPos.z*sign(Ng.x), vOPos.y) : vec2(vOPos.x*sign(Ng.z), vOPos.y);
-      vec4 t = texture(uSignTex, vUv); surfLib(s, id, m, 1.); float avg = luma(toLin(textureLod(uSurfA, vec3(m/SURF_SCALE[id], float(id)), 7.).rgb));
-      float l = clamp(luma(s.albedo)/max(avg,.01), .35, 1.5); float wear = vnoise(m*1.7)*.5+vnoise(m*6.3)*.3+vnoise(m*21.)*.2;
-      float a = smoothstep(.12, .88, t.a - .22*smoothstep(.62, .9, wear)*(1.-smoothstep(.985, 1., t.a)*.4));
-      vec3 paint = t.rgb*mix(1., l, .5)*(.86+.24*vnoise(m*.6+3.));
-      s.albedo = mix(s.albedo*vCol.rgb, paint, a); s.rough = mix(s.rough, .72, a*.7); s.emissive = paint*a*em;` });
+      if (aMat.x > 42.5 && aMat.x < 43.5) {                                  // flag: w grows from the hoist; a wave runs down the cloth, gusts lift it
+        float g0 = sin(uTime*.63+aMat.w*.37), g1 = .62+.38*g0, q = position.y*3.1-position.x*1.7+uTime*(4.6+.4*g0)+aMat.w*.7, q2 = position.y*6.3+position.x*3.+uTime*7.3;
+        float A = w*.21*g1, B = w*w*.05; float d = A*sin(q)+B*sin(q2)+w*w*(.40*g0+.28*sin(uTime*1.7+aMat.w)); p += n*d; p.y += w*w*.34*g1*g1;
+        n = normalize(n-vec3(0.,1.,0.)*(A*3.1*cos(q)+B*6.3*cos(q2))+vec3(1.,0.,0.)*(A*1.7*cos(q)-B*3.*cos(q2)));
+      } else {
+        float a = sin(uTime*1.9+ph)*.7 + sin(uTime*3.1+ph*1.9+position.y*2.6)*.3 + .35*sin(uTime*.6+position.z*.21);
+        p += n*(a*w*.17); p.y += abs(a)*w*.02; }`,
+    surf: /* glsl */`int id = int(vMat.x+.5); if (id >= 40) { specialSurf(s, id, V, Ng, 0.); if (id == 44) { s.albedo *= .82; s.transCol = s.albedo*vec3(.85,.8,.35); } else { s.albedo *= .86; s.transCol = s.albedo; s.rough = .85; } } else { surfLib(s, id, vUv, .5); s.albedo *= vCol.rgb; s.albedo *= 1.1/(1.+(vWPos.x > 12. ? .1 : 1.1)*luma(s.albedo)); s.rough = .9; s.transCol = s.albedo; s.sheen = .25; }
+      s.trans = .5; canyon(s, vWPos, Ng); if (vWPos.x > 12.) s.ao *= 1.7;` });
 }
