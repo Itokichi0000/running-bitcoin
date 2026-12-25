@@ -4,15 +4,15 @@ import { fsMaterial, fsPass } from './fs.js';
 import { G } from './uniforms.js';
 import { GLSL_COMMON, ENV_LEVELS } from './glsl.js';
 import { Shadows } from './shadows.js';
-import { ZONES, LOOP, TUNNEL } from '../config.js';
+import { ZONES, LOOP, INDOOR } from '../config.js';
 
 // probe positions (S) — blended linearly between neighbours over BLEND metres around zone borders
 // occH: typical building height at |x| = 15 (parallax correction of reflections + sun shadow beyond the last cascade); 0 = open
 // The probe stands in the middle of its zone, unless something big is hanging right in front of it there: every window of the zone would mirror that close-up (Hashrate Canyon: the white foot bridge at S 1659)
-const AT = { midtown: 1560 };
-const OCC = { genesis: 19, avenue: 26, tunnelA: 26, hall: 26, tunnelB: 26, bridge: 0, midtown: 70, square: 45 };
-export const PROBES = ZONES.map(z => ({ id: z.id, S: AT[z.id] ?? (z.s0 + z.s1) / 2, y: 7.5, ambient: 1, fog: 1, occH: OCC[z.id] ?? 20, indoor: z.s0 >= TUNNEL.S0 && z.s1 <= TUNNEL.S1 }));
-const BLEND = { default: 50, tunnelA: 24, hall: 10, tunnelB: 10, bridge: 24 }; // blend length at the START border of that zone
+const AT = { castle: 1560 };
+const OCC = { spring: 19, matsuri: 26, torii: 26, mill: 26, vault: 26, gorge: 0, castle: 70, neon: 45 };
+export const PROBES = ZONES.map(z => ({ id: z.id, S: AT[z.id] ?? (z.s0 + z.s1) / 2, y: 7.5, ambient: 1, fog: 1, occH: OCC[z.id] ?? 20, indoor: z.s0 >= INDOOR.S0 && z.s1 <= INDOOR.S1 }));
+const BLEND = { default: 50, torii: 24, mill: 10, vault: 10, gorge: 24 }; // blend length at the START border of that zone
 
 // set the intensity of the sky dome's sun disc, returns the previous one
 export function sunDisk(scene, v) {
@@ -48,8 +48,8 @@ export class Probes {
       const half = j => (BLEND[ZONES[j].id] ?? BLEND.default) / 2, nx = (k + 1) % n;
       if (S < ZONES[k].s0 + half(k)) { a = (k + n - 1) % n; b = k; s0 = ZONES[k].s0 - half(k); s1 = ZONES[k].s0 + half(k); }
       else if (S > ZONES[k].s1 - half(nx)) { b = nx; s0 = ZONES[k].s1 - half(nx); s1 = ZONES[k].s1 + half(nx); }
-      d.set([a, b, s0, s1], i * 4); const ind = S > TUNNEL.S0 + 26 && S < TUNNEL.S1 - 26; const P = PROBES[k];
-      d.set([ind ? TUNNEL.HALF_W : 0, TUNNEL.HEIGHT, P.ambient, P.fog], (W + i) * 4); d.set([P.occH, 0, 0, 0], (2 * W + i) * 4);
+      d.set([a, b, s0, s1], i * 4); const ind = S > INDOOR.S0 + 26 && S < INDOOR.S1 - 26; const P = PROBES[k];
+      d.set([ind ? INDOOR.HALF_W : 0, INDOOR.HEIGHT, P.ambient, P.fog], (W + i) * 4); d.set([P.occH, 0, 0, 0], (2 * W + i) * 4);
     }
     this.lut = new THREE.DataTexture(d, W, 3, THREE.RGBAFormat, THREE.FloatType); this.lut.needsUpdate = true; G.uZoneLUT.value = this.lut;
   }
@@ -83,7 +83,7 @@ export class Probes {
   }
   // allocate at boot what the first change of the day would otherwise allocate during play
   prepare(ctx) { const r = this.renderer; this.sh ||= new Shadows(r, 640, false); const s = ctx.sky; s.next ||= s._targets(); r.initRenderTarget(s.next.pano); r.initRenderTarget(s.next.front); }
-  // probes.recapture(['bridge', 'midtown'], ctx): ids or indices, default = all of them, nearest ahead first. Runs through tick().
+  // probes.recapture(['gorge', 'castle'], ctx): ids or indices, default = all of them, nearest ahead first. Runs through tick().
   recapture(list, ctx) {
     const S = ctx ? -ctx.camera.position.z : 0, ahead = i => (((PROBES[i].S - S) % LOOP) + LOOP) % LOOP;
     const ids = (list || PROBES.map((p, i) => i)).map(i => typeof i === 'string' ? PROBES.findIndex(p => p.id === i) : i).sort((a, b) => ahead(a) - ahead(b));
@@ -95,12 +95,12 @@ export class Probes {
     const Q = this.queue; if (!Q?.length) return; const { scene, world } = ctx, j = Q[0], r = this.renderer, cam = this.cubeCam, ph = this.phase++, next = () => { Q.shift(); this.phase = 0; if (!Q.length) { const d = this.done; this.done = null; d?.(ctx.timeOfDay); } };
     if (j.fill) { this.filter(j.k); next(); return; }
     if (!j.sky && ph > 9) { const l = (ph - 10) * 2; this.filter(j.k, l, Math.min(ENV_LEVELS, l + 1)); if (l + 1 >= ENV_LEVELS) next(); return; }
-    // the scene is rendered as at boot: chunks around the probe, no trains and no runner, private shadow atlas, no sun disk
-    const P = j.sky ? PROBES[0] : PROBES[j.k], ac = r.autoClear, e = G.uEnvInt.value, disk = sunDisk(scene, 0), root = world.root.visible, tf = ctx.trainFrame.visible, rg = ctx.mods.runner?.group, rv = rg?.visible; if (j.sky) world.root.visible = false; ctx.hideForProbes?.(true);
+    // the scene is rendered as at boot: chunks around the probe, no boats and no runner, private shadow atlas, no sun disk
+    const P = j.sky ? PROBES[0] : PROBES[j.k], ac = r.autoClear, e = G.uEnvInt.value, disk = sunDisk(scene, 0), root = world.root.visible, tf = ctx.boatFrame.visible, rg = ctx.mods.runner?.group, rv = rg?.visible; if (j.sky) world.root.visible = false; ctx.hideForProbes?.(true);
     cam.position.set(0, P.y, world.focus(P.S)); if (cam.coordinateSystem !== r.coordinateSystem) { cam.coordinateSystem = r.coordinateSystem; cam.updateCoordinateSystem(); } cam.updateMatrixWorld(true);
     this.sh ||= new Shadows(r, 640, false); this.sh.bind(); G.uEnvInt.value = e * (P.indoor || j.sky ? 1 : .75);
     const face = i => { this.cubeRT.texture.generateMipmaps = i === 5; r.setRenderTarget(this.cubeRT, i); r.render(scene, cam.children[i]); }; r.autoClear = true;
     if (j.sky) for (let i = 0; i < 6; i++) face(i); else if (ph < 4) this.sh.render(scene, cam, true, true, ph); else face(ph - 4);
-    this.cubeRT.texture.generateMipmaps = true; r.setRenderTarget(null); r.autoClear = ac; G.uEnvInt.value = e; ctx.shadows.bind(); sunDisk(scene, disk); ctx.hideForProbes?.(false); ctx.trainFrame.visible = tf; if (rg) rg.visible = rv; world.root.visible = root; world.shift(); if (j.sky) next();
+    this.cubeRT.texture.generateMipmaps = true; r.setRenderTarget(null); r.autoClear = ac; G.uEnvInt.value = e; ctx.shadows.bind(); sunDisk(scene, disk); ctx.hideForProbes?.(false); ctx.boatFrame.visible = tf; if (rg) rg.visible = rv; world.root.visible = root; world.shift(); if (j.sky) next();
   }
 }

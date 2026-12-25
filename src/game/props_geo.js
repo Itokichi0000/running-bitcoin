@@ -4,8 +4,8 @@ import { GeoBuilder } from '../gfx/geo.js';
 import { SURF } from '../gfx/surf_ids.js';
 import { registerSign, signUV, bitcoinB } from '../world/signs.js';
 import { makeRng } from '../util.js';
-import { TS } from './trains_mat.js';
-import { softBox } from './trains_car.js';
+import { TS } from './boats_mat.js';
+import { softBox } from './boats_hull.js';
 
 // --- yellow message panels: one big line, one small line -----------------------------------------------------
 const TEXT = [['LOW CLEARANCE', '1.2 M · KEEP DOWN'], ['LOW BLOCK', 'HEIGHT 1.2 M · SLIDE'], ['MIND THE DIP', 'KEEP LOW · KEEP GOING'], ['FEES AHEAD', 'STAY LOW'], ['DUCK!', 'BEAR ABOVE'], ['PROOF OF SLIDE', 'HEAD DOWN · HASH ON']];
@@ -47,8 +47,8 @@ function sandbag(g, x, y, z, ry, seed, k = 1) {
 }
 
 // Portal: two stout posts on the roof edges, deep striped beam with a message plate and two red lamps, truss above. Free height 1.2, beam 1.2-1.95, frame to 3.2 m
-export const GANTRY_LAMPS = [[-.93, 1.575, .20, 1, .13, .06, .62], [.93, 1.575, .20, 1, .13, .06, .62], [-1.42, 3.29, .04, 1, .04, .02, .42], [1.42, 3.29, .04, 1, .04, .02, .42]];
-export function gantry(k) {
+export const LINTEL_LAMPS = [[-.93, 1.575, .20, 1, .13, .06, .62], [.93, 1.575, .20, 1, .13, .06, .62], [-1.42, 3.29, .04, 1, .04, .02, .42], [1.42, 3.29, .04, 1, .04, .02, .42]];
+export function lintel(k) {
   const g = new GeoBuilder(), X = 1.42, a = .066;
   for (const s of [-1, 1]) { const x0 = s * X - a, x1 = s * X + a;
     // shoe gripping the roof edge, post: stripes to 1.08 m, dark steel above, red-white collar beside the beam
@@ -72,8 +72,8 @@ export function gantry(k) {
 }
 
 // Hurdle: two hazard boards on dark posts with amber beacons; 0.95 m high
-export const BARRIER_LAMPS = [[-1.10, .95, .07, 1, .40, .05, .36], [1.10, .95, .07, 1, .40, .05, .36]];
-export function barrier(k) {
+export const CARGO_LAMPS = [[-1.10, .95, .07, 1, .40, .05, .36], [1.10, .95, .07, 1, .40, .05, .36]];
+export function cargo(k) {
   const g = new GeoBuilder(); const dark = () => g.set(TS.PAINT, '#33383d', { rough: -.1 });
   for (const s of [-1, 1]) { const x = s * 1.10; dark(); g.cyl([x, .02, .075], [x, .87, .075], .031, .031, 8); g.push().translate(x, 0, 0).rotateX(.30); g.box(-.020, .02, -.02, .020, .78, .02, { aoY: [.55, 1] }); g.pop(); g.box(x - .024, .16, -.22, x + .024, .20, .075); g.set(TS.PAINT, '#202326', { ao: .85 }); g.bevelBox(x - .10, -.01, -.32, x + .10, .035, .22, .012);
     dark(); g.cyl([x, .86, .075], [x, .885, .075], .062, .062, 10); g.set(TS.BLINK, k ? '#ff7a10' : '#ff6a0a', { emit: 22, seed: s < 0 ? 0 : 110 }).push().translate(x, .885, .075).lathe([[.054, 0], [.054, .10], [.046, .122], [.001, .13]], 10); g.pop(); }

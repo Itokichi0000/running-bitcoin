@@ -1,5 +1,5 @@
 // "Proof of Groove" — original disco-house tune, 120 BPM, A minor. Rendered once into looping stems of 16 bars
-// (A: bars 0-7 = running groove, B: bars 8-15 = the hook that drops when the train leaves the tunnel).
+// (A: bars 0-7 = running groove, B: bars 8-15 = the hook that drops when the boat leaves the tunnel).
 import { SR, TAU, hz, Track, svf, saw, sqr, ar, pink, pluck, nz, rnd, reseed } from './dsp.js';
 export const BPM = 120, BEAT = 60 / BPM, BAR = BEAT * 4, STEP = BEAT / 4, BARS = 16, LEN = BAR * BARS;
 const SW = .16; const at = (bar, step) => bar * BAR + step * STEP + (Math.floor(step) & 1 ? SW * STEP : 0);      // light 16th swing

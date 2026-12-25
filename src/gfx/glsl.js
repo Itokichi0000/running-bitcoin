@@ -69,7 +69,7 @@ vec3 envParallax(vec3 wp, vec3 R, ZoneInfo z){
   float k = ind > .5 ? 1. : 1.-smoothstep(H, H*1.35, wp.y+R.y*t);
   return normalize(mix(R, normalize(h), k*step(abs(wp.x), W)));
 }
-// Train roofs. A probe belongs to a whole zone, so what it shows sharply stands still on the screen while the roof rushes past: a white scribble that follows the runner. Up here the
+// Boat roofs. A probe belongs to a whole zone, so what it shows sharply stands still on the screen while the roof rushes past: a white scribble that follows the runner. Up here the
 // probe only gives the soft glow, at the same roughness in the material and in the combine pass (which takes it out again), and the planar mirror draws the picture that moves.
 float roofPlane(vec3 wp, vec3 N){ return smoothstep(.72,.9,N.y)*(1.-smoothstep(.12,.4,abs(wp.y-3.8))); }
 float probeRough(vec3 wp, vec3 N, float r){ return max(r, .32*roofPlane(wp, N)); }

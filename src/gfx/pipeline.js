@@ -14,7 +14,7 @@ import { fsMaterial, fsPass } from './fs.js';
 import * as SH from './pipeline_glsl.js';
 import { GLSL_COMMON } from './glsl.js';
 import { sunDisk } from './probes.js';
-import { LOOP, TRAIN, TUNNEL } from '../config.js';
+import { LOOP, BOAT, INDOOR } from '../config.js';
 
 const HALF = THREE.HalfFloatType, TILE = 32;
 const rt = (w, h, o = {}) => new THREE.WebGLRenderTarget(w, h, { type: HALF, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, ...o });
@@ -32,7 +32,7 @@ export class Pipeline {
     const q = quality, u = this.u = {
       uCam: T(new THREE.Vector3()), uInvVP: T(new THREE.Matrix4()), uVPj: T(new THREE.Matrix4()), uVPn: G.uVP, uPrevVP: G.uPrevVP, uV3: T(new THREE.Matrix3()), uPj: T(new THREE.Vector4()), uZp: T(new THREE.Vector2()), uProjPx: T(1),
       uRes: G.uRes, uFrame: G.uFrame, uTime: G.uTime, uDt: G.uDt, uReset: T(1), uSunDir: G.uSunDir, uSunColor: G.uSunColor, uShadowMap: G.uShadowMap, uShadowM: G.uShadowM, uShadowTexel: G.uShadowTexel, uShadowOn: G.uShadowOn,
-      uEnvTex: G.uEnvTex, uEnvInt: G.uEnvInt, uZoneLUT: G.uZoneLUT, uLoop: G.uLoop, uSkyTex: G.uSkyTex, tFogSky: T(), uTun: T(new THREE.Vector4(0, 0, TUNNEL.HALF_W, TUNNEL.HEIGHT)), uFog: T(new THREE.Vector4()), uPhase: T(.1), uShaft: T(1),
+      uEnvTex: G.uEnvTex, uEnvInt: G.uEnvInt, uZoneLUT: G.uZoneLUT, uLoop: G.uLoop, uSkyTex: G.uSkyTex, tFogSky: T(), uTun: T(new THREE.Vector4(0, 0, INDOOR.HALF_W, INDOOR.HEIGHT)), uFog: T(new THREE.Vector4()), uPhase: T(.1), uShaft: T(1),
       tC: T(), tN: T(), tD: T(), tV: T(), tAO: T(), tRf: T(), tVol: T(), tMir: T(), tMirV: T(), tMirD: T(), uMir: T(new THREE.Vector4()), uMirVP: T(new THREE.Matrix4()), uMirIVP: T(new THREE.Matrix4()),
     };
     this.airUniforms = { uCam: u.uCam, uSunDir: G.uSunDir, uSunColor: G.uSunColor, tFogSky: u.tFogSky, uTun: u.uTun, uFog: u.uFog, uPhase: u.uPhase, uEnvTex: G.uEnvTex, uEnvInt: G.uEnvInt, uZoneLUT: G.uZoneLUT, uLoop: G.uLoop };
@@ -79,11 +79,11 @@ export class Pipeline {
   // meshes of `o` that never rise above the mirror plane (cached per object)
   _low(o) {
     let l = o.userData.mirLow; if (l) return l; l = o.userData.mirLow = [];
-    o.traverse(m => { if (!m.isMesh || m.isSkinnedMesh || m.name === 'sky') return; const im = m.isInstancedMesh, bb = im ? m.boundingBox : (m.geometry.boundingBox || (m.geometry.computeBoundingBox(), m.geometry.boundingBox)); if (!bb || (im && o.name !== 'x' && o.parent?.name === 'trainFrame')) return; if (_b.copy(bb).applyMatrix4(m.matrixWorld).max.y < TRAIN.ROOF_Y + .45) l.push(m); });
+    o.traverse(m => { if (!m.isMesh || m.isSkinnedMesh || m.name === 'sky') return; const im = m.isInstancedMesh, bb = im ? m.boundingBox : (m.geometry.boundingBox || (m.geometry.computeBoundingBox(), m.geometry.boundingBox)); if (!bb || (im && o.name !== 'x' && o.parent?.name === 'boatFrame')) return; if (_b.copy(bb).applyMatrix4(m.matrixWorld).max.y < BOAT.ROOF_Y + .45) l.push(m); });
     return l;
   }
   _mirror(scene, camera) {
-    const u = this.u, y = TRAIN.ROOF_Y, on = camera.position.y > y + .6; u.uMir.value.set(on ? 1 : 0, y, 0, 0); if (!on) return;
+    const u = this.u, y = BOAT.ROOF_Y, on = camera.position.y > y + .6; u.uMir.value.set(on ? 1 : 0, y, 0, 0); if (!on) return;
     // mirrored camera (a proper rotation: x is negated, so triangle winding stays intact; look-ups are projective in world space)
     const c = this.mirCam, e = camera.matrixWorld.elements, P = c.projectionMatrix.copy(camera.projectionMatrix), p = P.elements;
     c.matrixWorld.set(-e[0], e[4], e[8], e[12], e[1], -e[5], -e[9], 2 * y - e[13], -e[2], e[6], e[10], e[14], 0, 0, 0, 1); c.position.set(e[12], 2 * y - e[13], e[14]); c.matrix.copy(c.matrixWorld); c.matrixWorldInverse.copy(c.matrixWorld).invert();
@@ -93,7 +93,7 @@ export class Pipeline {
     _c.set((Math.sign(n.x) + p[8]) / p[0], (Math.sign(n.y) + p[9]) / p[5], -1, (1 + p[10]) / p[14]); n.multiplyScalar(2 / n.dot(_c)); p[2] = n.x; p[6] = n.y; p[10] = n.z + 1; p[14] = n.w; c.projectionMatrixInverse.copy(P).invert();
     u.uMirVP.value.multiplyMatrices(P, c.matrixWorldInverse); u.uMirIVP.value.copy(u.uMirVP.value).invert(); u.uMir.value.z = this.mir.height * p[5] * .5;
     const H = this.hidden, camZ = camera.position.z; H.length = 0; const hide = o => { if (o.visible) { o.visible = false; H.push(o); } };
-    const world = this.world ||= scene.getObjectByName('world'), tf = this.tf ||= scene.getObjectByName('trainFrame');
+    const world = this.world ||= scene.getObjectByName('world'), tf = this.tf ||= scene.getObjectByName('boatFrame');
     if (world) for (const ch of world.children) if (ch.visible) { if (ch.position.z < camZ - 330 || ch.name === 'track') hide(ch); else for (const m of this._low(ch)) hide(m); }
     if (tf) for (const ch of tf.children) if (ch.visible) for (const m of this._low(ch)) hide(m);
     const r = this.renderer, d = sunDisk(scene, 0); r.setRenderTarget(this.mir); r.clear(true, true, false); r.render(scene, c); sunDisk(scene, d);
@@ -109,7 +109,7 @@ export class Pipeline {
     u.uVPj.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); u.uInvVP.value.copy(u.uVPj.value).invert(); u.uV3.value.setFromMatrix4(camera.matrixWorldInverse); u.uPj.value.set(1 / P[0], 1 / P[5], P[8], P[9]); u.uZp.value.set(P[10], P[14]); u.uProjPx.value = P[5] * h * .5;
     u.uReset.value = V ? 1 : (K.dbgT || 0) * .1; { const S = ((-camera.position.z % LOOP) + LOOP) % LOOP, ss = THREE.MathUtils.smoothstep, r = ss(S, 980, 1060) * (1 - ss(S, 1410, 1530)); this.fogK = 1 - (1 - K.river) * r; }      // the air over the river is clearer than in the streets: the haze starts at the far bank and leaves the water, the quay and the boats alone
     u.uFog.value.set(K.fog * this.fogK, K.fogH, K.dust, K.fogSun); u.uPhase.value = K.phase; u.uShaft.value = K.shaft;
-    { const cz = camera.position.z, k = Math.ceil((-cz - TUNNEL.S1 - 40) / LOOP) * LOOP; u.uTun.value.x = -(TUNNEL.S0 + 1 + k); u.uTun.value.y = -(TUNNEL.S1 - 1 + k); }   // nearest tunnel copy that is not behind us
+    { const cz = camera.position.z, k = Math.ceil((-cz - INDOOR.S1 - 40) / LOOP) * LOOP; u.uTun.value.x = -(INDOOR.S0 + 1 + k); u.uTun.value.y = -(INDOOR.S1 - 1 + k); }   // nearest tunnel copy that is not behind us
     if (V || (f % 60 === 0) || this.fogTex !== G.uSkyTex.value) { this.fogTex = G.uSkyTex.value; fsPass(r, this.mFog, this.fogSky); }
 
     scene.updateMatrixWorld(); const au = scene.matrixWorldAutoUpdate; scene.matrixWorldAutoUpdate = false; r.autoClear = false;

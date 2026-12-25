@@ -1,0 +1,64 @@
+# からくり飛脚 — ビットコイン運河  (KARAKURI COURIER — The Bitcoin Canal)
+
+The book of the world. Everybody who models, paints, writes or plays music for this game works from this page.
+Technical contracts: `ARCHITECTURE.md`. How it has to look: `LOOK.md`.
+
+## Why this world exists
+The first version followed a train-roof runner in a New York-like city too closely. This one is **ours from the ground up**: another country, another hero, another vehicle, another light, other sounds, other jokes.
+What stays is only the format: one HTML file, no engine, no asset files, a photoreal endless runner with three lanes (change lane, jump, slide), very little on the screen.
+**Forbidden, because it would lead back:** trains, rails, tunnels with signals, hoodies, jeans, sneakers, taxis, brick tenements, skyscraper canyons, a constant golden hour, coin counters in the style of console runners.
+
+## The story in five sentences
+作者不詳のからくり師が、一体の人形を残した。名前は「壱（いち）」。背中の漆の箱には、いま刻まれたばかりの塊（ブロック）が入っている。
+壱は、鎖でつながれた舟の屋根を走り、箱を次の水門へ届ける。運河は輪になっていて、一周で一日が過ぎ、一年が過ぎる。
+だれが作ったのかは、だれも知らない。ただ、舟の鎖は一度も途切れたことがない。
+
+Nobody explains this on the screen. The pictures say it: **the chain of boats is the block chain**, every hull is a block and carries its number, the courier carries the newest one, the water mill digs for them, the white storehouse is cold storage.
+
+## The hero: 壱 (ICHI), a karakuri automaton
+A clockwork courier (飛脚) made by a master of the Edo period, 1.74 m tall, slim, long-legged, a little stylised, charming and never creepy. Seen from behind and slightly above for the whole game, so the **back is the face**:
+* **Hat**: a wide shallow conical travel hat (三度笠) of split bamboo and sedge, about 52 cm across, sun-bleached, with a worn vermilion band. It is the first thing one recognises.
+* **Box**: the block. A black-lacquer courier box on the back (about 36 w x 42 h x 24 d cm), vermilion edges, gilt metal corners. **Kintsugi**: golden seams run over it like a circuit and meet in a ₿ on its back side. They glow and pulse with the running step, brighter with every coin of a streak, and flash when a lap is finished. The glow lights his shoulders and the roof at dusk and night.
+* **Body**: limbs of polished cypress and dark lacquer with visible ball joints, brass collars, thin gaps at elbows, knees, ankles. Small brass gears turn at the hips and in the open sides of the box, a wind-up key turns slowly at the lower back. Torso in a short indigo courier jacket (法被) with a white wave-free geometric hem pattern of small squares (blocks in a chain), tied with a straw-coloured sash; dark blue leggings end above wooden shins; straw sandals on wooden feet.
+* **Scarf**: a long vermilion cotton scarf, two tails that fly behind him and tell speed, jump and landing. His only soft, loud colour.
+* **Head**: small, smooth, white-lacquered doll face with two calm amber glowing eyes, hardly any features. Seen only on the title, when he looks back, and when he is out.
+* **Out of coins = out of spring** (ゼンマイ切れ): he slows down, the glow fades, he sits down on the roof like a puppet whose strings are laid down, one last gear clicks. No violence, a little sad, a little funny. Restart = "もう一度巻く" (wind him up again).
+Do not make him look like any known character: no ninja costume, no samurai armour, no green-black checker pattern, no red loincloth, no cat, no robot with a visor.
+
+## What he runs on: 舟の鎖 (chains of boats)
+Long wooden river boats, hull behind hull, coupled by a heavy **iron chain** and a gangplank. Flat plank roof at 3.8 m. All drift down the canal in his direction. Rows of paper lanterns under the eaves shine on the water.
+Kinds: 屋形船 (guest boat: paper windows, guests' shadows, red lanterns) · 俵船 (rice-bale freighter, straw and rope under a plank roof) · 蔵船 (floating storehouse: white plaster, black lattice tiles, iron shutters; "cold storage") · 御座船 (state barge: vermilion and black lacquer, gilt fittings) · 炭船 (charcoal boat: tar-black cedar, embers) · 花火船 (fireworks boat, rare). 
+Every hull has a stern board with its name, written with a brush, ending in 丸 as real boats do: 創世丸 半減丸 稲妻丸 不眠丸 正直丸 鍵守丸 採掘丸 二十一万丸 検証丸 千里丸 — and a small brass plate with its block number.
+Between two chains there is open water. Whoever misses falls and **runs on the water** for a moment (water spider sandals, spray up to the knees) and has to jump back onto a roof.
+
+Obstacles, readable at 60 m in every light, always with a small warm light of their own:
+* **slide under** (`lintel`): a low cross-beam on two posts, with a row of lit paper lanterns / a thick twisted straw rope with paper tassels / a short shop curtain / a lacquered crossbar with gilt ends. Free height 1.2 m, solid from 1.2 to 1.95, posts up to 3.2.
+* **jump over** (`cargo`): straw-wrapped sake barrels / rice bales / iron-bound money chests (千両箱) / a big drum on its side. 0.72 m high.
+Pickups: **稲妻太鼓** (a small thunder drum with crackling arcs: magnet and speed) · **鍵のお守り** (a brocade charm with a key: takes one hit; shows as a thin golden hemp-leaf lattice around him).
+
+## The coin: 小判
+An oval gold koban, about 0.62 x 0.40 x 0.05 m in the world, hammered horizontal ridges, raised rim, a deeply struck ₿ in the middle and two small punch marks above and below. Turns slowly. It must sparkle and read as gold in every light. Sound: thin bright metal, not an arcade blip.
+
+## One lap: one day, one year
+| S | zone | season, light | the picture from the roofs |
+|---|---|---|---|
+| 0–360 | **spring** 花の宿場 | 春, dawn | A canal town wakes up. Two- to four-storey wooden inns and shops with paper windows, dark lattices, tiled roofs, balconies with bedding and laundry, shop curtains. Cherry trees in full bloom lean over the water, petals drift on it in rafts. Low pink-gold sun through haze, lanterns still lit, smoke from kitchens, stone steps down to the water, small arched footbridges high overhead, people opening shutters. |
+| 360–680 | **matsuri** 夏祭りの大川 | 夏, high day | Wide, loud, colourful. Festival stalls with striped awnings along the quay, crowds in light summer kimono, tall banners, strings of paper lanterns and wind chimes, a wooden drum tower, carp streamers over the canal, a five-storey pagoda on the axis at the end, green willows and pines, towering thunderheads in a deep blue sky, hard sun, glittering water. |
+| 680–800 | **torii** 千の鳥居 | 夏, forest shade | Hundreds of vermilion gates stand in the water close behind each other, through a dark cedar forest. Shafts of light, moss, ferns, fireflies in the dark parts, stone lanterns. Rhythm! Black writing on the back of the posts: block numbers and names of donors. |
+| 800–940 | **mill** 採掘堂 | indoor | The great hall where blocks are dug: a cathedral of timber, water wheels 14 m tall on both sides, wooden and brass clockwork over the canal, belts, hammers that fall in time, sparks where a new block is struck, giant paper lanterns, one huge shaft of light through the roof lantern. |
+| 940–1060 | **vault** 大蔵 | indoor, cool light | Cold storage. White plaster vault, black lattice tiles, rows of stacked iron-bound chests behind bars, hanging keys, frost on the floor, breath of cold mist. In the middle a giant round storehouse door with stepped plaster edges stands open; one runs through it. |
+| 1060–1500 | **gorge** 紅葉の水道橋 | 秋, sunset | He leaps out into the open: the canal crosses a gorge on a wooden aqueduct, vermilion railings with bronze caps, water spilling over the edge. Forty metres below a river, on both sides cliffs with burning red and gold maples, waterfalls in the low sun, rope bridges, a lonely tea house, cranes in the air. Straight ahead a single great snow-capped volcano. The postcard of the game. |
+| 1500–1800 | **castle** 雪の城下 | 冬, blue hour | The moat of a castle: mighty walls of fitted boulders on both sides (10–14 m, with their beautiful curve), white watchtowers and long white walls with loopholes on top, pines wrapped for the winter, everything under thick snow, falling snow, warm light in hundreds of paper windows, the great keep on the axis, tier over tier, glowing. |
+| 1800–2040 | **neon** 電光横丁 | 年越し, night | New Year's Eve in the city of tomorrow, built by the same craftsmen: neon signs in brush letters, stacked wooden terraces and steel, giant LED screens with ink paintings that move, holographic koi between the buildings, drones carrying lanterns, wet reflections everywhere, fireworks over the water gate at the end. The gate (水門) is the lap line: behind it, spring again. |
+Every fourth lap is the **半減期** (halving): bells, the fireworks double. Every lap the difficulty adjustment makes it a little harder.
+
+## Words
+Japanese first. The game speaks Japanese to Japanese browsers and plain English to all others; the things in the world (signs, boards, banners) are always Japanese, with Latin letters only where a real Japanese street would have them (₿, 24時間, BTC, OPEN).
+Shop names and boards, all invented: 中本屋 · 創世堂 · 半減庵 · 稲妻そば · 鍵屋又三郎 · 種言葉染物店 · 採掘湯 · 検証所 · 正直質店 · 両替 ₿ · 二十一万石 · 十分堂時計店 · 帳簿問屋 · 不変紙店 · 枝分かれ道 · 孤児塊供養 · 六度確認 · 水車組合 · 冷蔵庫番 · 難度調整中 · 手数料無用 · 本日の塊 九八一〇〇〇 · 信じるな、確かめよ · 鍵なくして銭なし · ちりも積もれば山となる · 果報は走って待て.
+Real written Japanese only: check every character, never mirror it, vertical text from top to bottom, right column first. No fake "Asian" letters. **Fonts:** `src/world/fonts.js`; after using a new character run `python3 tools/fonts.py`.
+
+## Respect and law
+* No real company, shop, brand, person, temple, shrine, castle or festival by name or exact likeness. No imperial chrysanthemum, no hollyhock crest of the Tokugawa, no other real family crest: invent crests from coins, keys, chains, gears, waves, lightning. No national flag, no rising-sun rays.
+* The volcano is a mountain like Mt Fuji, never named. Gates and straw ropes are treated with respect: nobody breaks them, nothing is thrown at them; no gods or Buddhas as props.
+* Nothing that belongs to a known film, manga or game (no bath house with a red bridge as in that film, no plumbers, no ninja schools, no demon hunters).
+* No price of bitcoin, no promise of profit, no advice to buy.

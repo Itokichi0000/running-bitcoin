@@ -2,7 +2,7 @@
 //   scale / maxPixels : internal resolution     shadow : size of ONE cascade      surf/sign/sky/env/cube : texture sizes
 //   ao     : ambient-occlusion slices per pixel (0 = off; 8 taps each, half res)
 //   ssr    : screen-space reflection steps (0 = off, half res)
-//   mirror : planar reflection of the train-roof plane, resolution relative to the internal one (0 = off): a second, clipped, low-res scene render
+//   mirror : planar reflection of the boat-roof plane, resolution relative to the internal one (0 = off): a second, clipped, low-res scene render
 //   vol    : steps of the quarter-res sun-shaft march (0 = analytic haze only)
 //   blur   : motion blur taps          bloom : pyramid levels          density : multiplier for people / cars / leaves          canvas : pixels of the canvas, the final pass runs at that size
 export const TIERS = {

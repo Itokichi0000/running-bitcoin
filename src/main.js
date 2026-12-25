@@ -1,6 +1,6 @@
 // RUNNING BITCOIN — boot sequence and main loop
 import * as THREE from 'three';
-import { CAM, LOOP, ZONES, LANES, TRAIN } from './config.js';
+import { CAM, LOOP, ZONES, LANES, BOAT } from './config.js';
 import { G } from './gfx/uniforms.js';
 import { SURF } from './gfx/surf_ids.js';
 import { createMaterials } from './gfx/materials.js';
@@ -29,7 +29,7 @@ addEventListener('wheel', e => e.preventDefault(), { passive: false }); addEvent
 addEventListener('keydown', e => { if (/^(Arrow|Space$|Page|Home$|End$)/.test(e.code) && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest?.('button')) e.preventDefault(); });      // from the first second on, the game itself listens later
 
 // Typical share of the loading time per step (ms on a laptop). The real times of this machine are remembered for the next visit, so the bar tells the truth.
-const COST = { ui: 20, audio: 5, fonts: 60, signs: 420, surfaces: 260, sky: 420, streetkit: 120, trains: 160, props: 60, track: 200, genesis: 380, avenue: 380, tunnel: 380, bridge: 300, midtown: 380, square: 300, skyline: 260, runner: 60, game: 40, textures: 300, shaders: 1500, probe0: 60, probe: 130, upload: 600, tour: 600, warmup: 200 };
+const COST = { ui: 20, audio: 5, fonts: 60, signs: 420, surfaces: 260, sky: 420, life: 260, boats: 160, props: 60, canal: 60, spring: 300, matsuri: 300, torii: 200, mill: 300, vault: 160, gorge: 300, castle: 300, neon: 300, horizon: 120, weather: 40, runner: 60, game: 40, textures: 300, shaders: 1500, probe0: 60, probe: 130, upload: 600, tour: 600, warmup: 200 };
 
 // Everything is drawn into half-float targets. EXT_color_buffer_float is the usual way to get them, some phones only have the half-float extension; what counts is whether a framebuffer is complete.
 function halfFloatTargets(gl) {
@@ -63,11 +63,11 @@ async function boot() {
   const camera = new THREE.PerspectiveCamera(CAM.FOV, 16 / 9, CAM.NEAR, CAM.FAR);
   const mats = createMaterials();
   const ctx = { renderer, scene, fxScene, camera, G, mats, SURF, quality, params, manual, THREE, mods: {} };
-  // The three lanes (trains, obstacles, coins) live in a frame that itself rolls through the city.
-  const trainFrame = ctx.trainFrame = new THREE.Group(); trainFrame.name = 'trainFrame'; trainFrame.matrixAutoUpdate = false; scene.add(trainFrame);
-  const trainVel = ctx.trainVel = mats.train.uniforms.uVel.value;      // world displacement of the frame during this tick
-  ctx.moveTrainFrame = z => { trainVel.set(0, 0, z - trainFrame.position.z); trainFrame.position.z = z; trainFrame.updateMatrix(); trainFrame.matrixWorld.copy(trainFrame.matrix); };
-  ctx.hideForProbes = v => { trainFrame.visible = !v; if (ctx.mods.runner?.group) ctx.mods.runner.group.visible = !v; };
+  // The three lanes (boats, obstacles, coins) live in a frame that itself rolls through the city.
+  const boatFrame = ctx.boatFrame = new THREE.Group(); boatFrame.name = 'boatFrame'; boatFrame.matrixAutoUpdate = false; scene.add(boatFrame);
+  const boatVel = ctx.boatVel = mats.boat.uniforms.uVel.value;      // world displacement of the frame during this tick
+  ctx.moveBoatFrame = z => { boatVel.set(0, 0, z - boatFrame.position.z); boatFrame.position.z = z; boatFrame.updateMatrix(); boatFrame.matrixWorld.copy(boatFrame.matrix); };
+  ctx.hideForProbes = v => { boatFrame.visible = !v; if (ctx.mods.runner?.group) ctx.mods.runner.group.visible = !v; };
   const world = ctx.world = new World(ctx); world.viewDist = quality.view;
   const T0 = performance.now(), tm = (window.__timing = {}); let known = {}; try { known = JSON.parse(localStorage.getItem('rb-boot')) || {}; } catch {} const cost = n => Math.min(8000, known[n] ?? COST[n] ?? (n.startsWith('probe') ? COST.probe : 200)); let done = 0, total = 1; const warm = ctx.warm = new Warm(renderer, scene, camera);
   // let the browser paint before a long step (a hidden tab has no frames: do not wait for one)
@@ -112,17 +112,17 @@ async function boot() {
     world.update(dt, camera.position.z, time); for (const m of mods) ctx.mods[m.id]?.postUpdate?.(dt, time);
     sky.update(dt, time, camera); renderer.info.reset(); pipeline.render(scene, fxScene, camera, shadows);
   }
-  ctx.shiftWorld = dz => { camera.position.z += dz; trainFrame.position.z += dz; trainFrame.updateMatrix(); trainFrame.updateMatrixWorld(true); pipeline.shift(dz); shadows.shift(dz); world.shift(); for (const m of mods) ctx.mods[m.id]?.shift?.(dz); };
+  ctx.shiftWorld = dz => { camera.position.z += dz; boatFrame.position.z += dz; boatFrame.updateMatrix(); boatFrame.updateMatrixWorld(true); pipeline.shift(dz); shadows.shift(dz); world.shift(); for (const m of mods) ctx.mods[m.id]?.shift?.(dz); };
 
   const RB = window.RB = { ctx, G, THREE, ZONES, ready: true, timing: tm, bootMs: 0,
     // jump the whole game to city position S
     seek(S) { const dz = -mod(S, LOOP) - camera.position.z; if (game?.seek) game.seek(S); else camera.position.z += dz; pipeline.reset = true; world.shift(); for (const m of mods) if (m.id !== 'game') ctx.mods[m.id]?.seek?.(S); },
     // free camera: x,y offsets, S in ring metres, yaw/pitch in degrees; moves forward with `speed` m/s
-    cam({ x = 0, y = TRAIN.ROOF_Y + CAM.UP, S = 0, yaw = 0, pitch = CAM.PITCH, fov = CAM.FOV, speed = 0 } = {}) { let s = S; camera.fov = fov; camera.rotation.set(pitch * DEG, yaw * DEG, 0, 'YXZ'); camera.position.set(x, y, -s); pipeline.reset = true; world.shift(); ctx.freeCam = dt => { camera.position.z -= speed * dt; camera.position.x = x; }; },
+    cam({ x = 0, y = BOAT.ROOF_Y + CAM.UP, S = 0, yaw = 0, pitch = CAM.PITCH, fov = CAM.FOV, speed = 0 } = {}) { let s = S; camera.fov = fov; camera.rotation.set(pitch * DEG, yaw * DEG, 0, 'YXZ'); camera.position.set(x, y, -s); pipeline.reset = true; world.shift(); ctx.freeCam = dt => { camera.position.z -= speed * dt; camera.position.x = x; }; },
     step(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) frame(dt); renderer.getContext().finish(); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, z: camera.position.z }; },
   };
   // one real frame at every kind of place in the city (the station also from inside a light shaft): whatever a module only does when it comes into view is done now
-  const start = () => { camera.fov = CAM.FOV; camera.position.set(0, TRAIN.ROOF_Y + CAM.UP, 0); camera.rotation.set(CAM.PITCH * DEG, 0, 0, 'YXZ'); };
+  const start = () => { camera.fov = CAM.FOV; camera.position.set(0, BOAT.ROOF_Y + CAM.UP, 0); camera.rotation.set(CAM.PITCH * DEG, 0, 0, 'YXZ'); };
   const tour = async part => { const P = [60, 300, 430, 620, 690, 740, 817.5, 870, 990, 1075, 1290, 1560, 1700, 1900, 1990]; for (let i = 0; i < P.length; i++) { RB.cam({ S: P[i] }); frame(1 / 60); await warm.fence(); part(i + 1, P.length); } ctx.freeCam = null; start(); pipeline.reset = true; world.shift(); for (const m of mods) if (m.id !== 'game') ctx.mods[m.id]?.seek?.(0); };
   start();
   if (params.has('warm') || !(manual || soft)) { await stage('upload', part => warm.draw(ctx, part), true); await stage('tour', tour, true); }      // pointless in a software renderer

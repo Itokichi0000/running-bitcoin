@@ -19,7 +19,7 @@ import { G } from './uniforms.js';
 import { GLSL_COMMON, GLSL_ENV, GLSL_SHADOW, GLSL_SHADE } from './glsl.js';
 import { SPECIAL_PARS } from './special.js';
 import { SURF_GLSL } from './surf_ids.js';
-import { GLSL_INDOOR } from '../world/tunnel_light.js';      // the lamps of the station and the tunnels, evaluated per pixel
+import { GLSL_INDOOR } from '../world/indoor_light.js';      // the lamps of the station and the tunnels, evaluated per pixel
 
 const COMMON_KEYS = ['uTime', 'uDt', 'uFrame', 'uRes', 'uLoop', 'uSunDir', 'uSunColor', 'uNight', 'uShadowMap', 'uShadowM', 'uShadowTexel',
   'uShadowOn', 'uNoMirror', 'uEnvTex', 'uEnvInt', 'uZoneLUT', 'uSurfA', 'uSurfN', 'uSignTex', 'uLeafTex'];
@@ -171,12 +171,12 @@ const UBER_SURF = /* glsl */`
 export function createMaterials() {
   const surface = makeMaterial({ name: 'surface', surf: UBER_SURF });
   const surface2 = makeMaterial({ name: 'surface2', surf: UBER_SURF, side: THREE.DoubleSide });
-  const train = makeMaterial({ name: 'surface', surf: UBER_SURF });      // everything parented to ctx.trainFrame (uVel driven by main.js)
+  const boat = makeMaterial({ name: 'surface', surf: UBER_SURF });      // everything parented to ctx.boatFrame (uVel driven by main.js)
   const instVel = makeMaterial({ name: 'surface-iv', surf: UBER_SURF, defines: { INST_VEL: 1 } });
   return {
     surface,                       // static city geometry (city frame)
     surface2,                      // same, double sided (foliage, flags, laundry, thin sheets)
-    train,                         // geometry inside ctx.trainFrame (lane trains, gantries, barriers)
+    boat,                         // geometry inside ctx.boatFrame (lane boats, lintels, cargos)
     surfaceInstVel: instVel,       // InstancedMesh with an 'aInstVel' InstancedBufferAttribute(vec3 m/s) — traffic
     surfaceMoving: () => makeMaterial({ name: 'surface', surf: UBER_SURF }), // own uVel uniform: set .uniforms.uVel.value = world displacement this frame
     make: makeMaterial,

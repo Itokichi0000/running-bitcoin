@@ -1,35 +1,41 @@
 // Registry of content modules, built in this order. Each module: { id, build(ctx) -> api }.
 // The returned api may expose: postUpdate(dt, t) | shift(dz) (floating-origin jump) | seek(S)
 import ui from './ui/ui.js';
-import streetkit from './world/streetkit.js';
-import trains from './game/trains.js';
+import life from './world/life.js';
+import boats from './game/boats.js';
 import props from './game/props.js';
-import track from './world/track.js';
-import genesis from './world/genesis.js';
-import avenue from './world/avenue.js';
-import tunnel from './world/tunnel.js';
-import bridge from './world/bridge.js';
-import midtown from './world/midtown.js';
-import square from './world/square.js';
-import skyline from './world/skyline.js';
+import canal from './world/canal.js';
+import spring from './world/spring.js';
+import matsuri from './world/matsuri.js';
+import torii from './world/torii.js';
+import mill from './world/mill.js';
+import vault from './world/vault.js';
+import gorge from './world/gorge.js';
+import castle from './world/castle.js';
+import neon from './world/neon.js';
+import horizon from './world/horizon.js';
+import weather from './world/weather.js';
 import runner from './game/runner.js';
 import audio from './audio/audio.js';
 import game from './game/game.js';
 
 export const MODULES = [
   { id: 'ui', phase: 'ui', build: ui },
-  { id: 'audio', phase: 'ui', build: audio },             // starts rendering sound in a worker while the city is built
-  { id: 'streetkit', build: streetkit, always: true },   // roads, traffic, people, trees — ctx.kit
-  { id: 'trains', build: trains },                        // train kit + outer decorative trains
-  { id: 'props', build: props },                          // gantries, barriers, coins, bursts
-  { id: 'track', build: track },                          // elevated deck, rails, ties, catwalks (all zones)
-  { id: 'genesis', build: genesis },
-  { id: 'avenue', build: avenue },
-  { id: 'tunnel', build: tunnel },
-  { id: 'bridge', build: bridge },
-  { id: 'midtown', build: midtown },
-  { id: 'square', build: square },
-  { id: 'skyline', build: skyline },
+  { id: 'audio', phase: 'ui', build: audio },             // starts rendering sound in a worker while the world is built
+  { id: 'life', build: life, always: true },              // trees, people, other boats, birds, banners — ctx.life
+  { id: 'boats', build: boats },                          // boat chains of the three lanes + outer lanes
+  { id: 'props', build: props },                          // obstacles, coins, bursts
+  { id: 'canal', build: canal },                          // the water
+  { id: 'spring', build: spring },
+  { id: 'matsuri', build: matsuri },
+  { id: 'torii', build: torii },
+  { id: 'mill', build: mill },
+  { id: 'vault', build: vault },
+  { id: 'gorge', build: gorge },
+  { id: 'castle', build: castle },
+  { id: 'neon', build: neon },
+  { id: 'horizon', build: horizon },                      // mountains, far towns
+  { id: 'weather', build: weather },                      // petals, leaves, snow, fireflies, mist, fireworks
   { id: 'runner', build: runner },
   { id: 'game', build: game },
 ];

@@ -2,14 +2,14 @@
 import { SR } from './dsp.js';
 import { BAR, BEAT, LEN } from './music.js';
 import { MIX, SPACE } from './mixer.js';
-import { TUNNEL } from '../config.js';
+import { INDOOR } from '../config.js';
 import WORKER from 'worker:./worker.js';
 
-const STEM = Object.keys(MIX.genesis), COINS = [-8, -5, -3, 0, 2, 4, 7, 9, 12], RISE = 4, HUSH = .42;
+const STEM = Object.keys(MIX.spring), COINS = [-8, -5, -3, 0, 2, 4, 7, 9, 12], RISE = 4, HUSH = .42;
 const MUSIC = .64;                                              // the music stays under the effects (checked by tests/mix.mjs)
 export default function build(ctx) {
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC || ctx.manual) return {};
-  let ac = null, muted = false, paused = false, state = 'title', zone = 'genesis', B = {}, N = null, src = [], t0 = 0, musicOn = false, tension = 0, riser = null, clackD = 0, sirenAt = 6, now = 0, ready = false; const raw = new Map();
+  let ac = null, muted = false, paused = false, state = 'title', zone = 'spring', B = {}, N = null, src = [], t0 = 0, musicOn = false, tension = 0, riser = null, clackD = 0, sirenAt = 6, now = 0, ready = false; const raw = new Map();
   try { muted = localStorage.getItem('rb-mute') === '1'; } catch {} setTimeout(() => ctx.mods.ui?.mute?.(muted), 0);
 
   // --- synthesis off the main thread ------------------------------------------------------------------------------------------
@@ -37,11 +37,11 @@ export default function build(ctx) {
   // --- music transport ----------------------------------------------------------------------------------------------------------
   function section(bar, when) { for (const s of src) try { s.stop(when); } catch {} src = STEM.filter(k => B[k]).map(k => loopSrc(B[k], N.stems[k], when, bar * BAR)); src.push(loopSrc(B.duck, N.depth, when)); t0 = when - bar * BAR; }
   function levels(z, tc = .08, at = ac.currentTime) { const m = MIX[z], s = SPACE[z]; for (const k of STEM) to(N.stems[k].gain, m[k] ?? 0, tc, at); to(N.lp.frequency, s.lp, tc * 1.3, at); to(N.send.gain, s.send, tc, at); to(N.depth.gain, s.duck, tc, at); }
-  function ambience(z, tc = .35) { const s = SPACE[z]; to(N.amb.city.gain, s.city * .3, tc); to(N.amb.crowd.gain, s.crowd * .32, tc); amb = s; const tun = z.startsWith('tunnel') || z === 'hall'; to(N.sfxSend.gain, tun ? .34 : .025, .12); } let amb = SPACE.title;
+  function ambience(z, tc = .35) { const s = SPACE[z]; to(N.amb.city.gain, s.city * .3, tc); to(N.amb.crowd.gain, s.crowd * .32, tc); amb = s; const tun = z === 'torii' || z === 'vault' || z === 'mill'; to(N.sfxSend.gain, tun ? .34 : .025, .12); } let amb = SPACE.title;
   const nextBeat = () => { const t = ac.currentTime + .02; return t0 + Math.ceil((t - t0) / BEAT) * BEAT; };
   function begin() { // music can start: unlocked and the rhythm section is rendered (the other stems join on the beat)
     if (!ac || !N || ['duck', 'kick', 'top', 'bass', 'keys', 'rumble', 'wind', 'city', 'crowd'].some(k => !B[k] && !(slow && k === 'keys'))) return; musicOn = true; for (const a in N.amb) if (!N.amb[a].src) N.amb[a].src = loopSrc(B[a], N.amb[a], ac.currentTime, Math.random() * 5); section(0, ac.currentTime + .04); levels(state === 'play' ? zone : state, .03); ambience(state === 'play' ? zone : state); }
-  function drop() { if (riser) { try { riser.stop(); } catch {} riser = null; } tension = 0; const t = ac.currentTime + .015; N.master.gain.cancelScheduledValues(t); N.master.gain.setValueAtTime(1, t); section(8, t); N.music.gain.cancelScheduledValues(t); N.music.gain.setValueAtTime(MUSIC, t); levels('bridge', .004, t); play('impact', { gain: .62 }); }
+  function drop() { if (riser) { try { riser.stop(); } catch {} riser = null; } tension = 0; const t = ac.currentTime + .015; N.master.gain.cancelScheduledValues(t); N.master.gain.setValueAtTime(1, t); section(8, t); N.music.gain.cancelScheduledValues(t); N.music.gain.setValueAtTime(MUSIC, t); levels('gorge', .004, t); play('impact', { gain: .62 }); }
   function hush() { const t = ac.currentTime; N.music.gain.cancelScheduledValues(t); N.music.gain.setTargetAtTime(0, t, .012); to(N.master.gain, .16, .02); if (riser) { try { riser.stop(t + .03); } catch {} riser = null; } }
   function calm() { if (riser) { try { riser.stop(); } catch {} riser = null; } if (tension > 1) { to(N.music.gain, MUSIC, .05); to(N.master.gain, 1, .05); } tension = 0; }
 
@@ -49,7 +49,7 @@ export default function build(ctx) {
   function play(n, { gain = 1, rate = 1, pan = 0, when = 0, out = N?.sfx, panTo } = {}) { if (!ac || !B[n] || ac.state !== 'running') return null; const s = ac.createBufferSource(); s.buffer = B[n]; s.playbackRate.value = rate; const g = G(gain, out); const t = when || ac.currentTime; if ((pan || panTo !== undefined) && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; if (panTo !== undefined) p.pan.linearRampToValueAtTime(panTo, t + B[n].duration); s.connect(p); p.connect(g); } else s.connect(g); s.start(t); s.onended = () => g.disconnect(); return s; }
   const rv = (a = .06) => 1 + (Math.random() * 2 - 1) * a; let lastStep = 0, lastCoin = 0, sliding = null;
   const FX = { jump: a => { if (sliding) { const { s, t } = sliding; try { s.stop(Math.max(ac.currentTime + .03, t)); } catch {} sliding = null; } play('jump', { gain: a ? .8 : .6, rate: a ? .8 : rv() }); }, land: k => play('land', { gain: .3 + .5 * (k || 0), rate: rv() }), slide: () => { const s = play('slide', { gain: .5, rate: rv() }); sliding = s && { s, t: ac.currentTime + .12 }; },
-    near: t => { play(t === 'gantry' ? 'passHi' : 'passLo', { gain: .8, rate: 1.12 }); play('lane', { gain: .34, rate: 1.5 }); }, lane: d => play('lane', { gain: .44, rate: rv(.08), pan: -.5 * d, panTo: .6 * d }), pass: t => play(t === 'gantry' ? 'passHi' : 'passLo', { gain: t === 'gantry' ? .6 : .26, rate: rv(.08) }), bump: () => play('bump', { gain: .75, rate: rv() }),
+    near: t => { play(t === 'lintel' ? 'passHi' : 'passLo', { gain: .8, rate: 1.12 }); play('lane', { gain: .34, rate: 1.5 }); }, lane: d => play('lane', { gain: .44, rate: rv(.08), pan: -.5 * d, panTo: .6 * d }), pass: t => play(t === 'lintel' ? 'passHi' : 'passLo', { gain: t === 'lintel' ? .6 : .26, rate: rv(.08) }), bump: () => play('bump', { gain: .75, rate: rv() }),
     hit: () => { play('hit', { gain: .85 }); dip(.35, .5); }, shield: () => { play('shield', { gain: .8 }); dip(.5, .4); }, dead: () => play('dead', { gain: .74 }), pickup: t => play(t === 'bolt' ? 'bolt' : 'wallet', { gain: .6 }), lap: () => play('lap', { gain: .5 }),
     // every foot has its own two samples, so left and right stay audible as a pair
     step: (bed, side) => { lastStep ^= 1; const r = side > 0 ? 0 : 1; play(bed ? 'gravel' + r : 'step' + (r + 2 * (Math.random() < .5 ? lastStep : 0)), { gain: (bed ? .34 : .25) * (.88 + Math.random() * .24), rate: rv(.05), pan: .14 * (side || 0) }); } };
@@ -57,7 +57,7 @@ export default function build(ctx) {
   for (const e of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(e, () => { if (ac && ac.state !== 'running' && !paused && !document.hidden) ac.resume()?.catch?.(() => {}); }, true);
   // a tab in the background is silent, whatever the game is doing
   document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) ac.suspend(); else if (!paused) ac.resume(); });
-  // the oncoming train on the outer track: a whoosh when its front arrives, then its wheels as long as it is next to us
+  // the oncoming boat on the outer track: a whoosh when its front arrives, then its wheels as long as it is next to us
   let rush = null, rushOn = false; function passing(b) {
     if (!b || !B.rumble || !ac.createStereoPanner) return; if (!rush) { if (b.k < .01) return; const p = ac.createStereoPanner(), g = G(0, p), f = ac.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 160; f.connect(g); p.connect(N.master); const s = loopSrc(B.rumble, f, ac.currentTime, Math.random() * 5); s.playbackRate.value = 1.9; g.connect(N.sfxSend); rush = { p, g, s }; }
     const pan = Math.max(-.85, Math.min(.85, b.x / 11)); if (b.k > .06 !== rushOn) { rushOn = !rushOn; if (rushOn) play('passHi', { gain: .55, rate: .62, pan: pan * .6, panTo: pan }); } const t = ac.currentTime; rush.g.gain.setTargetAtTime(b.k * .30, t, .07); rush.p.pan.setTargetAtTime(pan, t, .1); rush.s.playbackRate.setTargetAtTime(1.3 + Math.min(1, b.v / 55) * .9, t, .2); }
@@ -75,9 +75,9 @@ export default function build(ctx) {
     update(dt, s) {
       now += dt; const z = s.zone || zone; if (!ac || !musicOn || paused) { zone = z; return; }
       const v = s.playing ? Math.min(1, s.speed / 34) : .25; to(N.amb.wind.gain, amb.wind * v * v * .55, .2); to(N.amb.rumble.gain, amb.rumble * (.12 + .2 * v), .2); passing(s.beside);
-      if (z !== zone) { const prev = zone; zone = z; if (s.playing) { if (z === 'bridge' && prev === 'tunnelB') drop(); else { calm(); const tun = z.startsWith('tunnel') || z === 'hall'; levels(z, z === 'tunnelA' ? .07 : tun ? .5 : .05, tun ? ac.currentTime : nextBeat()); } } ambience(z); }
-      if (s.playing && z === 'tunnelB') { const eta = (TUNNEL.S1 - s.S) / Math.max(4, s.speed); if (tension < 1 && eta < RISE + HUSH) { tension = 1; const off = Math.max(0, RISE + HUSH - eta); riser = play('riser', { gain: .55, out: N.music }); if (riser && off > .3) { riser.stop(); const r = ac.createBufferSource(); r.buffer = B.riser; r.connect(G(.55, N.music)); r.start(0, off); riser = r; } } if (tension === 1 && eta < HUSH) { tension = 2; hush(); } }
-      if (s.playing) { clackD += s.speed * .36 * dt; if (clackD > 12) { clackD -= 12; play('clack', { gain: .13 * amb.rumble + .05, rate: rv(.05), pan: rv(.5) - 1 }); } if (now > sirenAt && (z === 'genesis' || z === 'avenue' || z === 'midtown')) { sirenAt = now + 38 + Math.random() * 30; const d = Math.random() < .5 ? -1 : 1; play('siren', { gain: .2, pan: -.8 * d, panTo: .7 * d }); } }
+      if (z !== zone) { const prev = zone; zone = z; if (s.playing) { if (z === 'gorge' && prev === 'vault') drop(); else { calm(); const tun = z === 'torii' || z === 'vault' || z === 'mill'; levels(z, z === 'torii' ? .07 : tun ? .5 : .05, tun ? ac.currentTime : nextBeat()); } } ambience(z); }
+      if (s.playing && z === 'vault') { const eta = (INDOOR.S1 - s.S) / Math.max(4, s.speed); if (tension < 1 && eta < RISE + HUSH) { tension = 1; const off = Math.max(0, RISE + HUSH - eta); riser = play('riser', { gain: .55, out: N.music }); if (riser && off > .3) { riser.stop(); const r = ac.createBufferSource(); r.buffer = B.riser; r.connect(G(.55, N.music)); r.start(0, off); riser = r; } } if (tension === 1 && eta < HUSH) { tension = 2; hush(); } }
+      if (s.playing) { clackD += s.speed * .36 * dt; if (clackD > 12) { clackD -= 12; play('clack', { gain: .13 * amb.rumble + .05, rate: rv(.05), pan: rv(.5) - 1 }); } if (now > sirenAt && (z === 'spring' || z === 'matsuri' || z === 'castle')) { sirenAt = now + 38 + Math.random() * 30; const d = Math.random() < .5 ? -1 : 1; play('siren', { gain: .2, pan: -.8 * d, panTo: .7 * d }); } }
     },
   };
 }

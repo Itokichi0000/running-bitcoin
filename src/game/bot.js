@@ -16,6 +16,6 @@ export class Bot {
       else if (P.s > cur.b + (cur.hop ?? 5) / 2 + v * (j - .366) && (P.grounded || P.s > cur.b + 2)) { this.act(P, 'jump'); this.i++; }
     }
     for (const o of L.obstacles) { if (o.lane !== P.lane || o.passed || o.done || o.hit) continue; const d = o.s - P.s; if (d < 0) continue;
-      if (o.type === 'barrier' && d < v * (.366 - j) && P.grounded) { this.act(P, 'jump'); o.done = true; } if (o.type === 'gantry' && d < v * (.3 - j)) { this.act(P, 'slide'); o.done = true; } }
+      if (o.type === 'cargo' && d < v * (.366 - j) && P.grounded) { this.act(P, 'jump'); o.done = true; } if (o.type === 'lintel' && d < v * (.3 - j)) { this.act(P, 'slide'); o.done = true; } }
   }
 }

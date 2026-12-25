@@ -11,10 +11,10 @@
 // Whatever the lens and the window, he never leaves the middle of the picture sideways (hold()).
 // Portrait windows see a narrow slice of the city and get their own numbers; everything between 4:3 and 3:4 is a mix of both.
 // ---------------------------------------------------------------------------
-import { CAM, TRAIN } from '../config.js';
+import { CAM, BOAT } from '../config.js';
 import { clamp, damp, lerp, sat, smooth } from '../util.js';
 
-const ROOF = TRAIN.ROOF_Y;
+const ROOF = BOAT.ROOF_Y;
 //                 back      up      pitch      fov       landscape, then portrait
 const RUN  = [[CAM.BACK, CAM.UP, CAM.PITCH, CAM.FOV], [4.55, 2.85, -10.4, 73]];
 const DUCK = [[3.95,     1.0,    -2.2,      CAM.FOV], [4.8, 1.0,  1.5,  73]];
@@ -32,14 +32,14 @@ export class ChaseCam {
   // impulses: landing with v m/s, near miss
   land(v) { this.dipV -= Math.min(16, v) * .085; }
   punch(k) { this.kick = Math.max(this.kick, k); }
-  // P: player. o = { dt, aspect, calm: reduced motion, vx: lateral speed, low: 0..1 how much the place wants the hero framing, clear: s of free roof, under: a board is over him or over the camera, over: a barrier is between him and the camera, phase: 0..1 of two footsteps, 0 and .5 = touch-down }
+  // P: player. o = { dt, aspect, calm: reduced motion, vx: lateral speed, low: 0..1 how much the place wants the hero framing, clear: s of free roof, under: a board is over him or over the camera, over: a cargo is between him and the camera, phase: 0..1 of two footsteps, 0 and .5 = touch-down }
   update(P, o) {
     const dt = o.dt, port = smooth(1.3, .72, o.aspect), q = this.out, k = sat((P.speed - 15) / 10), h = P.y - ROOF, run = !P.dead; this.t += dt; const t = this.t, calm = o.calm ? .35 : 1;
     // which framing
     spring(this.duck, run && (o.under || (P.slideT > 0 && !o.over)) ? 1 : 0, this.duck[0] < .5 && P.slideT > 0 ? 17 : 9, dt);
     const lowOk = run && o.low > 0 && !o.over && o.clear > 1.5 && h > -.5; spring(this.hero, lowOk ? o.low : 0, lowOk ? 2.6 : 5.5, dt); const d = sat(this.duck[0]), r = sat(this.hero[0]) * (1 - d); spring(this.end, run ? 0 : 1, 4.2, dt); const z = sat(this.end[0]);
     const mix = i => { const a = lerp(RUN[0][i], RUN[1][i], port), b = lerp(DUCK[0][i], DUCK[1][i], port), c = lerp(HERO[0][i], HERO[1][i], port), m = a + (b - a) * d + (c - a) * r; return m + (lerp(DEAD[0][i], DEAD[1][i], port) - m) * z; };
-    // follow: a good half of a jump; most of a fall onto the tracks. On the way down it hurries, or his feet would leave the picture on landing. When he goes up the front of a train it is over the edge before he is
+    // follow: a good half of a jump; most of a fall onto the tracks. On the way down it hurries, or his feet would leave the picture on landing. When he goes up the front of a boat it is over the edge before he is
     const goalY = h > 0 ? Math.max(0, h * lerp(.62, .45, d) + P.vy * (P.vy < 0 ? .05 : .03)) : h * .86; spring(this.sy, goalY, h > 0 || P.y > ROOF - .1 ? (P.vy > 0 ? 13 : 19) : P.vy > 2 ? 15 : 7, dt);
     spring(this.sx, P.x * lerp(.96, .9, port) + clamp(o.vx * .018, -.4, .4), lerp(11, 16, port), dt);
     // leaning into a lane change: look where he is going, roll with him

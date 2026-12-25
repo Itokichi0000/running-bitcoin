@@ -45,7 +45,7 @@ const workerText = { name: 'worker-text', setup(b) {
 const run = () => build({
   entryPoints: [resolve(root, 'src/main.js')],
   bundle: true, write: false, format: 'iife', target: 'es2022',
-  minify: !dev, legalComments: 'none', logLevel: dev ? 'silent' : 'warning',
+  minify: !dev, legalComments: 'none', charset: 'utf8', logLevel: dev ? 'silent' : 'warning',
   loader: { '.woff2': 'dataurl', '.css': 'text', '.html': 'text' },
   plugins: [glslMin, workerText],
 });
@@ -56,6 +56,8 @@ let res; for (let i = 0; ; i++) {
   }
 }
 if (dev) for (const [f, code] of loaded) if (!override.has(f)) { const o = resolve(root, '.cache/ok', relative(root, f)); mkdirSync(dirname(o), { recursive: true }); writeFileSync(o, code); }
+// Japanese text needs its characters in the cut-down fonts
+{ const have = new Set(readFileSync(resolve(root, 'src/fonts/glyphs.txt'), 'utf8')), miss = new Set(); for (const c of res.outputFiles[0].text.replace(/base64,[A-Za-z0-9+/=]+/g, '')) if (c >= '\u3000' && c <= '\u9fff' && !have.has(c)) miss.add(c); if (miss.size) console.warn(`!! characters missing in the fonts: ${[...miss].join('')} — run  python3 tools/fonts.py`); }
 const js = res.outputFiles[0].text.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--');
 const css = readFileSync(resolve(root, 'src/ui/style.css'), 'utf8');
 const html = readFileSync(resolve(root, 'src/template.html'), 'utf8')

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// GLSL for the "special" surface ids (>= 40): windows with parallax-correct rooms, curtain walls, shop fronts, train windows, glass,
+// GLSL for the "special" surface ids (>= 40): windows with parallax-correct rooms, curtain walls, shop fronts, boat windows, glass,
 // car paint, leaves, skin.  Owner: "surfaces" module.
 //
 // This chunk is pasted into every surface shader right after surfLib()/tbn() (materials.js). It also swaps two of them by macro:
@@ -7,7 +7,7 @@
 //                           read as tiles, and keeps rust / primer / bare brick out of the vertex-colour tint. Call it as before, with uvs in
 //                           metres, then  s.albedo *= vCol.rgb.
 //   surfInit -> surfInitX : takes the screen derivatives of vUv / vWPos once, in straight-line code at the top of main().
-// Materials that never show windows / curtain walls / shops / train interiors can set  defines: { SURF_LITE: 1 }  to compile much faster.
+// Materials that never show windows / curtain walls / shops / boat interiors can set  defines: { SURF_LITE: 1 }  to compile much faster.
 // Procedural lines are box filtered (cov / covP), random per-cell values fade to their mean before a cell gets smaller than ~2 pixels.
 // ---------------------------------------------------------------------------
 export const SPECIAL_PARS = /* glsl */`
@@ -158,7 +158,7 @@ void shopFront(inout Surf s, Pane w, Inside n, vec3 Ng){
 }
 
 // --- TRAIN_WINDOW: uv.x metres along the car, uv.y 0..1 over the pane. vCol*em = light level ---------------------------------------------------
-void trainWindow(inout Surf s, Pane w, Inside n, vec3 Ng, float em){
+void boatWindow(inout Surf s, Pane w, Inside n, vec3 Ng, float em){
   float hgt = w.sz.y; vec2 p = w.p, pw = w.pw; vec3 h = n.h; int face = n.face; float fp = n.fp;
   vec3 c; if(face==1){ c = w.rd.y>0. ? vec3(.42,.43,.42)+4.5*(cov(h.z,.55,.75,fp)+cov(h.z,1.85,2.05,fp)) : vec3(.075,.072,.070)*(.85+.3*covP(h.x,.6,0.,.02,fp)); }
   else { float wx = mod(h.x,2.3); vec3 wl = vec3(.36,.355,.33)*(.55+.45*smoothstep(-.5,hgt,h.y)); float pn = cov(wx,.35,1.95,fp)*cov(h.y,.02,hgt-.04,fp); c = mix(wl, vec3(.045,.055,.075), pn); float ad = cov(mod(h.x,.92),.05,.87,fp)*cov(h.y,hgt+.03,hgt+.30,fp); vec3 ar = hash32(vec2(floor(h.x/.92),4.)); c = mix(c, (cloth(ar.zxy,.8)*1.4+.10)*(.7+.6*step(.5,fract(h.x*2.7+ar.x))), ad*.9); }
@@ -183,7 +183,7 @@ void specialSurf(inout Surf s, int id, vec3 V, vec3 Ng, float em){
     n.h = room(ro, w.rd, n.lo, n.hi, n.face, n.t); n.fp = w.pw.x*(1.+n.t/w.dist); n.pm = on > .5 ? person(pq, rn, ph, w.pw.x*(1.+pz/w.dist), n.pc) : 0.; if (on < .5) n.pc = vec3(0.);
     if (id == 41) curtainWall(s, w, n, Ng);
     else if (id == 42) shopFront(s, w, n, Ng);
-    else if (id == 48) trainWindow(s, w, n, Ng, em);
+    else if (id == 48) boatWindow(s, w, n, Ng, em);
     else windowSurf(s, w, n, Ng, id == 50);
   #endif
   } else if (id == 43) {                // SIGN ------------------------------------------------------

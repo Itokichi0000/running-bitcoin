@@ -20,17 +20,17 @@ export class Player {
     const n = hitCost(this.s, front); if (this.coins < n) { this.dead = true; this.speed *= .2; this.set('dead'); this.emit('dead', front, n); return; }      // knocked back: he sits down in front of what stopped him
     this.coins -= n; this.inv = T.INVULN; this.slow = .5; this.slideT = 0; this.set('hit'); this.emit('hit', n, front);
   }
-  // the front of a train at s: whoever survives it goes up along it (never through it) and over the edge
+  // the front of a boat at s: whoever survives it goes up along it (never through it) and over the edge
   _climb(s, lane) { this.wall = { s, lane }; this.vy = 15.2; this.grounded = false; this.onBed = false; this.slideT = 0; this.coyote = 0; if (this.state !== 'hit' || this.stT > .3) { this.state = ''; this.set('jump'); this.emit('jump', true); } }
   // a hair's breadth is worth something
   _near(type) { this.coins += T.NEAR; this.taken += T.NEAR; this.emit('near', type, T.NEAR); }
   step(dt) {
-    const L = this.level; this.stT += dt; const target = runSpeed(this.s) * (this.bolt > 0 ? 1.22 : 1); this.roll = rollSpeed(this.s); if (!this.dead && L.city) this.roll += Math.max(-3, Math.min(3, (L.city(this.s) - this.S) * .6));      // the trains hurry or dawdle a little, so that the set pieces meet their place in the city
+    const L = this.level; this.stT += dt; const target = runSpeed(this.s) * (this.bolt > 0 ? 1.22 : 1); this.roll = rollSpeed(this.s); if (!this.dead && L.city) this.roll += Math.max(-3, Math.min(3, (L.city(this.s) - this.S) * .6));      // the boats hurry or dawdle a little, so that the set pieces meet their place in the city
     if (this.dead) { this.speed = Math.max(0, this.speed - 34 * dt); } else { this.slow = Math.max(0, this.slow - dt); this.speed += (target * (this.slow > 0 ? .55 : 1) - this.speed) * Math.min(1, dt * (this.slow > 0 ? 16 : 5)); }
     const ps = this.s, py = this.y; this.s += this.speed * dt; this.rolled += this.roll * dt; this.S += (this.speed + this.roll) * dt; this.inv = Math.max(0, this.inv - dt); this.bolt = Math.max(0, this.bolt - dt); this.coyote -= dt; this.laneAge += dt; this.buf -= dt; if (this.slideT > 0) { this.slideT -= dt; if (this.slideT <= 0 && this.state === 'slide') this.set('run'); }
     this.rise *= Math.exp(-dt * 15);      // the drawn figure follows a scramble over the edge a little later
     if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0) this.combo = 0; }
-    // held at the front of a train until his feet are (nearly) level with the roof, or he moves out of its way
+    // held at the front of a boat until his feet are (nearly) level with the roof, or he moves out of its way
     if (this.wall) { if (this.vy > 0 && this.y < T.ROOF - T.CLIMB && this.laneAt(this.x) === this.wall.lane) { const over = this.s - (this.wall.s - .45); if (over > 0) { this.s -= over; this.S -= over; } } else this.wall = null; }
     // lateral
     if (this.laneT < 1) { this.laneT = Math.min(1, this.laneT + dt / T.LANE_T); const k = this.laneT, e = k * k * (3 - 2 * k) * .4 + (1 - (1 - k) ** 2.4) * .6; const px = this.x; this.x = this.x0 + (LANES[this.lane] - this.x0) * e; if (this.laneT >= 1) this.side = 0;
@@ -45,8 +45,8 @@ export class Player {
     if (this.dead) return; if (this.buf > 0) this._act();
     // obstacles
     const base = this.y - T.ROOF, top = base + (this.slideT > 0 ? T.H_SLIDE : T.H_STAND);
-    for (const o of L.obstacles) { if (o.hit || o.passed) continue; if (o.s + T.OBST_HALF_S < ps) { o.passed = true; if (o.lane === ln) { if (o.type === 'barrier' && base < T.BARRIER_H + .45 && this.inv <= 0) this._near(o.type); else this.emit('pass', o.type); } else if (o.lane === this.wasLane && this.laneAge < .34) this._near(o.type); continue; } if (o.s - T.OBST_HALF_S > this.s) continue; if (Math.abs(this.x - o.x) > T.OBST_HALF_X) continue;
-      const clash = o.type === 'barrier' ? base < T.BARRIER_H && base > -2 : top > T.GANTRY_LO + .02 && base < T.GANTRY_HI; if (!clash || base < -1.5) continue; if (this.inv > 0) continue; o.hit = true; this.emit('smash', o); this._lose(false); if (this.dead) return; }
+    for (const o of L.obstacles) { if (o.hit || o.passed) continue; if (o.s + T.OBST_HALF_S < ps) { o.passed = true; if (o.lane === ln) { if (o.type === 'cargo' && base < T.CARGO_H + .45 && this.inv <= 0) this._near(o.type); else this.emit('pass', o.type); } else if (o.lane === this.wasLane && this.laneAge < .34) this._near(o.type); continue; } if (o.s - T.OBST_HALF_S > this.s) continue; if (Math.abs(this.x - o.x) > T.OBST_HALF_X) continue;
+      const clash = o.type === 'cargo' ? base < T.CARGO_H && base > -2 : top > T.LINTEL_LO + .02 && base < T.LINTEL_HI; if (!clash || base < -1.5) continue; if (this.inv > 0) continue; o.hit = true; this.emit('smash', o); this._lose(false); if (this.dead) return; }
     // coins (magnet while lightning is active)
     const cy = this.y + (this.slideT > 0 ? .55 : .95), mag = this.bolt > 0;
     for (const c of L.coins) { if (c.taken) continue; const ds = c.s - this.s; if (ds > (mag ? 16 : 1.4) || ds < -2.5) continue; if (mag && ds < 15) { const k = Math.min(1, dt * (9 + 90 / (2 + Math.abs(ds)))); c.x += (this.x - c.x) * k; c.y += (cy - c.y) * k; if (ds < 4) c.s += (this.s + .3 - c.s) * k; }

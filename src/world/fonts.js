@@ -1,14 +1,13 @@
-// Bundled OFL-1.1 fonts (latin subsets, inlined as data URLs). Family names usable in canvas 2D and CSS:
-//   'Anton' (condensed poster) | 'Abril' (fat didone) | 'Alfa' (slab) | 'Lobster' (script) | 'Oswald' (condensed 600) |
-//   'Inter' 500/800 (UI, LED ads) | 'Playfair' 700 (classic serif) | 'ShareMono' (terminal / LED ticker)
-import anton from '../fonts/anton-latin-400-normal.woff2';
-import abril from '../fonts/abril-fatface-latin-400-normal.woff2';
-import alfa from '../fonts/alfa-slab-one-latin-400-normal.woff2';
-import lobster from '../fonts/lobster-latin-400-normal.woff2';
-import oswald from '../fonts/oswald-latin-600-normal.woff2';
-import inter8 from '../fonts/inter-latin-800-normal.woff2';
-import inter5 from '../fonts/inter-latin-500-normal.woff2';
-import playfair from '../fonts/playfair-display-latin-700-normal.woff2';
-import mono from '../fonts/share-tech-mono-latin-400-normal.woff2';
-const F = [['Anton', anton, 400], ['Abril', abril, 400], ['Alfa', alfa, 400], ['Lobster', lobster, 400], ['Oswald', oswald, 600], ['Inter', inter8, 800], ['Inter', inter5, 500], ['Playfair', playfair, 700], ['ShareMono', mono, 400]];
+// Bundled OFL-1.1 fonts, cut down to the characters used in src/ by tools/fonts.py (run it after adding Japanese text with a new character;
+// the build warns). Latin letters, digits and all kana are always there. Family names for canvas 2D and CSS:
+//   'Fude' bold brush (shop curtains, banners, title) | 'Mincho' 800 engraved serif | 'Dela' fat gothic (posters, neon) | 'Reggae' wild festival lettering
+//   'Gothic' 500 / 900 (user interface, modern signs) | 'Dot' dot matrix (LED boards)
+import fude from '../fonts/fude.woff2';
+import mincho from '../fonts/mincho.woff2';
+import dela from '../fonts/dela.woff2';
+import gothic5 from '../fonts/gothic-500.woff2';
+import gothic9 from '../fonts/gothic-900.woff2';
+import dot from '../fonts/dot.woff2';
+import reggae from '../fonts/reggae.woff2';
+const F = [['Fude', fude, 400], ['Mincho', mincho, 800], ['Dela', dela, 400], ['Reggae', reggae, 400], ['Gothic', gothic5, 500], ['Gothic', gothic9, 900], ['Dot', dot, 400]];
 export async function loadFonts() { await Promise.all(F.map(async ([n, u, w]) => { try { const f = new FontFace(n, Uint8Array.from(atob(u.slice(u.indexOf(',') + 1)), c => c.charCodeAt(0)).buffer, { weight: String(w) }); await f.load(); document.fonts.add(f); } catch (e) { console.warn('font', n, e.message); } })); }

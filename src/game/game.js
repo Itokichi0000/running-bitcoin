@@ -1,9 +1,9 @@
 // ---------------------------------------------------------------------------
 // Game director: states (title -> play -> over), input, level visuals, camera, effects.
-// Frames of reference: the lanes live in ctx.trainFrame (rolls through the city), the runner moves inside it.
+// Frames of reference: the lanes live in ctx.boatFrame (rolls through the city), the runner moves inside it.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
-import { TRAIN, LOOP, LANES, ZONES } from '../config.js';
+import { BOAT, LOOP, LANES, ZONES } from '../config.js';
 import { DEG, mod, damp, clamp, sat, smooth } from '../util.js';
 import { Level } from './level.js';
 import { Player } from './player.js';
@@ -13,7 +13,7 @@ import { T, hitCost } from './tuning.js';
 import { GeoBuilder, finishMesh } from '../gfx/geo.js';
 import { bindInput } from './input.js';
 
-const ROOF = TRAIN.ROOF_Y, AHEAD = 430, STEP = 1 / 120;
+const ROOF = BOAT.ROOF_Y, AHEAD = 430, STEP = 1 / 120;
 // long clear roofs at the show places: the camera goes down and lets him run against the sky (city metres; fades in and out over 14 m)
 const LOW = [[1070, 1190], [1812, 1965]];
 // the light changes in the tunnel, once per passage; the first passage keeps the golden hour
@@ -24,7 +24,7 @@ const SHOW = 664;
 // Each one is shown until he has got through it once without a hit (kept in the browser)
 const COACH = [[27, 36.8, 46, 'jump'], [50, 54, 73, 'right'], [76, 85, 94, 'slide'], [101, 106, 126, 'left'], [151, 161.8, 169.5, 'gap']], DOES = { jump: 'jump', gap: 'jump', slide: 'slide' };
 export default function build(ctx) {
-  const { camera, mods, SURF, mats, trainFrame } = ctx; const A = () => mods.audio, UI = () => mods.ui;
+  const { camera, mods, SURF, mats, boatFrame } = ctx; const A = () => mods.audio, UI = () => mods.ui;
   const v3 = new THREE.Vector3(), runVel = new THREE.Vector3(), hitPos = new THREE.Vector3(); let seed = (Date.now() % 1e6) | 0; const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const level = new Level(ctx.manual ? 7 : seed), P = new Player(level, onEvent), bot = new Bot();
   const g = { state: 'title', stateT: 0, player: P, level, auto: false, best: 0, dist: 0, lap: 0, paused: false, runs: 0, passes: 0, most: 0 }, learned = new Set();
@@ -38,17 +38,17 @@ export default function build(ctx) {
   const pickGeo = { bolt: (() => { const b = new GeoBuilder(); const p = [[.06, .52], [-.3, -.06], [-.04, -.06], [-.14, -.52], [.3, .1], [.04, .1], [.2, .52]]; b.set(SURF.LIGHT, '#ffb02e', { emit: 9 }); b.shape(p, [], .06, 1).shape(p, [], -.06, -1); b.extrudeZ(p.slice().reverse().map(q => q).reverse(), .06, -.06, { closed: true, flat: true }); b.set(SURF.GOLD, '#ffcf70', { emit: .4 }); ring(b, .68, .035); return b.geometry(); })(),
     shield: (() => { const b = new GeoBuilder(); b.set(SURF.STEEL_BRUSHED, '#d9e4ee', { rough: -.05 }).bevelBox(-.24, -.42, -.05, .24, .42, .05, .03); b.set(SURF.LIGHT, '#5fd0ff', { emit: 6 }).box(-.17, .1, .05, .17, .32, .058).box(-.17, .1, -.058, .17, .32, -.05); b.set(SURF.LIGHT, '#ff9a2e', { emit: 5 }); b.cyl([0, -.16, .05], [0, -.16, .065], .09, .09, 16).cyl([0, -.16, -.065], [0, -.16, -.05], .09, .09, 16); b.set(SURF.LIGHT, '#5fd0ff', { emit: 3 }); ring(b, .68, .03); return b.geometry(); })() };
   function ring(b, R, r) { const p = []; for (let i = 0; i <= 36; i++) { const a = i / 36 * Math.PI * 2; p.push([Math.cos(a) * R, Math.sin(a) * R, 0]); } b.tube(p, r, 6); }
-  const pickPool = { bolt: [], shield: [] }; const pickOf = t => { const m = pickPool[t].pop() || finishMesh(new THREE.Mesh(pickGeo[t], mats.train), { dynamic: true }); trainFrame.add(m); return m; };
+  const pickPool = { bolt: [], shield: [] }; const pickOf = t => { const m = pickPool[t].pop() || finishMesh(new THREE.Mesh(pickGeo[t], mats.boat), { dynamic: true }); boatFrame.add(m); return m; };
 
   // --- level visuals ----------------------------------------------------------------------------------------------------
-  const dropTrain = t => { if (t.obj) { mods.trains?.release(t.obj); t.obj = null; } }, dropObst = o => { if (o.obj) { mods.props?.release(o.obj); o.obj = null; } }, dropPick = p => { if (p.obj) { p.obj.removeFromParent(); pickPool[p.type].push(p.obj); p.obj = null; } };
-  function place(o, x, y, s) { o.position.set(x, y, -s); o.updateMatrix(); trainFrame.add(o); o.updateMatrixWorld(true); }
-  // prune() forgets pickups that were taken or missed without telling anybody: their meshes go back to the pool first, or they would hang in the train frame for ever
-  function prune() { const s = P.s - 34; for (const p of level.pickups) if (p.taken || p.s < s) dropPick(p); level.prune(s, dropTrain, dropObst); }
+  const dropBoat = t => { if (t.obj) { mods.boats?.release(t.obj); t.obj = null; } }, dropObst = o => { if (o.obj) { mods.props?.release(o.obj); o.obj = null; } }, dropPick = p => { if (p.obj) { p.obj.removeFromParent(); pickPool[p.type].push(p.obj); p.obj = null; } };
+  function place(o, x, y, s) { o.position.set(x, y, -s); o.updateMatrix(); boatFrame.add(o); o.updateMatrixWorld(true); }
+  // prune() forgets pickups that were taken or missed without telling anybody: their meshes go back to the pool first, or they would hang in the boat frame for ever
+  function prune() { const s = P.s - 34; for (const p of level.pickups) if (p.taken || p.s < s) dropPick(p); level.prune(s, dropBoat, dropObst); }
   function sync() {
     level.generate(P.s + AHEAD); prune(); let made = 0;
-    if (mods.trains) for (const t of level.trains) if (!t.obj && t.s0 < P.s + AHEAD && made < 3) { t.obj = mods.trains.acquire({ cars: t.cars, line: t.line, kind: t.kind, seed: t.seed }); place(t.obj, LANES[t.lane], 0, t.s0); if (booted) made++; }
-    if (mods.props) for (const o of level.obstacles) if (!o.obj && o.s < P.s + AHEAD) { o.obj = o.type === 'gantry' ? mods.props.gantry(o.seed) : mods.props.barrier(o.seed); place(o.obj, o.x, ROOF, o.s); }
+    if (mods.boats) for (const t of level.boats) if (!t.obj && t.s0 < P.s + AHEAD && made < 3) { t.obj = mods.boats.acquire({ cars: t.cars, line: t.line, kind: t.kind, seed: t.seed }); place(t.obj, LANES[t.lane], 0, t.s0); if (booted) made++; }
+    if (mods.props) for (const o of level.obstacles) if (!o.obj && o.s < P.s + AHEAD) { o.obj = o.type === 'lintel' ? mods.props.lintel(o.seed) : mods.props.cargo(o.seed); place(o.obj, o.x, ROOF, o.s); }
     for (const p of level.pickups) { if (!p.obj && p.s < P.s + 300) { p.obj = pickOf(p.type); } if (p.obj) { p.obj.position.set(p.x, p.y + Math.sin(st.time * 3) * .08, -p.s); p.obj.rotation.y = st.time * 2.2; } }
   }
   let booted = false;
@@ -63,32 +63,32 @@ export default function build(ctx) {
   function marks() { if (!g.beaten && g.best > 250 && P.s > g.best) { g.beaten = true; UI()?.mark?.('best'); A()?.sfx?.('lap'); } else if (P.s > (g.km + 1) * 1000) UI()?.mark?.(++g.km * 1000); }
   // --- lightning on his shoes, a shell of cold light around the holder of a wallet ----------------------------------------------
   let glow = 0; function shards() { const f = mods.props?.fx; if (!f) return; const z = -P.s - 1.2, y = P.y + 1; f.spawn(4, P.x, y, z, 0, 0, -P.speed, .34, .4, 1.9, .5, 1.5, 3, 0, 0, 0); f.spawn(0, P.x, y, z, 0, 0, -P.speed, .22, 1.0, 1.8, .8, 2.4, 4.6); for (let i = 0; i < 26; i++) { const a = Math.random() * 6.283, e = Math.random() * 1.8 - .7, v = 3 + Math.random() * 5; f.spawn(1, P.x + Math.cos(a) * .3, y + e * .4, z + Math.sin(a) * .3, Math.cos(a) * v, Math.sin(e) * v + 1.5, Math.sin(a) * v * .7 - P.speed * .8, .3 + Math.random() * .35, .013, .004, 3, 9, 17, 0, -9, 1.2); } }
-  // one jagged arc of n pieces from a to b (train frame); f.put draws single streaks, `v` gives them direction and length
+  // one jagged arc of n pieces from a to b (boat frame); f.put draws single streaks, `v` gives them direction and length
   function arc(f, ax, ay, az, bx, by, bz, n, w, k) { let px = ax, py = ay, pz = az; for (let i = 1; i <= n; i++) { const t = i / n, j = i < n ? .055 : 0, x = ax + (bx - ax) * t + (Math.random() - .5) * 2 * j, y = ay + (by - ay) * t + (Math.random() - .5) * 2 * j, z = az + (bz - az) * t + (Math.random() - .5) * 2 * j; f.put(1, (px + x) / 2, (py + y) / 2, (pz + z) / 2, w, (x - px) * 48, (y - py) * 48, (z - pz) * 48, 0, 9 * k, 15 * k, 30 * k, 0); px = x; py = y; pz = z; } }
   g.postUpdate = () => {
-    const f = mods.props?.fx, c = mods.runner?.feet; if (!f || !c || P.bolt <= 0 || P.dead || g.state !== 'play' || g.paused) return; const z0 = trainFrame.position.z, on = Math.min(1, P.bolt), R = Math.random;
+    const f = mods.props?.fx, c = mods.runner?.feet; if (!f || !c || P.bolt <= 0 || P.dead || g.state !== 'play' || g.paused) return; const z0 = boatFrame.position.z, on = Math.min(1, P.bolt), R = Math.random;
     for (let i = 0; i < 2; i++) { const q = c[i], x = q.x, y = q.y + .02, z = q.z - z0 + .06; f.put(0, x, y + .02, z, .30, 0, 0, 0, 0, .9 * on, 1.5 * on, 3.2 * on, 0); for (let k = 0; k < 2; k++) { const a = R() * 6.283, r = .16 + R() * .2, u = Math.max(y - .05, y - .04 + R() * .34); arc(f, x + Math.cos(a + 1.3) * .07, y + .02, z + Math.sin(a + 1.3) * .09, x + Math.cos(a) * r, u, z + Math.sin(a) * r, 4, .0055, on * (.5 + R())); } }
     for (const o of level.coins) { const d = o.s - P.s; if (o.taken || d > 11 || d < -.6) continue; const dx = P.x - o.x, dy = P.y + .95 - o.y, l = Math.hypot(dx, dy, d) || 1; if (Math.abs(dx) > .25) f.put(1, o.x - dx / l * .3, o.y - dy / l * .3, -o.s - d / l * .3, .02, dx / l * 26, dy / l * 26, d / l * 26, 0, 5 * on, 3 * on, .8 * on, 0); }
     f.end();
   };
-  function clear() { level.trains.forEach(dropTrain); level.obstacles.forEach(dropObst); level.pickups.forEach(dropPick); }
-  // a new run starts where the city is now: only the trains under him are exchanged
-  function restart(newSeed, open = true) { const S = mod(P.s - trainFrame.position.z, LOOP); clear(); falling.length = 0; level.reset(newSeed, S, { open }); P.reset(); rolled = 0; bot.reset(); mods.props?.seek?.(); frameTo(-S); const b = booted; booted = false; sync(); booted = b; lastX = P.x; lastY = P.y; }
-  // put the train frame so that the runner stands at world z
-  function frameTo(z) { trainFrame.position.z = z + P.s; trainFrame.updateMatrix(); trainFrame.updateMatrixWorld(true); }
+  function clear() { level.boats.forEach(dropBoat); level.obstacles.forEach(dropObst); level.pickups.forEach(dropPick); }
+  // a new run starts where the city is now: only the boats under him are exchanged
+  function restart(newSeed, open = true) { const S = mod(P.s - boatFrame.position.z, LOOP); clear(); falling.length = 0; level.reset(newSeed, S, { open }); P.reset(); rolled = 0; bot.reset(); mods.props?.seek?.(); frameTo(-S); const b = booted; booted = false; sync(); booted = b; lastX = P.x; lastY = P.y; }
+  // put the boat frame so that the runner stands at world z
+  function frameTo(z) { boatFrame.position.z = z + P.s; boatFrame.updateMatrix(); boatFrame.updateMatrixWorld(true); }
 
   // --- events from the physics --------------------------------------------------------------------------------------------
-  const worldPos = (y = P.y) => v3.set(P.x, y, trainFrame.position.z - P.s);
+  const worldPos = (y = P.y) => v3.set(P.x, y, boatFrame.position.z - P.s);
   function onEvent(e, a, b) {
     const audio = A(), fx = mods.props; if (lesson && !did && lit && DOES[lesson[3]] === e) { did = true; UI()?.hint?.('done'); }
-    if (e === 'coin') { audio?.coin?.(a); fx?.sparkle?.(worldPos(b.y).setZ(trainFrame.position.z - b.s)); UI()?.coins?.(P.coins, 1); }
+    if (e === 'coin') { audio?.coin?.(a); fx?.sparkle?.(worldPos(b.y).setZ(boatFrame.position.z - b.s)); UI()?.coins?.(P.coins, 1); }
     else if (e === 'jump') { audio?.sfx?.('jump', a ? 1 : 0); fx?.dust?.(worldPos(), .5); }
     else if (e === 'land') { audio?.sfx?.('land', sat(a / 16)); fx?.dust?.(worldPos(), sat(a / 14)); cam.land(a); }
     else if (e === 'slide') audio?.sfx?.('slide'); else if (e === 'lane') audio?.sfx?.('lane', a); else if (e === 'pass') audio?.sfx?.('pass', a); else if (e === 'near') { audio?.sfx?.('near', a); cam.punch(1); UI()?.coins?.(P.coins, 1); UI()?.near?.(b); }
     else if (e === 'bump' || e === 'edge') { audio?.sfx?.('bump'); cam.shake = Math.max(cam.shake, e === 'bump' ? .4 : .12); }
     else if (e === 'hit' || e === 'shield' || e === 'dead') { flash = calm.matches ? 0 : e === 'hit' ? .5 : .3; cam.shake = 1; slowmo = e === 'dead' ? .22 : .5; audio?.sfx?.(e, a); const n = e === 'hit' ? Math.min(14, a) : 0; if (n) { hitPos.copy(worldPos(P.y + 1.1)).z -= 1.9; fx?.burst?.(hitPos, runVel, n); }      // ahead of him: he stands dark against the flash and does not run into it before it has faded
       if (e === 'shield') { glow = 5; shards(); } if (e === 'hit' && !g.auto && !learned.has('cost')) { learn('cost'); UI()?.mark?.('cost'); } if (e === 'dead') { g.price = b; g.had = P.coins; } fx?.dust?.(worldPos(P.y + .8), 1); UI()?.coins?.(P.coins, -1, e === 'hit' ? a : 0); if (navigator.vibrate) try { navigator.vibrate(e === 'dead' ? 120 : 45); } catch {} if (e === 'dead') setState('over'); }
-    else if (e === 'smash') { const o = a; if (o.obj && o.type === 'barrier') { o.fall = .001; falling.push(o); } }
+    else if (e === 'smash') { const o = a; if (o.obj && o.type === 'cargo') { o.fall = .001; falling.push(o); } }
     else if (e === 'pickup') { audio?.sfx?.('pickup', a.type); fx?.sparkle?.(worldPos(a.y), 3); flash = calm.matches ? 0 : .18; cam.punch(1); UI()?.power?.(P.bolt / 6.5, P.shield, a.type); }
   }
   const falling = [];
@@ -96,8 +96,8 @@ export default function build(ctx) {
   // --- states --------------------------------------------------------------------------------------------------------------
   function setState(s) { g.state = s; g.stateT = 0; UI()?.state?.(s, g); A()?.state?.(s); }
   g.start = () => { if (g.state === 'play') return; A()?.unlock?.(); if (g.state === 'over') { restart(++seed, g.best < 700); cam.reset(); cam.blend = 1; for (let i = 0; i < 60; i++) stepCam(1 / 60); fade = .25; dead = 0; slowmo = 1; ctx.pipeline.reset = true; } else { replan(); cam.blend = 0; } g.runs++; P.speed = 5; UI()?.coins?.(0, 0); g.newBest = g.newMost = g.beaten = false; g.lap = g.km = 0; g.coach = g.best < 700 && COACH.some(c => !learned.has(c[3])); lesson = null; ease = 1; setState('play'); };
-  // the title rolls through the city for as long as he likes: plan the set pieces again from where the run really starts. The opening (and its trains) stays
-  function replan() { const S = mod(P.s - trainFrame.position.z, LOOP), old = new Map(level.trains.map(t => [t.id, t])), oldO = new Map(level.obstacles.map(o => [o.id, o])); level.pickups.forEach(dropPick); level.reset(level.seed, S); level.generate(AHEAD); for (const t of level.trains) { const q = old.get(t.id); if (q?.obj && q.s0 === t.s0 && q.lane === t.lane && q.cars === t.cars) { t.obj = q.obj; q.obj = null; } } for (const o of level.obstacles) { const q = oldO.get(o.id); if (q?.obj && q.s === o.s && q.x === o.x) { o.obj = q.obj; q.obj = null; } } old.forEach(dropTrain); oldO.forEach(dropObst); P.reset(); rolled = 0; }
+  // the title rolls through the city for as long as he likes: plan the set pieces again from where the run really starts. The opening (and its boats) stays
+  function replan() { const S = mod(P.s - boatFrame.position.z, LOOP), old = new Map(level.boats.map(t => [t.id, t])), oldO = new Map(level.obstacles.map(o => [o.id, o])); level.pickups.forEach(dropPick); level.reset(level.seed, S); level.generate(AHEAD); for (const t of level.boats) { const q = old.get(t.id); if (q?.obj && q.s0 === t.s0 && q.lane === t.lane && q.cars === t.cars) { t.obj = q.obj; q.obj = null; } } for (const o of level.obstacles) { const q = oldO.get(o.id); if (q?.obj && q.s === o.s && q.x === o.x) { o.obj = q.obj; q.obj = null; } } old.forEach(dropBoat); oldO.forEach(dropObst); P.reset(); rolled = 0; }
   // after a pause time comes back slowly, so that nobody is thrown into a jump
   g.togglePause = (v = !g.paused) => { if (g.state !== 'play') v = false; if (v === g.paused) return; g.paused = v; if (!v) { slowmo = .1; thaw = 3.4; } UI()?.pause?.(v); A()?.pause?.(v); };
   g.onInput = a => {
@@ -123,12 +123,12 @@ export default function build(ctx) {
   // --- camera ---------------------------------------------------------------------------------------------------------------
   function stepCam(dt) {
     const o = view, S = mod(P.S, LOOP), ln = P.laneAt(P.x), roof = level.roofAt(ln, P.s), v = Math.max(P.speed, 8); let d = roof ? roof.s1 - P.s : 0, under = false, over = false, low = 0;
-    for (const q of level.obstacles) { const r = q.s - P.s; if (q.lane === ln && r > -.5 && r < d) d = r; if (q.type === 'gantry' && !q.hit && Math.abs(P.x - q.x) < 1.9 && r < .8 && r > -cam.out.dz - .8) under = true; if (q.type === 'barrier' && !q.hit && Math.abs(P.x - q.x) < 1.9 && r < .3 && r > -cam.out.dz - .9) over = true; }
+    for (const q of level.obstacles) { const r = q.s - P.s; if (q.lane === ln && r > -.5 && r < d) d = r; if (q.type === 'lintel' && !q.hit && Math.abs(P.x - q.x) < 1.9 && r < .8 && r > -cam.out.dz - .8) under = true; if (q.type === 'cargo' && !q.hit && Math.abs(P.x - q.x) < 1.9 && r < .3 && r > -cam.out.dz - .9) over = true; }
     for (const [a, b] of LOW) low = Math.max(low, smooth(a, a + 14, S) * (1 - smooth(b, b + 14, S)));
     o.dt = dt; o.aspect = camera.aspect; o.calm = calm.matches; o.low = low; o.clear = d / v; o.under = under && P.y < ROOF + 1; o.over = over; o.phase = mods.runner?.anim?.phase ?? 0; return cam.update(P, o);
   }
   function frameCamera(dt) {
-    const q = stepCam(dt); if (cam.blend < 1) cam.title(P, camera.aspect, g.time, calm.matches); const rz = trainFrame.position.z - P.s;
+    const q = stepCam(dt); if (cam.blend < 1) cam.title(P, camera.aspect, g.time, calm.matches); const rz = boatFrame.position.z - P.s;
     camera.fov = q.fov; camera.position.set(q.x, q.y, rz + q.dz); camera.rotation.set(q.pitch * DEG, q.yaw * DEG, q.roll * DEG, 'YXZ');
   }
 
@@ -136,14 +136,14 @@ export default function build(ctx) {
   let lastX = 0, lastY = 0, lastZ = 0; g.time = 0;
   g.update = (dt, time) => {
     if (g.paused) dt = 0; g.time += dt; g.stateT += dt; st.time = g.time; const real = dt; slowmo = damp(slowmo, g.state === 'over' ? 1 : ease, g.state === 'over' ? 1.6 : thaw, real); if (slowmo > .97) thaw = 7; dt *= slowmo;
-    const pz0 = trainFrame.position.z - P.s;
+    const pz0 = boatFrame.position.z - P.s;
     if (g.state === 'play' || g.state === 'over') { if (cam.blend < 1) cam.blend = Math.min(1, cam.blend + real / 1.15);
       // whole steps of 1/120 s and one short one for the rest: the runner is exactly where the clock says at 30, 60, 75, 120 or 144 Hz, without judder
       for (let left = Math.min(dt, .1), n = 0; left > 1e-6 && n < 16; n++) { const h = Math.min(left, STEP); left -= h; if (g.auto && !P.dead) bot.update(P, level); P.step(h); } }
     else P.rolled += T.ROLL0 * dt;
-    ctx.moveTrainFrame(trainFrame.position.z - (P.rolled - rolled)); rolled = P.rolled; sync(); g.dist = P.s;
+    ctx.moveBoatFrame(boatFrame.position.z - (P.rolled - rolled)); rolled = P.rolled; sync(); g.dist = P.s;
     // runner
-    const rz = trainFrame.position.z - P.s, inv = dt > 1e-6 ? 1 / dt : 0; const x = P.x, y = P.y; runVel.set((x - lastX) * inv, (y - lastY) * inv, (rz - pz0) * inv); if (Math.abs(runVel.x) > 60) runVel.x = 0; if (Math.abs(runVel.y) > 60) runVel.y = 0; view.vx = runVel.x; lastX = x; lastY = y;
+    const rz = boatFrame.position.z - P.s, inv = dt > 1e-6 ? 1 / dt : 0; const x = P.x, y = P.y; runVel.set((x - lastX) * inv, (y - lastY) * inv, (rz - pz0) * inv); if (Math.abs(runVel.x) > 60) runVel.x = 0; if (Math.abs(runVel.y) > 60) runVel.y = 0; view.vx = runVel.x; lastX = x; lastY = y;
     const R = mods.runner; st.state = g.state === 'title' ? 'idle' : P.state; st.phaseT = g.state === 'title' ? g.time : P.stT; st.speed = g.state === 'title' ? 0 : P.speed; st.vy = P.vy; st.lean = damp(st.lean, clamp(runVel.x / 14, -1, 1), 14, dt); st.side = P.laneT < 1 ? P.side : 0; st.inv = P.inv; st.onBed = P.onBed; glow = damp(glow, P.shield && !P.dead ? 1 : 0, 5, real); st.glow = glow; st.bolt = P.bolt > 0 ? Math.min(1, P.bolt * 1.5) : 0;
     if (R) { R.group.position.set(x, y - P.rise, rz); R.group.visible = !(P.inv > 0 && P.inv < T.INVULN - .6 && !P.dead && Math.floor(P.inv * 11) % 2 === 0); R.update(dt, st); }
     // footsteps: heard when the drawn foot comes down (anim.phase 0 = right, .5 = left; a little early, because sound cards are late)
@@ -161,8 +161,8 @@ export default function build(ctx) {
     A()?.update?.(real, { S: cs, zone: ZONES[zi]?.id, speed: P.speed + P.roll, playing: g.state === 'play', dead: P.dead, bolt: P.bolt > 0, dist: P.s, beside: beside() });
     frameCamera(real);
   };
-  // how much of the oncoming decorative train is next to him (0..1), and at which side: for the sound of it rushing past
-  const by = { k: 0, x: 0, v: 0 }; function beside() { by.k = 0; const o = mods.trains?.outer, L = mods.trains?.length; if (o) for (const l of o) if (l.dir < 0) for (const t of l.trains) { const len = L(t.cars), k = smooth(26, 2, t.d) * smooth(-len - 12, -len + 4, t.d); if (k > by.k) { by.k = k; by.x = l.x - P.x; by.v = P.speed + P.roll - l.v; } } return by; }
+  // how much of the oncoming decorative boat is next to him (0..1), and at which side: for the sound of it rushing past
+  const by = { k: 0, x: 0, v: 0 }; function beside() { by.k = 0; const o = mods.boats?.outer, L = mods.boats?.length; if (o) for (const l of o) if (l.dir < 0) for (const t of l.boats) { const len = L(t.cars), k = smooth(26, 2, t.d) * smooth(-len - 12, -len + 4, t.d); if (k > by.k) { by.k = k; by.x = l.x - P.x; by.v = P.speed + P.roll - l.v; } } return by; }
   g.shift = dz => { if (mods.runner) mods.runner.group.position.z += dz; cityLap++; if (g.state === 'play' && P.s > 200) { UI()?.lap?.(++g.lap); A()?.sfx?.('lap'); } ctx.onLap?.(cityLap); };
   sync(); frameTo(-20); P.S = 20; lastX = P.x; lastY = P.y; frameCamera(0);
   return g;

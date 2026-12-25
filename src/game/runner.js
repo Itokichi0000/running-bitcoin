@@ -7,7 +7,7 @@ import { Frames, B } from './runner_rig.js';
 import { PRINT } from './runner_body.js';
 import { RunnerSkeleton } from './runner_skeleton.js';
 import { ContactShadow } from './runner_shadow.js';
-import { TRAIN, DECK } from '../config.js';
+import { BOAT, CANAL } from '../config.js';
 import { Animator, cadence } from './runner_anim.js';
 
 const SIDES = [['R', 0], ['L', 2]];
@@ -35,7 +35,7 @@ export default async function build(ctx) {
     // motion vector = what the group really moved (floating-origin jumps and seeks fall back to the nominal velocity)
     const v = u.uVel.value.subVectors(group.position, last); if (v.lengthSq() > 9) v.copy(st.vel).multiplyScalar(dt); last.copy(group.position); anim.update(dt, st, fr); skeleton.write(fr);
     u.uSway.value.set(anim.sway[0], anim.sway[1], anim.sway[2], anim.clock); u.uWind.value = anim.wind; u.uAura.value.set(st.glow || 0, st.bolt || 0); const M = anim.modes; u.uFoldT.value.fromArray(M.T); u.uFoldA.value[0].fromArray(M.AR); u.uFoldA.value[1].fromArray(M.AL); u.uFoldL.value[0].fromArray(M.LR); u.uFoldL.value[1].fromArray(M.LL);
-    const g = u.uGround.value = group.position.y > TRAIN.ROOF_Y - 1.1 ? TRAIN.ROOF_Y : DECK.TIE_Y; capsules(); print(); contact.update(group.position, g, group.visible); if (st.state === 'slide') touchAt();
+    const g = u.uGround.value = group.position.y > BOAT.ROOF_Y - 1.1 ? BOAT.ROOF_Y : CANAL.BED_Y; capsules(); print(); contact.update(group.position, g, group.visible); if (st.state === 'slide') touchAt();
   };
   const api = {
     group, height: 1.8, touch, feet: [contact.feet[0], contact.feet[2]], mesh, anim, skeleton, body, cadence,   // cadence(speed) = footsteps/s; anim.phase: 0 = right foot touches down, .5 = left
