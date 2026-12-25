@@ -45,6 +45,6 @@ export const SUN_AZIMUTH = 38;    // degrees to the right of the direction of tr
 export const SUN_ELEVATION = 27;  // degrees above horizon
 
 // Camera rig relative to the runner's feet (matches the reference framing).
-export const CAM = { BACK: 4.3, UP: 3.2, PITCH: -14.0, FOV: 60, NEAR: 0.25, FAR: 2600 };
+export const CAM = { BACK: 3.75, UP: 2.85, PITCH: -13.6, FOV: 60, NEAR: 0.25, FAR: 2600 };
 
 export const VIEW_DIST = 760;     // chunks further ahead than this are culled
