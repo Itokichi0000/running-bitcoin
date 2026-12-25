@@ -18,6 +18,7 @@ import game from './game/game.js';
 
 export const MODULES = [
   { id: 'ui', phase: 'ui', build: ui },
+  { id: 'audio', phase: 'ui', build: audio },             // starts rendering sound in a worker while the city is built
   { id: 'streetkit', build: streetkit, always: true },   // roads, traffic, people, trees — ctx.kit
   { id: 'trains', build: trains },                        // train kit + outer decorative trains
   { id: 'props', build: props },                          // gantries, barriers, coins, bursts
@@ -30,6 +31,5 @@ export const MODULES = [
   { id: 'square', build: square },
   { id: 'skyline', build: skyline },
   { id: 'runner', build: runner },
-  { id: 'audio', build: audio },
   { id: 'game', build: game },
 ];

@@ -36,7 +36,7 @@ async function boot() {
   ctx.hideForProbes = v => { trainFrame.visible = !v; if (ctx.mods.runner?.group) ctx.mods.runner.group.visible = !v; };
   const world = ctx.world = new World(ctx); world.viewDist = quality.view;
   const sky = ctx.sky = new Sky(renderer, quality.sky); scene.add(sky.dome);
-  const progress = window.__progress || (() => {}); const breathe = () => new Promise(r => setTimeout(r, 0)); const T0 = performance.now(); const tm = (window.__timing = {});
+  const progress = (p, n) => window.__progress?.(p, n); const breathe = () => new Promise(r => setTimeout(r, 0)); const T0 = performance.now(); const tm = (window.__timing = {});
   const stage = async (name, p, fn) => { progress(p, name); await breathe(); const t = performance.now(); try { const r = await fn(); return r; } catch (e) { console.error(`[boot:${name}]`, e); } finally { tm[name] = Math.round(performance.now() - t); } };
   ctx.onProgress = progress;
 
