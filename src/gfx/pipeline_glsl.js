@@ -321,7 +321,8 @@ void main(){
 // Every output pixel looks for the drawn samples round its own centre and weighs them by their true distance, measured in OUTPUT pixels (cs). In a single frame only one pixel in f*f has a sample near its centre: `cf` says how good
 // this frame's answer is, and the history gives way only as far as that. Where there is no history to rely on (just uncovered, petals without motion vectors, his cloth) `u` turns to the plain interpolated picture (cm) instead.
 // With f = 1 cs = cm and cf = 1: the plain filter it was before.
-export const TAA = GLSL_COMMON + /* glsl */`uniform sampler2D tC, tH, tH2, tVel; uniform vec2 uRes, uHr, uJit; uniform float uReset, uAge, uDtR; layout(location=0) out vec4 o; layout(location=1) out vec4 o2;   // o2: motion of the nearest surface in 3x3 (dilated, for the motion blur), its depth, +-(1 + geometric flicker + 2 x youth), negative on the hero. Youth: 7 on a pixel that something has just uncovered, one less per frame, so that it converges like a plain average instead of carrying its first noisy sample along for a quarter of a second. uAge: 1/(frames since the last cut), so a new view converges like a plain average
+export const TAA = GLSL_COMMON + /* glsl */`
+uniform sampler2D tC, tH, tH2, tVel; uniform vec2 uRes, uHr, uJit; uniform float uReset, uAge, uDtR; layout(location=0) out vec4 o; layout(location=1) out vec4 o2;   // o2: motion of the nearest surface in 3x3 (dilated, for the motion blur), its depth, +-(1 + geometric flicker + 2 x youth), negative on the hero. Youth: 7 on a pixel that something has just uncovered, one less per frame, so that it converges like a plain average instead of carrying its first noisy sample along for a quarter of a second. uAge: 1/(frames since the last cut), so a new view converges like a plain average
 vec3 Y(vec3 c){ c /= 1.+luma(c); return vec3(dot(c,vec3(.25,.5,.25)), dot(c,vec3(.5,0.,-.5)), dot(c,vec3(-.25,.5,-.25))); }
 vec3 iY(vec3 c){ vec3 r = max(vec3(c.x+c.y-c.z, c.x+c.z, c.x-c.y-c.z),0.); return r/max(1.-luma(r),1e-3); }
 vec3 hist(vec2 uv){ vec2 s = uHr, p = uv*s-.5, f = fract(p), i = floor(p)+.5; vec2 w0 = f*(-.5+f*(1.-.5*f)), w1 = 1.+f*f*(-2.5+1.5*f), w2 = f*(.5+f*(2.-1.5*f)), w3 = f*f*(-.5+.5*f), w12 = w1+w2, a = (i-1.)/s, b = (i+w2/w12)/s, c = (i+2.)/s;
@@ -330,6 +331,8 @@ vec3 hist(vec2 uv){ vec2 s = uHr, p = uv*s-.5, f = fract(p), i = floor(p)+.5; ve
 // quadratic interpolation over the nearest three samples per axis: r = .9 nearly passes through them (sharp), r = .5 is the B-spline (soft). It needs exactly the 3x3 texels that are read anyway and keeps every even gradient even; a round Lanczos cut off at 3x3
 // left the raster of the drawn picture in the glow of each lamp
 float qk(vec2 d, float r){ d = abs(d); vec2 a = -2.*r*d*d+.5*(r+1.), b = r*d*d-(2.*r+.5)*d+.75*(r+1.), w = mix(a, b, step(.5,d))*step(d,vec2(1.5)); return w.x*w.y; }
+// one row of it: the three weights belong to the samples at d = (-1, 0, 1) + (-.5 .. .5)
+vec3 qw(vec3 d, float r){ vec3 q = r*d*d-(2.*r+.5)*abs(d)+.75*(r+1.); q.y = .5*(r+1.)-2.*r*d.y*d.y; return q; }
 // history alpha holds linear depth: a surface that was hidden by something nearer last frame gets no history (no trails behind runner / coins)
 void main(){
   ivec2 mx = ivec2(uRes)-1; vec2 P = vUv*uRes-uJit; ivec2 p = clamp(ivec2(floor(P)),ivec2(0),mx); vec2 d0 = vec2(p)+.5-P; float f2 = (uHr.x*uHr.y)/(uRes.x*uRes.y);
@@ -340,11 +343,20 @@ void main(){
 #endif
       // p: the drawn pixel whose sample lies nearest to this output pixel, d0: from here to that sample
   vec3 cs = vec3(0.), cm = vec3(0.), sf = vec3(0.), m1 = vec3(0.), m2 = vec3(0.), lo = vec3(1e9), hi = vec3(-1e9); float zm = 1e9, zx = 0., ws = 0., wm = 0., wf = 0.; ivec2 bq = p, fq = p; vec3 gx = vec3(0.), gy = vec3(0.); vec2 dm = vec2(0.); float z0 = 0., ca = 1.;
+#ifdef HAND
+  // the same weights, taken apart into rows and columns: this pass runs for every pixel of the screen, and the 27 exponentials in it were a tenth of the frame
+  vec3 qx = vec3(-1,0,1)+d0.x, qy = vec3(-1,0,1)+d0.y, kx = exp(-2.4*f2*qx*qx), ky = exp(-2.4*f2*qy*qy), ax = qw(qx,1.2), ay = qw(qy,1.2), bx = qw(qx,.5), by = qw(qy,.5);
+#endif
   for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ ivec2 q = clamp(p+ivec2(i,j),ivec2(0),mx); vec4 s_ = texelFetch(tC,q,0); vec3 s = Y(s_.rgb); m1 += s; m2 += s*s; lo = min(lo,s); hi = max(hi,s);
     // the nearest surface among ALL nine: whatever the sums and the limits below know must decide about the motion as well. A neighbour that is missed here leaves dots along every outline
     { float z = texelFetch(tVel,q,0).z; if (i == 0 && j == 0) { z0 = z; ca = s_.a; } if (z < zm) { zm = z; bq = q; } if (z > zx) { zx = z; fq = q; } }
-    vec2 dj = vec2(i,j)+d0; float g = dot(dj,dj), c = exp(-2.4*g*f2)+1e-6, a = exp(-2.4*g), b = exp(-.85*g);
-#ifdef UP
+    vec2 dj = vec2(i,j)+d0;
+#ifdef HAND
+    float c = kx[i+1]*ky[j+1]+1e-6, a = ax[i+1]*ay[j+1], b = bx[i+1]*by[j+1]; gx += s*float(i); gy += s*float(j); dm += dj*c;
+#else
+    float g = dot(dj,dj), c = exp(-2.4*g*f2)+1e-6, a = exp(-2.4*g), b = exp(-.85*g);
+#endif
+#if defined(UP) && !defined(HAND)
     a = mix(a, qk(dj,.9), up); b = mix(b, qk(dj,.5), up); gx += s*float(i); gy += s*float(j); dm += dj*c;
 #endif
     cs += s*c; ws += c; cm += s*a; wm += a; sf += s*b; wf += b; }                // cs: sharp, output pixels; cm: sharp, drawn pixels; sf: wide, for pixels without a past
@@ -374,10 +386,22 @@ void main(){
   vec2 px = .75/uRes+.75/uHr; float zh = max(max(textureLod(tH,hu+px*vec2(-1,-1),0.).a,textureLod(tH,hu+px*vec2(1,-1),0.).a), max(textureLod(tH,hu+px*vec2(-1,1),0.).a,textureLod(tH,hu+px*vec2(1,1),0.).a));
   // luminance feedback: a sample that disagrees with the history on a slow pixel is most likely a wire or a mullion the jitter hit or missed, so it counts less, not more
   float df = abs(cs.x-h.x)/max(max(cs.x,h.x),.1), bl = mix(mix(.085, .045, df*df), .17, saturate(sp*.03))*(1.+.7*up); float off = saturate((k-1.)*.12)*saturate(sp*.15); bl = mix(bl, .30, off);
+#ifdef HAND
+  float rj0 = !past || smoothstep(.12,.25,1.-zh/max(abs(v4.w),.1)) > .01 ? 1. : 0.;
+  // what stands still takes twice the frames of the past (each of them has so few samples), and what moves takes half: every frame reads the past between its pixels and softens it, more than the samples of this frame are noisy
+  bl = mix(mix(.055, .03, df*df), v4.w < 0. ? .5 : .42, saturate(sp*(v4.w < 0. ? .35 : .13))); bl = mix(bl, max(bl,.30), off);
+#endif
   float yo = max(uAge, yg > .5 ? 1./(9.-yg) : 0.); bl = max(bl, yo); float de = smoothstep(.02,.08,(zx-zm)/zm), par = 1.-smoothstep(.12,.5,length((v-texelFetch(tVel,fq,0).xy)*uRes));   // par: edge and background move together
   float cv = saturate(1.-ca), u = max(max(smoothstep(.09,.3,yo), smoothstep(0.,.2,cv)), max(smoothstep(1.5,4.,k)*smoothstep(1.,4.,sp), v4.w<0. ? .15 : 0.));
 #ifdef UP
   u = max(u, .4*smoothstep(4.,30.,sp)); u = max(u, up*(1.-smoothstep(.03,.12,sg.x/(m1.x+.03))));
+#ifdef HAND
+  // Phones, half of the pixels drawn or less. A past that had to be clipped is worth nothing on what moves, and then the samples of this one frame are all there is: taken one by one they stand round the runner as a rim of stairs and grains. So the plain
+  // interpolation answers there, and along an edge it is drawn out in the direction of that edge
+  { float hero = v4.w < 0. ? 1. : 0.; u = max(u, up*max(smoothstep(.8,1.6,k)*mix(smoothstep(.4,2.,sp), 1., hero), smoothstep(0.,.5,sp))); if (hero > .5) u = max(u, up);
+    vec2 g = vec2(gx.x,gy.x); float gl = length(g), co = smoothstep(2.8,5.,gl/max(sg.x,1e-4))*smoothstep(.02,.06,sg.x)*step(.2,max(u,rj0));
+    if (co > .01) { g /= gl; vec3 es = vec3(0.); float ew = 0.; for (int j=-1;j<=1;j++) for (int i=-1;i<=1;i++) { vec2 dj = vec2(i,j)+d0; float a = dot(dj,g), b = dot(dj,vec2(-g.y,g.x)), w = exp(-3.2*a*a-.5*b*b); es += Y(texelFetch(tC,clamp(p+ivec2(i,j),ivec2(0),mx),0).rgb)*w; ew += w; } cm = mix(cm, es/ew, co); } }
+#endif
 #endif
   vec3 cc = mix(cs, cm, u); cf = mix(cf, 1., u);      // where there is no detail (3x3 samples hardly differ, as in every even gradient; measured over all nine, one sample against the mean switched from pixel to pixel at random) the plain interpolation is exact, and every pixel follows at the same pace: the glow of a lamp in front of moving water showed the raster of the samples
   if (uReset > .05) { cc = mix(cc, sf, .8*thin); bl = mix(bl, min(bl,.11), thin); }
@@ -402,16 +426,17 @@ export const COPY = /* glsl */`uniform sampler2D tC, tH2; layout(location=0) out
 // foc: the eye is fixed on the vanishing point (it lies at 35 % from the top) and on the runner. The middle 60 % of the picture have no streak at all, from there on it grows softly to the left and right edge, most of all in the near water:
 // that is where the feeling of speed comes from, and everything one looks at stays as sharp as it was drawn
 const HB = '#define HEROBLUR .10      // the hero is panned with: his legs keep their shape\nfloat foc(vec2 u){ float x = abs(u.x-.5), y = .65-u.y; return smoothstep(.29,.53,x)*smoothstep(.16,.52,length(vec2(x*1.2,y))); }\n';
+const CONE = `float cone(float d, float l){ return saturate(1.-d/max(l,1e-3)); } float cyl(float d, float l){ return 1.-smoothstep(.95*l,1.05*l+.1,d); }
+float len1(float l){ return clamp(l-1.,0.,uMax); }      // one pixel of every streak is left out: the anti-aliasing has mixed that much already, and what moves slowly (everything beyond some ten metres) stays crisp
+vec2 lim(vec2 v){ float l = length(v); return v*(len1(l)/max(l,1e-3)); }
+`;
 export const MBTILE = HB + /* glsl */`uniform sampler2D tVel; uniform vec2 uK; uniform float uMax; out vec4 o;       // uK: uv -> px half streak
 void main(){ vec2 ts=1./vec2(textureSize(tVel,0)), o0=(floor(gl_FragCoord.xy))*float(TILE); vec2 b=vec2(0.); float m=0.;
   for(int j=0;j<7;j++)for(int i=0;i<7;i++){ vec2 u=(o0+(vec2(i,j)+.5)*float(TILE)/7.)*ts; vec4 q=textureLod(tVel,u,0.); vec2 v=q.xy*uK*foc(u)*(q.w<0.?HEROBLUR:1.); float l=dot(v,v); if(l>m){m=l;b=v;} } float l=sqrt(m); b*=clamp(l-1.,0.,uMax)/max(l,1e-3); o=vec4(b,0.,1.); }`;
 export const MBNEIGH = /* glsl */`uniform sampler2D tA; out vec4 o;
 void main(){ ivec2 p=ivec2(gl_FragCoord.xy), mx=textureSize(tA,0)-1; vec2 b=vec2(0.); float m=0.; for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ vec2 v=texelFetch(tA,clamp(p+ivec2(i,j),ivec2(0),mx),0).xy; float l=dot(v,v); if(l>m){m=l;b=v;} } o=vec4(b,0.,1.); }`;
 export const MB = HB + GLSL_COMMON + /* glsl */`uniform sampler2D tC, tVel, tN; uniform vec2 uHr, uK; uniform float uMax, uFrame; out vec4 o;
-float cone(float d, float l){ return saturate(1.-d/max(l,1e-3)); } float cyl(float d, float l){ return 1.-smoothstep(.95*l,1.05*l+.1,d); }
-float len1(float l){ return clamp(l-1.,0.,uMax); }      // one pixel of every streak is left out: the anti-aliasing has mixed that much already, and what moves slowly (everything beyond some ten metres) stays crisp
-vec2 lim(vec2 v){ float l = length(v); return v*(len1(l)/max(l,1e-3)); }
-void main(){
+${CONE}void main(){
   float n = ign(gl_FragCoord.xy+mod(uFrame,16.)*3.7), n2 = ign(gl_FragCoord.yx+19.); vec2 px = 1./uHr; vec3 c0 = textureLod(tC,vUv,0.).rgb; vec4 v4 = textureLod(tVel,vUv,0.); vec2 K = uK*foc(vUv), vc = lim(v4.xy*K*(v4.w<0.?HEROBLUR:1.)); float lc = length(vc);
 #ifdef TILES
   vec2 ts = vec2(textureSize(tN,0)), vn = texelFetch(tN, clamp(ivec2(floor(gl_FragCoord.xy/float(TILE)+(vec2(n,n2)-.5)*.5)),ivec2(0),ivec2(ts)-1), 0).xy; float ln = length(vn);
@@ -438,10 +463,10 @@ export const UP = /* glsl */`uniform sampler2D tC; uniform float uA; out vec4 o;
 void main(){ vec2 p=1./vec2(textureSize(tC,0)); vec3 c=S(vUv)*4.; c+=(S(vUv+vec2(p.x,0.))+S(vUv-vec2(p.x,0.))+S(vUv+vec2(0.,p.y))+S(vUv-vec2(0.,p.y)))*2.; c+=S(vUv+p)+S(vUv-p)+S(vUv+vec2(p.x,-p.y))+S(vUv+vec2(-p.x,p.y)); o=vec4(c/16.,uA); }`;
 
 // 1x1: x exposure (smoothed), y sun visibility for the glare, zw log2 of the average r/g and b/g (partial auto white balance)
-export const METER = GLSL_COMMON + GLSL_SHADOW + CAM + /* glsl */`uniform sampler2D tC, tP, tD; uniform mat4 uVPn; uniform float uDt, uReset; uniform vec4 uAE; uniform vec3 uDiscDir; out vec4 o;   // uAE: key, min, max, strength
+export const METER = GLSL_COMMON + GLSL_SHADOW + CAM + /* glsl */`uniform sampler2D tC, tP, tZ; uniform mat4 uVPn; uniform float uDt, uReset; uniform vec4 uAE; uniform vec3 uDiscDir; out vec4 o;   // uAE: key, min, max, strength
 void main(){ float s=0.,w=0.; vec2 wb=vec2(0.); for(int j=0;j<6;j++)for(int i=0;i<8;i++){ vec2 u=(vec2(i,j)+.5)/vec2(8.,6.); float g=1.-.55*smoothstep(.55,1.,u.y)-.3*smoothstep(.3,.5,abs(u.x-.5)); vec3 c=textureLod(tC,u,0.).rgb+1e-4; s+=clamp(log2(luma(c)),-7.,2.5)*g; wb+=clamp(log2(c.rb/c.g),-1.5,1.5)*g; w+=g; } wb/=w;
   float L=exp2(s/w), e=clamp(pow(uAE.x/L,uAE.w),uAE.y,uAE.z); vec4 p=texelFetch(tP,ivec2(0),0);
-  vec4 q=uVPn*vec4(uCam+uDiscDir*1000.,1.); vec2 u=q.xy/q.w*.5+.5; float v=0.; if(q.w>0.&&all(greaterThan(u,vec2(0.)))&&all(lessThan(u,vec2(1.)))){ for(int i=0;i<8;i++){ float a=float(i)*2.4; v+=step(1.,textureLod(tD,u+vec2(cos(a),sin(a)*1.78)*.004*sqrt(float(i)+.5),0.).r); } v/=8.; }
+  vec4 q=uVPn*vec4(uCam+uDiscDir*1000.,1.); vec2 u=q.xy/q.w*.5+.5; float v=0.; if(q.w>0.&&all(greaterThan(u,vec2(0.)))&&all(lessThan(u,vec2(1.)))){ for(int i=0;i<8;i++){ float a=float(i)*2.4; v+=step(3999.,textureLod(tZ,u+vec2(cos(a),sin(a)*1.78)*.004*sqrt(float(i)+.5),0.).z); } v/=8.; }
   else v=shadow1(uCam-vec3(0.,.4,0.))*.6;      // sun out of frame: does it hit the lens?
   if(uReset>.5||p.x<=0.||(floatBitsToUint(p.x)&0x7f800000u)==0x7f800000u) { o=vec4(e,v,wb); return; } o=vec4(p.x*pow(e/p.x,1.-exp(-uDt*(e<p.x?3.2:1.9))), mix(p.y,v,1.-exp(-uDt*14.)), mix(p.zw,wb,1.-exp(-uDt*1.5))); }`;
 
@@ -458,27 +483,62 @@ void main(){ vec4 c0 = textureLod(tC,vUv,0.); float r0 = coc(c0.a); vec2 px = 1.
     float g = smoothstep(-1.,1.,rq-k*R+.5)*(1.+min(luma(q.rgb),24.)*.06); s += q.rgb*g; W += g; far += g; }
   s /= W; o = vec4(mix(c0.rgb, s, smoothstep(.6,2.4,max(r0, far > float(DOF_TAPS)*.35 ? R*.4*step(r0,R*.4) : 0.)*step(.6,r0))),0.); }`;
 
+// The same lens for a phone (tier key level 1), where a pass at the size of the canvas is the dearest thing there is: the melted background is gathered at half the drawn size (it has no detail to lose), and the last pass lays it behind the sharp
+// picture, pixel by pixel. So this layer holds nothing but what is out of focus, also under the outline of the hero: nothing of him runs out into the lamps behind him, and nothing sharp is needed twice
+const COC = `float coc(float z){ float d = (z-uLens.y)/max(z,.1); return uLens.x*(d > 0. ? smoothstep(.10,.85,d) : .7*smoothstep(.12,.6,-d)); }
+`;
+export const LENS = GLSL_COMMON + /* glsl */`uniform sampler2D tB; uniform vec2 uHr; uniform vec2 uLens; out vec4 o;
+${COC}void main(){ vec4 b0 = textureLod(tB,vUv,0.); float r0 = coc(b0.a), R = uLens.x, n = ign(gl_FragCoord.xy)*6.2831853, w0 = .6*smoothstep(.4,2.,r0)+1e-4; vec2 px = 1./uHr; vec3 s = b0.rgb*w0; float W = w0;
+  for (int i=0;i<DOF_TAPS;i++){ float k = sqrt((float(i)+.7)/float(DOF_TAPS)), a = float(i)*2.3999632+n*.12; vec4 q = textureLod(tB,vUv+vec2(cos(a),sin(a))*k*R*px,0.); float rq = coc(q.a); if (r0 > .6 && q.a > b0.a+.4) rq = min(rq,r0);
+    float g = smoothstep(-1.,1.,rq-k*R+.5)*smoothstep(.4,2.,rq)*(1.+min(luma(q.rgb),24.)*.06); s += q.rgb*g; W += g; }
+  o = vec4(s/W, 1.); }`;
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Final: (upscale,) sharpening, bloom, lens veil, exposure, filmic grade, dither. Runs at output resolution
 // ---------------------------------------------------------------------------------------------------------------------
-export const FINAL = GLSL_COMMON + /* glsl */`
+export const FINAL = GLSL_COMMON + `#ifdef ONE\n${HB}#endif\n` + /* glsl */`
 #define CN 1.68      // the exponent is the contrast. The depth of the blacks comes from here and hardly from uToe, which swallowed the shade (a twentieth of mid grey came out as 8 of 255)
 #define CK .2555     // .18^CN*(1/.18-1): mid grey stays where it is
 uniform sampler2D tC, tB, tE; uniform vec2 uHr, uOut; uniform vec4 uSunS; uniform vec3 uTint, uSunColor; uniform float uExp, uTime, uFlash, uSat, uDead, uSharp, uClar, uStreak, uBloom, uVeil, uUp, uLocal, uWB, uToe; uniform vec3 uShT, uHiT; uniform float uShS; out vec4 o;      // uHr: size of tC. uShS: how much of its own colour the shade keeps
 vec3 tm(vec3 c){ return c/(1.+luma(c)); } vec3 S(vec2 u){ return tm(textureLod(tC,u,0.).rgb); }
+#ifdef ONE
+// Phones: motion blur and lens happen here, in the only pass over all pixels of the screen besides the anti-aliasing. Two thirds of the picture have no streak at all (foc) and leave after one look at the tile
+uniform sampler2D tVel, tN, tL; uniform vec2 uK, uLens, uRes; uniform float uMax, uFrame;
+${CONE}${COC}
+#endif
 void main(){
   vec2 p = 1./uHr, q = vUv-.5; float r2 = dot(q,q);
   // bicubic (5 bilinear taps) where the picture is smaller than the canvas: tier low, whose history has the size that is drawn. Everybody else gets the full size from the temporal filter
-  vec3 c;
+  vec3 c; vec4 c4 = textureLod(tC,vUv,0.);
   if (uUp > .5) { vec2 t = vUv*uHr-.5, f = fract(t), i = floor(t)+.5; vec2 w0 = f*(-.5+f*(1.-.5*f)), w1 = 1.+f*f*(-2.5+1.5*f), w2 = f*(.5+f*(2.-1.5*f)), w3 = f*f*(-.5+.5*f), w12 = w1+w2, a = (i-1.)*p, b = (i+w2/w12)*p, d = (i+2.)*p;
-    vec4 s = vec4(S(vec2(b.x,a.y)),1.)*w12.x*w0.y+vec4(S(vec2(a.x,b.y)),1.)*w0.x*w12.y+vec4(S(b),1.)*w12.x*w12.y+vec4(S(vec2(d.x,b.y)),1.)*w3.x*w12.y+vec4(S(vec2(b.x,d.y)),1.)*w12.x*w3.y; c = max(s.rgb/s.a,0.); } else c = S(vUv);
-  vec3 n = S(vUv+vec2(0.,p.y)), s = S(vUv-vec2(0.,p.y)), e = S(vUv+vec2(p.x,0.)), w = S(vUv-vec2(p.x,0.));
+    vec4 s = vec4(S(vec2(b.x,a.y)),1.)*w12.x*w0.y+vec4(S(vec2(a.x,b.y)),1.)*w0.x*w12.y+vec4(S(b),1.)*w12.x*w12.y+vec4(S(vec2(d.x,b.y)),1.)*w3.x*w12.y+vec4(S(vec2(b.x,d.y)),1.)*w12.x*w3.y; c = max(s.rgb/s.a,0.); } else c = tm(c4.rgb);
+#ifdef ONE
+  vec3 mb = c4.rgb; float ms = 0., sa_ = 0.;
+  if (uStreak > .5) { vec4 v4 = textureLod(tVel,vUv,0.); sa_ = .35*floor((abs(v4.w)-1.)*.5+.001)/7.;      // just uncovered (see TAA): not to be sharpened
+    float n = ign(gl_FragCoord.xy+mod(uFrame,16.)*3.7), n2 = ign(gl_FragCoord.yx+19.); vec2 ts = vec2(textureSize(tN,0)), vn = texelFetch(tN, clamp(ivec2(floor(gl_FragCoord.xy/float(TILE)+(vec2(n,n2)-.5)*.5)),ivec2(0),ivec2(ts)-1), 0).xy; float ln = length(vn);
+    if (ln >= .6) { vec2 K = uK*foc(vUv), vc = lim(v4.xy*K*(v4.w<0.?HEROBLUR:1.)); float lc = length(vc); vec2 wc = lc > .6 ? vc : vn; float w = 1./(1.+lc*(float(MB_TAPS)/60.+.35)), lo = 1./(1.+luma(mb)*.25); vec3 s = mb*w*lo; float W = w*lo;
+      for (int i=0;i<MB_TAPS;i++){ float t = mix(-1.,1.,(float(i)+.5+(n-.5)*.95)/float(MB_TAPS)); bool own = (i&1)==1; vec2 dv = (own?wc:vn)*t, uv = clamp(vUv+dv*p,p*.5,1.-p*.5); float D = length(dv);
+        vec4 q4 = textureLod(tVel,uv,0.); float lq = len1(length(q4.xy*K)*(q4.w<0.?HEROBLUR:1.)), sc = .04*min(v4.z,q4.z)+.05, fr = saturate(1.-(q4.z-v4.z)/sc), ba = saturate(1.-(v4.z-q4.z)/sc);
+        float g = fr*cone(D,lq)+ba*cone(D,lc)+cyl(D,min(lq,lc))*2.; vec3 cq = textureLod(tC,uv,0.).rgb; g *= 1./(1.+luma(cq)*.25); s += cq*g; W += g; }
+      mb = s/W; ms = 1.; sa_ = max(sa_, (1.-smoothstep(.15,.55,w*lo/W))*smoothstep(3.,9.,max(lc,ln))); } }
+#define STREAK sa_
+#define WIDE clamp(uHr.x/uRes.x,1.,2.)
+#else
+#define WIDE 1.
+#define STREAK uStreak*saturate(c4.a)
+#endif
+  // Contrast from pixel to pixel is lost on the glass of a phone: at arm's length two of them are one point for the eye. There the same sharpening reaches as far as a drawn pixel
+  vec2 pw = p*WIDE; vec3 n = S(vUv+vec2(0.,pw.y)), s = S(vUv-vec2(0.,pw.y)), e = S(vUv+vec2(pw.x,0.)), w = S(vUv-vec2(pw.x,0.));
   // contrast-adaptive sharpening: per pixel the strongest negative lobe that cannot push any channel below black or above white, so soft texture gains most and hard edges next to nothing. What it gives is then held within a hair of what the
   // neighbours span: no bright or dark line ever runs along a roof edge or round a letter
-  { vec3 mn = min(min(n,s),min(e,w)), mx = max(max(n,s),max(e,w)), hit = max(-mn/(4.*mx+1e-4), (1.-mx)/(4.*mn-4.-1e-4)); float st = uStreak*saturate(textureLod(tC,vUv,0.).a), k = mix(clamp(max(hit.r,max(hit.g,hit.b)),-.1875,0.)*uSharp, .16, st); vec3 c0 = c;      // long streaks (alpha of the motion blur) are smoothed instead
+  { vec3 mn = min(min(n,s),min(e,w)), mx = max(max(n,s),max(e,w)), hit = max(-mn/(4.*mx+1e-4), (1.-mx)/(4.*mn-4.-1e-4)); float st = STREAK, k = mix(clamp(max(hit.r,max(hit.g,hit.b)),-.1875,0.)*uSharp, .16, st); vec3 c0 = c;      // long streaks (alpha of the motion blur) are smoothed instead
     c = (c+(n+s+e+w)*k)/(1.+4.*k); vec3 a0 = min(mn,c0), a1 = max(mx,c0), g = (a1-a0)*.10; c = clamp(c, max(a0-g,0.), min(a1+g,vec3(.995)));
     // a breath of clarity: structures of 2 to 5 pixels against their surroundings, in luminance only and held back where the contrast is large already
-    if (uClar > 0.) { vec2 r = p*2.6; float lo = luma(S(vUv+r)+S(vUv-r)+S(vUv+vec2(r.x,-r.y))+S(vUv+vec2(-r.x,r.y)))*.25, l0 = luma(c0), dl = (l0-lo)*uClar*(1.-st)/(1.+8.*abs(l0-lo)/(l0+lo+.02)); c = clamp(c+c*dl/(l0+.02), 0., .995); } }
+    if (uClar > 0.) { vec2 r = pw*2.6; float lo = luma(S(vUv+r)+S(vUv-r)+S(vUv+vec2(r.x,-r.y))+S(vUv+vec2(-r.x,r.y)))*.25, l0 = luma(c0), dl = (l0-lo)*uClar*(1.-st)/(1.+8.*abs(l0-lo)/(l0+lo+.02)); c = clamp(c+c*dl/(l0+.02), 0., .995); }
+#ifdef ONE
+    c += (tm(mb)-c0)*step(.5,ms); if (uLens.x > .3) { float r0 = coc(c4.a); c = mix(c, tm(textureLod(tL,vUv,0.).rgb), smoothstep(.6,2.4,r0)); }
+#endif
+  }
   c = c/max(1.-luma(c),1e-3);
   vec4 ae = texelFetch(tE,ivec2(0),0); vec3 b = textureLod(tB,vUv,0.).rgb; float ev = uExp*ae.x;
   // glow: light is moved, not added. Where the wide blur itself is dark no lamp is near and nothing is mixed in, otherwise it would lie as a brown veil over everything black

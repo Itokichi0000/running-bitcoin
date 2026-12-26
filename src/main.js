@@ -4,7 +4,8 @@ import { CAM, LOOP, ZONES, LANES, BOAT } from './config.js';
 import { G } from './gfx/uniforms.js';
 import { SURF } from './gfx/surf_ids.js';
 import { createMaterials } from './gfx/materials.js';
-import { pickQuality, offers, refreshPeriod, renderSize, choose, tooHeavy, survived, AutoScale } from './gfx/quality.js';
+import { pickQuality, offers, renderSize, choose, tooHeavy, survived } from './gfx/quality.js';
+import { AutoScale, Clock, Fences, refreshPeriod, proved } from './gfx/pace.js';
 import { bakeSurfaces } from './gfx/surfaces.js';
 import { FORMAT } from './gfx/geo.js';
 import { Warm } from './gfx/warm.js';
@@ -25,6 +26,7 @@ import { mod, DEG } from './util.js';
 const params = new URLSearchParams(location.search);
 const manual = params.has('manual');                 // frame-stepped by tools/shot.mjs
 const WARM = params.has('warm') && params.get('warm') !== '0';      // ?warm: do the warm-up steps on a software renderer too (tests/limits.mjs). &warm=0 leaves them out
+const LEAN = !manual || WARM;                        // give main memory back while the world is built (gfx/warm.js). The tools that read vertices afterwards (cost, crowd) run without it
 const canvas = document.getElementById('gl');
 // The page may sit in a frame of another site: a click has to bring the keyboard here, and the site around it must not scroll along
 document.documentElement.lang = /^ja/i.test(navigator.language || '') ? 'ja' : 'en';
@@ -65,7 +67,7 @@ async function boot() {
   await painted();                                     // the loading screen of the page itself comes first
   const attr = { antialias: false, alpha: false, stencil: false, depth: false, powerPreference: 'high-performance', preserveDrawingBuffer: manual }, context = canvas.getContext('webgl2', attr);
   if (!context || !halfFloatTargets(context)) { window.__fatal = 'WebGL 2 missing'; message('nogl'); return; }
-  { const e = context.getExtension('WEBGL_provoking_vertex'); e?.provokingVertexWEBGL(e.FIRST_VERTEX_CONVENTION_WEBGL); }      // Metal and Direct3D take a flat value from the first corner of a triangle, GL from the last: with its own rule the driver need not turn every index buffer round again (Safari does that for every draw call of every frame, and takes a megabyte for each). All flat values here are the same at the three corners
+  { const e = context.getExtension('WEBGL_provoking_vertex'); e?.provokingVertexWEBGL(e.FIRST_VERTEX_CONVENTION_WEBGL); }      // Metal and Direct3D take a flat value from the first corner of a triangle, GL from the last: with its own rule the driver need not turn every index buffer round again (Safari does that for every draw call of every frame, and takes a megabyte for each). Nearly all flat values here are the same at the three corners; where they are not (seams of his jacket, a glow in steps) it only decides which side a triangle belongs to
   const renderer = new THREE.WebGLRenderer({ canvas, context, ...attr });
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping; renderer.autoClear = false; renderer.info.autoReset = false; renderer.setClearColor(0, 1);
   renderer.debug.checkShaderErrors = params.has('dev') || manual;
@@ -102,22 +104,26 @@ async function boot() {
   const wm = mods.filter(m => m.phase !== 'ui'); const passes = o => Object.values(o).filter(m => m?.isMaterial); warm.submit(passes(pipeline));
   for (const m of wm) await stage(m.id, async () => { ctx.mods[m.id] = await m.build(ctx); warm.submit([...scene.children, ...fxScene.children]); });
   diet(scene, fxScene, pipeline.mirFx); const probes = ctx.probes = new Probes(renderer, { size: quality.env, cube: quality.cube, samples: manual ? 24 : 40 }); warm.submit([probes.mat]); warm.submit(scene, shadows.mat, o => o.layers.isEnabled(1));
-  await stage('textures', async part => { const T = warm.textures(ctx); for (let i = 0; i < T.length; i++) { renderer.initTexture(T[i]); await warm.fence(); part(i + 1, T.length); } }, true);
+  await stage('textures', async part => { const T = warm.textures(ctx); for (let i = 0; i < T.length; i++) { renderer.initTexture(T[i]); if (LEAN) warm.shed(T[i]); await warm.fence(); part(i + 1, T.length); } }, true);
   await stage('shaders', part => warm.ready(part), true);
   // bounce 0: the open sky of its own light in every probe, then capture the real scene, zone by zone, each one in the light it will have (daylight.js)
-  await stage('probe0', () => { probes.seed(ctx); return warm.fence(); });      // every step waits for the card, otherwise the bar runs ahead and then stands still
+  await stage('probe0', () => { probes.seed(ctx); if (LEAN) warm.thin(ctx); return warm.fence(); });      // every step waits for the card, otherwise the bar runs ahead and then stands still. From here on nobody reads vertices: what goes to the card leaves main memory
   const want = params.get('probes')?.split(',').map(Number); ctx.hideForProbes?.(true);
   for (let i = 0; i < np; i++) if (!want || want.includes(i)) await stage('probe' + (i + 1), () => { probes.capture(i, ctx); return warm.fence(); });
   ctx.hideForProbes?.(false); daylight.update(20); world.shift();
 
   // the true number of screen pixels under the canvas: with a scaling of 125 or 150 % css size times ratio is off by one, and the browser would stretch and blur the whole picture for it
   const screenBox = [0, 0]; let ratio = devicePixelRatio; try { new ResizeObserver(e => { const b = e[0].devicePixelContentBoxSize?.[0]; if (b && (b.inlineSize !== screenBox[0] || b.blockSize !== screenBox[1])) { screenBox[0] = b.inlineSize; screenBox[1] = b.blockSize; sized = false; } }).observe(canvas, { box: 'device-pixel-content-box' }); } catch {}
-  const size = new THREE.Vector2(), resize = () => { const w = Math.max(innerWidth, 16), h = Math.max(innerHeight, 16), lite = pipeline.lite, Z = renderSize(w, h, ratio = devicePixelRatio, quality, ctx.dynScale, lite), full = Math.abs(Z[2] - screenBox[0]) < 4 && Math.abs(Z[3] - screenBox[1]) < 4, iw = Z[0], ih = Z[1], cw = full ? screenBox[0] : Z[2], ch = full ? screenBox[1] : Z[3]; world.viewDist = quality.view * [1, .85, .68][lite];
-    renderer.setPixelRatio(1); renderer.getSize(size); if (size.x !== cw || size.y !== ch) renderer.setSize(cw, ch, false); pipeline.setSize(iw, ih, cw, ch); camera.aspect = w / h; ctx.portrait = h > w; ctx.mods.game?.onResize?.(w, h); };
+  // soft: the window is the same, only the picture gets finer or coarser. Its new targets are then made one per frame, and the canvas follows when they are ready
+  const size = new THREE.Vector2(), resize = soft => { const w = Math.max(innerWidth, 16), h = Math.max(innerHeight, 16), lite = pipeline.lite, Z = renderSize(w, h, ratio = devicePixelRatio, quality, ctx.dynScale, lite), full = Math.abs(Z[2] - screenBox[0]) < 4 && Math.abs(Z[3] - screenBox[1]) < 4, iw = Z[0], ih = Z[1], cw = full ? screenBox[0] : Z[2], ch = full ? screenBox[1] : Z[3]; world.viewDist = quality.view * [1, .85, .68][lite];
+    renderer.setPixelRatio(1); const cut = () => { renderer.getSize(size); if (size.x !== cw || size.y !== ch) renderer.setSize(cw, ch, false); }; if (soft === true) return pipeline.grow(iw, ih, cw, ch, cut); pipeline.setSize(iw, ih, cw, ch, cut); camera.aspect = w / h; ctx.portrait = h > w; ctx.mods.game?.onResize?.(w, h); };
+  // How much of the picture can this card draw? AutoScale (gfx/pace.js) finds out, and what it has proved in a run is where the next visit starts. min: .55 M drawn pixels in the hand (.36 M on low, but there always down to 3/4: most phones draw no more than that at full size, and the safety net has to give), elsewhere half the size
+  const hand = quality.guess ? quality.guess.phone || quality.guess.tablet : quality.level === 1, full = () => { const [w, h] = renderSize(innerWidth, innerHeight, devicePixelRatio, quality); return w * h; }, least = () => hand ? Math.min(quality.level ? 1 : .75, Math.max(.5, Math.sqrt((quality.level ? .55e6 : .36e6) / full()))) : .5;
+  const here = () => `${quality.guess?.card || ''}|${quality.name}|${innerWidth}x${innerHeight}@${devicePixelRatio}`, device = window.RBNative?.device, auto = manual ? null : (ctx.auto = new AutoScale(ctx, { min: least(), max: quality.top ?? 1, hand, period: ctx.period || (device?.low ? 1 / 30 : device?.hz ? 1 / device.hz : 0), low: !!device?.low, cost: proved(here()) })); let area = full(); if (auto) auto.onProved = c => proved(here(), c);
   let sized = true; ctx.resize = resize; addEventListener('resize', () => { if (manual) resize(); else sized = false; }); resize();      // dragging a window edge fires many events: at most one new set of targets per frame
 
   // -------------------------------------------------------------------------
-  let time = 0; const game = ctx.mods.game;
+  let time = 0, drew = 0; const game = ctx.mods.game;      // drew: when the page began to give the card its commands
   function frame(dt) {
     time += dt; G.uTime.value = time; G.uDt.value = Math.max(dt, 1e-4);
     if (ctx.freeCam) ctx.freeCam(dt); else if (game) game.update(dt, time); else { camera.position.z -= 23 * dt; }
@@ -125,7 +131,7 @@ async function boot() {
     if (camera.position.z < -LOOP) ctx.shiftWorld(LOOP);
     daylight.update(-camera.position.z);               // sun, sky, lamps, air and exposure of this place
     world.update(dt, camera.position.z, time); for (const m of mods) ctx.mods[m.id]?.postUpdate?.(dt, time);
-    renderer.info.reset(); pipeline.render(scene, fxScene, camera, shadows);
+    renderer.info.reset(); drew = performance.now(); pipeline.render(scene, fxScene, camera, shadows);
   }
   ctx.shiftWorld = dz => { camera.position.z += dz; boatFrame.position.z += dz; boatFrame.updateMatrix(); boatFrame.updateMatrixWorld(true); pipeline.shift(dz); shadows.shift(dz); world.shift(); for (const m of mods) ctx.mods[m.id]?.shift?.(dz); };
 
@@ -143,31 +149,30 @@ async function boot() {
   };
   // one real frame at every kind of place: town, change of the light, stalls, wide river and pagoda, gates, forest, mill, vault with its door, aqueduct, open gorge, sunset into dusk, ramparts, keep, neon, screens, the gate
   // of the lap. Whatever a module only does when it comes into view is done now. The stops in between (163, 211, 448 ...) are there for the near version of large chunks: up to 5 MB that would go to the card in one frame of play
-  const start = () => { camera.fov = CAM.FOV; camera.position.set(0, BOAT.ROOF_Y + CAM.UP, 0); camera.rotation.set(CAM.PITCH * DEG, 0, 0, 'YXZ'); };
+  const see = new Fences(context, (sec, gen) => auto?.took(sec, gen)), start = () => { camera.fov = CAM.FOV; camera.position.set(0, BOAT.ROOF_Y + CAM.UP, 0); camera.rotation.set(CAM.PITCH * DEG, 0, 0, 'YXZ'); };
   const tour = async part => { const P = [20, 60, 150, 163, 211, 345, 430, 448, 560, 570, 640, 700, 770, 815, 870, 950, 1005, 1052, 1075, 1190, 1221, 1330, 1341, 1381, 1480, 1506, 1580, 1650, 1740, 1795, 1850, 1950, 2025]; for (let i = 0; i < P.length; i++) { RB.cam({ S: P[i] }); frame(1 / 60); await warm.fence(); part(i + 1, P.length); } ctx.freeCam = null; start(); pipeline.reset = true; world.shift(); for (const m of mods) if (m.id !== 'game') ctx.mods[m.id]?.seek?.(0); };
   start();
   if (WARM || !(manual || soft)) { await stage('upload', part => warm.draw(ctx, part), true); await stage('tour', tour, true); }      // pointless in a software renderer
-  await stage('warmup', async () => { game?.warm?.(true); for (let i = 0; i < 2; i++) { frame(1 / 60); await warm.fence(); } game?.warm?.(false); frame(1 / 60); if (manual) renderer.getContext().finish(); else await warm.fence(); window.__broken = warm.check(); if (!manual) window.__freed = warm.release(ctx); });
+  await stage('warmup', async () => { game?.warm?.(true); for (let i = 0; i < 2; i++) { frame(1 / 60); await warm.fence(); } game?.warm?.(false); frame(1 / 60); if (manual) renderer.getContext().finish(); else await warm.fence(); window.__broken = warm.check(); if (LEAN) window.__freed = warm.release(ctx);
+    if (!manual && !soft) { for (let i = 0; i < 7; i++) { frame(1 / 60); await see.wait(i, (drew + performance.now()) / 2, auto.gen); } auto.begin(); } });      // the first real frames against the watch: the right size before anybody sees anything
   RB.bootMs = Math.round(performance.now() - T0); if (!only) try { localStorage.setItem('rb-boot', JSON.stringify(tm)); } catch {} ctx.mods.ui?.onReady?.(); game?.onReady?.();
   // for a switch in the menu: ctx.setQuality('low' | 'medium' | 'high' | 'ultra' | 'auto') keeps the choice and loads the page again (tiers are compiled into the shaders)
   ctx.setQuality = name => { choose(name); location.reload(); }; ctx.onTooHeavy = () => tooHeavy(quality);
   if (manual) return; setTimeout(() => { if (!lost) survived(); }, 8000);
 
-  const auto = ctx.auto = new AutoScale(ctx, { period: ctx.period }); let last = performance.now(), idle = 0; for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => auto.wake(), { once: true });
-  // Browsers report frame times with jitter although the picture changes at a steady beat. Use the beat (median of the last frames) and pay the difference back slowly.
-  const buf = new Float32Array(31), srt = new Float32Array(31); let bn = 0, beat = 1 / 60, debt = 0;
-  const steady = dt => { buf[bn++ % 31] = dt; if (bn % 31 === 0) { srt.set(buf); beat = srt.sort()[15]; } const n = Math.round(dt / beat); if (bn < 31 || n < 1 || n > 4 || Math.abs(dt - n * beat) > .25 * beat) { debt = 0; return dt; } debt += dt - n * beat; const p = debt * .1; debt -= p; return n * beat + p; };
-  // On a fast display that the card cannot follow, AutoScale asks for two (or more) beats per frame: the callbacks in between are let go, so every picture stands equally long. One of them looks whether
-  // the card is done with a frame already: then the full beat is worth another try
-  const gl = context; let sync = null, gap = 0, count = 0; const peek = () => { if (!sync || ++gap < auto.fastDiv) return; auto.peek(gl.getSyncParameter(sync, gl.SYNC_STATUS) === gl.SIGNALED); gl.deleteSync(sync); sync = null; };
+  for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => auto.wake(), { once: true }); addEventListener('pagehide', () => { auto.run = false; }); ctx.resize = () => resize(true);      // from now on somebody is looking
+  // what is on the screen right now, for the menu and for tests
+  ctx.look = () => ({ tier: quality.name, drawn: [pipeline.w, pipeline.h], canvas: [canvas.width, canvas.height], screen: [Math.round(innerWidth * ratio), Math.round(innerHeight * ratio)], fps: auto.fps, hz: Math.round(1 / auto.best), div: auto.div, lite: pipeline.lite, dyn: ctx.dynScale });
+  const clock = new Clock(auto.best); let last = performance.now(), idle = 0, n = 99, js = 0; document.addEventListener('visibilitychange', () => { idle = Math.min(idle, 20); });      // back from another app in a pause: draw it once more, the canvas may have been emptied
   const loop = now => {
-    if (lost) return; requestAnimationFrame(loop); if (document.hidden) { last = now; return; } let dt = (now - last) / 1000; if (dt <= 0) return; if (auto.div > 1 && dt < (auto.div - .5) * auto.best) { peek(); return; }
-    last = now; if (sync) { gl.deleteSync(sync); sync = null; } if (!sized || devicePixelRatio !== ratio) { sized = true; resize(); idle = Math.min(idle, 20); }
-    // paused: the picture stands still, the anti-aliasing has settled after half a second, and from then on the card may rest
-    if (game?.paused) { if (++idle > 40) return; } else { if (idle) auto.clear(); idle = 0; }
-    if (!idle) auto.tick(dt); if (dt > .25) dt = 1 / 60;
-    frame(Math.min(steady(dt), 1 / 12)); if (auto.waiting && !idle && !(++count & 3)) { sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); gap = 0; }
+    if (lost) return; requestAnimationFrame(loop); if (document.hidden) { last = now; return; } const dt = (now - last) / 1000; if (dt <= 0) return; if (auto.div > 1 && dt < (auto.div - .5) * auto.best) return;      // on a fast display that the card cannot follow, AutoScale asks for two (or more) beats per frame: the callbacks in between are let go, so every picture stands equally long
+    last = now; const t0 = performance.now(); if (!sized || devicePixelRatio !== ratio) { sized = true; const A = full(); auto.moved(least(), proved(here()) || auto.high * A / area); area = A; resize(); idle = Math.min(idle, 20); }
+    // paused: the picture stands still. Now a better size costs nothing; the anti-aliasing has settled after half a second, and from then on the card may rest
+    if (game?.paused) { if (++idle === 3) auto.settle(); if (idle > 40 && !pipeline.growing) return; } else { if (idle) auto.clear(); idle = 0; }
+    auto.run = !!game && !game.paused && (game.state === 'play' ? game.stateT > 1 : game.state === 'over' && game.stateT < 2); if (!idle) auto.tick(dt, js); pipeline.step();
+    const even = clock.step(dt); frame(dt > .25 ? clock.beat || 1 / 60 : Math.min(even, 1 / 12)); const end = performance.now(); js = (end - t0) / 1000; n++; if (!idle && auto.look()) see.watch(n, (drew + end) / 2, auto.gen);
   };
+  ctx.redraw = () => { if (!lost) frame(0); };      // for a picture of the canvas: it can only be read in a frame in which something was drawn
   requestAnimationFrame(loop);
 }
 boot().catch(e => { if (e === GONE) return; console.error(e); window.__fatal = String(e?.stack || e); message('crash'); });
