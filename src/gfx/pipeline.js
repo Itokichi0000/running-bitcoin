@@ -6,7 +6,7 @@
 //   -> motion blur or, with a long lens, depth of field -> bloom, metering (from half the drawn size on) -> sharpening and grade
 //
 // Gameplay-driven parameters, ctx.pipeline.pp:
-//   exposure (multiplies the automatic one) · blur (motion blur scale) · focus (0..1 depth of field, see _focus: normally it follows the lens by itself) · flash (0..1 white) · tint (Color, multiplies) · sat (0..1.2) · dead (0..1)
+//   exposure (multiplies the automatic one) · blur (motion blur scale) · focus (0..1 depth of field, see _focus: normally it follows the lens by itself), lens (how much of that is wanted, 0..1) · flash (0..1 white) · tint (Color, multiplies) · sat (0..1.2) · dead (0..1)
 // FX shaders that want to sit in the air like everything else: spread `pipeline.airUniforms` into their uniforms, prepend GLSL_COMMON+GLSL_ENV+GLSL_AIR
 //   (from gfx/pipeline_glsl.js) and use  float T; vec3 a = air(uCam, dir, dist, false, T);  colour*T (+a*alpha for blended things).
 // ---------------------------------------------------------------------------
@@ -33,7 +33,7 @@ const T = v => ({ value: v ?? null }), _v = new THREE.Vector3(), _q = new THREE.
 export class Pipeline {
   constructor(renderer, quality) {
     this.renderer = renderer; this.q = quality; if (quality.soft) G.uShadowQ.value.set(quality.soft, 1); this.w = this.h = this.tw = this.th = 0; this.oneFrame = 0; this.frame = 0; this.reset = true; this.lite = 0;   // lite: set by AutoScale (quality.js) on machines where a lower resolution is not enough. 1 = no planar mirror (probes + SSR stay), far shadows less often, shorter view (main.js), smaller canvas. 2 = more of that, and no shafts, motion blur, ambient occlusion, screen-space reflections
-    this.pp = { exposure: 1, blur: 1, flash: 0, tint: new THREE.Color(1, 1, 1), sat: 1, dead: 0, focus: 0 };
+    this.pp = { exposure: 1, blur: 1, flash: 0, tint: new THREE.Color(1, 1, 1), sat: 1, dead: 0, focus: 0, lens: 1 };
     // look: shared knobs, live-tweakable from the console (RB.ctx.pipeline.look)
     // The values here are the defaults; every light of the day brings its own (PRESETS[..].look in sky.js) and gfx/daylight.js glides between them, so a change from the console lasts until the light changes
     //   air: fog density, fogH 1/scale height, fogSun thicker towards the sun, phase glow around the sun, mist + mistH a second, low layer over the water, dust density inside the closed buildings, shaft + shaftIn sun shafts outside / inside
@@ -97,9 +97,9 @@ export class Pipeline {
   targets() { const B = { [THREE.UnsignedByteType]: 4, [THREE.HalfFloatType]: 8, [THREE.FloatType]: 4 }, seen = new Set(), o = {}; let sum = 0; const add = (k, t) => { if (!t || seen.has(t)) return; seen.add(t); const i = t.image, b = i.width * i.height * (t.isDepthTexture ? 4 : t.format === THREE.RGFormat ? B[t.type] / 2 : B[t.type]) * (t.generateMipmaps ? 4 / 3 : 1) / 1048576; o[k] = +((o[k] || 0) + b).toFixed(1); sum += b; };
     for (const k of ['gb', 'hdr', 'ao0', 'ao1', 'ah0', 'ah1', 'rf', 'rh0', 'rh1', 'vol0', 'vol1', 'mir', 'dk', 'h0', 'h1', 'tl0', 'tl1']) if (this[k]) { for (const t of this[k].textures) add(k, t); add(k, this[k].depthTexture); } for (const t of this.bl) add('bloom', t.texture); return { drawn: [this.w, this.h], history: [this.tw, this.th], sum: Math.round(sum), ...o }; }
   // Depth of field without anybody having to ask for it: the lens decides, as in a real camera. While he runs it is wide (60 degrees, upright 73, see game/camera.js) and everything is sharp; the title and the shot from the side at the end use a
-  // long one, and what lies behind him melts. pp.focus (0..1) may ask for more. Returns the strength
+  // long one, and what lies behind him melts. pp.focus (0..1) may ask for more, pp.lens for less (the title: the place he waits at is half of the picture). Returns the strength
   _focus(camera) {
-    const a = camera.aspect, k = Math.min(1, Math.max(0, (1.3 - a) / .58)), p = k * k * (3 - 2 * k); let run = 60 + 13 * p; if (a > 2) run = Math.min(run, Math.atan(1.4826 / a) * 360 / Math.PI); const s = Math.min(1, Math.max(0, (run - 3.5 - camera.fov) / 9)); return Math.min(1, Math.max(this.pp.focus, s * s * (3 - 2 * s)));
+    const a = camera.aspect, k = Math.min(1, Math.max(0, (1.3 - a) / .58)), p = k * k * (3 - 2 * k); let run = 60 + 13 * p; if (a > 2) run = Math.min(run, Math.atan(1.4826 / a) * 360 / Math.PI); const s = Math.min(1, Math.max(0, (run - 3.5 - camera.fov) / 9)); return Math.min(1, Math.max(this.pp.focus, s * s * (3 - 2 * s) * this.pp.lens));
   }
 
   // --- planar mirrors: the canal (y = 0) and the decks (y = 3.8, all roofs of the three lanes) --------------------------------

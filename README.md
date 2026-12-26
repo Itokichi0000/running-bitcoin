@@ -20,6 +20,23 @@
 | やりなおす / Start again | R | 結果の画面のボタン / button on the result sheet |
 | 休む・音・全画面 / Pause, sound, full screen | Esc か P ・ M ・ F | 右上のボタン / buttons at the top right |
 
+ゲームパッドも使えます。 *A gamepad works too, in the run and in every menu.*
+
+### はじめの画面 / The title
+
+赤い札「走り出す」か Space で始まります。壱にさわっても、始まりません。
+
+- **壱をつつく**：さわった瞬間によろけて、返事をします。笠、顔、箱、ゼンマイの鍵、腕、足、襟巻で返事がちがい、続けてつつくと目を回します。横に引くと向きが変わり、こちらを向けて手を離すとあいさつします。空や水や屋根や提灯も、さわると動きます。
+- **着せ替え**：装束は八つ。朱・藍・桜は最初から着られます。松葉は小判を全部で300枚、雪は一度に1,000 m、紅葉は10回走る、墨金は難易度八、電光は一度に2,040 mで開きます。見た目だけのもので、走りは変わりません。
+- **出発地**：走り始める場所を、運河の八か所から選べます。花の宿場、夏祭りの大川、紅葉の水路橋は最初から、ほかは一度通ると開きます。
+- **道中図鑑**：操作と、途中で出てくるものの説明です。
+- **飛脚帳**：最長の距離、小判、走った回数、通った場所。
+- **設定**（右上のつまみのボタン。休んでいるときと結果の画面からも開けます）：音楽・効果音・まわりの音の大きさ、画質、画面のゆれと光、振動、スワイプの感度、ことば、記録を消す。
+
+走っている途中でも、休む画面の「はじめの画面へ」でいつでも戻れます。記録と設定はブラウザの中だけに残り、どこにも送りません。
+
+*The red tag or Space starts the run; touching him never does. Poke him: he flinches in the same moment and then answers, differently for hat, face, box, key, arms, legs and scarf; poke him too often and he gets dizzy. Drag to turn him round. Sky, water, roofs and lanterns answer as well. Eight outfits (looks only) and eight places to set out from open while you play, there is a picture book of everything he meets, a logbook, and one board with all settings. The pause and the end panel always lead back to the title. Records and settings stay in the browser and are sent nowhere.*
+
 - 低いものは跳び越え、梁はすべってくぐり、高くて下も通れないものは隣の舟へよけて、舟の列が終わる前に隣へ移ります。水に落ちても少しのあいだは走れるので、跳んで屋根に戻ってください。
 - ぶつかると小判を落とします。落とす枚数は遠くへ行くほど増え、足りないときにぶつかるとゼンマイが切れておしまいです。
 - 進むほど難しくなります。**難易度**は一から始まり、走った距離で上がります。いまの難易度は左上の札に出ていて、上がるたびに、次から何が出てくるかが画面の上に出ます（下の表）。
@@ -67,7 +84,7 @@ The world is described in [`docs/WORLD.md`](docs/WORLD.md).
 
 ## Picture quality
 
-The page picks a tier from the name of the graphics card, the kind of device, its memory and a short speed test. During play the resolution follows the frame rate, at the refresh rate of the display (30 to 144 Hz). If the smallest picture is still too slow, effects, view distance and shadow updates are cut in two steps; a tier that stays too heavy even then is replaced by the next lower one at the next start (remembered for two weeks, for this graphics card only). The player can choose under 画質 (on the title and in the pause panel). `?q=low|mobile|medium|high|ultra` in the address, or `#q=…` where a frame of another site hides the address, overrides both. The exact numbers per tier are in `src/gfx/quality.js`.
+The page picks a tier from the name of the graphics card, the kind of device, its memory and a short speed test. During play the resolution follows the frame rate, at the refresh rate of the display (30 to 144 Hz). If the smallest picture is still too slow, effects, view distance and shadow updates are cut in two steps; a tier that stays too heavy even then is replaced by the next lower one at the next start (remembered for two weeks, for this graphics card only). The player can choose under 設定 → 画質 (on the title, in the pause and on the end panel). `?q=low|mobile|medium|high|ultra` in the address, or `#q=…` where a frame of another site hides the address, overrides both. The exact numbers per tier are in `src/gfx/quality.js`.
 
 | tier | typical device |
 |---|---|
@@ -97,6 +114,9 @@ The browser tests need Playwright with Chromium. They run on the software render
 | `node tests/level.test.mjs` | an autopilot runs many kilometres of generated canal and must never be hit |
 | `node tests/feel.test.mjs`, `balance.mjs` | jump, slide and change of boat; framing; poses; difficulty and coins |
 | `node tests/scale.test.mjs` | choice of the tier, picture sizes on HiDPI and 4K screens, resolution control at 30 to 144 Hz, down to 500 ms per frame (simulated) |
+| `node tests/ramp.test.mjs`, `input.test.mjs` | how steep the way is, stretch by stretch, against the plan; swipes, keys and gamepad |
+| `node tests/title.test.mjs`, `game.test.mjs` | the title and the whole director without a browser: pokes, turning, places, the way back, records |
+| `node tests/menu.mjs [html] [--part doll,start]` | the title in the real page: poking him, starting from every state, mouse, fingers, keyboard and gamepad through every sheet, coats and places, blocked storage, the way back from pause and end panel, a run from each place, every word in both languages |
 | `node tests/play.mjs [html]` | plays the real page: title, run, the leap out of the halls, pause, spring run down, the picture to keep, start again |
 | `node tests/wrap.mjs [html]` | the end of the year (the ring closes), touch input |
 | `node tests/robust.mjs [html] [--part load,buttons]` | no WebGL 2, blocked storage, hidden tab, odd window sizes, buttons by keyboard, rest during the pause, graphics context lost while loading and during play |
@@ -118,8 +138,8 @@ The browser tests need Playwright with Chromium. They run on the software render
 | `src/world/canal*.js`, `weather.js`, `horizon.js` | the water, mist, falls and floating lanterns; petals, leaves, snow and fireworks; mountains |
 | `src/world/spring.js`, `matsuri`, `torii`, `mill`, `vault`, `gorge`, `castle`, `neon` | the eight zones |
 | `src/world/index.js`, `pool.js`, `signs.js`, `fonts.js`, `indoor_light.js` | the ring, instance pools, the shared atlas of lettering, embedded fonts, the lamps inside the halls |
-| `src/game` | rules (`game.js`, `player.js`, `tuning.js`), level generator and autopilot, camera, input, 壱 (`runner*.js`), boats (`boats*.js`), obstacles, coins and pickups (`props*.js`) |
-| `src/ui`, `src/template.html` | words in both languages (`text.js`), seals, coin and brush ring (`art.js`), screen (`ui.js`, `style.css`), the title lanterns over the canal (`lanterns.js`) |
+| `src/game` | rules (`game.js`, `player.js`, `tuning.js`), the title as a stage (`title.js`), what the browser remembers and what opens when (`book.js`), settings (`settings.js`), level generator and autopilot, camera, input, 壱 (`runner*.js`; his acts `runner_acts.js`, his outfits `runner_wear.js`), boats (`boats*.js`), obstacles, coins and pickups (`props*.js`) |
+| `src/ui`, `src/template.html` | words in both languages (`text.js`), seals, drawings, coin and brush ring (`art.js`), screen (`ui.js`, `style.css`), tags and sheets of the title (`menu.js`), the board of the settings (`board.js`), the title lanterns over the canal (`lanterns.js`) |
 | `src/audio` | synthesised music and effects |
 | `docs` | `WORLD.md` the world, `LOOK.md` how it has to look, `ARCHITECTURE.md` contracts between the modules |
 

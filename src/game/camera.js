@@ -9,6 +9,7 @@
 //   DEAD  after the last hit it falls back and turns away a little (he is in the water, or something stands beside him)
 //   SIDE  the same moment where there is room: it sinks to the height of his shoulders and goes round to his side, near enough to see his face and the key in his back run down. He sits in the left half of the picture, the sheet with the result is on the right; upright below it
 //   air   the camera follows little more than half of a jump, so he climbs against the sky
+//   title four more, for the menu: framing() at the end of the file
 // Whatever the lens and the window, he never leaves the middle of the picture sideways (hold()).
 // Portrait windows see a narrow slice of the world and get their own numbers; everything between 4:3 and 3:4 is a mix of both.
 // ---------------------------------------------------------------------------
@@ -74,13 +75,42 @@ export class ChaseCam {
     const w = Math.tan(q.fov * Math.PI / 360) * aspect, yaw = q.yaw * Math.PI / 180, n = Math.tan(Math.atan2(P.x - q.x, q.dz) + yaw) / w, a = lim * .6, m = Math.abs(n); if (m <= a) return;
     q.x = P.x - q.dz * Math.tan(Math.atan(Math.sign(n) * (a + (lim - a) * Math.tanh((m - a) / (lim - a))) * w) - yaw);
   }
-  // title: he waits a little left of the middle, the canal and the town open up before him, the paper slip with the name hangs at the right; slowly drifting. `blend` 0..1 eases into the chase camera
+  // the title: `pose` is a framing of framing() below, where the title stands right now. `blend` 0..1 eases from it into the chase camera.
   // The first seconds after loading are one slow crane shot: from above the roofs down to his shoulders. since = seconds on the title
-  title(P, aspect, time, calm, since = 99) {
-    if (this.blend >= 1) return; const up = calm ? 0 : 1 - smooth(.4, CRANE, since), q = this.out, port = smooth(1.3, .72, aspect), b = smooth(0, 1, this.blend), a = time * .13 * (calm ? 0 : 1), T = TITLE[0].map((v, i) => lerp(v, TITLE[1][i], port));
-    q.x = lerp(P.x + T[0] + Math.sin(a) * .16, q.x, b); q.y = lerp(ROOF + T[1] + 6 * up + Math.sin(a * .7) * .08, q.y, b); q.dz = lerp(T[2] + 7 * up + Math.cos(a) * .2, q.dz, b); q.pitch = lerp(T[3] - 8 * up, q.pitch, b); q.yaw = lerp(T[4] + Math.sin(a) * 1.2, q.yaw, b); q.roll = lerp(0, q.roll, b); q.fov = lerp(T[5], q.fov, b);
+  title(P, pose, since = 99) {
+    if (this.blend >= 1) return; const up = 1 - smooth(.4, CRANE, since), q = this.out, b = smooth(0, 1, this.blend), T = pose;
+    q.x = lerp(P.x + T.x, q.x, b); q.y = lerp(ROOF + T.y + 6 * up, q.y, b); q.dz = lerp(T.dz + 7 * up, q.dz, b); q.pitch = lerp(T.pitch - 8 * up, q.pitch, b); q.yaw = lerp(T.yaw, q.yaw, b); q.roll = lerp(0, q.roll, b); q.fov = lerp(T.fov, q.fov, b);
   }
 }
-const CRANE = 9;      // seconds
-//               x     y     dz    pitch yaw  fov
-const TITLE = [[.40, 1.9, 5.0, -3.4, -3.2, 45], [.25, 2.2, 6.4, -9.5, -4.5, 58]];
+export const CRANE = 9;      // seconds
+
+// --- the framings of the title (title.js chooses; no state in here) ------------------------------------------------------------------------------------
+//   main   he waits a little left of the middle, the canal and the town open up before him, the paper slip with the name hangs at the right; slowly drifting
+//   book   the same from a few steps further back: the panel is what counts
+//   place  from above the eaves, wide: the place in full, he small below
+//   wear   on a level with his chest, a long lens: his whole figure, as large as the free part of the window allows
+//               x     y     dz    pitch yaw  fov     landscape, then portrait. x, y, dz: from the middle of the roof under his feet, y above the roof, dz behind him
+const TITLE = { main: [[.40, 1.9, 5.0, -3.4, -3.2, 45], [.25, 2.2, 5.1, -2.8, -4.5, 58]], place: [[1.1, 4.9, 11.5, -5.5, -2.5, 56], [.7, 5.6, 13, -6, -2, 66]] };
+const TALL = 1.98, WIDE = 1.5, RAD = Math.PI / 180;      // room he needs with hat, box and scarf, metres
+// view: name; near: { at, main, place, wear }: what a place wants different, six numbers each that are added; free: { x0, y0, x1, y1 } part of the window that no panel covers, 0..1, y down; time: seconds, for the slow drift (calm: none); o: receives { x, y, dz, pitch, yaw, fov }
+export function framing(view, near, free, aspect, time, calm, o) {
+  const port = smooth(1.3, .72, aspect), a = calm ? 0 : time * .13, wear = view === 'wear', V = TITLE[view === 'place' ? 'place' : 'main'], D = near?.[view === 'place' ? 'place' : view === 'wear' ? 'wear' : 'main'], v = i => lerp(V[0][i], V[1][i], port) + (D?.[i] || 0) * (wear ? 0 : 1);
+  const cx = free.x0 + free.x1 - 1, cy = 1 - free.y0 - free.y1, fw = Math.max(.12, free.x1 - free.x0), fh = Math.max(.12, free.y1 - free.y0);
+  if (wear) {
+    o.fov = lerp(30, 34, port); const t = Math.tan(o.fov * RAD / 2), l = clamp(Math.max(TALL / (.80 * fh), WIDE / (.86 * fw * aspect)) / (2 * t), 3.4, 12), z = (D?.[0] || 0) * RAD;      // D[0]: degrees round him
+    o.x = Math.sin(z) * l; o.dz = Math.cos(z) * l; o.y = 1.22 + (D?.[1] || 0) + Math.sin(a * .9) * .02; aim(o, 0, .93, 0, cx, cy, aspect); return o;
+  }
+  const far = view === 'book' ? 1.24 : 1; o.x = v(0) + Math.sin(a) * .16; o.y = v(1) * (far + 1) / 2 + Math.sin(a * .7) * .08; o.dz = v(2) * far + Math.cos(a) * .2; o.pitch = v(3); o.yaw = v(4) + Math.sin(a) * 1.2; o.fov = v(5); if (fw > .97 && fh > .97) return o;
+  // something lies over a part of the window: what the picture is about (he, or the far end of the canal) moves to the middle of the rest, at the same share of it
+  const p = view === 'place' ? [0, 1, -160] : [0, 1, 0], [nx, ny] = seen(o, ...p, aspect); aim(o, ...p, clamp(cx + nx * fw * (view === 'place' ? 1 : .35), -.93, .93), clamp(cy + ny * fh, -.93, .93), aspect);
+  if (view === 'place') { const q = seen(o, 0, 0, 0, aspect), low = 1 - 2 * free.y1 + .1 * fh; if (q[1] < low) aim(o, 0, 0, 0, q[0], low, aspect); }      // no panel cuts off his feet
+  return o;
+}
+// where does the point (x, y above the roof, z: before him < 0) lie in the picture of framing o, and: turn o until it lies at (nx, ny). -1..1, y up
+export function seen(o, x, y, z, aspect) {
+  const t = Math.tan(o.fov * RAD / 2), dx = x - o.x, dy = y - o.y, dz = z - o.dz, cy = Math.cos(o.yaw * RAD), sy = Math.sin(o.yaw * RAD), cp = Math.cos(o.pitch * RAD), sp = Math.sin(o.pitch * RAD), X = cy * dx - sy * dz, Z = sy * dx + cy * dz, Y = cp * dy + sp * Z, W = -(cp * Z - sp * dy); return [X / W / t / aspect, Y / W / t];
+}
+function aim(o, x, y, z, nx, ny, aspect) {
+  const t = Math.tan(o.fov * RAD / 2), a = nx * t * aspect, b = ny * t, l = Math.hypot(a, b, 1), dx = x - o.x, dy = y - o.y, dz = z - o.dz, d = Math.hypot(dx, dy, dz) || 1, p = Math.asin(clamp(dy / d * l / Math.hypot(b, 1), -1, 1)) - Math.atan2(b, 1);
+  o.pitch = p / RAD; o.yaw = (Math.atan2(-dx, -dz) - Math.atan2(-a, Math.cos(p) - b * Math.sin(p))) / RAD;
+}

@@ -104,6 +104,8 @@ export class Frames {
   }
   helpers() { const { q, p } = this; for (const [i, a, b, t] of H) { qslerp(q, i * 4, q, a * 4, q, b * 4, t); p[i * 3] = p[b * 3]; p[i * 3 + 1] = p[b * 3 + 1]; p[i * 3 + 2] = p[b * 3 + 2]; } }
   compute(pose) { this.fkRange(pose, 0, NJ); this.helpers(); return this; }
+  // the whole figure, scarf too, turned by a about the vertical through his feet
+  spin(a) { const { q, p } = this, s = Math.sin(a), c = Math.cos(a); T[4] = T[6] = 0; T[5] = Math.sin(a * .5); T[7] = Math.cos(a * .5); for (let i = 0; i < NB; i++) { qmul(q, i * 4, T, 4, q, i * 4); const x = p[i * 3], z = p[i * 3 + 2]; p[i * 3] = x * c + z * s; p[i * 3 + 2] = z * c - x * s; } return this; }
   // point given in the bone's own frame -> model space
   toWorld(b, x, y, z, out) { qrot(out, 0, this.q, b * 4, x, y, z); out[0] += this.p[b * 3]; out[1] += this.p[b * 3 + 1]; out[2] += this.p[b * 3 + 2]; return out; }
   pos(b) { return [this.p[b * 3], this.p[b * 3 + 1], this.p[b * 3 + 2]]; }

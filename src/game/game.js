@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // Game director: states (title -> play -> over), input, level visuals, camera, effects, messages.
 // Frames of reference: the lanes live in ctx.boatFrame (it drifts down the canal), the runner moves inside it.
-//   Title: the chains lie nearly still at the quay (T.MOOR). Start: they cast off and gather way. A hit that he cannot pay for: his spring runs down, he sits down, and after REST seconds the result comes.
+//   Title: the chains come to rest at the quay (title.js drift); who touches him there, where he waits and where the camera stands is the business of title.js (g.stage). Start: they cast off and gather way. A hit that he cannot pay for: his spring runs down, he sits down, and after REST seconds the result comes.
 //   The light belongs to the place (gfx/daylight.js), nothing here changes it. Pickups and obstacles come from props.js, fireworks at the lap line from weather.js (salute).
 //
 // ctx.mods.game   for the builders of zones, sound and effects (read only):
@@ -9,6 +9,8 @@
 //   player  { x, y, s, S, speed, coins, combo, bolt, shield, dead .. } (player.js)      level  { boats, obstacles, coins, pickups } (level.js)
 //   camera  chase: never above y 7.7, title: up to 12 m above the water between S 0 and 60. LOW (below) = the show places, where it goes down and he runs against the sky
 //   step    the step of the difficulty he is on (tuning.js STEPS), high: the highest ever
+//   stage   the title: view(name), go(place), wear(coat), poke(part) (title.js)      book  records, coats, places (book.js)      menu()  back to the title from the pause and from the end panel
+//   buzz(kind)  'light' 'medium' 'heavy' 'over': what the hand feels (input.js)      forget()  records, what he has learned and the book are empty again (settings)
 //   for stills: show(kind, S, tau, { at, free, lane }) one kind of obstacle, seek(S, at), toTitle(S) title at ring position S, crane = seconds since the title began (0: above the roofs, 9: behind his shoulders), seek(S) running on autopilot at S, togglePause(v), start()
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
@@ -19,9 +21,12 @@ import { Player } from './player.js';
 import { Bot } from './bot.js';
 import { ChaseCam } from './camera.js';
 import { T, hitCost, runSpeed, stepAt, STEPS } from './tuning.js';
-import { bindInput } from './input.js';
+import { bindInput, buzz } from './input.js';
+import { SET } from './settings.js';
 import { Events } from './props_ev.js';
 import { titleLanterns } from '../ui/lanterns.js';
+import { Book } from './book.js';
+import { Stage, drift, DRIFT, spotOf, placeS, zoneId } from './title.js';
 
 const ROOF = BOAT.ROOF_Y, AHEAD = 430, STEP = 1 / 120;
 // long clear roofs at the show places: the camera goes down and lets him run against the sky (metres on the ring; fades in and out over 14 m). Not in the city of the last night: from below, his hat and shoulders stand exactly
@@ -36,14 +41,15 @@ const SHOW = 664;
 const COACH = [[27, 36.8, 46, 'jump'], [50, 54, 73, 'right'], [76, 85, 94, 'slide'], [101, 106, 126, 'left'], [151, 161.8, 169.5, 'gap']], DOES = { jump: 'jump', gap: 'jump', slide: 'slide' };
 export default function build(ctx) {
   const { camera, mods, boatFrame } = ctx; const A = () => mods.audio, UI = () => mods.ui;
-  const v3 = new THREE.Vector3(), runVel = new THREE.Vector3(), hitPos = new THREE.Vector3(); let seed = (Date.now() % 1e6) | 0; const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const v3 = new THREE.Vector3(), runVel = new THREE.Vector3(), hitPos = new THREE.Vector3(); let seed = (Date.now() % 1e6) | 0; const calm = matchMedia('(prefers-reduced-motion: reduce)'), soft = () => calm.matches || !SET.shake;      // soft: no shaking, no flashes, no slow motion at a blow (the system or the settings ask for it)
   const level = new Level(ctx.manual ? 7 : seed), P = new Player(level, onEvent), bot = new Bot();
   const g = { state: 'title', stateT: 0, player: P, level, auto: false, best: 0, dist: 0, step: 1, high: 1, lap: 0, paused: false, runs: 0, most: 0, zi: -1, crane: 99 }, learned = new Set();
   try { g.best = +localStorage.getItem('hikyaku-best') || 0; g.most = +localStorage.getItem('hikyaku-most') || 0; g.high = Math.max(1, +localStorage.getItem('hikyaku-step') || 1, stepAt(g.best)); for (const k of (localStorage.getItem('hikyaku-learned') || '').split(',')) if (k) learned.add(k); } catch {}
   const keep = (k, v) => { try { localStorage.setItem(k, v); } catch {} }, learn = k => { if (!learned.has(k)) { learned.add(k); keep('hikyaku-learned', [...learned].join()); } };
   const st = { state: 'idle', phaseT: 0, speed: 0, vy: 0, vel: runVel, lean: 0, side: 0, time: 0 };
-  const cam = new ChaseCam(), view = { dt: 0, aspect: 16 / 9, calm: calm.matches, vx: 0, low: 0, clear: 9, under: false, phase: 0 };
+  const cam = new ChaseCam(), view = { dt: 0, aspect: 16 / 9, calm: soft(), vx: 0, low: 0, clear: 9, under: false, phase: 0 };
   let slowmo = 1, stop = 0, flash = 0, fade = 1, foot = 0, slideFx = 0, heel = false, dead = 0, rolled = 0, thaw = 7, danger = false, ease = 1, lesson = null, lit = false, did = false, hits0 = 0;
+  let opened = true, taught = true, moored = 0, going = null; const been = new Set();      // opened: the level starts with the taught opening; taught: the title asks for it; moored: s since the boats came to rest here; going: the picture goes dark, then this is done; been: zones of this run
 
   // --- pickups: 'bolt' = thunder drum (magnet and speed), 'shield' = charm with a key (takes one hit). Modelled and pooled by props.js: pickup(type), release(o) -------------
   const pickOf = t => { const m = mods.props.pickup(t); boatFrame.add(m); return m; }, unpick = m => mods.props.release(m);
@@ -95,7 +101,7 @@ export default function build(ctx) {
   };
   function clear() { level.boats.forEach(dropBoat); level.obstacles.forEach(dropObst); level.pickups.forEach(dropPick); level.soft.forEach(dropSoft); }
   // a new run starts at the same place of the canal: only the boats under him are exchanged
-  function restart(newSeed, open = true) { const S = mod(P.s - boatFrame.position.z, LOOP); clear(); level.reset(newSeed, S, { open }); P.reset(); rolled = 0; bot.reset(); mods.props?.seek?.(); frameTo(-S); const b = booted; booted = false; sync(); booted = b; lastX = P.x; lastY = P.y; }
+  function restart(newSeed, open = true, S = mod(P.s - boatFrame.position.z, LOOP)) { opened = level.opened = open; clear(); level.reset(newSeed, S, { open }); P.reset(); rolled = 0; bot.reset(); mods.props?.seek?.(); frameTo(-S); const b = booted; booted = false; sync(); booted = b; lastX = P.x; lastY = P.y; }
   // put the boat frame so that the runner stands at world z
   function frameTo(z) { boatFrame.position.z = z + P.s; boatFrame.updateMatrix(); boatFrame.updateMatrixWorld(true); }
 
@@ -103,37 +109,53 @@ export default function build(ctx) {
   const worldPos = (y = P.y) => v3.set(P.x, y, boatFrame.position.z - P.s);
   function onEvent(e, a, b) {
     const audio = A(), fx = mods.props; if (lesson && !did && lit && DOES[lesson[3]] === e) { did = true; UI()?.hint?.('done'); } else if (meet && !meet.did && meet.lit && DOES[meet.act] === e) { meet.did = true; UI()?.hint?.('done'); }
-    if (e === 'coin') { audio?.coin?.(a); fx?.sparkle?.(worldPos(b.y).setZ(boatFrame.position.z - b.s)); UI()?.coins?.(P.coins, 1); }
+    if (e === 'coin') { audio?.coin?.(a); if (a && a % 8 === 0) buzz('light'); fx?.sparkle?.(worldPos(b.y).setZ(boatFrame.position.z - b.s)); UI()?.coins?.(P.coins, 1); }
     else if (e === 'jump') { audio?.sfx?.('jump', a ? 1 : 0); fx?.dust?.(worldPos(), .5); }
-    else if (e === 'land') { audio?.sfx?.('land', sat(a / 16)); fx?.dust?.(worldPos(), sat(a / 14)); cam.land(a); }
-    else if (e === 'slide') audio?.sfx?.('slide'); else if (e === 'lane') audio?.sfx?.('lane', a); else if (e === 'pass') audio?.sfx?.('pass', a); else if (e === 'near') { audio?.sfx?.('near', a); cam.punch(1); UI()?.coins?.(P.coins, 1); UI()?.near?.(b); }
+    else if (e === 'land') { audio?.sfx?.('land', sat(a / 16)); fx?.dust?.(worldPos(), sat(a / 14)); cam.land(a); if (a > 9) buzz('medium'); }
+    else if (e === 'slide') audio?.sfx?.('slide'); else if (e === 'lane') audio?.sfx?.('lane', a); else if (e === 'pass') audio?.sfx?.('pass', a); else if (e === 'near') { audio?.sfx?.('near', a); cam.punch(1); buzz('medium'); UI()?.coins?.(P.coins, 1); UI()?.near?.(b); }
     else if (e === 'bump' || e === 'edge') { audio?.sfx?.('bump'); cam.shake = Math.max(cam.shake, e === 'bump' ? .4 : .12); }
-    else if (e === 'hit' || e === 'shield' || e === 'dead') { flash = calm.matches ? 0 : e === 'hit' ? .5 : .3; cam.shake = Math.max(cam.shake, .62); cam.hit(); stop = calm.matches ? 0 : .07; slowmo = e === 'dead' ? .22 : .5; audio?.sfx?.(e, a); const n = e === 'hit' ? Math.min(14, a) : 0; if (n) { hitPos.copy(worldPos(P.y + 1.1)).z -= 1.9; fx?.burst?.(hitPos, runVel, n); }      // ahead of him: he stands dark against the flash and does not run into it before it has faded
-      if (e === 'shield') broke = true; if (e === 'hit' && !g.auto && !learned.has('cost')) { learn('cost'); UI()?.mark?.('cost'); } if (e === 'dead') { g.price = b; g.had = P.coins; } fx?.dust?.(worldPos(P.y + .8), 1); UI()?.coins?.(P.coins, -1, e === 'hit' ? a : 0); if (navigator.vibrate) try { navigator.vibrate(e === 'dead' ? 120 : 45); } catch {} if (e === 'dead') setState('over'); }
+    else if (e === 'hit' || e === 'shield' || e === 'dead') { flash = soft() ? 0 : e === 'hit' ? .5 : .3; cam.shake = Math.max(cam.shake, .62); cam.hit(); stop = soft() ? 0 : .07; if (!soft()) slowmo = e === 'dead' ? .22 : .5; audio?.sfx?.(e, a); const n = e === 'hit' ? Math.min(14, a) : 0; if (n) { hitPos.copy(worldPos(P.y + 1.1)).z -= 1.9; fx?.burst?.(hitPos, runVel, n); }      // ahead of him: he stands dark against the flash and does not run into it before it has faded
+      if (e === 'shield') broke = true; if (e === 'hit' && !g.auto && !learned.has('cost')) { learn('cost'); UI()?.mark?.('cost'); } if (e === 'dead') { g.price = b; g.had = P.coins; } fx?.dust?.(worldPos(P.y + .8), 1); UI()?.coins?.(P.coins, -1, e === 'hit' ? a : 0); buzz(e === 'dead' ? 'over' : 'heavy'); if (e === 'dead') setState('over'); }
     else if (e === 'smash') fx?.smash?.(a, Math.max(12, P.speed));
     else if (e === 'touch') { audio?.sfx?.('touch', b); UI()?.coins?.(P.coins, 1); }
-    else if (e === 'pickup') { audio?.sfx?.('pickup', a.type); fx?.sparkle?.(worldPos(a.y), 3); flash = calm.matches ? 0 : .18; cam.punch(1); UI()?.power?.(P.bolt / 6.5, P.shield, a.type); }
+    else if (e === 'pickup') { audio?.sfx?.('pickup', a.type); fx?.sparkle?.(worldPos(a.y), 3); flash = soft() ? 0 : .18; cam.punch(1); UI()?.power?.(P.bolt / 6.5, P.shield, a.type); }
   }
 
   // --- states --------------------------------------------------------------------------------------------------------------
-  function setState(s) { g.state = s; g.stateT = 0; UI()?.state?.(s, g); A()?.state?.(s); }
-  g.start = () => { if (g.state === 'play') return; A()?.unlock?.(); if (g.state === 'over') { restart(++seed, g.best < 400); cam.reset(); cam.blend = 1; for (let i = 0; i < 60; i++) stepCam(1 / 60); fade = .25; dead = 0; slowmo = 1; ctx.pipeline.reset = true; } else { replan(); P.launch = T.MOOR / T.ROLL0; cam.blend = 0; } g.runs++; P.speed = 5; UI()?.coins?.(0, 0); g.newBest = g.newMost = g.beaten = false; g.lap = 0; g.step = 1; UI()?.step?.(1); g.zi = -1; g.coach = g.best < 700 && COACH.some(c => !learned.has(c[3])); lesson = meet = null; ease = 1; setState('play'); };
-  // the title drifts on for as long as he likes: plan the set pieces again from where the run really starts. The opening (and its boats) stays
-  function replan() { const S = mod(P.s - boatFrame.position.z, LOOP), old = new Map(level.boats.map(t => [t.id, t])), oldO = new Map(level.obstacles.map(o => [o.id, o])); level.pickups.forEach(dropPick); level.soft.forEach(dropSoft); level.reset(level.seed, S); level.generate(AHEAD); for (const t of level.boats) { const q = old.get(t.id); if (q?.obj && q.s0 === t.s0 && q.lane === t.lane && q.cars === t.cars) { t.obj = q.obj; q.obj = null; } } for (const o of level.obstacles) { const q = oldO.get(o.id); if (q?.obj && q.s === o.s && q.x === o.x) { o.obj = q.obj; q.obj = null; } } old.forEach(dropBoat); oldO.forEach(dropObst); P.reset(); rolled = 0; }
+  function setState(s) { g.state = s; g.stateT = 0; UI()?.state?.(s, g); A()?.state?.(s); awake(); }
+  // our own app for the iPhone keeps the screen on while he runs
+  let runs = false; function awake() { const v = g.state === 'play' && !g.paused; if (v === runs) return; runs = v; try { window.RBNative?.playing?.(v); } catch {} }
+  g.buzz = buzz; g.forget = () => { g.best = g.most = 0; g.high = 1; learned.clear(); for (const k of ['best', 'most', 'step', 'learned']) try { localStorage.removeItem('hikyaku-' + k); } catch {} g.book.forget(); mods.runner?.wear?.(g.book.get('wear')); if (g.state === 'title') { const id = g.book.get('place'); if (Math.abs(stage.S - placeS(id)) > 1) going = () => settle(placeS(id), id); } };
+  g.start = () => { if (g.state === 'play') return; if (going) { going(); going = null; fade = .35; } A()?.unlock?.(); if (g.state === 'title') stage.leave(); if (g.state === 'over') { restart(++seed, g.best < 400); cam.reset(); cam.blend = 1; for (let i = 0; i < 60; i++) stepCam(1 / 60); fade = .25; dead = 0; slowmo = 1; ctx.pipeline.reset = true; } else { replan(); P.launch = T.MOOR / T.ROLL0; cam.blend = 0; } been.clear(); g.runs++; P.speed = 5; UI()?.coins?.(0, 0); g.newBest = g.newMost = g.beaten = false; g.lap = 0; g.step = 1; UI()?.step?.(1); g.zi = -1; g.coach = opened && g.best < 700 && COACH.some(c => !learned.has(c[3])); lesson = meet = null; ease = 1; setState('play'); };
+  // the title is planned for the spot where the boats come to rest. Whoever starts earlier: plan the set pieces again from where the run really starts. The opening (and its boats) stays
+  function replan() { const S = mod(P.s - boatFrame.position.z, LOOP); rolled = 0; opened = taught; if (Math.abs(mod(S - level.S0 + LOOP / 2, LOOP) - LOOP / 2) < .5 && opened === level.opened) { P.reset(); return; } const old = new Map(level.boats.map(t => [t.id, t])), oldO = new Map(level.obstacles.map(o => [o.id, o])); level.pickups.forEach(dropPick); level.soft.forEach(dropSoft); level.reset(level.seed, S, { open: opened }); level.opened = opened; level.generate(AHEAD); for (const t of level.boats) { const q = old.get(t.id); if (q?.obj && q.s0 === t.s0 && q.lane === t.lane && q.cars === t.cars) { t.obj = q.obj; q.obj = null; } } for (const o of level.obstacles) { const q = oldO.get(o.id); if (q?.obj && q.s === o.s && q.x === o.x) { o.obj = q.obj; q.obj = null; } } old.forEach(dropBoat); oldO.forEach(dropObst); P.reset(); }
   // after a pause time comes back slowly, so that nobody is thrown into a jump
-  g.togglePause = (v = !g.paused) => { if (g.state !== 'play') v = false; if (v === g.paused) return; g.paused = v; if (!v) { slowmo = .1; thaw = 3.4; } UI()?.pause?.(v); A()?.pause?.(v); };
+  g.togglePause = (v = !g.paused) => { if (g.state !== 'play') v = false; if (v === g.paused) return; g.paused = v; if (!v) { slowmo = .1; thaw = 3.4; } UI()?.pause?.(v); A()?.pause?.(v); awake(); };
   g.onInput = a => {
-    if (a === 'pause') return g.togglePause(); if (a === 'mute') return UI()?.mute?.(A()?.toggleMute?.()); if (a === 'full') return UI()?.full?.();
+    if (a === 'options') { if (g.state === 'play') return g.togglePause(); a = 'start'; } if (a === 'pause') return g.togglePause(); if (a === 'mute') return UI()?.mute?.(A()?.toggleMute?.()); if (a === 'full') return UI()?.full?.();
     if (a === 'go') return g.state === 'play' ? undefined : g.start();      // the buttons on the title and on the end panel
-    if (a === 'restart') { if (g.state === 'title') return; g.togglePause(false); if (g.state === 'play') { g.state = 'over'; g.stateT = 9; } return g.start(); }
+    // again from the beginning: a run that is thrown away keeps its records, one that has just ended (he is still sitting down) counts as finished
+    if (a === 'restart') { if (g.state === 'title') return; g.togglePause(false); if (g.state === 'play') { drop(); g.state = 'over'; g.stateT = 9; } else finish(); return g.start(); }
     // on the end panel: a late jump, slide or swipe belongs to the run that is over, and nothing counts before the result can be read
     if (g.state === 'over') { if (g.stateT > REST + (/^(left|right|jump|slide)$/.test(a) ? .7 : .25)) g.start(); return; } if (a === 'any') return; if (g.paused) { g.togglePause(false); return; }
-    if (a === 'tap' || a === 'space') a = g.state === 'play' ? 'jump' : 'start'; if (g.state === 'title') { if (a === 'start' || a === 'jump') g.start(); return; }
+    if (g.state === 'title') { if (a === 'start' || a === 'space') g.start(); return; } if (a === 'tap' || a === 'space') a = 'jump';      // on the title pointers and most keys go to title.js
     if (a !== 'start' && !g.auto) P.input(a);
   };
-  if (!ctx.manual) { bindInput(ctx, g.onInput); document.addEventListener('visibilitychange', () => document.hidden && g.togglePause(true)); addEventListener('blur', () => g.state === 'play' && g.togglePause(true)); }
-  g.onReady = () => { booted = true; if (g.state === 'title') { UI()?.state?.('title', g); if (!ctx.manual) g.crane = 0; } };
-  g.toTitle = S => { restart(level.seed); if (S !== undefined) { frameTo(-S); P.S = S; } mods.runner?.seek?.(); cam.reset(); g.auto = false; g.paused = false; dead = 0; fade = .2; setState('title'); g.crane = 99; frameCamera(0); ctx.pipeline.reset = true; };
+  g.onReady = () => { booted = true; if (g.state === 'title') { UI()?.state?.('title', g); stage.ready(); if (!ctx.manual) { g.crane = stage.spot.crane ? 0 : 99; fade = stage.spot.crane ? 1 : 0; } } };
+  // the boats lie at S of the ring and drift to their rest from there; id: the place of the book, undefined: some spot for the tools
+  function settle(S, id) {
+    const place = id ?? zoneId(S), known = Math.abs(S - placeS(place)) < 1; taught = known ? !!spotOf(place).open && (place === 'spring' || g.best < 700) : true; restart(id && !ctx.manual ? ++seed : level.seed, taught, S + DRIFT); frameTo(-S); P.S = S; moored = 0; cam.reset(); stage.at(S, known ? place : undefined);
+    ctx.world.shift(); for (const k in mods) if (k !== 'game') mods[k]?.seek?.(S); g.crane = 99; stage.frame(camera.aspect); frameCamera(0); ctx.pipeline.reset = true;
+  }
+  g.toTitle = (S = mod(P.s - boatFrame.position.z, LOOP), id) => { going = null; stage.reset(); settle(S, id); g.auto = false; g.paused = false; dead = 0; slowmo = 1; stop = flash = 0; fade = .2; lesson = meet = null; ease = 1; setState('title'); };
+  // a run that is thrown away does not count, but what he had is a record if it is one, and he knows the places now
+  const drop = () => { records(); g.book.saw(been); };
+  g.menu = () => { if (g.state === 'title') return; if (g.state === 'play') drop(); else finish(); const id = g.book.get('place'); if (g.paused) { g.paused = false; UI()?.pause?.(false); A()?.pause?.(false); } UI()?.hint?.(null); UI()?.danger?.(danger = false); g.toTitle(placeS(id), id); fade = 0; };
+  function records() { const q = { newHigh: g.step > g.high }; if (q.newHigh) keep('hikyaku-step', g.high = g.step); if (P.s > g.best) { g.best = Math.floor(P.s); g.newBest = true; keep('hikyaku-best', g.best); } if (P.taken > g.most) { g.newMost = g.most > 0; keep('hikyaku-most', g.most = P.taken); } return q; }
+  // the run is over, the result can be read
+  // the page may never come back (closed, loaded again for another language, thrown out of a phone's memory): what this run has reached so far goes into the storage only, so that the end panel still knows a record when he does come back
+  function stash(gone) { if (g.state !== 'play' || g.scored) return; if (P.s > g.best) keep('hikyaku-best', Math.floor(P.s)); if (P.taken > g.most) keep('hikyaku-most', P.taken); if (g.step > g.high) keep('hikyaku-step', g.step); if (gone) g.book.saw(been); }
+  function finish() { if (g.scored) return; g.scored = true; const { newHigh } = records(), news = g.auto ? [] : g.book.ran({ m: Math.floor(P.s), c: P.taken, n: g.step, ids: [...been] }); UI()?.over?.({ taken: P.taken, dist: Math.floor(P.s), best: g.best, newBest: g.newBest, most: g.most, newMost: g.newMost, price: g.price, had: g.had, step: g.step, high: g.high, newHigh, news }); }
   g.demo = v => { g.auto = v; };
   // called around the warm-up frames: everything that is only needed later is drawn once now, so that its shader is ready
   let warm = null; g.warm = v => { if (v) { warm = (mods.props ? ['bolt', 'shield'] : []).map((t, i) => { const m = pickOf(t); m.position.set(i - .5, ROOF + 1, -P.s - 6); return m; }); mods.props?.dust?.(worldPos(), 1); mods.props?.burst?.(worldPos(ROOF + 1), runVel, 4); } else if (warm) { for (const m of warm) unpick(m); warm = null; clear(); mods.props?.seek?.(); const b = booted; booted = false; sync(); booted = b; } };
@@ -156,12 +178,12 @@ export default function build(ctx) {
       if (P.dead && q.type !== 'cargo' && q.obj && r < -.25 && r > -cam.out.dz - 1.6 && Math.abs(P.x - q.x) < 3.6) q.obj.visible = false; }      // he is out just behind a crossbar: the camera falls back through it, and a beam across the last picture would hide him
    
     if (P.dead && cam.side === 0) cam.side = endSide(); for (const [a, b] of LOW) low = Math.max(low, smooth(a, a + 14, S) * (1 - smooth(b, b + 14, S)));
-    o.dt = dt; o.aspect = camera.aspect; o.calm = calm.matches; o.low = low; o.clear = d / v; o.under = under && P.y < ROOF + 1; o.over = over; o.phase = mods.runner?.anim?.phase ?? 0; return cam.update(P, o);
+    o.dt = dt; o.aspect = camera.aspect; o.calm = soft(); o.low = low; o.clear = d / v; o.under = under && P.y < ROOF + 1; o.over = over; o.phase = mods.runner?.anim?.phase ?? 0; return cam.update(P, o);
   }
   // the last picture is taken from beside him: from the side where nothing stands in the way. 2: neither is free, or he sits in the water or in front of a boat
   function endSide() { if (P.y < ROOF - .3) return 2; const free = d => { const x = P.x + d * 2.1; for (const q of level.obstacles) if (Math.abs(q.s - P.s) < 3.4 && Math.abs(q.x - x) < 2.3 && q.lane !== P.lane) return false; for (const t of level.boats) if (t.lane !== P.lane && Math.abs(LANES[t.lane] - x) < 1.9 && t.s0 > P.s - 5 && t.s0 < P.s + 1) return false; return true; }; return P.x > -1 ? (free(1) ? 1 : free(-1) ? -1 : 2) : free(-1) ? -1 : free(1) ? 1 : 2; }
   function frameCamera(dt) {
-    const q = stepCam(dt); if (cam.blend < 1) cam.title(P, camera.aspect, g.time, calm.matches, g.crane); const rz = boatFrame.position.z - P.s;
+    const q = stepCam(dt); if (cam.blend < 1) cam.title(P, g.state === 'title' ? stage.frame(camera.aspect) : stage.pose, g.crane); const rz = boatFrame.position.z - P.s;
     camera.fov = q.fov; camera.position.set(q.x, q.y, rz + q.dz); camera.rotation.set(q.pitch * DEG, q.yaw * DEG, q.roll * DEG, 'YXZ');
   }
 
@@ -173,8 +195,9 @@ export default function build(ctx) {
     if (g.state === 'play' || g.state === 'over') { if (cam.blend < 1) cam.blend = Math.min(1, cam.blend + real / 1.15);
       // whole steps of 1/120 s and one short one for the rest: the runner is exactly where the clock says at 30, 60, 75, 120 or 144 Hz, without judder
       for (let left = Math.min(dt, .1), n = 0; left > 1e-6 && n < 16; n++) { const h = Math.min(left, STEP); left -= h; if (g.auto && !P.dead) bot.update(P, level); P.step(h); } }
-    else { P.rolled += T.MOOR * dt; g.crane += real; }
+    else { moored += dt; P.rolled = drift(moored, calm.matches); g.crane += stage.hurry ? real * 4 : real; }
     ctx.moveBoatFrame(boatFrame.position.z - (P.rolled - rolled)); rolled = P.rolled; sync(); g.dist = P.s;
+    if (g.state === 'title') stage.update(real); else if (stage.dim < 1) stage.dim = Math.min(1, stage.dim + real);
     // runner
     const rz = boatFrame.position.z - P.s, inv = dt > 1e-6 ? 1 / dt : 0; const x = P.x, y = P.y; runVel.set((x - lastX) * inv, (y - lastY) * inv, (rz - pz0) * inv); if (Math.abs(runVel.x) > 60) runVel.x = 0; if (Math.abs(runVel.y) > 60) runVel.y = 0; view.vx = runVel.x; lastX = x; lastY = y;
     const R = mods.runner; st.state = g.state === 'title' ? 'idle' : P.state; st.phaseT = g.state === 'title' ? g.time : P.stT; st.speed = g.state === 'title' ? 0 : P.speed; st.vy = P.vy; st.lean = damp(st.lean, clamp(runVel.x / 14, -1, 1), 14, dt); st.side = P.laneT < 1 ? P.side : 0; st.inv = P.inv; st.onBed = P.onBed; held = P.shield && !P.dead ? held + real : 0; glow = damp(glow, held <= 0 ? 0 : held < .6 ? .6 : .07, 5, real); st.glow = glow; st.bolt = P.bolt > 0 ? Math.min(1, P.bolt * 1.5) * .5 : 0;
@@ -184,16 +207,18 @@ export default function build(ctx) {
     if (P.slideT > 0 && P.grounded) { slideFx -= dt; if (slideFx <= 0 && P.stT > .1) { slideFx = .055; const c = R?.touch, f = mods.props; if (c && f?.sparks) { heel = !heel; f.sparks(heel ? c.heel : c.hand, heel ? .5 : .2, heel ? -c.side : c.side); if (heel) f.dust(c.heel, .34); } } }      // a few sparks, at the heel and at the hand that touch the roof
     mods.props?.coins?.(level.coins, g.time);
     // screen
-    flash = Math.max(0, flash - real * 2.6); dead = damp(dead, g.state === 'over' ? 1 : 0, g.state === 'over' ? 2.2 : 8, real); const pp = ctx.pipeline.pp; pp.flash = flash * .22; pp.dead = dead * .5; pp.sat = 1 + (P.bolt > 0 ? .1 : 0); pp.blur = 1 + (P.bolt > 0 ? .4 : 0); fade = Math.min(1, fade + real * 3.6); pp.tint.setScalar(fade * fade * (3 - 2 * fade));
-    if (g.state === 'over' && !g.scored && g.stateT > REST) { g.scored = true; const newHigh = g.step > g.high; if (newHigh) keep('hikyaku-step', g.high = g.step); if (P.s > g.best) { g.best = Math.floor(P.s); g.newBest = true; keep('hikyaku-best', g.best); } if (P.taken > g.most) { g.newMost = g.most > 0; keep('hikyaku-most', g.most = P.taken); } UI()?.over?.({ taken: P.taken, dist: Math.floor(P.s), best: g.best, newBest: g.newBest, most: g.most, newMost: g.newMost, price: g.price, had: g.had, step: g.step, high: g.high, newHigh }); } if (g.state !== 'over') g.scored = false;
+    flash = Math.max(0, flash - real * 2.6); dead = damp(dead, g.state === 'over' ? 1 : 0, g.state === 'over' ? 2.2 : 8, real); const pp = ctx.pipeline.pp; pp.lens = g.state === 'over' ? 1 : stage.lens; pp.flash = flash * .22; pp.dead = dead * .5; pp.sat = 1 + (P.bolt > 0 ? .1 : 0); pp.blur = 1 + (P.bolt > 0 ? .4 : 0); if (going) { fade = Math.max(0, fade - real * 5); if (!fade) { const f = going; going = null; f(); } } else fade = Math.min(1, fade + real * 3.6); pp.tint.setScalar(fade * fade * (3 - 2 * fade) * stage.dim);
+    if (g.state === 'over' && g.stateT > REST) finish(); if (g.state !== 'over') g.scored = false;
     // messages by place, warning when the next hit cannot be paid, hints, milestones
-    const cs = mod(-rz, LOOP), zi = zoneOf(cs); if (g.state === 'play') { if (zi !== g.zi) { g.zi = zi; UI()?.zone?.(ZONES[zi]); } UI()?.power?.(P.bolt / 6.5, P.shield); const low = P.s > 90 && !P.shield && P.coins < hitCost(P.s); if (low !== danger) UI()?.danger?.(danger = low); climb(); if (!g.auto) { teach(); marks(); } }
+    const cs = mod(-rz, LOOP), zi = zoneOf(cs); if (g.state === 'play') { if (zi !== g.zi) { g.zi = zi; been.add(ZONES[zi].id); UI()?.zone?.(ZONES[zi]); } UI()?.power?.(P.bolt / 6.5, P.shield); const low = P.s > 90 && !P.shield && P.coins < hitCost(P.s); if (low !== danger) UI()?.danger?.(danger = low); climb(); if (!g.auto) { teach(); marks(); } }
     A()?.update?.(real, { S: cs, zone: ZONES[zi]?.id, speed: P.speed + P.roll, playing: g.state === 'play', dead: P.dead, bolt: P.bolt > 0, dist: P.s, step: g.step, beside: beside() });
     frameCamera(real);
   };
   // how much of an oncoming boat of other people is next to him (0..1), and at which side: for the sound of it rushing past
   const by = { k: 0, x: 0, v: 0 }; function beside() { by.k = 0; const o = mods.boats?.outer, L = mods.boats?.length; if (o) for (const l of o) if (l.dir < 0) for (const t of l.boats) { const len = L(t.cars), k = smooth(26, 2, t.d) * smooth(-len - 12, -len + 4, t.d); if (k > by.k) { by.k = k; by.x = l.x - P.x; by.v = P.speed + P.roll - l.v; } } return by; }
   g.shift = dz => { if (mods.runner) mods.runner.group.position.z += dz; if (g.state === 'play' && P.s > 200) { UI()?.lap?.(++g.lap); A()?.sfx?.('lap', g.lap); mods.weather?.salute?.(g.lap % 4 ? 5 : 10); } };
-  titleLanterns(ctx); sync(); frameTo(-20); P.S = 20; lastX = P.x; lastY = P.y; frameCamera(0);
+  g.book = new Book(g); const stage = g.stage = new Stage(ctx, g, () => calm.matches, f => { going = f; }, settle); stage.lamp = titleLanterns(ctx);
+  { const id = ctx.manual ? 'spring' : g.book.get('place'); mods.runner?.wear?.(ctx.manual ? 'shu' : g.book.get('wear'), true); settle(placeS(id), id); }
+  if (!ctx.manual) { bindInput(ctx, g.onInput, stage); document.addEventListener('visibilitychange', () => { if (document.hidden) { stash(); g.togglePause(true); } }); addEventListener('pagehide', () => stash(true)); addEventListener('blur', () => g.state === 'play' && g.togglePause(true)); }
   return g;
 }

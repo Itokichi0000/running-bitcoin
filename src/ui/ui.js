@@ -3,12 +3,15 @@
 //   Three materials: paper = what is read (title slip, name of the place, result), black lacquer = what counts (purse, difficulty, hints, buttons), the vermilion seal = season and "now".
 //   Where words may stand during the run: the season, the difficulty and the name of the place hang in one column at the left edge; what happens to the coins and the drum stands beside and under the purse; a slip of paper (say) has the sky, one at a time; hints lie at the bottom.
 // Called by game.js:  state('title'|'play'|'over') zone(ZONES[i], quiet) coins(v, d, lost) near(v) power(bolt 0..1, shield, got) danger(on) step(n, kind) lap(n) mark('best'|'cost') hint(which|'now'|'done'|null) pause(on) over({...})
-// The choice of the picture (画質) sits in the pause panel and, behind a button at the top right, on the title. A choice is only marked at first: switching means loading everything again (ctx.setQuality)
+// The board 設定 (sound, picture, language ..) is board.js: one sheet for the title, the pause and the end panel. While it, the pause or the end panel lies there, `modal` is true and key(a) belongs to it: game.js asks for the gamepad
+// The menu of the title (tags, wardrobe, places, picture book, logbook, and what he says when he is touched) is menu.js; its functions key free says sayAt touchHint gust hang on the api of this module, over() takes the things that have just opened as `news`
 // Called by main.js:  message(id), window.__progress(p, name, ms), onReady();  by audio.js: mute(on)
 // ---------------------------------------------------------------------------
 import { prepareBody } from '../game/runner_load.js';
 import { koban, seal, ring, paper, keepsake, ICON, THING, RING_START } from './art.js';
-import { JA, TOUCH, TITLE, SUB, TITLE_EN, SUB_EN, W, NEW, TIPS, HINT, TROUBLE, num, kanji, lap as lapText } from './text.js';
+import { BOARD, hang as hangBoard } from './board.js';
+import { RACK, PANEL, hang as hangMenu } from './menu.js';
+import { JA, TOUCH, TITLE, SUB, TITLE_EN, W, NEW, TIPS, HINT, TROUBLE, num, kanji, lap as lapText } from './text.js';
 
 // full-screen message for the cases where the game cannot go on; works without any of the rest
 export function message(id) {
@@ -16,9 +19,8 @@ export function message(id) {
   e.innerHTML = `<div class="sheet"><h2>${h}</h2><p>${b}</p>${btn ? `<button class="act">${btn}</button>` : ''}</div>`; e.querySelector('button')?.addEventListener('click', () => location.reload()); document.getElementById('ui').append(e);
 }
 
-const KEYS = TOUCH ? `<div class="how"><dt>${W.swipe}</dt></div><div><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>${W.lane}</dd></div><div><dt><kbd>↑</kbd></dt><dd>${W.jump}</dd></div><div><dt><kbd>↓</kbd></dt><dd>${W.slide}</dd></div>`
-  : `<div><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>${W.lane}</dd></div><div><dt><kbd>↑</kbd></dt><dd>${W.jump}</dd></div><div><dt><kbd>↓</kbd></dt><dd>${W.slide}</dd></div>`;
-const LOOK = `<div class="look"><p id="lk"><span>${W.look}</span><em></em></p><div class="opts" role="radiogroup" aria-labelledby="lk"></div><button class="switch" hidden>${W.switch}</button></div>`;
+const TICK = '<svg viewBox="0 0 16 22" fill="none" stroke="currentColor" stroke-width="3"><path d="M1.5 11.5 6 16.5 14.5 5"/></svg>';      // drawn: none of the fonts has one
+const KEYS = TOUCH ? '' : `<div><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>${W.lane}</dd></div><div><dt><kbd>↑</kbd></dt><dd>${W.jump}</dd></div><div><dt><kbd>↓</kbd></dt><dd>${W.slide}</dd></div>`;
 const HTML = `
   <div class="hud" hidden>
     <div class="where" aria-hidden="true"><div class="season"></div><div class="level"><small>${W.level}</small><b></b></div><div class="place"><p></p></div></div>
@@ -27,16 +29,16 @@ const HTML = `
   </div>
   <div class="toast" hidden role="status"></div>
   <div class="hint" hidden></div>
-  <div class="btns" hidden><button class="pict" aria-label="${W.look}" title="${W.look}" hidden>${ICON.look}</button><button class="mute" aria-label="${W.sound}">${ICON.sound}</button><button class="full" aria-label="${W.full}" hidden>${ICON.full}</button><button class="pause" aria-label="${W.pause}">${ICON.pause}</button></div>
+  <div class="btns" hidden><button class="pict" aria-label="${W.set}" title="${W.set}" hidden>${ICON.look}</button><button class="mute" aria-label="${W.sound}">${ICON.sound}</button><button class="full" aria-label="${W.full}" hidden>${ICON.full}</button><button class="pause" aria-label="${W.pause}">${ICON.pause}</button></div>
   <section class="title" hidden>
     <div class="slip"><h1 lang="ja" aria-label="${JA ? TITLE : TITLE_EN}">${TITLE}</h1><p lang="ja">${SUB}</p><span class="mark"></span></div>
-    <div class="start">${JA ? '' : `<p class="en"><b>${TITLE_EN}</b><span>${SUB_EN}</span></p>`}<p class="who">${W.who}</p><button class="go">${W.go}</button><dl class="keys">${KEYS}</dl></div>
-  </section>
+    ${RACK}${KEYS && `<dl class="keys">${KEYS}</dl>`}
+  </section>${PANEL}
   <section class="over" hidden><div class="sheet"><h2>${W.over}</h2><div class="rows">
-    <dl><div class="d"><dt>${W.dist}</dt><dd></dd></div><div class="l"><dt>${W.level}</dt><dd></dd></div><div class="c"><dt>${W.coins}</dt><dd></dd></div><div class="r"><dt></dt><dd></dd></div></dl><p class="why"></p><p class="next">${W.next}</p>
-    <button class="act">${ICON.key}<span>${W.again}</span>${TOUCH ? '' : `<kbd>${W.space}</kbd>`}</button><button class="pic">${ICON.pic}<span></span></button></div><span class="mark"></span></div></section>
-  <section class="paused" hidden><div class="sheet"><h2>${W.paused}</h2><div class="rows"><button class="act resume"><span>${W.resume}</span>${TOUCH ? '' : '<kbd>Esc</kbd>'}</button><button class="again"><span>${W.restart}</span>${TOUCH ? '' : '<kbd>R</kbd>'}</button><button class="mute"><span>${W.sound}</span><em></em>${TOUCH ? '' : '<kbd>M</kbd>'}</button><button class="full" hidden><span>${W.full}</span><em></em>${TOUCH ? '' : '<kbd>F</kbd>'}</button></div></div></section>
-  <section class="setup" hidden><div class="sheet" role="dialog" aria-label="${W.look}"><div class="rows"><button class="shut"><span>${W.close}</span>${TOUCH ? '' : '<kbd>Esc</kbd>'}</button></div></div></section>
+    <dl><div class="d"><dt>${W.dist}</dt><dd></dd></div><div class="l"><dt>${W.level}</dt><dd></dd></div><div class="c"><dt>${W.coins}</dt><dd></dd></div><div class="r"><dt></dt><dd></dd></div></dl><p class="why"></p><div class="news" hidden></div><p class="next">${W.next}</p>
+    <button class="act">${ICON.key}<span>${W.again}</span>${TOUCH ? '' : `<kbd>${W.space}</kbd>`}</button><div class="quiet"><button class="home"><span>${W.home}</span></button><button class="conf"><span>${W.set}</span></button><button class="pic">${ICON.pic}<span></span></button></div></div><span class="mark"></span></div></section>
+  <section class="paused" hidden><div class="sheet"><h2>${W.paused}</h2><div class="rows"><button class="act resume"><span>${W.resume}</span>${TOUCH ? '' : '<kbd>Esc</kbd>'}</button><button class="again"><span>${W.restart}</span>${TOUCH ? '' : '<kbd>R</kbd>'}</button><button class="conf"><span>${W.set}</span></button><button class="home"><span>${W.home}</span></button></div></div></section>
+  ${BOARD}
   <section class="load"><div class="ring" role="progressbar" aria-label="${W.loading}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="veil"><i class="a"><u></u></i><i class="b"><u></u></i></div><p class="name" lang="ja">${TITLE}</p></div><p>${W.loading}</p><p class="tip"></p></section>`;
 
 export default function build(ctx) {
@@ -58,28 +60,18 @@ export default function build(ctx) {
 
   // --- buttons. Whoever clicks one does not lose the keyboard of the game to it
   const press = (s, f) => { for (const e of all(s)) e.addEventListener('click', q => { q.stopPropagation(); f(); if (q.detail) e.blur(); }); };
-  press('.btns .pause, .resume', () => game()?.togglePause?.()); press('.mute', () => game()?.onInput?.('mute')); press('.paused .again', () => game()?.onInput?.('restart')); press('.title .go, .over .act', () => game()?.onInput?.('go'));
+  press('.btns .pause, .resume', () => game()?.togglePause?.()); press('.mute', () => game()?.onInput?.('mute')); press('.paused .again', () => game()?.onInput?.('restart')); press('.over .act', () => game()?.onInput?.('go')); press('.home', () => game()?.menu?.()); press('.conf, .btns .pict', () => board.open());
+  const menu = hangMenu(ctx, root, { show, again }), board = hangBoard(ctx, root, { show, before: () => menu.close(), wiped: () => menu.forget() }), app = window.RBNative;      // app: the page runs inside our own iPhone app (ios/)
+  // in the pause the arrows go through the lines of the sheet, any other key goes on running
+  const ARROW = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down' }; addEventListener('keydown', e => { const a = ARROW[e.code]; if (!a || board.isOpen || $('.paused').hidden || e.metaKey || e.ctrlKey || e.altKey) return; e.preventDefault(); e.stopImmediatePropagation(); menu.key(a, $('.paused')); }, true);
   // the picture of this run: drawn in the frame the game has just drawn, then to the share sheet of the phone or into the downloads. Nothing leaves the machine by itself
-  let run = null; const file = b => new File([b], 'karakuri-courier.png', { type: 'image/png' }), host = window.claude?.use ? window.claude : null, canSend = !host && TOUCH && (() => { try { return !!navigator.canShare?.({ files: [file(new Blob(['x']))] }); } catch { return false; } })(), picName = s => { $('.pic span').textContent = s || (canSend ? W.send : W.keep); }; picName();
+  let run = null; const file = b => new File([b], 'karakuri-courier.png', { type: 'image/png' }), host = window.claude?.use ? window.claude : null, canSend = !host && TOUCH && (() => { try { return !!navigator.canShare?.({ files: [file(new Blob(['x']))] }); } catch { return false; } })(), picName = s => { $('.pic span').textContent = s || (canSend || app?.share ? W.send : W.keep); }; picName();
   // as a page on claude.ai the frame allows no downloads of its own: the host saves the file, and where it cannot there is no button
   let store = null; if (host) { show('.over .pic', false); Promise.resolve().then(() => host.use('downloads')).then(d => { store = d; show('.over .pic', !!d); }, () => {}); }
-  press('.over .pic', () => requestAnimationFrame(() => { if (!run) return; let c; try { c = keepsake(document.getElementById('gl'), run); } catch { return; } c.toBlob(b => { if (!b) return; const f = file(b), save = () => { if (host) return store?.save({ filename: f.name, data: b }).catch(e => { if (!/declined|rate_limited/.test(e?.code)) show('.over .pic', false); }); const a = document.createElement('a'), u = URL.createObjectURL(f); a.href = u; a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 20000); }; if (canSend) navigator.share({ files: [f] }).catch(e => { if (e.name !== 'AbortError') save(); }); else save(); }, 'image/png'); }));
-  const canFull = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled), isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement), full = () => { try { const d = document, e = d.documentElement; (isFull() ? (d.exitFullscreen || d.webkitExitFullscreen).call(d) : (e.requestFullscreen || e.webkitRequestFullscreen).call(e, { navigationUI: 'hide' }))?.catch?.(() => {}); } catch {} };
-  const words = () => { root.classList.toggle('isfull', isFull()); const m = root.classList.contains('muted'); $('.paused .mute em').textContent = m ? W.off : W.on; $('.paused .full em').textContent = isFull() ? W.on : W.off; for (const e of all('.mute')) e.setAttribute('aria-pressed', !m); };
+  press('.over .pic', () => requestAnimationFrame(() => { if (!run) return; let c; try { c = keepsake(document.getElementById('gl'), run); } catch { return; } if (app?.share) return app.share(c.toDataURL('image/png'), 'karakuri-courier.png'); c.toBlob(b => { if (!b) return; const f = file(b), save = () => { if (host) return store?.save({ filename: f.name, data: b }).catch(e => { if (!/declined|rate_limited/.test(e?.code)) show('.over .pic', false); }); const a = document.createElement('a'), u = URL.createObjectURL(f); a.href = u; a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 20000); }; if (canSend) navigator.share({ files: [f] }).catch(e => { if (e.name !== 'AbortError') save(); }); else save(); }, 'image/png'); }));
+  const canFull = !app && !!(document.fullscreenEnabled || document.webkitFullscreenEnabled), isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement), full = () => { try { const d = document, e = d.documentElement; (isFull() ? (d.exitFullscreen || d.webkitExitFullscreen).call(d) : (e.requestFullscreen || e.webkitRequestFullscreen).call(e, { navigationUI: 'hide' }))?.catch?.(() => {}); } catch {} };
+  const words = () => { root.classList.toggle('isfull', isFull()); const m = root.classList.contains('muted'); board.words(); for (const e of all('.mute')) e.setAttribute('aria-pressed', !m); };
   for (const e of all('.full')) show(e, canFull); press('.full', full); for (const e of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(e, words); words();
-
-  // --- the choice of the picture. One little board that hangs in the pause panel or on the sheet of the title, wherever it is asked for
-  const board = document.createElement('div'); board.innerHTML = LOOK; const look = board.firstChild, opts = look.querySelector('.opts'), line = look.querySelector('em'), go = look.querySelector('.switch'); let want = '', tock = 0;
-  const own = () => (ctx.quality.chosen ? ctx.quality.name : 'auto'), kinds = () => ['auto', ...(ctx.tiers || ['low', 'medium', 'high', 'ultra'])];
-  const says = () => { const P = ctx.pipeline, c = document.getElementById('gl'), f = ctx.auto?.fps; if (!P) return; const a = `${Math.round(P.w)}×${Math.round(P.h)}`, b = `${c.width}×${c.height}`; line.textContent = [W.tier[ctx.quality.name], a === b ? a : `${a} → ${b}`, f ? `${f} fps` : ''].filter(Boolean).join(' · '); };
-  const mark = k => { want = k; for (const e of opts.children) { const on = e.dataset.k === k; e.setAttribute('aria-checked', on); e.tabIndex = on ? 0 : -1; } show(go, k !== own()); };
-  const hang = (rows, top) => { if (ctx.tiers && !ctx.tiers.length) return; if (!opts.children.length) { opts.innerHTML = kinds().map(k => `<button role="radio" data-k="${k}">${k === 'auto' ? W.auto : W.tier[k]}</button>`).join(''); for (const e of opts.children) e.addEventListener('click', q => { q.stopPropagation(); mark(e.dataset.k); }); } if (top) rows.prepend(look); else rows.append(look); mark(own()); says(); clearInterval(tock); tock = setInterval(says, 500); };
-  // arrows go from choice to choice here and must not reach the game, where any of them would end the pause
-  look.addEventListener('keydown', e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.code]; if (!d) return; e.preventDefault(); e.stopPropagation(); const n = opts.children.length, i = [...opts.children].findIndex(x => x.dataset.k === want), x = opts.children[(i + d + n) % n]; mark(x.dataset.k); x.focus(); });
-  go.addEventListener('click', e => { e.stopPropagation(); go.disabled = true; go.textContent = W.wait; requestAnimationFrame(() => setTimeout(() => ctx.setQuality?.(want), 30)); setTimeout(() => { go.disabled = false; go.textContent = W.switch; }, 9000); });      // still here after nine seconds: the frame around us does not let the page load itself again
-  const setup = v => { show('.setup', v); if (!v) { clearInterval(tock); $('.btns .pict').focus({ preventScroll: true }); document.activeElement.blur(); return; } hang($('.setup .rows'), true); opts.querySelector('[aria-checked=true]')?.focus({ preventScroll: true }); };
-  press('.btns .pict', () => setup($('.setup').hidden)); press('.setup .shut', () => setup(false)); $('.setup').addEventListener('click', e => { if (e.target === e.currentTarget) setup(false); });
-  addEventListener('keydown', e => { if ($('.setup').hidden || e.code === 'Tab' || (/^Arrow/.test(e.code) && look.contains(e.target)) || ((e.code === 'Enter' || e.code === 'Space') && e.target.closest?.('button'))) return; e.stopImmediatePropagation(); e.preventDefault(); if (e.code === 'Escape') setup(false); }, true);      // while the sheet lies on the title, no key starts the run
 
   // --- slips of paper: one at a time. Rank: 3 what a hit costs (only once in his life), 2 a new step, 1 a year, 0 his record. A higher one takes the place of a lower one at once, everybody else waits until the slip on the screen has been read.
   // Whoever was cut off before half of his time comes again; what has waited for more than LATE is not news any more
@@ -90,11 +82,13 @@ export default function build(ctx) {
   const two = (a, b) => `${a ? `<b>${a}</b>` : ''}<span>${b}</span>`;
 
   const api = {
-    full: canFull ? full : null,
+    full: canFull ? full : null, free: menu.free, says: menu.says, sayAt: menu.sayAt, touchHint: menu.touchHint, gust: menu.gust, bits: menu.bits, open: menu.open,
+    get modal() { return board.isOpen || !$('.paused').hidden || !$('.over').hidden; },
+    key(a) { if (board.isOpen) return board.key(a); if (!$('.paused').hidden) { if (a !== 'back') return menu.key(a, $('.paused')); game()?.togglePause?.(false); return true; } return $('.over').hidden ? menu.key(a) : menu.key(a, $('.over')); },
     onReady() { const l = $('.load'); clearInterval(tips); window.__progress(1, '', 200); l.classList.add('done'); setTimeout(() => l.remove(), 1000); },
     state(s) {
       if (s === 'title') { const m = $('.slip .mark'); if (!m.firstChild) m.append(stamp('壱', 150, 3)); }
-      show('.title', s === 'title'); show(hud, s === 'play' || s === 'over'); show('.over', false); show('.btns', s !== 'over' && !ctx.manual); show('.btns .pause', s === 'play'); show('.btns .pict', s === 'title' && !(ctx.tiers && !ctx.tiers.length)); if (s !== 'title') show('.setup', false); root.classList.toggle('playing', s === 'play'); show('.hint', false); hud.classList.toggle('out', s === 'over');
+      show('.title', s === 'title'); show(hud, s === 'play' || s === 'over'); show('.over', false); show('.btns', s !== 'over' && !ctx.manual); show('.btns .pause', s === 'play'); show('.btns .pict', s === 'title'); board.close(true); menu.state(s); root.classList.toggle('playing', s === 'play'); show('.hint', false); hud.classList.toggle('out', s === 'over');
       if (s !== 'play') { show('.bolt', false); show('.charm', false); } hud.classList.remove('danger'); hush();
     },
     // z = entry of ZONES: the season is stamped anew when it changes, the name of the place unrolls for a few seconds. quiet = just be right (stills)
@@ -109,7 +103,7 @@ export default function build(ctx) {
     // b = what is left of the drum, 0..1: a stick of incense that burns down. `got`: picked up just now, its name is shown for a moment
     power(b, s, got) { show('.bolt', b > 0); if (b > 0) stick.style.transform = `translateX(${((b - 1) * 100).toFixed(1)}%)`; show('.charm', s); if (got) again($(got === 'bolt' ? '.bolt' : '.charm'), 'new'); },
     danger(v) { hud.classList.toggle('danger', v); if (v) pulse($('.warn'), 'up'); },
-    pause(v) { if (v) hang($('.paused .rows')); else clearInterval(tock); show('.paused', v); root.classList.toggle('resting', v); }, mute(m) { root.classList.toggle('muted', !!m); words(); },
+    pause(v) { board.close(true); show('.paused', v); root.classList.toggle('resting', v); }, mute(m) { root.classList.toggle('muted', !!m); words(); },
     // n = the difficulty from now on (tuning.js STEPS). kind: what comes with it, null: only faster, undefined: just be right (start of a run, stills). The new number is struck into the tag like a stamp and glows as long as the slip hangs in the sky
     step(n, kind) {
       level.lastChild.textContent = JA ? kanji(n) : n; if (kind === undefined) { level.classList.remove('new'); return; } again(level, 'new'); const q = NEW[kind], k = W.levelN(n);
@@ -119,12 +113,13 @@ export default function build(ctx) {
     // 'best': he has just passed his record, 'cost': the first hit ever
     mark(k) { if (k === 'cost') say(3, 'rule', two('', W.cost)); else say(0, 'small', two('', W.beaten)); },
     // k: which one (quiet at first), 'now' (the moment has come: it lights up), 'done' (he has done it: a tick, then it goes), null
-    hint(k) { const e = $('.hint'); clearTimeout(ht); if (k === 'now') { e.classList.add('now'); return; } if (k === 'done') { if (e.hidden) return; e.classList.add('done'); e.querySelector('kbd').textContent = '✓'; ht = setTimeout(() => show(e, false), 420); return; } show(e, !!k); if (k) { e.classList.remove('now', 'done'); e.innerHTML = `<span><kbd>${HINT[k][0]}</kbd>${HINT[k][1]}</span>`; pulse(e, 'up'); } },
+    hint(k) { const e = $('.hint'); clearTimeout(ht); if (k === 'now') { e.classList.add('now'); return; } if (k === 'done') { if (e.hidden) return; e.classList.add('done'); const [a, ...l] = e.querySelectorAll('kbd'); a.innerHTML = TICK; for (const q of l) q.remove(); ht = setTimeout(() => show(e, false), 420); return; } show(e, !!k); if (k) { e.classList.remove('now', 'done'); e.innerHTML = `<span>${[...HINT[k][0]].map(a => `<kbd>${a}</kbd>`).join('')}${HINT[k][1]}</span>`; pulse(e, 'up'); } },
     // the end of a run, called when he has sat down. `price` = what the last hit would have cost, `had` = what was left
-    over({ taken, dist, best, newBest, most, newMost, price, had, step = 1, newHigh }) {
+    over({ taken, dist, best, newBest, most, newMost, price, had, step = 1, newHigh, news = [] }) {
       const v = (v, u) => `<b>${num(v)}</b>${u ? `<small>${u}</small>` : ''}`; $('.over .d dd').innerHTML = v(dist, 'm'); $('.over .c dd').innerHTML = v(taken, W.piece); $('.over .l dd').innerHTML = `${newHigh ? `<em>${W.top}</em>` : ''}<b>${JA ? kanji(step) : step}</b>`;
       $('.over .d dt').textContent = !JA && newBest ? W.newBest : W.dist; $('.over .c dt').textContent = !JA && newMost ? W.newMost : W.coins;      // the stamp says it in Japanese
       const r = $('.over .r'); r.hidden = newBest && !(most > taken); r.children[0].textContent = newBest ? W.most : W.best; r.children[1].innerHTML = newBest ? v(most, W.piece) : v(best, 'm'); $('.over .why').textContent = price ? W.why(price, had) : '';
+      const N = $('.over .news'); N.innerHTML = menu.news(news); show(N, news.length > 0); if (news.length) ctx.mods.audio?.sfx?.('news');
       const m = $('.over .mark'), k = newBest ? '最長' : newMost ? '最多' : ''; m.replaceChildren(...(k ? [stamp(k, 160, 8)] : [])); m.title = newBest ? W.newBest : newMost ? W.newMost : ''; run = { dist: num(dist), coins: num(taken), unit: W.piece, level: W.levelN(step), mark: k || inked || '壱', sub: JA ? '' : TITLE_EN }; show('.over', true);
     },
   };

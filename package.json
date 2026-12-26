@@ -9,7 +9,7 @@
     "dev": "node tools/build.mjs --dev --out .shots/dev.html",
     "shot": "node tools/shot.mjs",
     "fonts": "python3 tools/fonts.py",
-    "test": "node tests/level.test.mjs && node tests/feel.test.mjs && node tests/balance.mjs && node tests/scale.test.mjs && node tests/ramp.test.mjs && node tests/input.test.mjs"
+    "test": "node tests/level.test.mjs && node tests/feel.test.mjs && node tests/balance.mjs && node tests/scale.test.mjs && node tests/ramp.test.mjs && node tests/input.test.mjs && node tests/title.test.mjs && node tests/game.test.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

@@ -15,7 +15,7 @@
 export const DRY = new Set(['don', 'tetsuke', 'kizami', 'kumi', 'denko', 'yuki']);
 export const PAN = { kizami: .34, semari: -.3, shaA: .28, shaB: .28, usu: .22, shaH: .26, hana: -.2, fueM: -.24, fueH: -.16 };
 export const MIX = {
-  title:   { sabi: .95, shoA: .42, tokei: .16 },
+  title:   { shoA: .34 },
   spring:  { don: .62, tetsuke: .62, tokei: .34, subA: .40, haru: 1.25, shaA: 1.0, hana: .95, shoA: .16 },
   matsuri: { don: .55, tetsuke: .6, hayashi: 1.2, subB: .40, shaB: .92, fueM: .95, tokei: .2 },
   torii:   { yuki: .7, tokei: .24, shoA: .5 },
@@ -60,7 +60,7 @@ export const FORM = {
 };
 export const FILL = { spring: [7, 15], matsuri: [7, 15], gorge: [7, 15], neon: [3, 7, 11, 15], mill: [7, 15] }, CALL = { gorge: [7], neon: [3] };
 export const SPACE = {
-  title:   { key: 'miyako', vol: 1, lp: 9000,  send: .06, duck: 0,   hall: .03, beds: { water: .5, tori: .3, air: .12 }, now: [['uguisu', 5, 13, 24, .22], ['groan0', 3, 7, 13, .2], ['chain', 6, 9, 16, .16], ['amado', 9, 14, 26, .12]] },
+  title:   { key: 'miyako', vol: 1, lp: 11000, send: .13, duck: 0,   hall: .03, beds: {}, now: [] },
   spring:  { key: 'yo',     vol: .84, lp: 20000, send: 0,   duck: .42, hall: .02, echo: [.17, .15, .10, 2600], fresh: 1, beds: { water: .4, tori: .4, air: .5 }, now: [['uguisu', 2.5, 9, 16, .34], ['amado', 5, 7, 13, .2]] },
   matsuri: { key: 'minyo',  vol: .92, lp: 20000, send: 0,   duck: .42, hall: .02, echo: [.23, .15, .08, 2600], fresh: 1, beds: { water: .26, semi: .28, hito: .55, air: .5 }, now: [['furin0', 1.5, 4, 8, .22], ['furin1', 3.5, 5, 9, .2], ['yobi', 2.2, 5, 9, .16], ['oi', 6, 8, 14, .13]] },
   torii:   { key: 'miyako', vol: .9, lp: 12000, send: .1,  duck: 0,   hall: .10, echo: [.21, .35, .16, 1500], fresh: 1, beds: { water: .3, higurashi: .5, air: .3 }, now: [['rin', 1.6, 2.6, 4.2, .3]] },
@@ -71,6 +71,9 @@ export const SPACE = {
   neon:    { key: 'minyo',  vol: .96, lp: 20000, send: .02, duck: .5,  hall: .05, echo: [.11, .28, .20, 3400], fresh: 1, beds: { water: .14, machi: .5, hito: .45, air: .4 }, now: [['hyu', 1, 2, 4.5, .09], ['yobi', 3, 5, 9, .12], ['joya', 2.4, 5, 5.6, .42]] },
   over:    { key: 'miyako', vol: 1, lp: 5000,  send: .16, duck: 0,   hall: .06, beds: { water: .5, air: .1 }, now: [['groan1', 4, 8, 14, .2]] },
 };
+// the title. The band of `title` plays (MIX: only the mouth organ; the rest is the score in title.js), but the air, the hall and the scale are those of the place he waits in
+//   air: how loud its beds are, 1 = as in a run (they lie 7 to 10 LU under the music here: the place is heard in every rest)     from: with which verse (PROG in title.js) the place greets     glint: a bronze bowl rings along with the high strings (ice, snow, wet light)
+export const REST = { spring: { air: 1.1, from: 0 }, matsuri: { air: 1, from: 3 }, torii: { air: 1.1, from: 1 }, mill: { air: 1, from: 8 }, vault: { air: 1.3, from: 2, glint: .05 }, gorge: { air: .9, from: 6 }, castle: { air: 1, from: 11, glint: .035 }, neon: { air: .5, from: 9, glint: .03 } };
 export const START = { neon: 8 };       // bar of the loops at which a fresh section begins, when it is not the first: the second half of the hook (the digits of FORM still count from 0)
 export const BOLT = { tetsuke: 1.5, tokei: 1.6, hayashi: 1.15 }, BOLT_ADD = { tetsuke: .55 };
 export const YEARS = { spring: [{ kumi: .34 }], matsuri: [{ kumi: .3 }], castle: [{ tetsuke: .34 }, { don: .3 }], gorge: [{ hayashi: .34 }] };

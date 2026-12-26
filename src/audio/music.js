@@ -189,9 +189,15 @@ function impact() { // the first beat after the silence: every drum at once, a b
   reseed(72); const t = shot(3.4); let p = 0; t.voice(0, 1.7, .85, 0, T => { p += (32 + 92 * exp(-T * 9)) / SR; return tanh(sin(TAU * p) * 1.6) * exp(-T * 2.9) * min(1, T * 900); }); t.add(odaiko(0), 0, .9, -.3); t.add(odaiko(1), .007, .8, .3); t.add(nagado(0), .003, .5, -.6); t.add(nagado(2), .012, .4, .6); t.add(chappa(1, 0), 0, .8, -.7); t.add(chappa(1, 1), .009, .8, .7); t.add(hyoshigi(0), 0, .5, 0); t.add(bell(50, 6), 0, .3, 0);
   t.voice(0, 3.2, .26, 0, (() => { const h = svf(.7); h.set(4200); return T => h.hp(nz()) * exp(-T * 1.9); })()); return t.reverb({ mix: .22, decay: 2.4, low: 200 }).fade(.0004, .6).norm(.9);
 }
+// ================================================================ the title ===================================================================
+// single tones for the score of title.js, which audio.js plays live: one channel each, the room comes from the hall of the graph. The flute holds its breath for 3.3 s, audio.js lets go earlier.
+// The koto is played with the finger, not with the ivory nail: the blow is held back, what sings after it stands forward (6 dB more tone at the same peak), and the short thin strings ring nearly as long as the thick ones
+const pluck = m => () => { reseed(400 + m); const b = koto(m), k = max(0, m - 50) * .05, t = shot(b.length / SR, false).add(b, 0).shelf(3200, 2).each((x, i) => x * (1 - .6 * exp(-i / SR / .045)) * exp(min(1.5, i / SR) * k)).norm(1).drive(1.8).filter('hp', hz(m) * .7).fade(.0003, .4).norm(.7); return m < 60 ? t.halve() : t; };
+const breathe = m => () => { reseed(400 + m); return shot(3.6, false).add(shakuhachi(m, 3.3, { hard: .3, breath: .46, scoop: .7, vib: .32, wait: .7, rate: 4.6, rise: .09, rel: .06 }), 0).filter('hp', 300).fade(.001, .15).norm(.7).halve(); };
+const TONES = { ...Object.fromEntries([50, 57, 64, 71, 78].map(m => ['k' + m, pluck(m)])), ...Object.fromEntries([70, 75, 80].map(m => ['f' + m, breathe(m)])), moku: () => shot(.25, false).add(mokugyo(3), 0).fade(.0002, .05).norm(.7) };
 // the breath of the side chain: everything but the drums steps back on 1 and 3. A control signal, half a bar
 function duck() { const t = new Track(BAR / 2, false); for (let i = 0; i < t.n; i++) { const x = i / t.n; t.L[i] = -(1 - min(1, x / .55) ** 1.4) * min(1, i / 60); } return t; }
 
-export const STEMS = { don, tetsuke, tokei, kizami, hayashi, kumi, denko, suisha, yuki, subA, subB, subH, haru, nagare, sabi, shaA, shaB, usu, semari, shaH, hana, fueM, fueH, shoA, kasumi, kori, orgel, denshi, iki, kaze, riser, impact, duck };
+export const STEMS = { don, tetsuke, tokei, kizami, hayashi, kumi, denko, suisha, yuki, subA, subB, subH, haru, nagare, sabi, shaA, shaB, usu, semari, shaH, hana, fueM, fueH, shoA, kasumi, kori, orgel, denshi, iki, kaze, riser, impact, duck, ...TONES };
 // bars of the loops (the tests check them)
 export const BARS = { don: 4, tetsuke: 4, tokei: 4, kizami: 4, hayashi: 4, kumi: 4, denko: 4, suisha: 4, yuki: 4, subA: 8, subB: 4, subH: 8, haru: 8, nagare: 8, sabi: 8, shaA: 8, shaB: 4, usu: 4, semari: 4, shaH: 16, hana: 8, fueM: 8, fueH: 16, shoA: 8, kasumi: 8, kori: 4, orgel: 8, denshi: 8 };

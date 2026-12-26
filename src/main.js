@@ -1,4 +1,5 @@
 // からくり飛脚 (KARAKURI COURIER) — boot sequence and main loop
+import { ja } from './game/settings.js';
 import * as THREE from 'three';
 import { CAM, LOOP, ZONES, LANES, BOAT } from './config.js';
 import { G } from './gfx/uniforms.js';
@@ -27,7 +28,7 @@ const manual = params.has('manual');                 // frame-stepped by tools/s
 const WARM = params.has('warm') && params.get('warm') !== '0';      // ?warm: do the warm-up steps on a software renderer too (tests/limits.mjs). &warm=0 leaves them out
 const canvas = document.getElementById('gl');
 // The page may sit in a frame of another site: a click has to bring the keyboard here, and the site around it must not scroll along
-document.documentElement.lang = /^ja/i.test(navigator.language || '') ? 'ja' : 'en';
+document.documentElement.lang = ja() ? 'ja' : 'en';
 addEventListener('pointerdown', () => { try { window.focus(); if (!document.activeElement || document.activeElement === document.body) canvas.focus({ preventScroll: true }); } catch {} }); canvas.style.outline = 'none';
 addEventListener('wheel', e => e.preventDefault(), { passive: false }); addEventListener('gesturestart', e => e.preventDefault());
 addEventListener('keydown', e => { if (/^(Arrow|Space$|Page|Home$|End$)/.test(e.code) && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest?.('button')) e.preventDefault(); });      // from the first second on, the game itself listens later
