@@ -65,7 +65,7 @@ export function set(ctx, { s0, s1, name = 'castle', seed = 1, lodDist = 150, far
     if (!lod) for (const l of k.lights) sprites(ctx).add([l[0], l[1], s0 - l[2], .55 + 2.2 * Math.min(.4, l[3]), l[4], 0]); }
   // the far version throws the shadow of the near one (layer 1 = shadow maps only): single stones and icicles are not worth 700k triangles there
   if (res.lod && cast) { const m = res.lod.children[0].clone(); m.layers.set(1); m.name = name + '-shadow'; m.userData.noMirror = true; res.object.add(m); }
-  const c = ctx.world.add({ s0, s1, object: res.object, lod: res.lod || null, lodDist: lodDist * (ctx.quality.name === 'low' ? .55 : 1), name, far, ...(behind ? { behind } : {}) }); c.tris = res.tris; c.triFar = res.triFar; return c;
+  const c = ctx.world.add({ s0, s1, object: res.object, lod: res.lod || null, lodDist: lodDist * (ctx.quality.lean ? .55 : 1), name, far, ...(behind ? { behind } : {}) }); c.tris = res.tris; c.triFar = res.triFar; return c;
 }
 
 // --- halos and flames ------------------------------------------------------------------------------------------------------

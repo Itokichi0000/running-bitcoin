@@ -49,7 +49,7 @@ import { strip } from './life_strip.js';
 
 export default async function build(ctx) {
   const { scene, world, quality } = ctx, t0 = [performance.now()], pause = () => performance.now() - t0[0] < 30 ? null : new Promise(r => setTimeout(() => { t0[0] = performance.now(); r(); }));      // let the loading bar move, but not more often than needed: every pause costs some ms
-  buildLeafAtlas(quality.name === 'low' ? 1024 : 2048); await pause();
+  buildLeafAtlas(quality.leaf || 2048); await pause();
   const cam = { x: 0, y: 0, z: 0, fx: 0, fz: -1, k: 1, cull: true, dt: 0, t: 0 }, pools = [], parts = [];
   // --- what every part of the kit shares ------------------------------------------------------------------------
   const chunkOf = group => { let o = group; while (o.parent && o.parent !== world.root) o = o.parent; return world.chunks.find(c => c.object === o || c.lod === o) || null; };
@@ -76,8 +76,8 @@ export default async function build(ctx) {
 
 // ---- trees and plants -----------------------------------------------------------------------------------------
 async function trees(core) {
-  const { ctx, cam, A, active, seen, quality } = core, mat = treeMaterial(ctx), S = {}, groves = [], kq = quality.name === 'low' ? .7 : quality.name === 'medium' ? .9 : 1;
-  for (const k in SPECIES) { const s = SPECIES[k], V = []; for (let v = 0; v < s.n; v++) { const L = []; for (let l = 0; l < s.lods; l++) { const last = l === s.lods - 1; L.push(core.pool(ctx.scene, s.make(v, l).geometry(), mat, s.cap[l], { data: true, name: `life-${k}${v}-${l}`, passes: l === 0 && s.lods > 1 ? 'v' : k === 'moss' ? 'v' : k === 'wisteria' ? 'vm' : k === 'tuft' || k === 'yukitsuri' ? 'vm' : 'vms', lateCap: l === 1 ? s.cap[0] + 24 : 0 })); } V.push(L); await core.pause(); } S[k] = { ...s, V, d2: s.dist.map(d => (d * kq) ** 2) }; }
+  const { ctx, cam, A, active, seen, quality } = core, mat = treeMaterial(ctx), S = {}, groves = [], kq = quality.trees || .9;
+  for (const k in SPECIES) { const s = SPECIES[k], V = []; for (let v = 0; v < s.n; v++) { const L = []; for (let l = 0; l < s.lods; l++) { const last = l === s.lods - 1; L.push(core.pool(ctx.scene, s.make(v, l, quality).geometry(), mat, s.cap[l], { data: true, name: `life-${k}${v}-${l}`, passes: l === 0 && s.lods > 1 ? 'v' : k === 'moss' ? 'v' : k === 'wisteria' ? 'vm' : k === 'tuft' || k === 'yukitsuri' ? 'vm' : 'vms', lateCap: l === 1 ? s.cap[0] + 24 : 0 })); } V.push(L); await core.pause(); } S[k] = { ...s, V, d2: s.dist.map(d => (d * kq) ** 2) }; }
   // colour ranges of a maple by name
   const HUE = { green: [.02, .22], mixed: [.18, .95], gold: [.26, .46], orange: [.45, .66], red: [.66, .84], crimson: [.84, 1] };
   function add(group, o) {

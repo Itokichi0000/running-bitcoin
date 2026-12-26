@@ -23,8 +23,8 @@ import { SURF_GLSL } from './surf_ids.js';
 import { INDOOR } from '../config.js';
 import { GLSL_INDOOR } from '../world/indoor_light.js';      // the lamps of the mill and the vault, evaluated per pixel
 
-const COMMON_KEYS = ['uTime', 'uDt', 'uFrame', 'uRes', 'uLoop', 'uSunDir', 'uSunColor', 'uGlint', 'uNight', 'uLamp', 'uBlow', 'uShadowMap', 'uShadowM', 'uShadowTexel',
-  'uShadowOn', 'uEnvTex', 'uEnvInt', 'uZoneLUT', 'uSurfA', 'uSurfN', 'uSignTex', 'uLeafTex', 'uSkyTex'];
+const COMMON_KEYS = ['uTime', 'uDt', 'uFrame', 'uRes', 'uMip', 'uLoop', 'uSunDir', 'uSunColor', 'uGlint', 'uNight', 'uLamp', 'uBlow', 'uShadowMap', 'uShadowM', 'uShadowTexel',
+  'uShadowOn', 'uEnvTex', 'uEnvInt', 'uZoneLUT', 'uSurfA', 'uSurfN', 'uSignTex', 'uLeafTex', 'uSkyTex', 'uLampTex', 'uLampN', 'uLampM', 'uShadowQ'];
 export function sharedUniforms(extra = {}) {
   const u = {}; for (const k of COMMON_KEYS) u[k] = G[k]; return Object.assign(u, extra);
 }
@@ -143,10 +143,12 @@ void main(){
 }`;
 
 const ZERO = new THREE.Vector3(), OUTDOOR = /facade|backdrop|led|foliage|water|river|rock|gulls|koi|folk/;   // names of materials that never stand in the mill or the storehouse: spare them the code of the lamps in there
+// what the lamps near by (gfx/lamps.js) still have to give to materials that carry some of that light already: walls of the castle and the neon street in their vertices, hulls under their own rows of lanterns. 0 = the code is left out
+const OWN = [[/^castle-facade/, '.35'], [/^surface-street/, '.55'], [/^boat-/, '.75'], [/horizon|backdrop|gulls/, 0]], own = n => { const o = OWN.find(([r]) => r.test(n)); return !o ? {} : o[1] ? { LAMPS_OWN: o[1] } : { NO_LAMPS: 1 }; };
 export function makeMaterial({ name = 'surf', uniforms = {}, defines = {}, side = THREE.FrontSide, vertexPars = '', vertexDeform = '', fragmentPars = '', surf = '' } = {}) {
   const lamps = !OUTDOOR.test(name) && !fragmentPars.includes('vec3 indoorLight(') ? LAMPS : /^foliage/.test(name) ? 'sunHere(vWPos, s.albedo);' : '';       // interiors bring their own version; leaves only want the flecks of sun of the wood
   const m = new THREE.ShaderMaterial({
-    name, glslVersion: THREE.GLSL3, side, defines: { ...(/^runner/.test(name) && { HERO: 1 }), ...defines },
+    name, glslVersion: THREE.GLSL3, side, defines: { ...(/^runner/.test(name) && { HERO: 1 }), ...own(name), ...defines },
     uniforms: sharedUniforms({ uVel: { value: ZERO.clone() }, ...uniforms }),
     vertexShader: VERT(vertexPars, vertexDeform),
     fragmentShader: FRAG(SPECIAL_PARS + '\n' + (lamps ? GLSL_INDOOR : '') + fragmentPars, surf, lamps),

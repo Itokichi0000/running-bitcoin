@@ -37,6 +37,8 @@ export const GEARS = [{ y: -.022, z: .014, r: .055, n: 22 }, { y: .050, z: -.036
 bone('box', 'chest', ...BOX.pivot); bone('hat', 'head', 0, 0, 0);        // both hang loose: small rotations by springs, Animator.secondary()
 GEARS.forEach((g, i) => bone('g' + i, 'box', 0, BOXO[1] + g.y, BOXO[2] + g.z));
 bone('key', 'hips', 0, -.012, .128); bone('hipg', 'hips', 0, -.004, .002);
+export const TASSEL = [.160, .118, BOX.h[2] + .011];              // where the cord is knotted to the box, right side (box frame): a tassel swings below it
+bone('tasR', 'box', BOXO[0] + TASSEL[0], BOXO[1] + TASSEL[1], BOXO[2] + TASSEL[2]); bone('tasL', 'box', BOXO[0] - TASSEL[0], BOXO[1] + TASSEL[1], BOXO[2] + TASSEL[2]);
 export const NJ = R.length;                                        // animated joints
 // helpers: half-rotation joints that keep volume at bends, and a forearm twist
 const H = [];

@@ -76,7 +76,7 @@ export function bigCherry(lod) {
 
 let GEO = null, MAT = null;
 export function place(ctx, { side = 'L', x = X0, y = 1.6, S, scale = 1, yaw = 0 }) {
-  if (!GEO) { const make = l => { const g = bigCherry(l).geometry(); g.setAttribute('aInstData', new THREE.InstancedBufferAttribute(new Float32Array([0, 0, .5, 0]), 4)); return g; }; GEO = ctx.quality.name === 'low' ? [make(1), null] : [make(0), make(1)]; MAT = treeMaterial(ctx); }
+  if (!GEO) { const make = l => { const g = bigCherry(l).geometry(); g.setAttribute('aInstData', new THREE.InstancedBufferAttribute(new Float32Array([0, 0, .5, 0]), 4)); return g; }; GEO = ctx.quality.lean ? [make(1), null] : [make(0), make(1)]; MAT = treeMaterial(ctx); }
   const s0 = S - 20, M = new THREE.Matrix4().makeRotationY((side === 'L' ? 0 : PI) + yaw).scale(new THREE.Vector3(scale, scale, scale)).setPosition(side === 'L' ? -x : x, y, -20);
   const put = (g, layers) => { const m = new THREE.InstancedMesh(g, MAT, 1); m.setMatrixAt(0, M); m.computeBoundingSphere(); m.computeBoundingBox(); m.updateMatrix(); m.matrixAutoUpdate = false; m.name = 'spring-cherry'; m.layers.set(layers[0]); for (const l of layers.slice(1)) m.layers.enable(l); return m; };
   const object = new THREE.Group(), lod = new THREE.Group(), light = GEO[1] || GEO[0]; if (GEO[1]) { const near = put(GEO[0], [0]), proxy = put(light, [1, 2]); object.add(near, proxy); object.userData.mirror = on => { near.visible = !on; on ? proxy.layers.enable(0) : proxy.layers.disable(0); }; } else object.add(put(light, [0, 1])); lod.add(put(light, [0, 1]));

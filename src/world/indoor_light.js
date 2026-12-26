@@ -29,7 +29,7 @@ const float HEAT[8] = float[8](1.55,1.6,.35,.15, 2.1,.95,1.25,.15);      // left
 const float ROOF[9] = float[9](.0,.80,1.,1.,1.2,1.1,.75,.12,.0);         // S 790 (outside) .. 950
 vec3 indoorLight(vec3 p, vec3 n, vec3 r, float rough, out vec3 spec){
   spec = vec3(0.); vec3 E = vec3(0.); float S = mod(-p.z,uLoop), a = max(rough*rough,.03), cold = smoothstep(934.,943.,S);
-  if (cold < 1.) { vec3 Em = vec3(.034,.030,.026)*(1.+.5*n.y), sm = vec3(0.), DAY = vec3(.56,.80,1.)*30.;
+  if (cold < 1.) { vec3 Em = vec3(.050,.049,.050)*(1.+.4*n.y), sm = vec3(0.), DAY = vec3(.56,.80,1.)*30.;
     float qb = clamp((S-790.)*.05,0.,7.99), rf = mix(ROOF[int(qb)],ROOF[min(int(qb)+1,8)],smoothstep(.2,.8,fract(qb))); Em += vec3(.50,.72,1.)*.17*rf*saturate(.45+.6*n.y)*smoothstep(-2.,14.,p.y+4.); vec3 PAPER = vec3(1.,.79,.56)*31., FIRE = vec3(1.,.40,.11)*17.;
     for (int i = 0; i < 2; i++) { float s = i == 0 ? -1. : 1., z = S-806.-(i == 0 ? 0. : 10.), dz = z-20.*floor(z/20.+.5), f = sq(1.-sq(dz*.1)); hallLamp(vec3(s*8.8-p.x, 11.3-p.y, dz), n, r, a, 2.2, PAPER*f, Em, sm);
       z = S-810.-(i == 0 ? 0. : 20.); dz = z-40.*floor(z/40.+.5); f = sq(saturate(1.-sq(dz/17.))); int hi = clamp(int(floor(z/40.+.5)),0,3)+4*i; float heat = HEAT[hi]*(hi == 0 || hi == 6 ? .55+1.5*blow(.5,0.)+.5*blow(2.,0.) : hi == 1 ? .60+2.4*blow(.25,0.) : hi == 4 ? .86+.28*vnoise(vec2(uTime*7.,3.)) : 1.); hallLamp(vec3(s*13.7-p.x, 2.8-p.y, sign(dz)*max(abs(dz)-3.4,0.)), n, r, a, 1.6, FIRE*f*heat, Em, sm);
@@ -40,7 +40,7 @@ vec3 indoorLight(vec3 p, vec3 n, vec3 r, float rough, out vec3 spec){
       vec3 L = vec3(s*16.6-p.x, 9.2-p.y, 0.); float d = length(L.xy)+.6; Em += vec3(1.,.55,.24)*.42/d*saturate(dot(n,L)/d*.75+.25); }
     Em += vec3(1.,.70,.42)*.075*smoothstep(11.5,19.,p.y)*(.7+.3*n.z);      // the roof gets back what the paper lanterns throw up: without it the gears and trusses drown
     Em += vec3(.36,.60,1.)*.55*exp(-max(940.-S,0.)*.11)*saturate(.35-.75*n.z); E += Em*(1.-cold); spec += sm*(1.-cold); }
-  if (cold > 0.) { float gloom = 1.-smoothstep(967.,981.,S), pool = .5+.5*cos((S-1005.)*.6283), win = mix(mix(.34,.20+1.35*pool*pool,smoothstep(994.,1003.,S)),.17,gloom); vec3 Ev = vec3(.034,.046,.066)*(1.+.35*n.y)*mix(vec3(1.),vec3(.42,.66,1.05),gloom), sv = vec3(0.);      // three beats: closed shutters and light only on the ground, the gold, then the day in pools between the piers
+  if (cold > 0.) { float gloom = 1.-smoothstep(967.,981.,S), pool = .5+.5*cos((S-1005.)*.6283), win = mix(mix(.42,.34+1.35*pool*pool,smoothstep(994.,1003.,S)),.17,gloom); vec3 Ev = vec3(.062,.082,.114)*(1.+.35*n.y)*mix(vec3(1.),vec3(.42,.66,1.05),gloom), sv = vec3(0.);      // three beats: closed shutters and light only on the ground, the gold, then the day in pools between the piers
     for (int i = 0; i < 2; i++) { float s = i == 0 ? -1. : 1.; vec3 L = vec3(s*20.4-p.x, 14.2-p.y, 0.); float d = length(L.xy)+.8, z = S-945., dz = z-10.*floor(z*.1+.5); Ev += vec3(.50,.74,1.12)*3.4*win/d*saturate(dot(n,L)/d*.8+.2); vec3 Q = vec3(r.xy,0.); float c = saturate(dot(r.xy,L.xy)/d); sv += vec3(.50,.74,1.12)*1.6*win/d*exp2(-(1.-c)*4./(a*a+.02))/(a*2.+.2);
       hallLamp(vec3(s*14.2-p.x, 3.3-p.y, dz), n, r, a, .7, vec3(1.,.64,.30)*mix(6.5,12.5,gloom)*sq(1.-sq(dz*.2)), Ev, sv); }
     float ax = abs(p.x); Ev += vec3(1.,.66,.26)*mix(1.45,.85,gloom)*smoothstep(16.,17.5,ax)*(1.-smoothstep(11.,12.2,p.y))*(.55+.45*sin(S*.9+p.y*1.7+step(0.,p.x)*2.));      // lamps in the cells, gold gives it back

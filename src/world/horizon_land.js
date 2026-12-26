@@ -33,7 +33,7 @@ const SURFACE = /* glsl */`
   s.albedo = c; s.N = normalize(Ng+vec3(n3-.5,0.,n4-.5)*.5*fine); s.ao = 1.; s.specOcc = .6;
 `;
 export function land(ctx) {
-  const { world, mats, quality } = ctx, mat = mats.make({ name: 'horizon-land', defines: { SURF_LITE: 1 }, vertexPars: 'out vec3 vK;', vertexDeform: 'vK = aMat.yzw/255.;', fragmentPars: 'in vec3 vK;', surf: SURFACE }), low = quality.name === 'low';
+  const { world, mats, quality } = ctx, mat = mats.make({ name: 'horizon-land', defines: { SURF_LITE: 1 }, vertexPars: 'out vec3 vK;', vertexDeform: 'vK = aMat.yzw/255.;', fragmentPars: 'in vec3 vK;', surf: SURFACE }), low = quality.lean;
   const strip = (S0, S1) => { const g = new GeoBuilder(), n = Math.max(2, Math.round((S1 - S0) / 17));
     for (const d of [-1, 1]) { const id = []; for (let i = 0; i <= n; i++) { const S = lerp(S0, S1, i / n), l = landAt(Math.min(S, S1 - .1)) || LAND[0], k = [0, 0, 0]; if (l[2] < 2) k[0] = 1; if (l[2] === 3) k[1] = 1; if (l[2] === 4) k[2] = 1; g.surf(0); g._rgb = [255, 255, 255]; g._em = k[0] * 255; g._ro = k[1] * 255; g._seed = k[2] * 255; const x0 = l[5];
         id.push(X.map((x, j) => { const q = j ? Math.max(x, x0 + j) : x0, y = j ? landY(d, S, q) : l[3] - 2.5, e = 4 + q * .05, nx = -(landY(d, S, q + e) - landY(d, S, q - e)) / (2 * e) * d, nz = (landY(d, S + e, q) - landY(d, S - e, q)) / (2 * e); return g.v(d * q, y, -(S - S0), nx, 1, nz, S, q); })); }

@@ -43,7 +43,7 @@ const FRONTS_R = [[1, 17, 7.2, 'pots'], [8.4, 17.3, 5.4, 'broom'], [46, 17.2, 9,
 
 export default function build(ctx) {
   const room = ctx.params.get('wa'); if (room) return show(ctx, 'spring', room);
-  const { life, world, quality } = ctx, r = makeRng(365), low = quality.name === 'low'; const CH = {};       // chunks by their start: the life of a place hangs on them
+  const { life, world, quality } = ctx, r = makeRng(365), low = quality.lean; const CH = {};       // chunks by their start: the life of a place hangs on them
 
   // ---- ground: quays, steps, landings, lamps. Three cuts of 48 m, two of them shared -----------------------------------------------
   // `more` = single buildings that stand on this stretch: they are drawn with it and throw shadows, the ground itself does not

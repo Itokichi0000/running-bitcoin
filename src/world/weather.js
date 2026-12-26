@@ -2,13 +2,13 @@
 // WEATHER of the ring: everything small that flies. All of it is worked out in the vertex shader; the processor only moves the wind.
 //
 //   place (S)     what                                                           instances at density 1 (medium .75, low .45)
-//   0-360         cherry petals near and far, a gust every 9 to 16 s             5200 + 3200
+//   0-360         cherry petals near and far, a gust every 9 to 16 s             6400 + 4200
 //   360-680       midges and pollen that light up against the sun                 420
 //   680-800       fireflies between the gates                                     170
 //   800-1060      dust, bright where a shaft of sun goes through it; frost        900
-//   1060-1500     maple leaves, red to gold                                      1900
-//   1500-1800     snow: near (big soft flakes, out of focus), middle, far        260 + 4200 + 3200
-//   1800-2040     paper confetti and embers of the lanterns                     1500 + 260
+//   1060-1500     maple leaves, red to gold                                      2300
+//   1500-1800     snow: near (big soft flakes, out of focus), middle, far        260 + 5200 + 4200
+//   1800-2040     paper confetti and embers of the lanterns                     1700 + 260
 //   1880-2030     fireworks over the axis                                        10 shells x 300 stars
 // One to three of these draw calls are alive at one place, up to six where two kinds meet; one more (fireworks) once again in the water. Two triangles per instance, a few pixels each: the price is the vertex shader, not the filling.
 //
@@ -28,22 +28,22 @@ import { QUAD, BLEND } from './canal_spray.js';
 const PETAL = 0, LEAF = 1, SNOW = 2, FLY = 3, MIDGE = 4, DUST = 5, PAPER = 6, EMBER = 7;
 //  box x, height range, box z (divides 2040), how far the box centre lies ahead, count, size in m (half), fall speed, share of the wind, window [S0, S1, fade at the start, fade at the end]
 const LAYERS = [
-  { name: 'petals', kind: PETAL, box: [44, 40], y: [-.1, 15], ahead: 17, n: 5200, size: [.030, .052], fall: .85, wind: 1, win: [0, 362, 26, 34], calm: .55 },
-  { name: 'petalsFar', kind: PETAL, box: [120, 102], y: [-.1, 30], ahead: 58, n: 3200, size: [.08, .15], fall: .9, wind: 1, win: [0, 362, 26, 34], calm: .5 },
+  { name: 'petals', kind: PETAL, box: [44, 40], y: [-.1, 15], ahead: 17, n: 6400, size: [.013, .024], fall: .80, wind: 1, win: [0, 362, 26, 34], calm: .55 },
+  { name: 'petalsFar', kind: PETAL, box: [120, 102], y: [-.1, 30], ahead: 58, n: 4200, size: [.028, .050], fall: .85, wind: 1, win: [0, 362, 26, 34], calm: .5 },
   { name: 'midges', kind: MIDGE, box: [30, 51], y: [.5, 5.5], ahead: 23, n: 420, size: [.011, .020], fall: 0, wind: .12, win: [360, 700, 20, 26], calm: 1 },
   { name: 'fireflies', kind: FLY, box: [30, 60], y: [.3, 6.5], ahead: 27, n: 170, size: [.05, .09], fall: 0, wind: 0, win: [688, 800, 22, 8], calm: 1 },
   { name: 'dust', kind: DUST, box: [30, 40], y: [.2, 15], ahead: 17, n: 900, size: [.006, .015], fall: .03, wind: .08, win: [800, 1062, 6, 8], calm: 1 },
-  { name: 'leaves', kind: LEAF, box: [46, 60], y: [-3, 19], ahead: 25, n: 1900, size: [.045, .085], fall: 1.15, wind: 1.1, win: [1066, 1506, 14, 26], calm: .75 },
-  { name: 'snowNear', kind: SNOW, box: [13, 20.4], y: [2, 11.5], ahead: 9, n: 260, size: [.030, .060], fall: 1.25, wind: .8, win: [1500, 1806, 34, 26], calm: 1 },
-  { name: 'snowMid', kind: SNOW, box: [44, 51], y: [-.1, 17], ahead: 25, n: 4200, size: [.032, .060], fall: 1.15, wind: .8, win: [1494, 1806, 44, 26], calm: 1 },
-  { name: 'snowFar', kind: SNOW, box: [150, 120], y: [-.1, 46], ahead: 62, n: 3200, size: [.09, .17], fall: 1.1, wind: .8, win: [1500, 1806, 50, 26], calm: 1 },
-  { name: 'paper', kind: PAPER, box: [32, 60], y: [-.1, 17], ahead: 25, n: 1500, size: [.024, .044], fall: .95, wind: .7, win: [1812, 2040, 30, 10], calm: .8 },
+  { name: 'leaves', kind: LEAF, box: [46, 60], y: [-3, 19], ahead: 25, n: 2300, size: [.030, .056], fall: 1.05, wind: 1.1, win: [1066, 1506, 14, 26], calm: .75 },
+  { name: 'snowNear', kind: SNOW, box: [13, 20.4], y: [2, 11.5], ahead: 9, n: 260, size: [.014, .028], fall: 1.25, wind: .8, win: [1500, 1806, 34, 26], calm: 1 },
+  { name: 'snowMid', kind: SNOW, box: [44, 51], y: [-.1, 17], ahead: 25, n: 5200, size: [.014, .030], fall: 1.15, wind: .8, win: [1494, 1806, 44, 26], calm: 1 },
+  { name: 'snowFar', kind: SNOW, box: [150, 120], y: [-.1, 46], ahead: 62, n: 4200, size: [.040, .080], fall: 1.1, wind: .8, win: [1500, 1806, 50, 26], calm: 1 },
+  { name: 'paper', kind: PAPER, box: [32, 60], y: [-.1, 17], ahead: 25, n: 1700, size: [.018, .034], fall: .95, wind: .7, win: [1812, 2040, 30, 10], calm: .8 },
   { name: 'embers', kind: EMBER, box: [30, 60], y: [0, 15], ahead: 25, n: 260, size: [.012, .024], fall: -1.1, wind: .5, win: [1800, 2036, 20, 10], calm: 1 },
 ];
 const VERT = kind => `#define KIND ${kind}
 ` + GLSL_COMMON + GLSL_ENV + GLSL_SHADOW + /* glsl */`
 in vec4 iS; uniform vec4 uBox, uY, uWin; uniform vec3 uDrift, uVel, uSunDir, uSunColor; uniform float uTime, uShown, uPx; uniform vec2 uSize;      // uBox: x, z, ahead   uY: bottom, top   uDrift: way of the air so far   uVel: speed of the air minus speed of the camera
-out vec2 vP; out vec3 vL; flat out vec2 vK; out float vA; out vec3 vN;
+out vec2 vP; out vec3 vL, vBk; flat out vec4 vK; out float vA;      // vK: two random numbers, blur of the lens 0..1, side of the blade that catches the light    vBk: light that comes through it
 void main(){
   vec4 h = vec4(hash32(iS.xy*917.3+iS.z*31.7), fract(iS.x*91.7+iS.w*37.1)); vec2 c = cameraPosition.xz-vec2(0.,uBox.z), b = uBox.xy; float t = uTime, H = uY.y-uY.x; vec3 P;
   P.xz = c+mod(iS.xz*b+uDrift.xz-c+.5*b, b)-.5*b; P.y = uY.x+mod(iS.y*H+uDrift.y*(.75+.5*h.x), H);
@@ -63,7 +63,7 @@ void main(){
   sway = vec3(sin(t*1.7+tr),0.,cos(t*1.9+tr*2.))*.25;
 #endif
   P += sway; vec3 v = (viewMatrix*vec4(P,1.)).xyz; float d = -v.z, dist = length(P-cameraPosition), sz = mix(uSize.x,uSize.y,h.z*h.z);
-  vec2 fe = vec2(abs(P.x-cameraPosition.x)/(b.x*.5), 1.-(P.z-c.y+.5*b.y)/b.y); vA = (1.-smoothstep(.80,1.,fe.x))*(1.-smoothstep(.74,1.,fe.y))*smoothstep(KIND == 2 ? .7 : .9,KIND == 2 ? 2.2 : 2.6,d)*smoothstep(uY.x,uY.x+.35,P.y)*(1.-smoothstep(uY.y-2.5,uY.y,P.y)); vK = vec2(h.w,h.x); vP = position.xy; vN = vec3(0.,1.,0.); vL = vec3(0.);
+  vec2 fe = vec2(abs(P.x-cameraPosition.x)/(b.x*.5), 1.-(P.z-c.y+.5*b.y)/b.y); vA = (1.-smoothstep(.80,1.,fe.x))*(1.-smoothstep(.74,1.,fe.y))*smoothstep(KIND == 2 ? .7 : 1.1,KIND == 2 ? 2.4 : 3.4,d)*smoothstep(uY.x,uY.x+.35,P.y)*(1.-smoothstep(uY.y-2.5,uY.y,P.y)); vK = vec4(h.w,h.x,1.-smoothstep(1.6,4.2,d),0.); vP = position.xy; vec3 vN = vec3(0.,1.,0.); vL = vBk = vec3(0.);
   if (h.w > w*uShown || vA <= .004 || d < .3) { gl_Position = vec4(0.,0.,2.,1.); return; }
   float mn = uPx*d*(KIND == 3 ? .8 : .62); if (sz < mn) { vA *= sz/mn; sz = mn; }                       // smaller than a pixel: thinner instead of flickering
   vec3 o;
@@ -73,15 +73,16 @@ void main(){
   o = vec3(vP*sz*(KIND == 3 ? 4. : 1.),0.);
 #endif
   // way of the particle over the picture while the shutter is open
-  { vec3 q = mat3(viewMatrix)*uVel*.012; vec2 m = q.xy+v.xy*(q.z/max(d,.3)); float l = length(m); if (l > sz*.2) { m *= min(l,.5)/l; l = min(l,.5); float s = dot(o.xy,m) < 0. ? -.5 : .5; o.xy += m*s; vA *= pow(sz/(sz+l*.5),.5); } }
+  { vec3 q = mat3(viewMatrix)*uVel*.0055; vec2 m = q.xy+v.xy*(q.z/max(d,.3)); float l = length(m); if (l > sz*.25) { m *= min(l,.25)/l; l = min(l,.25); float s = dot(o.xy,m) < 0. ? -.5 : .5; o.xy += m*s; vA *= pow(sz/(sz+l*.5),.5); } }
   v += o; gl_Position = projectionMatrix*vec4(v,1.);
   ZoneInfo z = zoneAt(P.z); float sh = uShadowOn > .5 ? shadow1(P) : 1.; vec3 V = normalize(cameraPosition-P); if (z.indoorW > 0. && abs(P.x) < z.indoorW && KIND != 5) sh = 0.; float mu = saturate(dot(-V,uSunDir));
 #if KIND == 0
-  vL = (envDiff(vN,z)*.75+envDiff(-vN,z)*.65+uSunColor*sh*(.14+.18*abs(dot(vN,uSunDir))+.25*pow(mu,4.)))*mix(vec3(.95,.55,.64),vec3(1.,.84,.86),h.y);
+  if (dot(vN,V) < 0.) vN = -vN; float nl = dot(vN,uSunDir); vec3 k = mix(vec3(.97,.70,.78),vec3(1.,.93,.94),h.y), hv = normalize(uSunDir+V);      // the lit side is white, against the sun the petal glows, and when it tips over it flashes
+  vL = (envDiff(vN,z)*.95+uSunColor*sh*(.26*max(nl,0.)+.05))*k+uSunColor*sh*.10*pow(max(dot(vN,hv),0.),40.); vBk = (envDiff(-vN,z)*.40+uSunColor*sh*(.20*max(-nl,0.)+.05+.26*pow(mu,4.)))*k*vec3(1.,.86,.88);
 #elif KIND == 1
-  vec3 k = h.y < .55 ? mix(vec3(.46,.020,.010),vec3(.62,.10,.014),h.y*1.8) : mix(vec3(.62,.10,.014),vec3(.74,.40,.05),(h.y-.55)*2.2); vL = (envDiff(vN,z)*.6+envDiff(-vN,z)*.4+uSunColor*sh*(.06+.15*abs(dot(vN,uSunDir))+.42*pow(mu,3.)))*k;
+  vec3 k = h.y < .55 ? mix(vec3(.46,.020,.010),vec3(.62,.10,.014),h.y*1.8) : mix(vec3(.62,.10,.014),vec3(.74,.40,.05),(h.y-.55)*2.2); if (dot(vN,V) < 0.) vN = -vN; float nl = dot(vN,uSunDir); vec3 hv = normalize(uSunDir+V); vL = (envDiff(vN,z)*.9+uSunColor*sh*(.24*max(nl,0.)+.03))*k+uSunColor*sh*.07*pow(max(dot(vN,hv),0.),30.); vBk = (envDiff(-vN,z)*.35+uSunColor*sh*(.22*max(-nl,0.)+.05+.42*pow(mu,3.)))*k*vec3(1.1,.95,.6);
 #elif KIND == 2
-  vL = (envDiff(vec3(0.,1.,0.),z)*.75+envDiff(V,z)*.55+uSunColor*sh*.18)*vec3(.93,.96,1.); vA *= dist < 6. ? .62 : .88;
+  vL = (envDiff(vec3(0.,1.,0.),z)*.75+envDiff(V,z)*.55+uSunColor*sh*.18)*vec3(.93,.96,1.); vA *= mix(.92,.55,vK.z);
 #elif KIND == 3
   float bl = sin(t*(.9+.5*h.x)+tr*4.); vA *= smoothstep(.05,.8,bl); vL = vec3(.62,1.,.12)*2.6;
 #elif KIND == 4
@@ -97,12 +98,14 @@ void main(){
 }`;
 const FRAG = kind => `#define KIND ${kind}
 ` + GLSL_COMMON + /* glsl */`
-in vec2 vP; in vec3 vL; flat in vec2 vK; in float vA; in vec3 vN; out vec4 o;
-void main(){ float r = length(vP), a = 0.; vec3 c = vL; vec2 p = vP; float fw = max(fwidth(r),.02);
+in vec2 vP; in vec3 vL, vBk; flat in vec4 vK; in float vA; out vec4 o;
+void main(){ float r = length(vP), a = 0.; vec3 c = vL; vec2 p = vP; float fw = max(fwidth(r),.02)+vK.z*.45;
 #if KIND == 0
-  float x = abs(p.x), w = .86*sqrt(max(1.-p.y*p.y,0.))*(.62+.38*smoothstep(-1.,.5,p.y)); fw = min(fw,.6); a = (1.-smoothstep(w-fw*.6,w+fw,x))*(1.-smoothstep(.76+x*.9-fw*.6,.76+x*.9+fw,p.y)); c *= mix(vec3(1.,.80,.86),vec3(1.),smoothstep(-1.,.1,p.y));      // pinker towards the stalk, a notch at the tip
+  // a petal: narrow at the stalk, broad before the tip, a notch in it; bent like a spoon, so that one half is lighter than the other, fine veins
+  p.x += .16*(vK.y-.5)*(1.-p.y*p.y); float x = abs(p.x), w = .80*sqrt(max(1.-p.y*p.y,0.))*(.50+.50*smoothstep(-1.,.45,p.y)); fw = min(fw,.7); a = (1.-smoothstep(w-fw*.5,w+fw*.5,x))*(1.-smoothstep(.74+x*.9-fw*.5,.74+x*.9+fw*.5,p.y));
+  float cup = .5+.5*clamp(p.x*1.3*(vK.x > .5 ? 1. : -1.)*sign(vK.y-.31)+p.y*.35,-1.,1.); c = vL*mix(.72,1.18,cup)+vBk*mix(1.15,.75,cup); c *= mix(vec3(.98,.70,.78),vec3(1.),smoothstep(-1.,.15,p.y))*(1.-.10*smoothstep(.6,1.,abs(sin(p.x*13./(.6+w))))*(1.-min(fw*3.,1.)));
 #elif KIND == 1
-  float th = atan(p.x,p.y+.15+1e-4), l = length(p+vec2(0.,.15)), k = pow(abs(cos(th*1.72)),.65)*(1.-.18*abs(th)); a = (1.-smoothstep(.30+.72*k-fw,.30+.72*k+fw,l))*step(abs(th),2.75); a = max(a, (1.-smoothstep(.05,.05+fw,abs(p.x)))*step(p.y,-.1)*step(-.98,p.y)); c *= .72+.5*l;
+  float th = atan(p.x,p.y+.15+1e-4), l = length(p+vec2(0.,.15)), k = pow(abs(cos(th*1.72)),.65)*(1.-.18*abs(th)); a = (1.-smoothstep(.30+.72*k-fw,.30+.72*k+fw,l))*step(abs(th),2.75); a = max(a, (1.-smoothstep(.05,.05+fw,abs(p.x)))*step(p.y,-.1)*step(-.98,p.y)); { float cup = step(0.,p.x*(vK.x > .5 ? 1. : -1.)), v = 1.-smoothstep(.02,.06+fw,abs(sin(th*1.72))*l); c = (vL*mix(.75,1.15,cup)+vBk)*(.78+.4*l)*(1.-.30*v*(1.-min(fw*3.,1.))); }
 #elif KIND == 2
   a = (1.-smoothstep(.25,1.,r+.07*sin(atan(p.y,p.x+1e-4)*(2.+floor(vK.y*3.))+vK.x*20.)*r));
 #elif KIND == 3
@@ -122,7 +125,7 @@ void main(){ float r = length(vP), a = 0.; vec3 c = vL; vec2 p = vP; float fw = 
 export default function build(ctx) {
   const { G, camera, fxScene, quality: q } = ctx, rng = makeRng(2024), layers = [], uVel = { value: new THREE.Vector3() }, uPx = { value: .002 }, wind = new THREE.Vector3(.8, 0, -1), vel = new THREE.Vector3(), last = new THREE.Vector3(NaN, 0, 0);
   for (const L of LAYERS) {
-    const n = Math.max(40, Math.round(L.n * q.density)), g = QUAD(), s = new Float32Array(n * 4); for (let i = 0; i < n * 4; i++) s[i] = rng(); g.setAttribute('iS', new THREE.InstancedBufferAttribute(s, 4)); g.instanceCount = n; const u = { uBox: { value: new THREE.Vector4(L.box[0], L.box[1], L.ahead, 0) }, uY: { value: new THREE.Vector4(L.y[0], L.y[1], 0, 0) }, uWin: { value: new THREE.Vector4(...L.win) }, uDrift: { value: new THREE.Vector3() }, uShown: { value: L.calm }, uSize: { value: new THREE.Vector2(...L.size) }, uVel: { value: new THREE.Vector3() }, uPx, uTime: G.uTime, uEnvTex: G.uEnvTex, uEnvInt: G.uEnvInt, uZoneLUT: G.uZoneLUT, uLoop: G.uLoop, uSunDir: G.uSunDir, uSunColor: G.uSunColor, uShadowMap: G.uShadowMap, uShadowM: G.uShadowM, uShadowTexel: G.uShadowTexel, uShadowOn: G.uShadowOn, uFrame: G.uFrame };
+    const n = Math.max(40, Math.round(L.n * q.density * (q.lean ? .62 : 1))), g = QUAD(), s = new Float32Array(n * 4); for (let i = 0; i < n * 4; i++) s[i] = rng(); g.setAttribute('iS', new THREE.InstancedBufferAttribute(s, 4)); g.instanceCount = n; const u = { uBox: { value: new THREE.Vector4(L.box[0], L.box[1], L.ahead, 0) }, uY: { value: new THREE.Vector4(L.y[0], L.y[1], 0, 0) }, uWin: { value: new THREE.Vector4(...L.win) }, uDrift: { value: new THREE.Vector3() }, uShown: { value: L.calm }, uSize: { value: new THREE.Vector2(...L.size) }, uVel: { value: new THREE.Vector3() }, uPx, uTime: G.uTime, uEnvTex: G.uEnvTex, uEnvInt: G.uEnvInt, uZoneLUT: G.uZoneLUT, uLoop: G.uLoop, uSunDir: G.uSunDir, uSunColor: G.uSunColor, uShadowMap: G.uShadowMap, uShadowM: G.uShadowM, uShadowTexel: G.uShadowTexel, uShadowOn: G.uShadowOn, uFrame: G.uFrame };
     const m = new THREE.ShaderMaterial({ name: 'weather-' + L.name, glslVersion: THREE.GLSL3, ...BLEND, side: THREE.DoubleSide, vertexShader: VERT(L.kind), fragmentShader: FRAG(L.kind), uniforms: u }), me = new THREE.Mesh(g, m); me.frustumCulled = false; me.matrixAutoUpdate = false; me.name = L.name; me.renderOrder = 5; me.visible = false; fxScene.add(me); layers.push({ L, u, me });
   }
   const fire = fireworks(ctx, rng), api = { wind, flash: 0, flashColor: new THREE.Color(), salute: fire.salute, gust(k = 1) { gustT = 0; gustK = k; }, layers };

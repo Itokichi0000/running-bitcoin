@@ -1,17 +1,23 @@
-// Shading of ICHI. One skinned surface shader; per region (REG in runner_body.js) cypress, lacquer, brass, gilt, sedge, straw, indigo and vermilion cotton.
+// Shading of ICHI. One skinned surface shader; per region (REG in runner_body.js) cypress, lacquer, brass, gilt, sedge, straw, indigo cotton with white stitches, vermilion wool with a woven pattern, silk cord.
 // All detail is painted in coordinates that stick to the part (vL: frame of its bone, of the box, of the hat; vOPos: rest pose); relief is a height h in metres that bends the normal at the end.
 // Light he makes himself: the golden seams of the box (texture seamTexture(), uniform uGlow) and the eyes. Both are added as real light on everything near them: hat, shoulders, sleeves, key.
 import * as THREE from 'three';
 import { makeRng } from '../util.js';
 import { bitcoinB } from '../world/signs.js';
-import { HEM } from './runner_body.js';
+import { HEM, HATN } from './runner_body.js';
 import { BOX, SCARF } from './runner_rig.js';
 
 // The box unfolded (metres): left side | back | right side in a row, the lid above the back.
-//   R = gold (the ₿ and the seams), G = soft glow close round the seams, B/R = way: 0 the ₿ itself, .15 where a seam leaves it .. 1 at its end: the pulse runs along it
+//   R = gold (the ₿ and the seams), G = soft glow close round the seams, B/R = way: 0 the ₿ itself, .15 where a seam leaves it .. 1 at its end: the pulse runs along it, A = height of the raised gold: rises over BEVEL from every edge
 // The ₿ is maki-e: one large clean sign of raised gold lacquer. Six thin seams start at its ends and run to the corners and round the edges, half lightning, half the tracks of a circuit.
-const [BXW, BXH, BXD] = BOX.h, UW = (BXW + BXD * 2) * 2, UH = (BXH + BXD) * 2, PX = 1600, MARK = { y: -.034, h: .200 };
-export function seamTexture() {
+const [BXW, BXH, BXD] = BOX.h, UW = (BXW + BXD * 2) * 2, UH = (BXH + BXD) * 2, MARK = { y: -.034, h: .200 };
+const BEVEL = .0058, RISE = .0030;
+// distance from the edge of the gold (two sweeps, 5 : 7 steps), rounded like lacquer that was built up in layers
+function raise(m, W, H, D) { const d = new Uint16Array(W * H), o = new Uint8Array(W * H), k = 1 / (5 * D); for (let i = 0; i < d.length; i++) d[i] = m[i * 4] > 250 ? 60000 : m[i * 4] / 51;
+  for (let y = 1; y < H; y++) for (let x = 1, i = y * W + 1; x < W - 1; x++, i++) { let v = d[i]; if (v < 2) continue; let q = d[i - 1] + 5; if (q < v) v = q; q = d[i - W] + 5; if (q < v) v = q; q = d[i - W - 1] + 7; if (q < v) v = q; q = d[i - W + 1] + 7; if (q < v) v = q; d[i] = v; }
+  for (let y = H - 2; y >= 0; y--) for (let x = W - 2, i = y * W + x; x > 0; x--, i--) { let v = d[i]; if (v < 2) continue; let q = d[i + 1] + 5; if (q < v) v = q; q = d[i + W] + 5; if (q < v) v = q; q = d[i + W + 1] + 7; if (q < v) v = q; q = d[i + W - 1] + 7; if (q < v) v = q; d[i] = v; const u = 1 - v * k; o[i] = u > 0 ? 255 * (1 - u * u) : 255; }
+  return o; }
+export function seamTexture(PX = 1600) {
   const W = Math.round(UW * PX), H = Math.round(UH * PX), canvas = () => { const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'); c.fillStyle = '#000'; c.fillRect(0, 0, W, H); c.lineCap = c.lineJoin = 'round'; return [cv, c]; }, [cv, c] = canvas(), [cs, s] = canvas(), rng = makeRng(17);
   const X = x => (BXD * 2 + BXW + x) * PX, Y = y => H - (BXH + y) * PX, col = p => `rgb(255,0,${Math.round(Math.min(1, p) * 255)})`;      // origin: centre of the back
   // straight runs with sharp turns, a hair of jitter so that it stays a mended crack and never a printed line; thick at the sign, thin at the end
@@ -32,12 +38,15 @@ export function seamTexture() {
   const sm = (n, src) => { const q = document.createElement('canvas'); q.width = Math.round(W / n); q.height = Math.round(H / n); const g = q.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, q.width, q.height); return q; }, a = sm(2, cs), b = sm(4, a), d = sm(8, b), g = document.createElement('canvas'); g.width = W / 4; g.height = H / 4; const x = g.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(b, 0, 0, g.width, g.height); x.globalCompositeOperation = 'lighter'; x.drawImage(d, 0, 0, g.width, g.height); x.globalCompositeOperation = 'source-over';
   const im = x.getImageData(0, 0, g.width, g.height), D = im.data; for (let i = 0; i < D.length; i += 4) { D[i + 1] = D[i]; D[i] = D[i + 2] = 0; } x.putImageData(im, 0, 0);
   sign(s, .0032, '#000'); sign(s, 0, col(0)); c.drawImage(cs, 0, 0); c.globalCompositeOperation = 'lighter'; c.imageSmoothingQuality = 'high'; c.drawImage(g, 0, 0, W, H);
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; return t;
+  const src = c.getImageData(0, 0, W, H).data, hg = raise(src, W, H, BEVEL * PX), out = new Uint8Array(W * H * 4); for (let y = 0; y < H; y++) for (let x = 0, i = y * W * 4, o = (H - 1 - y) * W * 4; x < W; x++, i += 4, o += 4) { out[o] = src[i]; out[o + 1] = src[i + 1]; out[o + 2] = src[i + 2]; out[o + 3] = hg[i >> 2]; }
+  cv.width = cs.width = cv.height = cs.height = 1;
+  const t = new THREE.DataTexture(out, W, H, THREE.RGBAFormat, THREE.UnsignedByteType); t.needsUpdate = true; t.magFilter = THREE.LinearFilter; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; return t;
 }
 
 const VPARS = /* glsl */`
 in vec4 aLimb; uniform highp sampler2D uPrevBones; uniform float uWind; uniform vec4 uSway;   // uSway: lag of the loose cloth (rest-space metres) xyz, w = flutter clock
 out vec4 vL;
+FOLDH
 mat4 prevBone(float i){ int s = textureSize(uPrevBones,0).x, j = int(i)*4; ivec2 c = ivec2(j%s, j/s);
   return mat4(texelFetch(uPrevBones,c,0), texelFetch(uPrevBones,c+ivec2(1,0),0), texelFetch(uPrevBones,c+ivec2(2,0),0), texelFetch(uPrevBones,c+ivec2(3,0),0)); }
 `;
@@ -49,15 +58,17 @@ const VDEF = /* glsl */`
   if (aMat.x < .5 && aMat.w != 90.) {                          // jacket: hem and sleeve ends lag behind and flutter
     float loose = aMat.w > 100. ? (1.-smoothstep(.0,.15,aLimb.x)) : (1.-smoothstep(.0,.10,aLimb.x));
     p += n*(sin(position.y*31. - w*17. + position.x*19.)*.6 + sin(position.y*17. + position.z*23. + w*23.)*.4)*uWind*.0050*loose + R*uSway.xyz*loose*1.2;
-  } else if (aMat.x > 11.5 && aMat.x < 12.5 && aMat.w > 50.) { // tails of the scarf: ripples finer than the bones of the cloth
-    float s = -aLimb.y, t = aLimb.w, a = .012*smoothstep(.05,.5,t)*min(uWind,1.4), k1 = s*21.-w*19.+aLimb.x*9., k2 = s*37.-w*31.-aLimb.x*17.; vec3 N0 = normalize(R*vec3(0.,0.,1.)), Y0 = R*vec3(0.,-1.,0.);
-    float g = aLimb.x*(118.-34.*t) + sin(s*4.7+w*2.3)*1.1, ga = .0075*(1.-.35*t)*(.75+.25*sin(s*9.-w*5.));      // folds that run down the cloth from the knot: thin cotton never flies flat
-    p += N0*(sin(k1)*a + sin(k2)*a*.35 + sin(g)*ga); vec3 X0 = R*vec3(1.,0.,0.); n = normalize(n - sign(dot(n,N0))*(Y0*(cos(k1)*21.*a + cos(k2)*13.*a)*.7 + X0*cos(g)*(118.-34.*t)*ga*.8));
+  } else if (aMat.x > 11.5 && aMat.x < 12.5 && aMat.w > 50.) { // tails of the scarf: folds and ripples finer than the bones of the cloth. aLimb: u across (-1..1), -along, side of the cloth, way to the free end
+    float s = -aLimb.y, t = min(aLimb.w,1.), u = aLimb.x, a = .010*smoothstep(.05,.5,t)*min(uWind,1.4), k1 = s*21.-w*19.+u*.6, k2 = s*37.-w*31.-u*1.1, sd = aMat.w > 150. ? 2.1 : 0., hw = .5*(SCW)*(.42+.58*smoothstep(0.,.30,t)); vec3 N0 = normalize(R*vec3(0.,0.,1.)), Y0 = R*vec3(0.,-1.,0.), X0 = R*vec3(1.,0.,0.);
+    vec2 fo = foldH(u, s, t, sd, w); float hd = fo.x + sin(k1)*a + sin(k2)*a*.35; p += N0*hd; vVel += M3*(N0*(hd - foldH(u, s, t, sd, w-uDt).x - sin(k1+uDt*19.)*a - sin(k2+uDt*31.)*a*.35));      // where the ripple was a frame ago: the temporal filter follows it and the cloth stays sharp
+    n = normalize(N0 - X0*fo.y/hw - Y0*(cos(k1)*21. + cos(k2)*13.)*a)*aLimb.z;
+    float e = aLimb.w-1.; if (e > 0.) { float r1 = fract(u*17.31)*6.283; p += (X0*sin(w*13.+r1+e*2.)*.7 + N0*sin(w*19.+r1*3.+e*2.5))*e*e*.016*(.4+uWind); }      // fringe
   }
 `;
 const FPARS = /* glsl */`
 in vec4 vL; uniform sampler2D uSeam; uniform float uWind; uniform vec4 uSway; uniform vec2 uAura;      // uAura: x charm (golden lattice), y charge (thunder drum)
 uniform vec4 uGlow;            // the box: x level 0..1.5, y strength of the running pulse, z phase of the pulse 0..1, w flash
+FOLDH
 uniform float uEyes;           // 1 = awake, 0 = the spring has run down
 uniform vec3 uBox[4];          // world: centre, right, up, back of the box
 uniform vec4 uCapA[10], uCapB[10]; uniform float uGround, uFill;
@@ -77,14 +88,34 @@ vec3 bounce(float ao, vec3 c){ vec3 a = 2.0404*c-.3324, b = -4.7951*c+.6417, d =
 vec3 bumpH(vec3 N, float h){ vec3 dx = dFdx(vRel), dy = dFdy(vRel), r1 = cross(dy,N), r2 = cross(N,dx); float det = dot(dx,r1); return normalize(max(abs(det),1e-12)*N - sign(det)*(dFdx(h)*r1+dFdy(h)*r2)); }
 // The banks as polished gold and lacquer on his back mirror them: a bright horizon, a paler sky with clouds, the broken line of the roofs behind him, the dark deck below; lamps when it gets dark. Everything slides outwards while he runs, so light and dark wander
 // over the metal. The probes are far too soft for that. w: blur, sky: colour of the light of the place
-vec3 banks(vec3 R, float w, vec3 sky){
+vec3 banks(vec3 R, float w, vec3 sky, float lk){      // lk: how strongly the lamps show (soft metal little by day, the mirror of the lacquer as they are)
   float t = mod(-vWPos.z, uLoop), sd_ = R.x < 0. ? 7. : 0., a = abs(R.x)*3.4-t*.085, n1 = vnoise(vec2(a+sd_,2.)), n2 = vnoise(vec2(a*3.1+sd_,8.)), y = R.y+.05-.30*n1*n1-.10*n2;
   float cl = vnoise(vec2(R.x*3.4+sd_, R.y*6.+t*.05)), v = mix(mix(.05,.24,smoothstep(-.75,-.02,y))*(.6+.8*n2), mix(2.15,.62,smoothstep(.0,.62,y))*(.70+.60*cl), smoothstep(-w,w,y));
-  float lm = abs(fract(a*1.9)-.5), l = exp(-sq(lm/(.10+w*.6)))*exp(-sq((R.y+.02)/(.07+w*.5)))*.12/(.10+w*.6); return sky*v+vec3(1.,.50,.17)*l*(.25+3.4*uNight)*uLamp; }
+  float lm = abs(fract(a*1.9)-.5), l = exp(-sq(lm/(.10+w*.6)))*exp(-sq((R.y+.02)/(.07+w*.5)))*.12/(.10+w*.6);
+  float halo = mix(.42,1.,exp(-sq((R.y+.10)/.42)));
+#ifdef LEAN
+  halo *= .68;
+#else
+  halo *= .35+.65*smoothstep(.15,.8,vnoise(vec2(a*1.3+sd_,5.+R.y*3.)));
+#endif
+  return sky*v+vec3(1.,.50,.17)*uLamp*(l*lk+halo*.44*uNight*uNight); }      // halo: lit houses, ropes of lanterns and signs on all sides, without them metal is black at night
 // polished gold: what is dark in it is brown, not grey (light that has been thrown to and fro between the wrinkles of the leaf)
-vec3 gilt(vec3 c, vec3 e){ float l = luma(e); return c*e*mix(c*vec3(1.,.86,.80), vec3(1.), smoothstep(.05,1.1,l)); }
+// what is bright in it runs towards white: that is what separates gold from yellow paint
+vec3 gilt(vec3 c, vec3 e){ float l = luma(e); return mix(c, vec3(1.,.90,.70), .80*smoothstep(.7,2.4,l))*e*mix(c*vec3(1.,.80,.68), vec3(1.), smoothstep(.05,1.0,l)); }
+// fine grain that nobody can see at the resolution of the lean tiers (low, mobile): they do without it
+#ifdef LEAN
+#define nF(p) .5
+#else
+#define nF(p) vnoise3(p)
+#endif
 float bar(float d, float w, float f){ return 1.-smoothstep(w-f, w+f, abs(d)); }
 float tri(float x){ return abs(fract(x)-.5)*2.; }
+// hemp leaf (麻の葉): distance to the nearest line of the pattern, side of its triangles = 1
+float seg_(vec2 p, vec2 a, vec2 b){ vec2 d = b-a; return length(p-a-d*saturate(dot(p-a,d)/dot(d,d))); }
+float hemp(vec2 q){ vec2 s = vec2(q.x-q.y*.57735, q.y*1.1547), u = fract(s); if (u.x+u.y > 1.) u = 1.-u; vec2 p = vec2(u.x+u.y*.5, u.y*.866), M = vec2(.5,.2887); float e = min(p.y, min(abs(.866*p.x-.5*p.y), abs(.866*(1.-p.x)-.5*p.y)));
+  return min(e, min(min(seg_(p,vec2(0.),M),seg_(p,vec2(1.,0.),M)),seg_(p,vec2(.5,.866),M))); }
+// seven treasures (七宝): 1 in the petals where two circles cross
+float shippo(vec2 q, float w){ vec2 f = fract(q); vec4 d = vec4(length(f), length(f-vec2(1.,0.)), length(f-vec2(0.,1.)), length(f-1.)); float a = min(d.x,d.y), b = max(d.x,d.y), c = min(d.z,d.w), e = max(d.z,d.w), s2 = min(max(a,c), min(b,e)); return 1.-smoothstep(.707-w,.707+w,s2); }
 // planed cypress: pale honey, fine straight growth lines that open to flames where the turning cuts them, silky fibres. l: metres, grain along y
 vec3 cypress(vec3 l, float px, out float h){
   float wv = vnoise3(l*vec3(14.,2.6,14.)), r = length(l.xz*vec2(1.,.6)+vec2(.055,.020))+(wv-.5)*.016, f1 = 1.-smoothstep(.0011,.0034,px), ring = sq(.5+.5*sin(r*1150.)), f2 = 1.-smoothstep(.0004,.0014,px), fib = vnoise3(vec3(l.x*520.,l.y*17.,l.z*520.));
@@ -114,54 +145,60 @@ const SURF = /* glsl */`
     s.albedo = c*1.15; s.rough = .44+.14*use; s.coat = .26; s.f0 = .040;
     if (vL.w > 1.5) { float wf, wv = weave(vec2(q.x+q.z*.7,q.y+q.z*.7), 760., px, wf), seam = bar(l.x+.0005,.0006,.0005)*step(l.y,-.03)*step(-.10,l.z); c = mix(vec3(.0085,.0095,.0130), vec3(.036,.038,.044), saturate(.20+(g2-.5)*.4)); c = mix(c, vec3(.16,.115,.075), (1.-smoothstep(-.100,-.070,l.y))*(.15+.30*g2)); s.albedo = c*(.86+.28*wv); s.rough = .94; s.coat = 0.; s.sheen = .5; s.specOcc = .4; h = wv*.0001-seam*.0005; }      // split-toe socks of dark cotton: the straw of the sandal stands out on them
   } else if (reg == 2) {                                       // dark lacquer; where it is rubbed the red ground shows
-    float rub = smoothstep(.70,.90,vnoise3(q*60.)*.55+vnoise3(q*17.)*.45); vec3 c = mix(vec3(.0125,.0080,.0068), vec3(.150,.020,.010), rub*.75); s.albedo = c; s.rough = .30+.2*rub; s.coat = 1.-.6*rub; s.ao = max(s.ao,.25);
+    float rub = smoothstep(.70,.90,vnoise3(q*60.)*.55+vnoise3(q*17.)*.45); vec3 c = mix(vec3(.0125,.0080,.0068), vec3(.150,.020,.010), rub*.75); if (sd > 1.5 && sd < 3.) { float w2 = smoothstep(.52,.74,vnoise3(q*vec3(70.,22.,70.))*.6+g1*.4+.10*smoothstep(.0,.9,length(Ng.xz))); c = mix(vec3(.330,.020,.010), vec3(.030,.013,.009), w2); }
+    s.albedo = c; s.rough = .30+.2*rub; s.coat = 1.-.6*rub; s.ao = max(s.ao,.25);
     float dust = saturate(s.N.y)*vnoise3(q*33.); s.albedo += vec3(.020,.017,.013)*dust;
   } else if (reg == 3 || reg == 4) {                           // brass (3) and gilt copper (4)
-    vec3 c = reg == 3 ? vec3(.830,.560,.235) : vec3(.960,.660,.270); float tar = smoothstep(.45,.80,g2*.5+vnoise3(q*110.)*.5), cav = 1.-s.ao; c = mix(c, c*vec3(.50,.38,.27), saturate(tar*.42+cav*.9)); s.rough = (reg == 3 ? .30 : .26)+.24*tar; s.metal = 1.; float ff = 1.-smoothstep(.0010,.0030,px);
+    vec3 c = reg == 3 ? vec3(.860,.620,.300) : vec3(.980,.710,.325); float tar = smoothstep(.45,.80,g2*.5+vnoise3(q*110.)*.5), cav = 1.-s.ao; c = mix(c, c*vec3(.50,.38,.27), saturate(tar*.42+cav*.9)); s.rough = (reg == 3 ? .30 : .26)+.24*tar; s.metal = 1.; float ff = 1.-smoothstep(.0010,.0030,px);
     if (reg == 3 && vL.w < .5) { h += .00010*sin(l.y*5200.)*(1.-smoothstep(.0003,.0009,px)); }                             // traces of the lathe
-    if (reg == 4 && vL.w < .5) { vec3 e = BOXH+vec3(.002,.0,.002)-abs(l); float k = min(max(e.x,e.y),min(max(e.y,e.z),max(e.x,e.z))); vec2 f = e.x < min(e.y,e.z) ? e.yz : e.y < e.z ? e.xz : e.xy; float r = length(f), a = atan(f.y,f.x); h += .0006*ff*(bar(r-.026,.0012,.0008)+bar(r-.0345-.006*abs(cos(2.*a)),.0009,.0008)); float nail = (1.-smoothstep(.0032,.0042,length(f-.0165))); h += nail*.0012*ff; c *= 1.-.45*ff*(bar(r-.026,.0014,.0008)+(1.-smoothstep(.0044,.0056,length(f-.0165)))*(1.-nail)); s.rough += .10*tri(r*420.)*ff*0.; }
+    if (reg == 4 && vL.w < .5) {                                // corner fittings: scrolls of tendrils engraved round a nail, a raised rim, green-black patina in the cuts
+      vec3 e = BOXH+vec3(.002,.0,.002)-abs(l); vec2 f = e.x < min(e.y,e.z) ? e.yz : e.y < e.z ? e.xz : e.xy; float r = length(f), a = atan(f.y,f.x), lr = log(max(r,.002)/.010); float ln_ = min(abs(fract(a*1.91+lr*1.35)-.5), abs(fract(a*1.91-lr*1.35+.25)-.5)*1.2), gv = (1.-smoothstep(.055,.115,ln_))*smoothstep(.0085,.0105,length(f-.0165))*smoothstep(.006,.010,r)*(1.-smoothstep(.050,.054,r)), rm_ = bar(r-.0545,.0016,.0008), nail = 1.-smoothstep(.0042,.0054,length(f-.0165)), nr_ = smoothstep(.0060,.0052,length(f-.0165))*(1.-nail);
+      h += ff*(-.0007*gv+.0006*rm_+.0016*nail); c = mix(c, vec3(.085,.070,.035), .85*max(gv,nr_)*mix(.55,1.,ff)); s.rough += .16*gv-.05*max(rm_,nail); }
     if (reg == 4 && vL.w > 1.5) { float r = length(l.xy-vec2(0.,.132)); float a = atan(l.x,l.y-.132); h += .0007*ff*(bar(r-.0175,.0010,.0007)+smoothstep(.2,.8,.5+.5*cos(a*8.))*(1.-smoothstep(.0155,.0165,r))*smoothstep(.0085,.0095,r)); }
-    { vec3 sk = envDiff(vec3(0.,1.,.15), zoneAt(vWPos.z)); sk = mix(sk, luma(sk)*vec3(1.06,.98,.88), .7); s.emissive += gilt(c, banks(reflect(-V, normalize(s.N+(vec3(vnoise3(q*70.),vnoise3(q*70.+9.),vnoise3(q*70.+17.))-.5)*.22)), .10+.35*tar, sk))*.52*s.ao; }
-    s.albedo = c; s.specOcc = mix(.35,.55,s.ao); if (vL.w > .5 && vL.w < 1.5 && grp == 6) glowSelf = .8;                    // the gears inside the box stand in its light
+    { vec3 sk = envDiff(vec3(0.,1.,.15), zoneAt(vWPos.z)); sk = mix(sk, luma(sk)*vec3(1.06,.98,.88), .7); s.emissive += gilt(c, banks(reflect(-V, normalize(s.N+(vec3(nF(q*70.),nF(q*70.+9.),nF(q*70.+17.))-.5)*.26+(vec3(nF(q*27.+3.),nF(q*27.+13.),nF(q*27.+23.))-.5)*.62)), .045+.30*tar, sk, .25+3.4*uNight))*.86*s.ao; }
+    s.albedo = c; s.specOcc = mix(.25,.50,s.ao); if (vL.w > .5 && vL.w < 1.5 && grp == 6 && abs(l.x) > .10 && abs(l.x) < BOXH.x-.002 && abs(l.z) < BOXH.z-.006) glowSelf = .8;                    // the gears inside the box stand in its light (not the nails and caps outside)
   } else if (reg == 5 || reg == 6) {                           // hat: strips of sedge laid from the top to the rim, sewn round and round, a worn vermilion band
-    float edgeB = 0., r = vUv.y, n = 210., a = vUv.x*n, wob = (vnoise(vec2(vUv.x*37.,r*3.))-.5)*1.5, id = floor(a+wob), f = fract(a+wob), rm = r*.262; float hs = hash11(id*1.7+3.), hs2 = hash11(id*3.1+11.); float w = 6.28318*rm/n, fs = 1.-smoothstep(.35,1.1,px/max(w,1e-4));       // f: across a strip
-    float fib = vnoise(vec2((a+wob)*9.,rm*46.)), fine = vnoise(vec2((a+wob)*31.,rm*70.)); vec3 c = mix(vec3(.420,.290,.130), vec3(.285,.175,.070), hs*.75); c = mix(c, vec3(.470,.360,.190), smoothstep(.70,.95,hs2)*.8); c = mix(c, vec3(.205,.120,.052), smoothstep(.93,.98,hs)*.75);
-    c *= .80+.28*fib+.14*fine; c *= mix(1.,1.16-.66*smoothstep(.66,1.,f),fs); h = (.0011*(1.-f)+.0003*sin(f*3.14159))*fs + fib*.00010;
-    float sr = rm/.0100, sf = fract(sr)-.5, fr = 1.-smoothstep(.0016,.0050,px); float st1 = exp(-sq(sf/.11)); h -= st1*.0008*fr; float dash = smoothstep(.30,.50,abs(fract(a*.5+floor(sr)*.37)-.5)*2.); c *= 1.-.34*st1*mix(.5,1.,fr); c = mix(c, vec3(.52,.46,.34), exp(-sq(sf/.050))*dash*fr*.65);                // the thread
-    float bleach = (1.-smoothstep(.0,.15,r))*.4+smoothstep(.2,.8,vnoise(vec2(vUv.x*7.,r*2.)))*.35; c = mix(c, c*1.18+vec3(.030,.028,.020), bleach); float rain = smoothstep(.55,.85,vnoise(vec2(vUv.x*60.,r*2.5)))*smoothstep(.55,1.,r); c *= 1.-.28*rain; c *= 1.-.30*smoothstep(.90,1.,r)*(.5+.5*g2); 
-    if (reg == 5) { float e = (vnoise(vec2(vUv.x*300.,r*60.))-.5)*.014, b = smoothstep(.430,.438,r+e)*(1.-smoothstep(.672,.680,r+e)), b2 = smoothstep(.716,.722,r+e)*(1.-smoothstep(.742,.748,r+e)); float worn = smoothstep(.46,.72,fib*.55+hs*.25+vnoise(vec2(vUv.x*23.,r*9.))*.35-.05*s.N.y); vec3 v = vec3(.420,.036,.018)*(.80+.30*fib)*(1.-.22*hs); c = mix(c, v, max(b,b2)*(1.-worn*.45)); float bk = smoothstep(.872,.880,r+e*.6); c = mix(c, vec3(.016,.012,.011)+vec3(.05,.014,.008)*worn*.5, bk); s.sheen = 0.; edgeB = bk; }
+    // The blades are as broad as in the mesh (HATN), f: across one of them, sf: across a sewn ring. Where the mesh has no blades of its own (medium and below) the relief comes from here
+    float r = vUv.y, n = ${HATN[0]}., a = vUv.x*n, id = floor(a), f = fract(a), rm = r*.262, w = 6.28318*rm/n, own = sd > 200. ? .35 : 1., fs = 1.-smoothstep(.30,1.,px/max(w,1e-4)), hs = hash11(id*1.7+3.), hs2 = hash11(id*3.1+11.);
+    float fib = vnoise(vec2(a*6.,rm*26.+hs*9.)), fine = vnoise(vec2(a*19.,rm*60.)), vein = exp(-sq((f-.46)/.07)); vec3 c = mix(vec3(.560,.375,.160), vec3(.370,.225,.088), hs*.8); c = mix(c, vec3(.620,.460,.230), smoothstep(.70,.95,hs2)*.8); c = mix(c, vec3(.225,.135,.062), smoothstep(.90,.97,hs)*.75);
+    c *= .78+.30*fib+.18*fine*(1.-smoothstep(.001,.004,px)); c *= 1.-.16*vein*fs; float gap = smoothstep(.84,1.,f); c *= mix(1.,1.10-.62*gap,fs); s.ao *= mix(1.,1.-.45*gap,fs); h = own*(.0017*(1.-f)+.0004*sin(f*3.14159))*fs+fib*.00016;
+    float sr = r*${HATN[1]}., sf = abs(fract(sr+.5)-.5)/${HATN[1]}.*.29, rowI = floor(sr+.5), gr_ = exp(-sq(sf/.0032)); h -= own*gr_*.0011; c *= 1.-.16*gr_; s.ao *= 1.-.16*gr_;                                                            // the ring where the thread pulls the blades down
+    float dash = smoothstep(.10,.16,abs(fract(a*.5+rowI*.5)-.5)), th = (1.-smoothstep(.0009,.0009+max(px,.0007),sf))*dash*step(.5,rowI); c = mix(c, vec3(.120,.055,.030), th*.6*min(1.,.0022/max(px,.0022)+.35)); h += th*.0007;   // dark waxed thread, one stitch over every blade
+    float bleach = (1.-smoothstep(.0,.15,r))*.3+smoothstep(.2,.8,vnoise(vec2(vUv.x*7.,r*2.)))*.35; c = mix(c, c*1.20+vec3(.030,.028,.020), bleach); float rain = smoothstep(.52,.85,vnoise(vec2(vUv.x*60.,r*2.5)))*smoothstep(.45,1.,r); c *= 1.-.30*rain; c *= 1.-.22*smoothstep(.90,1.,r)*(.5+.5*g2);
+    float lac = 0.; if (reg == 5) { float e = (vnoise(vec2(vUv.x*300.,r*60.))-.5)*.012+(hs-.5)*.010, b = smoothstep(.448,.455,r+e)*(1.-smoothstep(.630,.637,r+e)), b2 = smoothstep(.668,.673,r+e)*(1.-smoothstep(.688,.693,r+e)); float worn = smoothstep(.50,.74,fib*.42+hs*.20+vnoise(vec2(vUv.x*23.,r*9.))*.38+.16*(1.-smoothstep(.0,.35,f))-.03*s.N.y); vec3 v = vec3(.440,.030,.014)*(.82+.28*fib)*(1.-.20*hs); lac = max(b,b2)*(1.-worn*.85); c = mix(c, v*mix(1.,.55,gap*fs), max(b,b2)*(1.-worn*.80)); float bk = smoothstep(.905,.913,r+e*.6); c = mix(c, vec3(.016,.012,.011)+vec3(.06,.018,.010)*worn*.6, bk); lac = max(lac, bk*(1.-worn*.5)); }
     else { c *= vec3(.80,.70,.55); eyeLit = 1.; }
-    s.albedo = c; s.rough = mix(.72-.14*fib,.26,edgeB); s.f0 = .035; s.sheen = .15*(1.-edgeB); s.trans = reg == 5 ? .05 : .12; s.transCol = vec3(.55,.33,.12); s.specOcc = .6;
+    s.albedo = c; s.rough = mix(.60-.16*fib,.30,lac); s.coat = .55*lac; s.f0 = .040; s.sheen = .15*(1.-lac); s.trans = (reg == 5 ? .10 : .12)*(1.-lac)*(1.-.5*gap); s.transCol = vec3(.62,.38,.13); s.specOcc = .7;
   } else if (reg == 7) {                                       // box: deep black lacquer, polished like a mirror, a thin vermilion edge, the sign and the seams of gold
-    bool fr = sd > 200.; vec3 e = BOXH-abs(l); float mn = min(e.x,min(e.y,e.z)), mx = max(e.x,max(e.y,e.z)), md = e.x+e.y+e.z-mn-mx, n1 = vnoise3(l*vec3(90.)), n3 = vnoise3(l*vec3(26.,30.,26.)+7.);
-    vec3 c = fr ? mix(vec3(.560,.050,.014), vec3(.680,.085,.026), n3) : vec3(.0036,.0030,.0033); if (fr) { float ed = smoothstep(.70,.86,vnoise3(l*vec3(40.,34.,40.)+3.)); c = mix(c, vec3(.045,.014,.009), ed*.5); }
-    s.rough = fr ? .24 : .085; s.coat = fr ? .22 : .30; s.f0 = fr ? .018 : .012; s.rough += .05*n3; s.specOcc = .55; 
+    bool fr = sd > 200.; vec3 e = max(BOXH-abs(l),0.); float mn = min(e.x,min(e.y,e.z)), mx = max(e.x,max(e.y,e.z)), md = e.x+e.y+e.z-mn-mx, n1 = vnoise3(l*vec3(90.)), n3 = vnoise3(l*vec3(26.,30.,26.)+7.);
+    vec3 c = fr ? mix(vec3(.560,.036,.010), vec3(.680,.060,.017), n3) : vec3(.0040,.0033,.0036); if (fr) { float ed = smoothstep(.66,.82,vnoise3(l*vec3(40.,34.,40.)+3.)*.86+.10*(1.-smoothstep(.0,.0020,md))); c = mix(c, vec3(.070,.014,.009), ed*.60); }
+    // vermilion frame and black panels: layer upon layer of lacquer, ground and polished. Hairlines and a little dust where hands and straps have touched it, the red ground shows at the rubbed edges
+    float hl_ = smoothstep(.90,1.,vnoise(vec2(l.x*46.+l.y*610.,l.x*7.-l.y*3.)))*(1.-smoothstep(.0012,.0036,px)), use = smoothstep(.45,.85,vnoise3(l*vec3(13.,9.,13.)+1.)), rubE = fr ? 0. : (1.-smoothstep(.013,.030,md+(n1-.5)*.012))*smoothstep(.35,.75,n3);
+    c += (vec3(.016,.012,.010)*hl_+vec3(.0050,.0042,.0036)*use)*(fr ? 0. : 1.); c = mix(c, vec3(.060,.010,.006), rubE*.55); s.rough = (fr ? .22 : .07)+.07*use*n3+.05*hl_+.10*rubE; s.coat = fr ? .75 : .50; s.f0 = fr ? .040 : .016; s.specOcc = fr ? .7 : .40;
     vec3 k = abs(l)/BOXH; vec2 u, ux, uy; bool on = true, bk = k.z >= max(k.x,k.y); if (bk) { u = vec2(BOXH.x+2.*BOXH.z+l.x, BOXH.y+l.y); ux = lx.xy; uy = ly.xy; on = l.z > 0.; } else if (k.y > k.x) { u = vec2(BOXH.x+2.*BOXH.z+l.x, 2.*BOXH.y+BOXH.z-l.z); ux = vec2(lx.x,-lx.z); uy = vec2(ly.x,-ly.z); on = l.y > 0.; } else { u = vec2(l.x > 0. ? 2.*BOXH.x+3.*BOXH.z-l.z : BOXH.z+l.z, BOXH.y+l.y); ux = vec2(lx.z,lx.y); uy = vec2(ly.z,ly.y); }
-    vec3 g = on ? textureGrad(uSeam, u/USIZE, ux/USIZE*.8, uy/USIZE*.8).rgb : vec3(0.); float a = g.r, way = saturate(g.b/max(g.r,.02)), sharp = smoothstep(.34,.60,a), sign_ = (1.-smoothstep(.05,.12,way))*step(.02,g.r); a = mix(sharp, a, smoothstep(.0012,.0040,px)); if (fr) a = 0.;
-    // relief: the same picture softened (a coarse mip) is the swelling of the raised gold. Its slope leans the normal, so that the upper flank of every stroke catches the sky and the lower one the dark deck; what lies beside it gets its shadow
-    vec2 sl = vec2(0.); float shd = 0.; bool fc = on && !fr; if (fc) { const float E_ = .0052; vec2 q0 = u/USIZE, ex = vec2(E_,0.)/USIZE, ey = vec2(0.,E_)/USIZE; float lo_ = 3.3; sl = vec2(textureLod(uSeam,q0+ex,lo_).r-textureLod(uSeam,q0-ex,lo_).r, textureLod(uSeam,q0+ey,lo_).r-textureLod(uSeam,q0-ey,lo_).r); shd = textureLod(uSeam, q0+vec2(-.0030,.0060)/USIZE, 3.2).r*(1.-a); }
+    vec2 q0 = u/USIZE, gx_ = ux/USIZE*.8, gy_ = uy/USIZE*.8; vec4 g = on ? textureGrad(uSeam, q0, gx_, gy_) : vec4(0.); float a = g.r, way = saturate(g.b/max(g.r,.02)), sharp = smoothstep(.34,.60,a), sign_ = (1.-smoothstep(.05,.12,way))*step(.02,g.r); a = mix(sharp, a, smoothstep(.0012,.0040,px)); if (fr) a = 0.;
+    // relief: slope of the height map. The gold stands two millimetres proud of the panel with rounded flanks: one flank catches the sky, the other the dark deck, and it throws a soft shadow beside it
+    vec2 sl = vec2(0.); float shd = 0.; if (on && !fr) { float E_ = max(.0008, px*.45); vec2 ex = vec2(E_,0.)/USIZE, ey = vec2(0.,E_)/USIZE; sl = vec2(textureGrad(uSeam,q0+ex,gx_,gy_).a-textureGrad(uSeam,q0-ex,gx_,gy_).a, textureGrad(uSeam,q0+ey,gx_,gy_).a-textureGrad(uSeam,q0-ey,gx_,gy_).a)*(RISE_/(2.*E_)); shd = textureLod(uSeam, q0+vec2(-.0024,.0052)/USIZE, 2.4).a*(1.-a); }
     vec3 tu = bk ? uBox[1] : k.y > k.x ? uBox[1] : -uBox[3]*sign(l.x), tv = !bk && k.y > k.x ? -uBox[3] : uBox[2];
     // a breath of gold dust (nashiji) thickens towards the foot of the box
-    float dst = (1.-smoothstep(-.20,-.02,l.y))*(1.-a)*(fr ? 0. : 1.), spk = smoothstep(.80,.93,vnoise3(l*vec3(330.)))*(1.-smoothstep(.0008,.0022,px)); c += vec3(.030,.016,.004)*dst*(spk*3.+.05);
-    // gold leaf over a raised ground: squares of leaf that overlap by a hair, fine wrinkles, worn thin at the edges where the red ground shows
-    vec2 lfv = l.xy/.047+vec2(.31,.17); lfv.x += .5*step(.5,fract(lfv.y*.5)); vec2 li = floor(lfv), lf2 = fract(lfv); float lh = hash12(li+3.), lap_ = max(bar(lf2.x,.035,.02),bar(lf2.y,.035,.02))*sign_; vec3 wr = vec3(vnoise3(l*vec3(62.,38.,62.))-.5, vnoise3(l*vec3(44.,70.,44.)+5.)-.5, vnoise3(l*vec3(170.))-.5);
-    float thin = smoothstep(.62,.86,vnoise3(l*vec3(52.))*.6+n1*.4)*smoothstep(.10,.55,length(sl)); vec3 au = mix(vec3(.98,.56,.17), vec3(1.,.62,.22), lh); au = mix(au, vec3(.34,.10,.035), thin*.55); c = mix(c, au, a); s.metal = a;
-    s.rough = mix(s.rough, .20+.10*n1, a); s.coat *= 1.-a; s.albedo = c; s.specOcc = mix(.30,.20,a);
+    float dst = (1.-smoothstep(-.20,-.01,l.y))*(1.-a)*(fr ? 0. : 1.), spk = smoothstep(.78,.92,nF(l*vec3(330.)))*(1.-smoothstep(.0008,.0026,px)); c += vec3(.045,.024,.006)*dst*(spk*4.+.10); s.metal = saturate(spk*dst);
+    // gold leaf over a raised ground: squares of leaf that overlap by a hair, fine wrinkles, polished on top, worn thin along the edges where the red ground shows, soot of years at the foot of the flanks
+    vec2 lfv = l.xy/.047+vec2(.31,.17); lfv.x += .5*step(.5,fract(lfv.y*.5)); vec2 li = floor(lfv), lf2 = fract(lfv); float lh = hash12(li+3.), lap_ = max(bar(lf2.x,.035,.02),bar(lf2.y,.035,.02))*sign_; vec3 wr = vec3(nF(l*vec3(62.,38.,62.))-.5, nF(l*vec3(44.,70.,44.)+5.)-.5, nF(l*vec3(170.))-.5);
+    float flank = smoothstep(.12,.55,length(sl)), thin = smoothstep(.62,.84,vnoise3(l*vec3(52.))*.6+n1*.4+.14*flank)*smoothstep(.10,.45,length(sl)+.12*use); vec3 au = mix(vec3(.96,.62,.240), vec3(1.,.70,.310), lh); au = mix(au, vec3(.40,.120,.045), thin*.62); au *= 1.-.30*flank*(1.-g.a); c = mix(c, au, a); s.metal = max(s.metal,a);
+    s.rough = mix(s.rough, .17+.13*n1+.12*use+.08*thin, a); s.coat *= 1.-a; s.albedo = c; s.specOcc = mix(s.specOcc,.36,a); s.ao *= 1.-.55*saturate(shd*1.5);
     float pulse = exp(-sq((fract(uGlow.z-way*.75+.5)-.5)*5.5)), E = uGlow.x*(.55+.45*vnoise(vec2(way*9.,uSway.w*3.)))+uGlow.y*pulse*(1.-.45*way)+uGlow.w*2.5; vec3 hot = mix(vec3(1.,.30,.032), vec3(1.,.47,.11), saturate(E*.45));
-    { vec3 sky = envDiff(vec3(0.,1.,.15), zoneAt(vWPos.z)); sky = mix(sky, luma(sky)*vec3(1.07,.98,.87), .82);
-      // the panels are a little domed: one horizon runs across the whole back and slides with every step
-      vec3 dome = tv*(bk ? l.y*1.15 : 0.)+tu*(bk ? l.x*.85 : 0.), N1 = normalize(s.N+dome*.75-tv*.13+tu*(n3-.5)*.02), R1 = reflect(-V,N1); float f1 = .045+.96*pow(saturate(1.-dot(N1,V)),5.);
-      vec3 N2 = normalize(s.N+dome*(.55+.85*sign_)-tv*.17*sign_-(tu*sl.x+tv*sl.y)*mix(.8,1.15,sign_)+(tu*wr.x+tv*wr.y)*.16*a+(tu*(lh-.5)+tv*(hash12(li+11.)-.5))*.10*sign_+tv*wr.z*.05); vec3 R2 = reflect(-V,N2);
-      vec3 b1 = banks(R1, .012, sky); s.emissive += b1*mix(.35,1.,smoothstep(.35,1.5,luma(b1)/max(luma(sky),1e-4)))*f1*(1.-a)*(1.-.75*saturate(shd*1.6))*(fr ? 1.3 : 1.)+(fr ? c*sky*.10 : vec3(0.));
-      // the sign is struck like a coin: what it mirrors is pushed apart into near white and deep brown, the flank towards the light is a bright line, the one away from it dark; a gleam goes over it with every few steps, on the lacquer as well
-      vec3 b2 = banks(R2, .05+.12*n1, sky); float q2 = luma(b2)/max(luma(sky),1e-4), bv = clamp(-sl.y*.95-sl.x*.55*sign(uSunDir.x+.001), -1., 1.), wv_ = mod(-vWPos.z,uLoop), go = .30*sin(wv_*.23)+.05*sin(wv_*1.31), gx = l.x*.55+l.y-go, gl = exp(-sq(gx/.030))+.55*exp(-sq((gx+.075)/.012));
-      b2 *= mix(.20,1.95,smoothstep(.25,1.50,q2+(n3-.5)*.7*sign_)); b2 = b2*(1.-.72*saturate(-bv*1.5))+sky*(2.1*saturate(bv*1.5)+1.5*gl*sign_)*mix(.6,1.,sign_);
-      s.emissive += gilt(au, b2)*a*mix(.62,.80,sign_)*(1.+.25*lap_)*(1.-.35*thin)*mix(1.,1.25,uNight)+sky*(bk ? .050*smoothstep(.25,.60,gl) : 0.)*(1.-a)*(fr ? 0. : 1.)*(1.-.7*saturate(shd*1.6)); }
-    s.emissive += hot*E*mix(1.7,1.05,uNight)*a*(1.-sign_)+vec3(1.,.44,.085)*(.012+.15*uGlow.x+.09*uNight+.6*uGlow.w)*a*sign_+hot*E*g.g*mix(.035,.10,uNight)*(1.-a);
+    { vec3 sky = envDiff(vec3(0.,1.,.15), zoneAt(vWPos.z)); sky = mix(sky, luma(sky)*vec3(1.05,.99,.92), .70);
+      // the panels are a little domed, as thick lacquer always is: one horizon runs across the whole back and bends towards the edges. The probe of the place gives the broad light, banks() the sharp line of roofs and lamps that slides over it with every step
+      vec3 dome = tv*(bk ? l.y*1.15 : 0.)+tu*(bk ? l.x*.85 : 0.), roll = (tv*sign(l.y)*sq(saturate(1.-(BOXH.y-abs(l.y))/.030))+tu*sign(l.x)*sq(saturate(1.-(BOXH.x-abs(l.x))/.030)))*(bk && !fr ? .35 : 0.), N1 = normalize(s.N+dome*.80+roll-tv*.03+tu*(n3-.5)*.03+tv*(vnoise3(l*vec3(17.,21.,17.))-.5)*.05), R1 = reflect(-V,N1); float f1 = .058+.942*pow(saturate(1.-dot(N1,V)),5.);
+      vec3 N2 = normalize(s.N+dome*(.45+.60*sign_)-tv*.10*sign_-(tu*sl.x+tv*sl.y)+(tu*wr.x+tv*wr.y)*.075*a+(tu*(lh-.5)+tv*(hash12(li+11.)-.5))*.035*sign_+tv*wr.z*.03), R2 = reflect(-V,N2);
+      vec3 b1 = banks(R1, .012, sky, 4.+uNight); b1 *= mix(1.75,.16,smoothstep(.0,.22,R1.y))*(1.-.55*smoothstep(-.02,-.30,R1.y)); s.emissive += b1*f1*(1.-a)*(1.-.75*saturate(shd*1.6));
+      vec3 b2 = banks(R2, .04+.10*n1, sky, .25+3.4*uNight); float q2 = luma(b2)/max(luma(sky),1e-4); float bv = clamp(sl.y*-.95-sl.x*.50*sign(uSunDir.x+.001), -1., 1.); b2 = b2*mix(.16,1.75,smoothstep(.25,1.60,q2))*mix(1.,.45,smoothstep(.12,.55,R2.y)*(1.-flank))*(1.-.88*saturate(-bv*1.9))+sky*3.6*sq(saturate(bv*1.7)); s.emissive += gilt(au, b2)*a*mix(.80,1.05,sign_)*(1.+.20*lap_)*(1.-.40*thin)*mix(1.,1.25,uNight);
+      s.N = normalize(mix(N1, N2, a)); if (!fr) s.Ng = N1; }
+    s.emissive += hot*E*mix(1.7,1.05,uNight)*a*(1.-sign_)+vec3(1.,.50,.13)*(.003+.07*uGlow.x+.030*uNight+.6*uGlow.w)*a*sign_*(.55+.45*g.a)+hot*E*g.g*mix(.035,.10,uNight)*(1.-a);
   } else if (reg == 8) {                                       // white lacquer face, eyes that glow, hair of black lacquer
     vec3 c = vec3(.850,.780,.675); s.rough = .32; s.coat = .50; float cr = 0.; c *= .97+.05*g2;
     if (vL.w < .5) {
-      float hl = l.z < -.02 ? .146+.010*cos(l.x*52.)-smoothstep(.030,.075,abs(l.x))*.022 : mix(.112,.020,smoothstep(-.02,.055,l.z)); float hair = smoothstep(-.0007,.0007,l.y-hl); c = mix(c, vec3(.0100,.0080,.0080), hair); s.rough = mix(s.rough,.24,hair); h += hair*.0010+hair*.00025*sin(atan(l.x,l.z)*90.+l.y*20.);
+      float hl = l.z < -.02 ? .146+.010*cos(l.x*52.)-smoothstep(.030,.075,abs(l.x))*.022 : mix(.112,-.030,smoothstep(-.02,.040,l.z));      // behind the ears it falls to the nape: from the back his head is dark
+      float hair = smoothstep(-.0007,.0007,l.y-hl); c = mix(c, vec3(.0100,.0080,.0080), hair); s.rough = mix(s.rough,.24,hair); h += hair*.0010+hair*.00025*sin(atan(l.x,l.z)*90.+l.y*20.);
       float f = (1.-smoothstep(-.055,-.03,l.z)), ax = abs(l.x); vec2 ep = (vec2(ax,l.y)-vec2(.0300,.0820))*vec2(1.,1.-.12*sign(l.y-.082)); ep.y += (ax-.030)*.16; float el = length(ep/vec2(.0122,.0074)), lid = ep.y-.0008+ep.x*ep.x*22., eye = f*(1.-smoothstep(.93,1.03,el))*(1.-smoothstep(-.0005,.0005,lid)), rimE = f*max(bar(lid,.0011,.0005)*(1.-smoothstep(1.05,1.22,el)), .55*(1.-smoothstep(1.02,1.22,el))*step(lid,0.));      // half-closed lids: calm
       c = mix(c, vec3(.030,.018,.015), rimE*(1.-eye)*.92); float brow = f*(1.-smoothstep(.5,1.,length((vec2(ax,l.y)-vec2(.0330,.1150))/vec2(.0100,.0040)))); c = mix(c, vec3(.10,.075,.065), brow*.55); float lip = f*(1.-smoothstep(.75,1.,length((vec2(l.x,l.y-.0305-ax*.05))/vec2(.0105,.0026)))); c = mix(c, vec3(.42,.055,.035), lip*.85);
       c = mix(c, vec3(.82,.50,.40), f*.22*exp(-dot((vec2(ax,l.y)-vec2(.046,.052))*48.,(vec2(ax,l.y)-vec2(.046,.052))*48.))); float gx = l.x-(.040+.010*sin(l.y*95.)+.003*sin(l.y*260.)), kin = f*bar(gx,.0009,max(px*.7,.0004))*smoothstep(.028,.034,l.y)*(1.-smoothstep(.068,.074,l.y)); c = mix(c, GOLD, kin); s.metal = kin;      // an old crack in his cheek, mended with gold
@@ -177,38 +214,48 @@ const SURF = /* glsl */`
     s.albedo = c; s.rough = .78; s.sheen = .12; s.specOcc = .5; if (grp == 5 && vL.w < 1.5) eyeLit = 1.;
   } else if (reg == 10) {                                      // leggings: tight, nearly black blue
     float wf, wv = weave(vec2(q.x+q.z,q.y),700.,px,wf), fold = vL.w*.01; bool ga = sd > 50.; vec3 c = mix(ga ? vec3(.040,.043,.046) : vec3(.0070,.0100,.0185), ga ? vec3(.165,.165,.155) : vec3(.040,.050,.072), saturate(.22+(g1-.5)*.5+smoothstep(.0,.0045,fold)*.55+(g2-.5)*.3+(ga ? .20*vnoise3(q*vec3(160.,18.,160.)) : 0.)));
-    if (ga) { float an = atan(l.x,l.z-.008), sm_ = bar(an,.030,.012), hk = bar(abs(an)-.085,.028,.010)*bar(tri(vUv.y*7.)-.0,.16,.05); c *= 1.-.45*sm_; c = mix(c, vec3(.36,.29,.18), hk*.75*step(.12,vUv.y)*step(vUv.y,.90)); c = mix(c, vec3(.090,.070,.050), .55*smoothstep(.55,1.,vUv.y+(g2-.5)*.5)); float cr = vnoise3(vec3(l.x*22.,l.y*95.,l.z*22.)); c *= .72+.52*cr; h += cr*.0016; }      // laced behind: the seam, and small stitches on both sides of it
-    s.albedo = c*(.88+.24*wv); s.rough = .95; s.sheen = .55; s.specOcc = .35; h = wv*.0001; s.ao *= 1.+clamp(fold*90.,-.5,.0);
+    if (ga) {                                                  // gaiters: two layers of indigo, quilted with white thread in the hemp-leaf pattern, darker where the calf has stretched them, dusty at the ankle
+      vec2 g2_ = vec2(vUv.x*10., vUv.y*.28/.0410); float hd = hemp(g2_)*.0410, st_ = (1.-smoothstep(.0006,.0006+max(px*.8,.0006),hd))*min(1.,.0016/max(px,.0016)+.20)*(.55+.45*smoothstep(.30,.55,vnoise(g2_*7.))), cr = vnoise3(vec3(l.x*22.,l.y*95.,l.z*22.)), puf = smoothstep(.0,.0055,hd);
+      c = mix(vec3(.0060,.0100,.0230), vec3(.022,.036,.068), saturate(.18+(g1-.5)*.6+puf*.34+(g2-.5)*.4+.18*smoothstep(.5,.9,cr))); c = mix(c, vec3(.44,.41,.34)*(.75+.35*g2), st_*.50); c *= .78+.36*cr; float an = atan(l.x,l.z-.008), sm_ = bar(an,.030,.012); c *= 1.-.5*sm_; c = mix(c, vec3(.090,.070,.050), .50*smoothstep(.62,1.,vUv.y+(g2-.5)*.5)); h += cr*.0007+puf*.0007+st_*.0003; s.ao *= .70+.30*puf; }
+    s.albedo = c*(.88+.24*wv); s.rough = .90; s.sheen = .55; s.specOcc = .4; h += wv*.0001; s.ao *= 1.+clamp(fold*90.,-.5,.0);
   } else if (reg == 11) {                                      // sash: straw-coloured hemp, ribbed
     float rb = tri(vUv.y*(sd > .5 ? 120. : 260.)), ff = 1.-smoothstep(.0014,.0040,px), n1 = vnoise(vec2(vUv.x*60.,vUv.y*420.)); s.albedo = (sd > 1.5 ? mix(vec3(.205,.150,.080), vec3(.430,.335,.205), mix(.55,rb,ff)) : mix(vec3(.330,.215,.090), vec3(.540,.395,.190), mix(.55,rb,ff)))*(.82+.32*n1); h = rb*.0005*ff; s.rough = .88; s.sheen = .35; s.specOcc = .5;
   } else if (reg == 12) {                                      // scarf: vermilion cotton, light shines through the tails
-    bool tail = sd > 50.; float wf, wv = weave(vUv, 540., px, wf), sl = vnoise(vUv*vec2(260.,24.))*.5+vnoise(vUv*vec2(26.,230.))*.5; float fz = tail ? vUv.x*(118.-34.*vL.w)+sin(vUv.y*4.7+uSway.w*2.3)*1.1 : l.x*90.+l.y*140., rd = .5+.5*sin(fz)*(tail ? 1. : .8), bn = vnoise(vec2(vUv.y*13., vUv.x*5.+sd)); vec3 c = mix(vec3(.105,.0068,.0052), vec3(.350,.034,.019), saturate(.16+(sl-.5)*.8+(g1-.5)*.3+(rd-.5)*.95+(bn-.5)*.5)); c = mix(c, vec3(.36,.085,.050), .22*smoothstep(.55,.85,rd*.6+bn*.4)); s.ao *= .48+.52*rd; c *= .84+.30*wv;
-    if (tail) { float e = .5*(SCW)*(.42+.58*smoothstep(0.,.30,vL.w))-abs(vUv.x); c *= 1.-.22*bar(e-.006,.0010,max(px,.0006)); float en = 1.-vL.w; c = mix(c, vec3(.52,.45,.34), max(bar(en-.060,.0042,.002),bar(en-.078,.0022,.002))*.75); }      // two cream stripes near the end
-    s.albedo = c; s.rough = .90; s.sheen = .45; s.f0 = .03; s.trans = tail ? .17*(.35+.95*rd)*(.7+.6*sl) : .02; s.transCol = vec3(.50,.046,.018)*(.70+.5*bn);      // folds lie double: less light comes through them
-    s.specOcc = .4; h = wv*.00012+sl*.0002;
-  } else if (reg == 13) { float t = tri(vUv.x*2.+vUv.y*150.); vec3 c = sd > 150. ? vec3(.250,.026,.012) : vec3(.020,.026,.050); s.albedo = c*(.6+.6*t); h = t*.0004; s.rough = .75; s.sheen = .3; if (grp == 5) eyeLit = 1.; }
+    // fine wool with a silk weft: a ground of twill, circles that cross (七宝) woven tone on tone, which gleam when the ground is dull and the other way round
+    bool tail = sd > 50.; if (tail) s.N = normalize(s.N+V*.55*sq(1.-saturate(dot(s.N,V))));      // the nap of wool turns to the eye: no white glare along the edge
+    float tw = tri((vUv.x+vUv.y)*230.), twf = 1.-smoothstep(.0011,.0034,px), sl = vnoise(vUv*vec2(260.,24.))*.5+vnoise(vUv*vec2(26.,230.))*.5, t = vL.w, wn = sq(1.-saturate(dot(s.N,V)));
+    float pt = shippo(vUv/.0260+vec2(.5,.0), max(px/.026,.025))*(tail ? 1.-step(1.,t) : 1.), fz = tail ? foldH(l.x, vUv.y, min(t,1.), sd > 150. ? 2.1 : 0., uSway.w).x*l.z/.0088 : sin(l.x*90.+l.y*140.)*.8, cav = smoothstep(-1.15,.75,fz);
+    vec3 c = vec3(.385,.0300,.0150)*(.78+.38*sl)*(.93+.14*(g1-.5)); c = mix(c, vec3(.44,.060,.034), .30*smoothstep(.45,.9,fz*.5+.5)*sl); c *= 1.+(mix(.13,-.08,wn))*(pt-.45); c *= 1.-.16*tw*twf; s.ao *= .40+.60*cav; c *= mix(vec3(.72,.55,.50), vec3(1.), cav);
+    if (tail) { float e = (1.-abs(l.x))*.5*(SCW)*(.42+.58*smoothstep(0.,.30,t)); c *= 1.-.35*bar(e-.0065,.0008,max(px*.7,.0006)); h += .0006*smoothstep(.0065,.0050,e); float en = 1.-t; vec3 cream = vec3(.52,.44,.32); c = mix(c, cream*(.85+.2*sl), max(bar(en-.060,.0042,.0012),bar(en-.078,.0022,.0012))*.80); c *= 1.-.45*bar(en-.004,.0035,.002); if (t > 1.) { s.ao *= .8; c *= .80+.35*fract(l.x*13.7); } }      // hem, two cream stripes, knotted fringe
+    s.albedo = c; s.rough = mix(.95,.78,pt); s.sheen = .42; s.f0 = .025; s.trans = tail ? .095*(.30+.70*cav)*(.75+.5*sl) : .02; s.transCol = vec3(.60,.050,.016);      // folds lie double: less light comes through them
+    s.specOcc = .22; h += (1.-tw)*.00022*twf+sl*.00025+pt*.00016; if (tail) { float w1 = vnoise(vec2(l.x*3.1+sd,vUv.y*17.)+vnoise(vec2(l.x*2.,vUv.y*6.))*2.); h += .0034*w1*(1.-smoothstep(.004,.014,px)); s.ao *= .82+.30*w1; }      // small creases between the folds
+  } else if (reg == 13) { bool silk = sd > 220.; float t = tri(vUv.x*2.+vUv.y*(silk ? 105. : 150.)); vec3 c = sd > 150. ? vec3(.250,.026,.012) : vec3(.020,.026,.050); s.rough = .75; s.sheen = .3; if (grp == 5) eyeLit = 1.;
+    if (silk) { float st2 = fract(vUv.x+vUv.y*52.5), thr = vnoise(vec2(vUv.x*60.,l.y*40.)); c = mix(vec3(.700,.052,.020), vec3(.80,.58,.24), vL.w < 1.5 ? bar(st2-.5,.10,.05) : 0.); c *= .8+.35*thr; s.rough = .46; s.sheen = .7; s.f0 = .05; s.specOcc = .7; }      // braided silk with a gold thread, the skirt of the tassels in plain vermilion
+    s.albedo = c*(.55+.65*t); h = t*(silk ? .0009 : .0004); }
   else if (reg == 14) { s.albedo = vec3(.020,.012,.008); s.rough = .6; if (vL.w > .5) { glowSelf = 1.; } }
   else if (reg == 15) {                                        // woven cord: stripes of ivory, persimmon and dark blue
     float x = abs(vUv.x), ff = 1.-smoothstep(.0012,.0036,px), rib = tri(vUv.y*330.); vec3 c = x < .16 ? vec3(.50,.46,.36) : x < .30 ? vec3(.022,.030,.065) : x < .62 ? vec3(.360,.105,.030) : x < .76 ? vec3(.50,.46,.36) : vec3(.022,.030,.065); s.albedo = c*(1.-.30*rib*ff)*(.88+.22*g2); h = -rib*.0004*ff; s.rough = .85; s.sheen = .3; s.specOcc = .5;
   } else {                                                     // sole: plaited straw
-    float x = l.x*52., z = l.z*88., b = step(.5,fract(x*.5)); float t = tri(z+b*.5+abs(fract(x)-.5)), ff = 1.-smoothstep(.0018,.0050,px), n1 = vnoise3(l*vec3(420.,300.,160.)); s.albedo = mix(vec3(.120,.070,.034), vec3(.400,.265,.130), mix(.45,t,ff))*(.65+.55*n1); s.albedo *= 1.-.35*vnoise3(l*40.); h = t*.0016*ff; s.rough = .92; s.sheen = .15; s.specOcc = .4;
+    float x = l.x*34., z = l.z*56., b = step(.5,fract(x*.5)); float t = tri(z+b*.5+abs(fract(x)-.5)), ff = 1.-smoothstep(.0018,.0050,px), n1 = vnoise3(l*vec3(420.,300.,160.)); s.albedo = mix(vec3(.105,.058,.026), vec3(.460,.305,.145), mix(.45,t,ff))*(.75+.38*n1); s.albedo *= 1.-.35*vnoise3(l*40.); h = t*.0016*ff; s.rough = .92; s.sheen = .15; s.specOcc = .4;
   }
   s.albedo *= vCol.rgb; s.N = bumpH(s.N, h);
   float ao2 = bodyAO(vWPos, Ng, grp); vec3 bd; float bl = toBox(vWPos, bd); if (grp != 6) ao2 *= 1.-.55*exp(-bl*16.)*saturate(dot(Ng,bd)*.7+.4);
   s.ao *= ao2; s.albedo *= mix(bounce(s.ao, s.albedo), vec3(1.), s.metal);
   // light of the seams on everything around the box, light of the eyes under the hat, light inside the clockwork
-  float gl = uGlow.x*.8+uGlow.y*.35+uGlow.w*3.; if (grp != 6) s.emissive += s.albedo*WARM*gl*(saturate(dot(s.N,bd)*.75+.25)/(1.+sq(bl*11.)))*mix(.60,1.7,uNight);
+  float gl = uGlow.x*.8+uGlow.y*.35+uGlow.w*3.; if (grp != 6) s.emissive += s.albedo*WARM*gl*(saturate(dot(s.N,bd)*.75+.25)/(1.+sq(bl*11.)))*mix(.60,1.7,uNight)*(1.-.80*s.metal);
   if (glowSelf > 0.) s.emissive += (s.albedo*.9+vec3(.010,.005,.0015))*WARM*glowSelf*(.10+gl)*3.2*s.ao;
   if (eyeLit > 0.) { vec3 ed = vec3(abs(l.x)-.030, l.y-(reg == 6 || (reg == 9 && vL.w > .5) ? -.030 : .082), l.z+(reg == 6 || (reg == 9 && vL.w > .5) ? .086 : .090)); s.emissive += s.albedo*WARM*uEyes*eyeLit*.16*step(l.z,.02)/(1.+dot(ed,ed)*900.); }
   // character fill: he is always seen from his shaded side, so a soft light from above the camera (taken from the zone's own irradiance) lifts him off the roof; at night there is more of it, and the lanterns of the boats left and right draw a warm line along his shoulders and the hat
-  { ZoneInfo zi = zoneAt(vWPos.z); vec3 K = normalize(V*.42 + vec3(-.72,.85,0.)); float k = saturate(dot(s.N,K)*.86+.14); bool ind = zi.indoorW > 0.; if (ind) s.albedo *= .70; s.emissive += s.albedo*envDiff(K, zi)*s.ao*s.ao*k*k*k*uFill*(ind ? .15 : 1.+3.3*uNight)*(1.-.94*s.metal); if (!ind) { float sd2 = sq(saturate(abs(s.N.x)*.9+s.N.y*.45-.15)); s.emissive += (s.albedo+.012)*vec3(1.,.52,.22)*uNight*.62*sd2*s.ao; } }   // indoors the lamps hang above him and the exposure opens up
+  { ZoneInfo zi = zoneAt(vWPos.z); vec3 K = normalize(V*.42 + vec3(-.72,.85,0.)); float k = saturate(dot(s.N,K)*.86+.14); bool ind = zi.indoorW > 0.; if (ind) s.albedo *= .70; s.emissive += s.albedo*envDiff(K, zi)*s.ao*s.ao*k*k*k*uFill*(ind ? .15 : 1.+mix(3.3,2.2,step(.5,uLampN.x))*uNight)*(1.-.94*s.metal); if (!ind) { float sd2 = sq(saturate(abs(s.N.x)*.9+s.N.y*.45-.15)); s.emissive += (s.albedo+.012)*vec3(1.,.52,.22)*uNight*mix(.62,.12,step(.5,uLampN.x))*sd2*s.ao; } }   // indoors the lamps hang above him and the exposure opens up
   // powers: the charm lays a golden hemp-leaf lattice over his outline, the drum lets blue-white charge crawl up his legs
   if (uAura.x+uAura.y > .002) { float nv = saturate(dot(Ng, V)), e = sq(1.-nv); vec2 hx = vec2(atan(q.x,q.z)*.17, q.y)*15.; vec2 c1 = vec2(hx.x*1.1547, hx.y+hx.x*.57735); vec3 ax3 = vec3(tri(c1.x), tri(c1.y), tri(c1.y-c1.x)); float lat = max(max(smoothstep(.86,.97,ax3.x),smoothstep(.86,.97,ax3.y)),smoothstep(.86,.97,ax3.z)), fl = .55+.45*sin(uSway.w*47.+q.y*31.), band2 = .55+.45*sin(q.y*9.-uSway.w*5.2);
     s.emissive += vec3(2.6,1.55,.42)*uAura.x*(e*e*.8+lat*(.10+.9*e)*band2) + vec3(1.0,1.45,2.8)*uAura.y*e*e*(.35+.65*(1.-nv))*fl*(1.-smoothstep(.0,1.1,q.y)); }
-`.replace(/USIZE/g, `vec2(${UW.toFixed(4)},${UH.toFixed(4)})`).replace(/SCW/g, SCARF.W.toFixed(3));
+`.replace('RISE_', RISE.toFixed(5)).replace(/USIZE/g, `vec2(${UW.toFixed(4)},${UH.toFixed(4)})`).replace(/SCW/g, SCARF.W.toFixed(3));
+// folds that run down the cloth from the knot, two sizes of them that wander and meet: thin cloth never flies flat. x height (m), y slope across. The same function bends the cloth and darkens the valleys
+const FOLDH = /* glsl */`vec2 foldH(float u, float s, float t, float k, float w){ float A = .0088*(1.-.35*t), a = u*5.2+1.2*sin(s*4.3-w*2.3+k)+k, b = u*11.3-1.6*sin(s*7.1-w*3.1+k*2.)+2., m = .62+.38*sin(s*9.-w*5.+u*2.); return vec2(A*(sin(a)+.46*m*sin(b)), A*(cos(a)*5.2+.46*m*cos(b)*11.3)); }`, W_ = SCARF.W.toFixed(3);
 
 export function runnerMaterial(ctx, skeleton) {
   const V4 = () => new THREE.Vector4(), V3 = (...a) => new THREE.Vector3(...a), caps = () => ({ value: Array.from({ length: 10 }, V4) });
-  const u = { uSeam: { value: seamTexture() }, uPrevBones: { value: skeleton.prev }, uWind: { value: 0 }, uSway: { value: V4() }, uGround: { value: 0 }, uFill: { value: .95 }, uAura: { value: new THREE.Vector2() }, uGlow: { value: V4() }, uEyes: { value: 1 }, uBox: { value: [V3(), V3(1, 0, 0), V3(0, 1, 0), V3(0, 0, 1)] }, uCapA: caps(), uCapB: caps() };
-  return ctx.mats.make({ name: 'runner', uniforms: u, vertexPars: VPARS, vertexDeform: VDEF, fragmentPars: FPARS, surf: SURF });
+  const u = { uSeam: { value: seamTexture({ high: 2400, ultra: 2400 }[ctx.quality.name] ?? 1600) }, uPrevBones: { value: skeleton.prev }, uWind: { value: 0 }, uSway: { value: V4() }, uGround: { value: 0 }, uFill: { value: .95 }, uAura: { value: new THREE.Vector2() }, uGlow: { value: V4() }, uEyes: { value: 1 }, uBox: { value: [V3(), V3(1, 0, 0), V3(0, 1, 0), V3(0, 0, 1)] }, uCapA: caps(), uCapB: caps() };
+  return ctx.mats.make({ name: 'runner', uniforms: u, defines: ctx.quality.lean ? { LEAN: 1 } : {}, vertexPars: VPARS.replace('FOLDH', FOLDH), vertexDeform: VDEF.replace(/SCW/g, W_), fragmentPars: FPARS.replace('FOLDH', FOLDH), surf: SURF });
 }

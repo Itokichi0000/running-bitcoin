@@ -38,7 +38,7 @@ void hull(vec2 q, int lane, vec4 n, inout vec2 s, inout float v, inout float foa
     foam += d*sp*f; v += .006*d*sp; lee *= mix(1.,.66,exp(-g*.55)); }
   else { float t = -a, wd = 1.15+.11*t, m = (1.-smoothstep(wd*.4,wd,dx+(n.a-.5)*.7))*exp(-t*.085)*sp*smoothstep(0.,2.4,t+(n.b-.5)*1.6); foam += m*(.27+.70*exp(-t*.45)+.7*(n.b-.5)); v += m*.008; s += (n.ba-.5)*m*.30; lee *= 1.-.35*m; }      // the boiling, flattened trail. It fades in: the hull is drawn in under the roof there and hides nothing
 }
-float fres(float c){ return .032+.968*pow(saturate(1.-c),4.1); }      // a little more mirror than nature gives water at 20 to 40 degrees: from up here the canal shall be sky and blossom, dark only straight below
+float fres(float c){ return .040+.960*pow(saturate(1.-c),3.7); }      // more mirror than nature gives water at 20 to 45 degrees: from up here the canal shall be sky and blossom, dark only straight below
 vec2 mUV(vec3 p){ vec4 c = uMirVP*vec4(p,1.); return c.xy/max(c.w,.01)*.5+.5; }
 float mDist(vec2 uv, vec3 q, vec3 R){ float d = textureLod(tMirD, clamp(uv,0.,1.), 0.).r; if (d >= 1.) return 400.; vec4 p = uMirIVP*vec4(uv*2.-1., d*2.-1., 1.); return clamp(dot(p.xyz/p.w-q,R), .05, 400.); }
 vec3 tilt(vec2 m){ return normalize(vec3(-m.x,1.,-m.y)); }
@@ -54,7 +54,7 @@ vec3 waterMirror(vec3 q, vec3 I, float dist, vec2 m, float va, vec2 frag, ZoneIn
   vec3 c = vec3(0.); float w = 0.; F = 0.; D = 60.;
   if (uMirOn > .5) {
     vec3 R = vec3(I.x,-I.y,I.z); D = mDist(mUV(q), q, R); R = reflect(I, tilt(m)); R.y = max(R.y,.004); D = mDist(mUV(q+R*D), q, R);
-    float sp = D/(D+dist)*uMir.z*sa, lod = clamp(log2(1.+max(sp*2.2*max(-I.y,.03), sp*2.2/float(WATER_TAPS))), 0., 5.);
+    float sp = D/(D+dist)*uMir.z*sa, lod = clamp(log2(1.+max(sp*1.9*max(-I.y,.03), sp*1.7/float(WATER_TAPS))), 0., 5.);
     for (int i=0;i<WATER_TAPS;i++) { float t = (float(i)+n1)/float(WATER_TAPS)*2.-1.; t *= 1.15+.85*t*t; vec3 n = tilt(m+h*(t*sa)+vec2(-h.y,h.x)*(n2*2.*sa)); float cs = dot(-I,n), g = max(cs,0.)*(1.-.35*t*t); if (g <= 0.) continue;
       vec3 r = reflect(I,n); r.y = max(abs(r.y),.004); vec2 u = mUV(q+r*D), e = smoothstep(vec2(-.02),vec2(.05), min(u,1.-u)); float k = e.x*e.y, f = fres(cs); vec3 s = min(textureLod(tMir, clamp(u,.002,.998), lod).rgb, vec3(30.));
       if (k < .98) s = mix(probeRefl(q, r, rough, zi), s, k); c += s*(f*g); F += f*g; w += g; }
@@ -75,16 +75,17 @@ vec2 litter(vec2 p, float fp, float cell, float dens, float kind){
 
 export const WATER_SURF = /* glsl */`
   vec2 wp = vWPos.xz, p = wp+uOff, gx = dFdx(wp), gy = dFdy(wp); vec3 I = -V; float dist = length(cameraPosition-vWPos), fp = max(length(gx),length(gy)), S = mod(-wp.y,uLoop), W = waterHalf(S), edge = W-abs(wp.x); vec2 ga = gx, gb = gy;
-  gy.y += (gy.y < 0. ? -1. : 1.)*uStreak;                                                                        // ripples that rush by faster than the shutter are a streak, too
+  gy.y += (gy.y < 0. ? -1. : 1.)*uStreak*.4;                                                                     // ripples that rush by faster than the shutter are a streak, too: only a little, the motion blur does the rest
   ZoneInfo zi = zoneAt(vWPos.z); vec4 L0 = textureLod(uPlace, vec2(S/uLoop,.1667), 0.), L1 = textureLod(uPlace, vec2(S/uLoop,.5), 0.), L2 = textureLod(uPlace, vec2(S/uLoop,.8333), 0.);
   vec4 pt = textureLod(uPaint, vec2(wp.x/28.+.5,S/uLoop), 0.), n0 = textureGrad(uFoam, p*vec2(.021,.014), gx*.02, gy*.014), n1 = textureGrad(uFoam, p*vec2(.083,.041)+vec2(.3,uTime*.004), gx*.083, gy*.041);
   vec2 sl = vec2(0.); float va = 0., foam = 0., lee = 1., ax = abs(wp.x);
   if (ax > 5.6) hull(wp, wp.x < 0. ? 0 : 4, n1, sl, va, foam, lee); hull(wp, wp.x < -1.85 ? 1 : wp.x < 1.85 ? 2 : 3, n1, sl, va, foam, lee); hull(wp, ax < 1.85 ? (wp.x < 0. ? 1 : 3) : ax < 5.6 ? 2 : wp.x < 0. ? 1 : 3, n1, sl, va, foam, lee);
-  float ice = L1.x*(1.-smoothstep(-.10,.10, edge-1.9-3.2*(n1.b-.42)-1.6*(n0.a-.5))), gust = .45+1.1*n0.b*n0.b*2., ch = L0.x*gust*lee*(1.-.8*pt.g)*(1.-.96*ice)+pt.b*1.4;
+  float ice = L1.x*(1.-smoothstep(-.10,.10, edge-1.9-3.2*(n1.b-.42)-1.6*(n0.a-.5))), gust = .45+1.1*n0.b*n0.b*2., ch = L0.x*gust*lee*(1.-.8*pt.g)*(1.-.96*ice)+pt.b*1.4, paw = mix(.22,1.75,smoothstep(.36,.60,n0.b*.60+n1.a*.40));      // paw: a breath of wind roughens one patch and leaves the next one smooth. The big waves know nothing of it, the small ones live from it: crisp ripples here, a clean mirror there
   { float t = uTime; ripple(p,gx,gy, .35, 1./37., vec2(.013,-.021)*t, .030*ch, sl, va); ripple(p,gx,gy, 1.52, 1./13.1, vec2(-.052,.043)*t, .046*ch, sl, va); ripple(p,gx,gy, -.93, 1./6.3, vec2(.094,.061)*t, .062*ch, sl, va);
-    ripple(p,gx,gy, 2.31, 1./2.3, vec2(-.13,-.15)*t, .064*ch*gust, sl, va);
+    ripple(p,gx,gy, 2.31, 1./2.3, vec2(-.13,-.15)*t, .062*ch*paw, sl, va);
   #if WATER_TAPS > 3
-    ripple(p,gx,gy, -2.05, 1./9.2, vec2(.041,-.066)*t, .042*ch, sl, va); ripple(p,gx,gy, .81, 1./.95, vec2(-.31,.22)*t, .050*ch*gust, sl, va);      // the last one: ripples of a hand's breadth
+    ripple(p,gx,gy, -2.05, 1./9.2, vec2(.041,-.066)*t, .042*ch, sl, va); ripple(p,gx,gy, .81, 1./.95, vec2(-.31,.22)*t, .064*ch*paw, sl, va);      // the last one: ripples of a hand's breadth
+    if (fp < .03) ripple(p,gx,gy, -1.27, 1./.37, vec2(.62,-.47)*t, .052*ch*paw*(1.-smoothstep(.012,.03,fp)), sl, va);      // the skin of the water right beside the boats: at the full size of a screen the last layer alone looks like a photograph that is enlarged too much
   #endif
   }
   if (uHero.z > .01) { vec2 d = wp-uHero.xy; float b = d.y, x = abs(d.x), sg = d.x < 0. ? -1. : 1., w = .07+.05*max(b,0.), r = (x-.10-max(b,0.)*.26)/w, A = uHero.z*exp(-max(b,0.)*.32)*smoothstep(-.5,.1,b), e = exp(-r*r*.5);      // where he runs: a narrow V and torn foam
@@ -115,5 +116,5 @@ export const WATER_SURF = /* glsl */`
   cover = max(lit,fo); if (cover > 0.) { vec3 c = fo >= lit ? foC : top; s.albedo = mix(s.albedo,c,cover); s.emissive *= 1.-cover; s.rough = mix(s.rough,.85,cover); s.N = normalize(mix(N,vec3(0.,1.,0.),cover*.8)); s.f0 = mix(.011,.03,cover); }
   if (spk > .01) { float vh = saturate(dot(V,normalize(uGlint.xyz+V))), k = PI*(1.1+9.*pow(1.-vh,4.))*sqrt(uGlint.w)/max(uSunDir.y,.12); s.albedo = mix(s.albedo, vec3(min(k,60.)), spk); s.ao *= 1.-spk; s.N = normalize(mix(s.N,vec3(0.,1.,0.),spk)); }
   // motion of the mirrored thing: where its image crossed the water plane one frame ago
-  { vec3 P = cameraPosition+I*(dist+(D > 390. ? 6000. : D)), d = P-uCam0; float k = uCam0.y/max(uCam0.y-P.y,.05); gVel = (vWPos-(uCam0+d*k))*(1.-smoothstep(.15,.6,max(cover,spk*2.)))*mix(.45,1.,smoothstep(7.,22.,dist)); }      // the water right beside the boats rushes past as well: there half of the speed is shown, and the picture blurs it into streaks
+  { vec3 P = cameraPosition+I*(dist+(D > 390. ? 6000. : D)), d = P-uCam0; float k = uCam0.y/max(uCam0.y-P.y,.05); gVel = (vWPos-(uCam0+d*k))*(1.-smoothstep(.15,.6,max(cover,spk*2.)))*mix(.12,1.,smoothstep(10.,34.,dist)); }      // right beside the boats one sees the ripples, not what stands in them: there the pixel moves with the surface, or the anti-aliasing would smear them
 `;

@@ -2,7 +2,7 @@
 import { buildHero } from './runner_body.js';
 import WORKER from 'worker:./runner_worker.js';
 
-const DETAIL = q => ({ low: .36, medium: .62 }[q] ?? 1); let job = null;      // about 41k, 51k and 56k triangles; his shadow is a separate outline of 12k
+const DETAIL = q => ({ low: .36, mobile: .45, medium: .62 }[q] ?? 1); let job = null;      // about 45k, 50k, 55k and 111k triangles (from high on the hat has every blade of its sedge); his shadow is a separate outline of 12k
 export function prepareBody(quality) {
   if (job) return job; const detail = DETAIL(quality);
   return job = new Promise(done => {

@@ -34,9 +34,12 @@ void main(){
     if (abs(x) < 2. && y > -.05 && y < 1.06) {
       vec2 sc = vec2(.5/${VOL.x.toFixed(2)}, 1./${VOL.y.toFixed(3)})/H; vec4 t = textureGrad(uVolT, vec2(x*.5/${VOL.x.toFixed(2)}+.5, max(y,.004)/${VOL.y.toFixed(3)}), gx*sc*.75, gy*sc*.75); float cov = t.a*(1.-smoothstep(1.55,1.98,abs(x0)));
       if (cov > .002) { vec3 n = vec3(t.xy*2.-1.,0.); n.z = sqrt(max(0.,1.-dot(n.xy,n.xy))); float q1 = 1.-saturate(y), us = clamp(x/(.085+1.02*q1+1.75*q1*q1*q1),-.98,.98); n = normalize(mix(n,normalize(vec3(us,.78,sqrt(1.-us*us))),mix(.12,.60,smoothstep(.32,.80,y)))+vec3(0.,0.,1e-3)); vec3 L = normalize(vec3(.86,.34,.38));      // the light comes round the right flank: painted, not calculated
+        // rills in two sizes that run down the fall line between the gullies of the relief: without them the slope is a soft brush stroke on a big screen
+        float cw = .085+1.02*q1+1.75*q1*q1*q1, ph = asin(us), f1 = (1.-smoothstep(.30,.75,px/H*38./max(cw,.2)))*(1.-smoothstep(.86,.97,y)), f2 = 1.-smoothstep(.30,.75,px/H*100./max(cw,.2)); vec2 k1 = vec2(ph*34.+(vnoise(vec2(ph*7.+3.,q1*5.))-.5)*2.6, q1*3.4), k2 = k1*vec2(2.7,2.3)+9.;
+        float r1 = abs(vnoise(k1)*2.-1.), r2 = abs(vnoise(k2)*2.-1.), rs = (abs(vnoise(k1+vec2(.3,0.))*2.-1.)-r1)*f1*.80+(abs(vnoise(k2+vec2(.3,0.))*2.-1.)-r2)*f2*f1*.50; n = normalize(n+vec3(-rs,0.,0.)); float rill = (.38-r1)*f1*.17+(.38-r2)*f2*f1*.12;
         float nl = saturate(dot(n,L)), sh = smoothstep(.10,.80,nl)*mix(.62,1.,smoothstep(.0,.5,t.z)), fine = 1.-smoothstep(.0004,.0016,px/max(H,.02)*.25);
         // a closed cap above, below it the snow lies on in the gullies and thins out over the wind-swept ribs; it ends ragged, on one side lower than on the other
-        float p1 = vnoise(vec2(x*2.3+5.,y*2.6)), p2 = vnoise(vec2(x*19.+3.,y*23.)), p3 = vnoise(vec2(x*83.,y*71.+4.)); float edge = y-uVp.y-.26*(p1-.5)+.34*(.58-t.z)*(1.1-.6*y)+.13*(p2-.5)+.10*(p3-.5)*fine+.05*x, snow = smoothstep(-.05,.055,edge);
+        float p1 = vnoise(vec2(x*2.3+5.,y*2.6)), p2 = vnoise(vec2(x*19.+3.,y*23.)), p3 = vnoise(vec2(x*83.,y*71.+4.)); float edge = y-uVp.y-.26*(p1-.5)+.34*(.58-t.z)*(1.1-.6*y)+.13*(p2-.5)+.10*(p3-.5)*fine+.05*x+rill, snow = smoothstep(-.035,.035,edge);
         snow *= 1.-.80*smoothstep(.60,.80,t.z*.62+p3*.22+.26*p2)*(1.-smoothstep(uVp.y+.10,uVp.y+.34,y));                                                                        // bare ribs of lava
         vec3 rock = mix(vec3(.105,.074,.068), vec3(.056,.052,.062), p2), wood = vec3(.040,.046,.044); rock = mix(wood, rock, smoothstep(.10,.36,y+.16*(p2-.5)))*(.72+.5*p3); vec3 alb = mix(rock, vec3(.84,.85,.90)*(.90+.13*p1), snow);
         vec3 c = alb*(key*sh*1.45+up*(.34+.34*n.y+.26*t.z)*1.05)+vec3(.95,.36,.42)*snow*uVp.z*(.10+.95*sh)*(.75+.25*p1);

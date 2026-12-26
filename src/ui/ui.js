@@ -2,6 +2,7 @@
 // The screen: loading, title, what counts during the run, pause, end of the run, trouble messages. Words: text.js, drawings: art.js, looks: style.css.
 //   Three materials: paper = what is read (title slip, name of the place, result), black lacquer = what counts (purse, hints, buttons), the vermilion seal = season and "now".
 // Called by game.js:  state('title'|'play'|'over') zone(ZONES[i], quiet) coins(v, d, lost) near(v) power(bolt 0..1, shield, got) danger(on) lap(n) mark(metres|'best'|'cost') hint(which|'now'|'done'|null) pause(on) over({...})
+// The choice of the picture (画質) sits in the pause panel and, behind a button at the top right, on the title. A choice is only marked at first: switching means loading everything again (ctx.setQuality)
 // Called by main.js:  message(id), window.__progress(p, name, ms), onReady();  by audio.js: mute(on)
 // ---------------------------------------------------------------------------
 import { prepareBody } from '../game/runner_load.js';
@@ -16,6 +17,7 @@ export function message(id) {
 
 const KEYS = TOUCH ? `<div class="how"><dt>${W.swipe}</dt></div><div><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>${W.lane}</dd></div><div><dt><kbd>↑</kbd></dt><dd>${W.jump}</dd></div><div><dt><kbd>↓</kbd></dt><dd>${W.slide}</dd></div>`
   : `<div><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>${W.lane}</dd></div><div><dt><kbd>↑</kbd></dt><dd>${W.jump}</dd></div><div><dt><kbd>↓</kbd></dt><dd>${W.slide}</dd></div>`;
+const LOOK = `<div class="look"><p id="lk"><span>${W.look}</span><em></em></p><div class="opts" role="radiogroup" aria-labelledby="lk"></div><button class="switch" hidden>${W.switch}</button></div>`;
 const HTML = `
   <div class="hud" hidden>
     <div class="where" aria-hidden="true"><div class="season"></div><div class="place"><p></p></div></div>
@@ -24,7 +26,7 @@ const HTML = `
   </div>
   <div class="toast" hidden role="status"><b></b><span></span></div>
   <div class="hint" hidden></div>
-  <div class="btns" hidden><button class="mute" aria-label="${W.sound}">${ICON.sound}</button><button class="full" aria-label="${W.full}" hidden>${ICON.full}</button><button class="pause" aria-label="${W.pause}">${ICON.pause}</button></div>
+  <div class="btns" hidden><button class="pict" aria-label="${W.look}" title="${W.look}" hidden>${ICON.look}</button><button class="mute" aria-label="${W.sound}">${ICON.sound}</button><button class="full" aria-label="${W.full}" hidden>${ICON.full}</button><button class="pause" aria-label="${W.pause}">${ICON.pause}</button></div>
   <section class="title" hidden>
     <div class="slip"><h1 lang="ja" aria-label="${JA ? TITLE : TITLE_EN}">${TITLE}</h1><p lang="ja">${SUB}</p><span class="mark"></span></div>
     <div class="start">${JA ? '' : `<p class="en"><b>${TITLE_EN}</b><span>${SUB_EN}</span></p>`}<p class="who">${W.who}</p><button class="go">${W.go}</button><dl class="keys">${KEYS}</dl></div>
@@ -33,6 +35,7 @@ const HTML = `
     <dl><div class="d"><dt>${W.dist}</dt><dd></dd></div><div class="c"><dt>${W.coins}</dt><dd></dd></div><div class="r"><dt></dt><dd></dd></div></dl><p class="why"></p><p class="next">${W.next}</p>
     <button class="act">${ICON.key}<span>${W.again}</span>${TOUCH ? '' : `<kbd>${W.space}</kbd>`}</button><button class="pic">${ICON.pic}<span></span></button></div><span class="mark"></span></div></section>
   <section class="paused" hidden><div class="sheet"><h2>${W.paused}</h2><div class="rows"><button class="act resume"><span>${W.resume}</span>${TOUCH ? '' : '<kbd>Esc</kbd>'}</button><button class="again"><span>${W.restart}</span>${TOUCH ? '' : '<kbd>R</kbd>'}</button><button class="mute"><span>${W.sound}</span><em></em>${TOUCH ? '' : '<kbd>M</kbd>'}</button><button class="full" hidden><span>${W.full}</span><em></em>${TOUCH ? '' : '<kbd>F</kbd>'}</button></div></div></section>
+  <section class="setup" hidden><div class="sheet" role="dialog" aria-label="${W.look}"><div class="rows"><button class="shut"><span>${W.close}</span>${TOUCH ? '' : '<kbd>Esc</kbd>'}</button></div></div></section>
   <section class="load"><div class="ring" role="progressbar" aria-label="${W.loading}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="veil"><i class="a"><u></u></i><i class="b"><u></u></i></div><p class="name" lang="ja">${TITLE}</p></div><p>${W.loading}</p><p class="tip"></p></section>`;
 
 export default function build(ctx) {
@@ -64,12 +67,25 @@ export default function build(ctx) {
   const words = () => { root.classList.toggle('isfull', isFull()); const m = root.classList.contains('muted'); $('.paused .mute em').textContent = m ? W.off : W.on; $('.paused .full em').textContent = isFull() ? W.on : W.off; for (const e of all('.mute')) e.setAttribute('aria-pressed', !m); };
   for (const e of all('.full')) show(e, canFull); press('.full', full); for (const e of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(e, words); words();
 
+  // --- the choice of the picture. One little board that hangs in the pause panel or on the sheet of the title, wherever it is asked for
+  const board = document.createElement('div'); board.innerHTML = LOOK; const look = board.firstChild, opts = look.querySelector('.opts'), line = look.querySelector('em'), go = look.querySelector('.switch'); let want = '', tock = 0;
+  const own = () => (ctx.quality.chosen ? ctx.quality.name : 'auto'), kinds = () => ['auto', ...(ctx.tiers || ['low', 'medium', 'high', 'ultra'])];
+  const says = () => { const P = ctx.pipeline, c = document.getElementById('gl'), f = ctx.auto?.fps; if (!P) return; const a = `${Math.round(P.w)}×${Math.round(P.h)}`, b = `${c.width}×${c.height}`; line.textContent = [W.tier[ctx.quality.name], a === b ? a : `${a} → ${b}`, f ? `${f} fps` : ''].filter(Boolean).join(' · '); };
+  const mark = k => { want = k; for (const e of opts.children) { const on = e.dataset.k === k; e.setAttribute('aria-checked', on); e.tabIndex = on ? 0 : -1; } show(go, k !== own()); };
+  const hang = (rows, top) => { if (ctx.tiers && !ctx.tiers.length) return; if (!opts.children.length) { opts.innerHTML = kinds().map(k => `<button role="radio" data-k="${k}">${k === 'auto' ? W.auto : W.tier[k]}</button>`).join(''); for (const e of opts.children) e.addEventListener('click', q => { q.stopPropagation(); mark(e.dataset.k); }); } if (top) rows.prepend(look); else rows.append(look); mark(own()); says(); clearInterval(tock); tock = setInterval(says, 500); };
+  // arrows go from choice to choice here and must not reach the game, where any of them would end the pause
+  look.addEventListener('keydown', e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.code]; if (!d) return; e.preventDefault(); e.stopPropagation(); const n = opts.children.length, i = [...opts.children].findIndex(x => x.dataset.k === want), x = opts.children[(i + d + n) % n]; mark(x.dataset.k); x.focus(); });
+  go.addEventListener('click', e => { e.stopPropagation(); go.disabled = true; go.textContent = W.wait; requestAnimationFrame(() => setTimeout(() => ctx.setQuality?.(want), 30)); setTimeout(() => { go.disabled = false; go.textContent = W.switch; }, 9000); });      // still here after nine seconds: the frame around us does not let the page load itself again
+  const setup = v => { show('.setup', v); if (!v) { clearInterval(tock); $('.btns .pict').focus({ preventScroll: true }); document.activeElement.blur(); return; } hang($('.setup .rows'), true); opts.querySelector('[aria-checked=true]')?.focus({ preventScroll: true }); };
+  press('.btns .pict', () => setup($('.setup').hidden)); press('.setup .shut', () => setup(false)); $('.setup').addEventListener('click', e => { if (e.target === e.currentTarget) setup(false); });
+  addEventListener('keydown', e => { if ($('.setup').hidden || e.code === 'Tab' || (/^Arrow/.test(e.code) && look.contains(e.target)) || ((e.code === 'Enter' || e.code === 'Space') && e.target.closest?.('button'))) return; e.stopImmediatePropagation(); e.preventDefault(); if (e.code === 'Escape') setup(false); }, true);      // while the sheet lies on the title, no key starts the run
+
   const api = {
     full: canFull ? full : null,
     onReady() { const l = $('.load'); clearInterval(tips); window.__progress(1, '', 200); l.classList.add('done'); setTimeout(() => l.remove(), 1000); },
     state(s) {
       if (s === 'title') { const m = $('.slip .mark'); if (!m.firstChild) m.append(stamp('壱', 150, 3)); }
-      show('.title', s === 'title'); show(hud, s === 'play' || s === 'over'); show('.over', false); show('.btns', s !== 'over' && !ctx.manual); show('.btns .pause', s === 'play'); root.classList.toggle('playing', s === 'play'); show('.hint', false); hud.classList.toggle('out', s === 'over');
+      show('.title', s === 'title'); show(hud, s === 'play' || s === 'over'); show('.over', false); show('.btns', s !== 'over' && !ctx.manual); show('.btns .pause', s === 'play'); show('.btns .pict', s === 'title' && !(ctx.tiers && !ctx.tiers.length)); if (s !== 'title') show('.setup', false); root.classList.toggle('playing', s === 'play'); show('.hint', false); hud.classList.toggle('out', s === 'over');
       if (s !== 'play') { show('.bolt', false); show('.charm', false); } hud.classList.remove('danger'); show(toast, false);
     },
     // z = entry of ZONES: the season is stamped anew when it changes, the name of the place unrolls for a few seconds. quiet = just be right (stills)
@@ -84,7 +100,7 @@ export default function build(ctx) {
     // b = what is left of the drum, 0..1: a stick of incense that burns down. `got`: picked up just now, its name is shown for a moment
     power(b, s, got) { show('.bolt', b > 0); if (b > 0) stick.style.transform = `translateX(${((b - 1) * 100).toFixed(1)}%)`; show('.charm', s); if (got) again($(got === 'bolt' ? '.bolt' : '.charm'), 'new'); },
     danger(v) { hud.classList.toggle('danger', v); if (v) pulse($('.warn'), 'up'); },
-    pause(v) { show('.paused', v); root.classList.toggle('resting', v); }, mute(m) { root.classList.toggle('muted', !!m); words(); },
+    pause(v) { if (v) hang($('.paused .rows')); else clearInterval(tock); show('.paused', v); root.classList.toggle('resting', v); }, mute(m) { root.classList.toggle('muted', !!m); words(); },
     toast(a, b, c = '') { toast.className = `toast ${c}`; toast.children[0].textContent = a; toast.children[1].textContent = b; show(toast, true); pulse(toast, 'up'); clearTimeout(tt); tt = setTimeout(() => show(toast, false), { small: 2000, rule: 4800, half: 4800 }[c] || 3600); },
     lap(n) { api.toast(...lapText(n), n % 4 ? '' : 'half'); },
     // metres of a full kilometre, 'best' (he has just passed his record), 'cost' (the first hit ever)

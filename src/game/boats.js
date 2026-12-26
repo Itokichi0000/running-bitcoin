@@ -25,7 +25,7 @@ const OUT0 = 1508, OUT1 = LOOP + 672, unroll = S => (S < 750 ? S + LOOP : S);
 export const outerAt = S => { S = mod(S, LOOP); return waterHalf(S) > 12 && (S > OUT0 || S < OUT1 - LOOP); };
 
 export default function build(ctx) {
-  const { boatFrame, camera, quality, G } = ctx, mat = boatMaterials(ctx).inst, VIEW = quality.view, q = quality.name; let LOD0 = q === 'low' ? 16 : q === 'medium' ? 26 : 40, LOD1 = q === 'low' ? 55 : q === 'medium' ? 95 : 130;
+  const { boatFrame, camera, quality, G } = ctx, mat = boatMaterials(ctx).inst, VIEW = quality.view, q = quality.level; let LOD0 = q < 1 ? 16 : q < 2 ? 20 : q < 3 ? 26 : 40, LOD1 = q < 2 ? 55 : q < 3 ? 95 : 130;
   const all = [], batch = (geo, max, o) => { const b = new Batch(geo, mat, max, o); boatFrame.add(b.mesh); all.push(b); return b; };
   const bB = Array.from({ length: KINDS }, (_, k) => [0, 1, 2].map(l => batch(body(k, l), [18, 58, 230][l], { name: 'boat' + k + 'abc'[l] }))); for (const b of bB) b[1].mirrorFor(b[0]);
   const bLink = [batch(link(0), 24, { name: 'link', noMirror: true }), batch(link(1), 260, { name: 'linkFar', noMirror: true })], bThing = [0, 1, 2, 3, 4].map(v => batch(clutter(v), 24, { name: 'things' + v, noMirror: true })), bProx = batch(proxy(), 240, { visible: false, name: 'boatShadow' });

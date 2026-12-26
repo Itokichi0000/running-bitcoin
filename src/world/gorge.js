@@ -24,7 +24,7 @@ function shade(list, mat) { const P = [], ix = []; for (const [geo, dz] of list)
   if (!ix.length) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setIndex(P.length / 3 < 65536 ? new THREE.BufferAttribute(new Uint16Array(ix), 1) : ix); g.computeBoundingSphere(); g.computeBoundingBox(); const m = new THREE.Mesh(g, mat); m.layers.set(1); m.matrixAutoUpdate = false; m.name = 'gorge-shade'; return m; }
 export default function build(ctx) {
   const room = ctx.params.get('wa'); if (room) return show(ctx, 'gorge', room);
-  const { world, life, quality } = ctx, M = gorgeMaterials(ctx), low = quality.name === 'low', dens = quality.density / .75, t0 = performance.now(), N = {}, count = (k, l) => { N[k] = (N[k] || 0) + l.length; return l; }; let wide = null;
+  const { world, life, quality } = ctx, M = gorgeMaterials(ctx), low = quality.lean, dens = quality.density / .75, t0 = performance.now(), N = {}, count = (k, l) => { N[k] = (N[k] || 0) + l.length; return l; }; let wide = null;
   // --- ground, crags and the forest on it, 50 m at a time -------------------------------------------------------------------
   for (let S = FIRST, i = 0; S < LAST; S += LEN, i++) { const E = Math.min(S + LEN, LAST), snowAt = s => .62 * smooth(1444, 1500, s), fallen = s => smooth(1432, 1488, s);      // the year turns within 60 m: first the maples darken and lose their leaves, then a dusting on the twigs, thick snow only at the gate of winter
     const g = new GeoBuilder(), f = new GeoBuilder(), object = new THREE.Group(), lod = new THREE.Group(), shrub = [], rows = ground(S, E, low ? 2.6 : 1.35), far = ground(S, E, 6.25, 2), crown = [[], []], r = makeRng(S);

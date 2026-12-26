@@ -217,14 +217,24 @@ export const PAINT = /* glsl */`flat in vec4 vP; ${GLSL_STREET}
         else { s = 13.; g = fract(q*s)-.5; f = smoothstep(.27+px*s, .27-px*s, length(g)); }                                                           // dots
         float k = saturate(1.7-px*s*2.4); return vec2(f, f2)*k+vec2(.33*(1.-k),0.); }
       // hanging cloth: height of the folds in metres. They run down the cloth, drift and branch
-      float folds(vec2 q, float k){ float a = q.x+.075*(vnoise(vec2(q.x*4.+k*17., q.y*2.3))-.5), n1 = vnoise(vec2(a*12.+k*31., q.y*1.25+k*5.)), n2 = vnoise(vec2(a*27.+q.y*7.+k*9., q.y*2.6+k*13.)), r = 1.-abs(2.*n1-1.); return .024*r*(.45+.55*r)+.0075*(1.-abs(2.*n2-1.)); }`;
+      float folds(vec2 q, float k){ float a = q.x+.075*(vnoise(vec2(q.x*4.+k*17., q.y*2.3))-.5), n1 = vnoise(vec2(a*12.+k*31., q.y*1.25+k*5.)), n2 = vnoise(vec2(a*27.+q.y*7.+k*9., q.y*2.6+k*13.)), r = 1.-abs(2.*n1-1.); 
+        #if FINE
+        float n3 = 1.-abs(2.*vnoise(vec2(q.x*5.+q.y*4.3+k*23., q.y*3.1-q.x*2.+k*3.))-1.); return .020*r*(.45+.55*r)+.0075*(1.-abs(2.*n2-1.))+.011*n3*n3*n3;      // n3: creases that pull aslant from shoulder and sash
+        #else
+        return .024*r*(.45+.55*r)+.0075*(1.-abs(2.*n2-1.));
+        #endif
+      }`;
 export const SURFACE = /* glsl */`
       int part = int(vP.x+.5), bits = int(vP.w+.5), dz = int(vP.z+.5), d = dz&7, body = dz>>3; float h = vP.y, h1 = fract(h*7.13+.11), h2 = fract(h*13.7+.37), h3 = fract(h*29.3+.71), px = max(length(dFdx(vRel)), length(dFdy(vRel))); vec2 q = vUv; vec3 o = vOPos;
       #define has(n) (((bits>>(n))&1) == 1)
       bool haori = has(3), cloth = part == 2 || part == 5 || part == 14 || part == 6 || part == 17 || part == 18 || part == 20 || part == 12 || part == 3 || part == 4; s.rough = .82; s.sheen = .35; float fo = .5;
       if (cloth) { // folds as geometry of light: slope of a height field, valleys darker
         float fade = 1.-smoothstep(.022,.060,px); vec2 e = q; if (part == 14) e = vec2(q.x*.9, q.y); float am = part == 3 ? .25 : part == 14 ? 1.15 : part == 6 ? .8 : part == 2 && o.y > 1.0 && body != 2 ? .75 : 1.; float H = folds(e, h); fo = H*34.;
-        if (fade > 0.) { float E = .008; vec2 G = vec2(folds(e+vec2(E,0.),h)-H, folds(e+vec2(0.,E),h)-H)/E; mat3 M = tbn(s.N, vRel, vUv); s.N = normalize(s.N-(M[0]*G.x+M[1]*G.y)*am*fade*1.25); } fo = mix(.5, fo, .4+.6*fade); }
+        if (fade > 0.) { float E = .008; vec2 G = vec2(folds(e+vec2(E,0.),h)-H, folds(e+vec2(0.,E),h)-H)/E; mat3 M = tbn(s.N, vRel, vUv); s.N = normalize(s.N-(M[0]*G.x+M[1]*G.y)*am*fade*1.45); s.ao *= mix(1., mix(.62,1.12,smoothstep(.12,.80,fo)), fade);
+        #if FINE
+          float wv = 1.-smoothstep(.0012,.0045,px); if (wv > 0.) { vec2 w = q*420.; s.N = normalize(s.N+(M[0]*(sin(w.x*6.2832)*.5+vnoise(w*.31)-.5)+M[1]*sin(w.y*6.2832)*.5)*.10*wv); }
+        #endif
+        } fo = mix(.5, fo, .4+.6*fade); }
       if (part == 14) part = haori || body == 2 ? 5 : 2; if (part == 2 && body == 2) part = 5;
       if (part == 2) { bool worker = d == 5 || (has(10) && body == 1); vec3 c = pick(d, h); float L = luma(c); vec3 e = L > .22 ? (h2 < .55 ? vec3(.028,.062,.20) : h2 < .75 ? vec3(.50,.05,.07) : vec3(.12,.27,.20)) : mix(c*2.2+.05, vec3(.72,.69,.62), h3 < .5 ? .85 : .45), e2 = h3 < .4 ? vec3(.62,.10,.12) : h3 < .7 ? vec3(.66,.42,.08) : vec3(.70,.34,.40);
         if (d == 7) e = h < .5 ? vec3(.030,.070,.24) : vec3(.76,.74,.68); vec2 f = pattern(q, body == 1 ? .12*step(.5,h1) : d == 7 ? .70 : d == 0 ? h1*.92 : .06+h1*.94, px); if (d == 0 && h2 > .5) f *= 1.-smoothstep(.3,1.0,o.y);           // in spring the blossoms gather at the hem
@@ -234,7 +244,7 @@ export const SURFACE = /* glsl */`
         if (body == 0 && o.y < .9 && q.x < .012) s.albedo *= .72; s.trans = d == 1 || d == 6 || d == 7 ? .22 : .06; s.transCol = s.albedo;
       } else if (part == 5) { vec3 c = pick(d, fract(h*3.7+.29)); c = mix(c, vec3(luma(c)), .30)*(body == 2 ? 1. : .8); if (d == 4) c = pick(4, h); s.albedo = c; if (body == 2) { float tw = h3 < .35 ? band((q.x+q.y)*60., .25, px*60.)*saturate(1.6-px*90.) : h3 < .6 ? band(q.x*22., .06, px*22.)*saturate(1.6-px*30.) : h3 < .8 ? .5*band(q.x*8., .22, px*8.)+.5*band(q.y*8., .22, px*8.) : 0.; s.albedo = mix(c, c*1.7+.035, tw*.55); s.albedo *= mix(.50, 1., smoothstep(.38,.86,o.y))*(1.-.6*(1.-smoothstep(.022,.022+px,abs(o.y-1.02)))*step(.35,h1)); s.rough = mix(.45,.82,smoothstep(.4,.8,o.y)); if (h2 > .55 && o.y > 1.27 && o.y < 1.45) s.albedo = mix(s.albedo, vec3(.10,.07,.05), .6); } if (h3 > .7 && body == 0) s.albedo = mix(c, c*2.+.03, pattern(q, .1+h1*.35, px).x*.5); s.sheen = .5; if (body == 2 && o.z < -.05 && abs(o.x-.012) < .006+px*.3) s.albedo *= .45; if (body == 2 && o.y > 1.30 && o.z < 0.) s.albedo *= .8; }
       else if (part == 3) { float i = floor(h2*8.); vec3 c = i<1.?vec3(.52,.055,.045):i<2.?vec3(.62,.42,.08):i<3.?vec3(.030,.055,.17):i<4.?vec3(.17,.30,.14):i<5.?vec3(.30,.10,.30):i<6.?vec3(.66,.62,.54):i<7.?vec3(.055,.05,.05):vec3(.60,.26,.30); if (!has(1) && d != 7) c = i < 5. ? vec3(.035,.036,.045) : i < 6. ? vec3(.10,.07,.05) : vec3(.56,.53,.46); if (body == 1) c = h3 < .6 ? vec3(.62,.59,.52) : vec3(.045,.045,.05); if (d == 7) c = vec3(.56,.055,.045); float a = pattern(q*1.6, .2+h3*.75, px).x; s.albedo = mix(c, luma(c) > .2 ? c*.55 : c*1.9+.05, a*.5); s.rough = .52; s.sheen = .5; }
-      else if (part == 0) { vec3 c = mix(vec3(.62,.385,.27), vec3(.46,.265,.165), h2); s.albedo = c; s.rough = .46; s.sheen = 0.; s.trans = .10; s.transCol = vec3(.7,.22,.12);
+      else if (part == 0) { vec3 c = mix(vec3(.62,.385,.27), vec3(.46,.265,.165), h2); float mo = vnoise(o.xy*38.+h*40.)*.6+vnoise(o.xy*140.+o.z*90.)*.4; s.albedo = c*mix(vec3(.93,.88,.86),vec3(1.06,1.07,1.07),mo); s.rough = .40+.14*mo; s.sheen = .12; s.trans = .24; s.transCol = vec3(.80,.27,.15);
         if (o.y > 1.40 && abs(o.x) < .1) { float fr = (1.-smoothstep(-.05,.02,o.z)), wx = px*.45; vec2 e = vec2(abs(o.x)-.031, o.y-1.548);          // sockets, eyes, brows, lips, cheeks. The older the more lines
           s.albedo *= 1.-fr*.30*(1.-smoothstep(.010,.030,length(e*vec2(1.,1.5)))); s.albedo = mix(s.albedo, vec3(.030,.018,.014), fr*.92*(1.-smoothstep(.0085-wx,.0115+wx,length(e*vec2(1.,2.6)+vec2(0.,.004))))); s.albedo = mix(s.albedo, vec3(.045,.028,.020), fr*.62*(1.-smoothstep(.013-wx,.018+wx,length((e-vec2(.002,.0215))*vec2(1.,4.6))))); vec2 m = vec2(o.x,(o.y-1.484)*2.4); s.albedo = mix(s.albedo, vec3(.42,.13,.10), fr*(has(2) ? .75 : .45)*(1.-smoothstep(.012-wx,.021+wx,length(m)))); s.albedo = mix(s.albedo, s.albedo*vec3(1.08,.82,.78), fr*.6*(1.-smoothstep(.008,.026,length(vec2(abs(o.x)-.040,o.y-1.510))))); if (!has(2) && h3 > .62 && !has(11)) s.albedo = mix(s.albedo, vec3(.10,.075,.065), fr*.45*(1.-smoothstep(1.47,1.500,o.y))*smoothstep(1.40,1.425,o.y)); if (o.z < 0.) s.ao *= mix(.55,1.,smoothstep(1.405,1.435,o.y)); } }
       else if (part == 1) { bool old = has(8); s.albedo = old ? mix(vec3(.30,.29,.28), vec3(.58), h2) : d == 4 && h2 > .80 ? mix(vec3(.13,.062,.030), vec3(.20,.035,.060), step(.94,h2)) : mix(vec3(.011,.009,.009), vec3(.055,.030,.018), h2*h2); float st = vnoise(vec2(atan(o.x,o.z+.001)*22., o.y*9.+h*20.)); s.albedo *= .7+.6*st; vec3 T = normalize(vec3(0.,1.,0.)-s.N*s.N.y+vec3(1e-3)); s.N = normalize(s.N+T*(st-.5)*.35); s.rough = .34; s.f0 = .055; s.sheen = 0.; }
@@ -264,4 +274,4 @@ export const SURFACE = /* glsl */`
       if (d == 3) s.emissive += s.albedo*vec3(.20,.27,.42)*uNight*(1.-inStreet)*(.55-.45*s.N.y)*mix(s.ao,1.,.4);       // the snow around them throws the light of the evening back from below
       if (has(13) && part != 13) s.emissive += s.albedo*vec3(1.,.52,.20)*uNight*.9*saturate(.2-.8*s.N.y*.3+.6*saturate(-o.z*4.))*(1.-smoothstep(.6,1.7,o.y));
       s.ao *= .72+.28*smoothstep(0.,.45,o.y);`;
-export function peopleMaterial(ctx) { return ctx.mats.make({ name: 'people', defines: { INST_VEL: 1, INST_DATA: 1, SURF_LITE: 1 }, uniforms: { uBeat, uStreet: { value: streetTex } }, vertexPars: VERT, vertexDeform: MOVE, fragmentPars: PAINT, surf: SURFACE }); }
+export function peopleMaterial(ctx) { return ctx.mats.make({ name: 'people', defines: { INST_VEL: 1, INST_DATA: 1, SURF_LITE: 1, FINE: ctx.quality.level > 1 ? 1 : 0 }, uniforms: { uBeat, uStreet: { value: streetTex } }, vertexPars: VERT, vertexDeform: MOVE, fragmentPars: PAINT, surf: SURFACE }); }

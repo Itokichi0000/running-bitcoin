@@ -23,8 +23,8 @@ const UMB = B('umbrella'), HANDS = B('umbrella', 'stick', 'fan', 'lantern', 'yok
 const clash = (w, n) => { const b = 1 << OPT[n]; return !!((HANDS & b && HANDS & w) || (HEAD & b && HEAD & w && !(n === 'band' && w & B('topknot'))) || (n === 'umbrella' && w & B('hat', 'cape')) || (n === 'hat' && w & UMB) || (n === 'rider' && w & (HANDS | B('hat', 'haori', 'child'))) || (n === 'cape' && w & (UMB | B('bundle')))); };
 
 export async function people(core) {
-  const { ctx, cam, A, active, seen, dens } = core, mat = peopleMaterial(ctx), crowds = [], Q = ctx.quality.name, D0 = (Q === 'low' ? 15 : Q === 'medium' ? 21 : 30) ** 2, D1 = (Q === 'low' ? 38 : Q === 'medium' ? 52 : 80) ** 2, FAR = 270 ** 2, THIN = 165 ** 2;
-  const near = core.pool(ctx.scene, personGeometry(0).geometry(), mat, Q === 'low' ? 40 : 90, { data: true, vel: true, name: 'life-man-0' }); await core.pause();
+  const { ctx, cam, A, active, seen, dens } = core, mat = peopleMaterial(ctx), crowds = [], Q = ctx.quality.level, D0 = (Q < 2 ? 15 : Q < 3 ? 21 : 30) ** 2, D1 = (Q < 2 ? 38 : Q < 3 ? 52 : 80) ** 2, FAR = 270 ** 2, THIN = 165 ** 2;
+  const near = core.pool(ctx.scene, personGeometry(0).geometry(), mat, Q < 2 ? 40 : 90, { data: true, vel: true, name: 'life-man-0' }); await core.pause();
   const mid = core.pool(ctx.scene, personGeometry(1).geometry(), mat, 230, { data: true, vel: true, name: 'life-man-1' }), far = core.pool(ctx.scene, personGeometry(2).geometry(), mat, 640, { data: true, vel: true, name: 'life-man-2' }), image = core.pool(ctx.scene, personGeometry(2).geometry(), mat, 420, { data: true, vel: true, name: 'life-man-water', passes: 'm' }); await core.pause();
   const shade = core.pool(ctx.scene, shadowGeometry().geometry(), ctx.mats.surface, 460, { passes: 's', name: 'life-man-shadow' }), dome = core.pool(ctx.scene, (() => { const g = new GeoBuilder(); g.cyl([0, 1.6, 0], [0, 1.83, 0], .6, .02, 9, { caps: false }).cyl([0, 1.55, 0], [0, 1.6, 0], .02, .6, 9, { caps: false }); return g.geometry(); })(), ctx.mats.surface, 60, { passes: 's', name: 'life-umbrella-shadow' });
   // soft contact shadow under feet, paws and bushes: multiplies whatever is below it

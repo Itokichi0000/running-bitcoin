@@ -47,7 +47,7 @@ export function puff(g, c, w, h, rot, n, cell, { f = 70, mirror = false } = {}) 
 const leafState = (g, kind, c, ao, seed) => { g.surf(SURF.LEAF).ao(ao).rgb(min(1, c[0]), min(1, c[1]), min(1, c[2])).seed(seed); g._em = kind; return g; };
 // geometry of a builder with its puffs
 export function leafGeometry(g) { const geo = g.geometry(), P = g._puffs; if (!P) return geo; const A = new Int16Array(geo.attributes.position.count * 4), q = 32767 / CARD; for (const [i, x, y, z, a] of P) { A[i * 4] = x * q; A[i * 4 + 1] = y * q; A[i * 4 + 2] = z * q; A[i * 4 + 3] = a / PI * 32767; } geo.setAttribute('aCard', new THREE.BufferAttribute(A, 4, true)); return geo; }
-const withPuffs = make => (k, lod) => { const g = make(k, lod); return { geometry: () => leafGeometry(g) }; };
+const withPuffs = make => (k, lod, q) => { const g = make(k, lod, q); return { geometry: () => leafGeometry(g) }; };
 const bark = (g, tint = '#fff', ao = .9) => { g.set(SURF.BARK, tint, { ao }); g._em = 0; return g; };
 // two vectors spanning a card of size w x h whose height follows d, turned round d by angle a
 const span = (d, a, w, h) => { const X0 = perp(d), Y0 = cross(d, X0), c = cos(a), s = sin(a); return [mul([X0[0] * c + Y0[0] * s, X0[1] * c + Y0[1] * s, X0[2] * c + Y0[2] * s], w / 2), mul(d, h)]; };
@@ -56,9 +56,10 @@ const span = (d, a, w, h) => { const X0 = perp(d), Y0 = cross(d, X0), c = cos(a)
 const SAK = [ // [azimuth, elevation, length] of the limbs; lean: the trunk leans to +x, over the water
   { h: 1.8, lean: .34, limbs: [[0, .66, 5.8], [.9, .92, 5.0], [1.95, 1.08, 4.6], [3.1, .98, 4.4], [4.3, 1.02, 4.8], [5.35, .80, 5.2], [.45, 1.18, 4.6], [3.8, 1.28, 4.4]], top: 4.6, c: [.9, 4.7, 0], R: [5.4, 3.8, 4.8] },
   { h: 2.2, lean: .10, limbs: [[.3, .84, 5.0], [1.45, .92, 4.7], [2.7, 1.02, 4.5], [3.9, .9, 4.7], [5.1, .98, 4.7]], top: 5.0, c: [.2, 5.3, 0], R: [4.6, 3.8, 4.5] }];
-function sakura(k, lod) {
-  const s = SAK[k], r = makeRng(410 + k * 17), g = new GeoBuilder(), A = []; bark(g, '#4a403d');
-  const tr = grow(r, [0, -.35, 0], [s.lean, 1, .06], s.h + .35, 5, .16, [s.lean, .8, 0], .12), nT = 5; limb(g, tr.P, [.34, .25, .225, .205, .2, .185], lod ? (lod > 1 ? 4 : 6) : 10, { lump: .13 });
+function sakura(k, lod, q0) {
+  const rich = q0?.level >= 3;      // good cards: smaller sprays and more of them, finer limbs
+  const s = SAK[k], r = makeRng(410 + k * 17), g = new GeoBuilder(), A = []; bark(g, '#a89a94');
+  const tr = grow(r, [0, -.35, 0], [s.lean, 1, .06], s.h + .35, 5, .16, [s.lean, .8, 0], .12), nT = 5; limb(g, tr.P, [.34, .25, .225, .205, .2, .185], lod ? (lod > 1 ? 4 : 6) : rich ? 14 : 10, { lump: .13 });
   const top = tr.P[nT], nL = s.limbs.length, limbs = s.limbs.map(([a, el, L], i) => ({ a, L, b: grow(r, add(at(tr, .60 + .40 * ((i * 3 + 1) % nL) / (nL - 1)), [cos(a) * .05, 0, sin(a) * .05]), [cos(a) * cos(el), sin(el), sin(a) * cos(el)], L, 9, .17, [cos(a), -.05, sin(a)], .085), r0: .11 + .05 * r() }));      // the limbs leave the trunk one after the other, not from one point
   limbs.push({ a: 1.2, L: s.top, b: grow(r, top, [.25, 1, -.1], s.top, 7, .2, [.1, 1, 0], .1), r0: .12 });
   for (const l of limbs) { const n = l.b.P.length - 1; limb(g, l.b.P, taper(n, l.r0 * 1.12, .030, .8), lod ? (lod > 1 ? 3 : 4) : 7, { lump: .08 });
@@ -68,11 +69,11 @@ function sakura(k, lod) {
     for (let u = .45; u <= 1; u += .09) A.push([at(l.b, u), dirAt(l.b, u), at(l.b, u), u]); A.push([l.b.P[n], l.b.D[n], l.b.P[n - 1], 1]);
   }
   // blossom
-  const step = [1, 3, 9][lod], per = [2.6, 2.2, 1.6][lod], S0 = [.66, 1.06, 1.8][lod], gap = (x, y, z) => sin(x * 1.9 + k * 2 + .8 * sin(z * 1.3)) * sin(y * 2.3 + 1 + .7 * sin(x * 1.1)) * sin(z * 2.0 + 2 + k), C = s.c, R = s.R, list = lod ? A.filter((_, i) => i % step === 0) : A;
+  const step = [1, rich ? 2 : 3, 9][lod], per = [rich ? 3.1 : 2.6, 2.2, 1.6][lod], S0 = [rich ? .60 : .66, rich ? .90 : 1.02, 1.7][lod], gap = (x, y, z) => sin(x * 1.9 + k * 2 + .8 * sin(z * 1.3)) * sin(y * 2.3 + 1 + .7 * sin(x * 1.1)) * sin(z * 2.0 + 2 + k), C = s.c, R = s.R, list = lod ? A.filter((_, i) => i % step === 0) : A;
   for (const [p, d, o] of list) { const m = Math.floor(per + r()); for (let i = 0; i < m; i++) {
     const j = .16 + .1 * lod, q = [p[0] + r.range(-j, j), p[1] + r.range(-j, j) * .8, p[2] + r.range(-j, j)], out = norm([(q[0] - C[0]) / R[0], (q[1] - C[1]) / R[1], (q[2] - C[2]) / R[2]]), w = S0 * r.range(.72, 1.1); const dir = norm([d[0] * .8 + r.range(-.8, .8) + out[0] * .3, d[1] * .6 + r.range(-.75, .8), d[2] * .8 + r.range(-.8, .8) + out[2] * .3]);
-    const [X, Y] = span(dir, r() * TAU, w, w), mid = add(q, Y, .45); if (abs(gap(mid[0], mid[1], mid[2])) > .50) continue; const loc = add(mid, o, -1), e = hypot((mid[0] - C[0]) / R[0], (mid[1] - C[1]) / R[1], (mid[2] - C[2]) / R[2]); const nn = norm([out[0] * .55 + loc[0] * .7 + r.range(-.25, .25), out[1] * .5 + loc[1] * .8 + .22 + r.range(-.2, .2), out[2] * .55 + loc[2] * .7 + r.range(-.25, .25)]);
-    const under = min(1, max(0, .62 + nn[1] * .5)), v = r.range(.93, 1.04), blush = r(); leafState(g, K.blossom, [1 * v, (.955 + .035 * blush) * v, (.965 + .03 * blush) * v], (.26 + .74 * min(1, e * e * 1.05)) * (.52 + .48 * under), r.int(0, 255));
+    const [X, Y] = span(dir, r() * TAU, w, w), mid = add(q, Y, .45); if (abs(gap(mid[0], mid[1], mid[2])) > (lod ? .50 : .44)) continue; const loc = add(mid, o, -1), e = hypot((mid[0] - C[0]) / R[0], (mid[1] - C[1]) / R[1], (mid[2] - C[2]) / R[2]); const nn = norm([out[0] * .55 + loc[0] * .7 + r.range(-.25, .25), out[1] * .5 + loc[1] * .8 + .22 + r.range(-.2, .2), out[2] * .55 + loc[2] * .7 + r.range(-.25, .25)]);
+    const under = min(1, max(0, .62 + nn[1] * .5)), v = r.range(.93, 1.04), blush = r(); leafState(g, K.blossom, [1 * v, (.955 + .035 * blush) * v, (.965 + .03 * blush) * v], (.30 + .70 * min(1, e * e * 1.05)) * (.58 + .42 * under), r.int(0, 255));
     if (lod) { const z = w * .56; puff(g, mid, z * r.range(1, 1.3), z * r.range(.72, .95), r.range(-.5, .5), nn, 'sakC', { f: 80, mirror: r.chance(.5) }); continue; } const qq = add(q, Y, -.12); card(g, lod > 1 ? add(q, Y, -.5) : qq, X, Y, nn, lod > 1 ? 'sakC' : r.chance(.5) ? 'sakA' : 'sakB', { f0: 60, f1: 100, mirror: r.chance(.5) }); } }
   return g;
 }
@@ -175,7 +176,7 @@ export const SPECIES = {
   pine: { n: 2, lods: 2, dist: [46], r: 4, h: 8, cap: [20, 60], make: pine },
   yukitsuri: { n: 2, lods: 2, dist: [40], r: 5, h: 10, cap: [14, 40], make: yukitsuri },
   maple: { n: 2, lods: 3, dist: [32, 95], r: 5, h: 8, cap: [22, 60, 160], make: withPuffs(maple) },
-  momiji: { n: 1, lods: 3, dist: [34, 110], r: 9, h: 9, cap: [4, 4, 4], make: withPuffs((k, lod) => maple(2, lod)) },
+  momiji: { n: 1, lods: 3, dist: [34, 110], r: 9, h: 9, cap: [4, 4, 4], make: withPuffs((k, lod, q) => maple(2, lod, q)) },
   willow: { n: 1, lods: 2, dist: [50], r: 5, h: 7, cap: [16, 40], make: willow },
   bamboo: { n: 2, lods: 2, dist: [42], r: 3, h: 12, cap: [40, 120], make: bamboo },
   cedar: { n: 2, lods: 3, dist: [36, 100], r: 5, h: 34, cap: [50, 110, 160], make: withPuffs(cedar) },
@@ -186,45 +187,61 @@ export const SPECIES = {
 };
 
 export function treeMaterial(ctx) {
-  return ctx.mats.make({ name: 'foliage', side: THREE.DoubleSide, defines: { INST_DATA: 1, LEAF_TAPS: ctx.quality.name === 'low' ? 1 : 2 },
-    vertexPars: 'in vec4 aCard; flat out float vPuff;', vertexDeform: /* glsl */`
+  return ctx.mats.make({ name: 'foliage', side: THREE.DoubleSide, defines: { INST_DATA: 1, LEAF_TAPS: ctx.quality.lean ? 1 : 2 },
+    vertexPars: `in vec4 aCard; flat out float vPuff;
+      // wind in three scales, all smooth curves of the time: the crown leans with the gusts that walk down the canal, every bough swings in its own beat, every spray trembles
+      vec3 windAt(float t, vec3 p, vec3 o0, float fx, float seed, bool leaf){ float gust = .55+.45*sin(t*.41+o0.x*.06+o0.z*.045)+.25*sin(t*.93+o0.z*.11), ph = t*1.15+dot(o0.xz,vec2(.23,.31))+dot(p,vec3(.35,-.42,.29));
+        vec3 o = vec3(sin(ph)+.35*sin(ph*2.3+1.), 0., cos(ph*.83)+.3*sin(ph*1.9))*fx*fx*.34*gust; o.xz += vec2(.35,-.6)*fx*fx*.16*gust; if (leaf) { float q = seed*.1; o += vec3(sin(t*3.1+q+p.x*2.), sin(t*2.7+q*1.7), sin(t*3.7+q*.7+p.z*2.))*.026*fx*(.6+gust)+vec3(0.,sin(t*6.3+q*2.3+p.x*5.+p.z*4.),0.)*.007*fx*max(gust,0.); } return o; }`, vertexDeform: /* glsl */`
       vPuff = 0.; if (dot(aCard.xyz,aCard.xyz) > 1e-9 && !(projectionMatrix[3][3] > .5)) { mat3 M3 = mat3(M); vec3 o = aCard.xyz*4., cw = (M*vec4(p-o,1.)).xyz, f = cameraPosition-cw; f /= max(length(f),.01); vec3 R = vec3(f.z,0.,-f.x); R /= max(length(R),1e-3); vec3 U = cross(f,R);
         float an = aCard.w*3.14159265, h = length(M3*o); vec3 q = R*cos(an)+U*sin(an), nw = M3*(n/vec3(dot(M3[0],M3[0]),dot(M3[1],M3[1]),dot(M3[2],M3[2]))); p = p-o+inverse(M3)*((q+f*.40*sin(an*2.+aMat.w))*h); n = transpose(M3)*(nw/max(length(nw),1e-4)+q*.85); vPuff = 1.; }
       float fx = aMat.z/255.; vec3 o0 = M[3].xyz; bool leaf = aMat.x > 43.5 && aMat.x < 44.5;
       if (leaf && aInstData.w > .5) p.xz *= 1.+aInstData.z*p.y;            // tufts: the instance says how far the blades bow outwards
-      float gust = .55+.45*sin(uTime*.41+o0.x*.06+o0.z*.045)+.25*sin(uTime*.93+o0.z*.11); float ph = uTime*1.15+dot(o0.xz, vec2(.23,.31))+dot(p, vec3(.35,-.42,.29));
-      vec3 off = vec3(sin(ph)+.35*sin(ph*2.3+1.), 0., cos(ph*.83)+.3*sin(ph*1.9))*fx*fx*.34*gust;
-      if (leaf) { float q = aMat.w*.1; off += vec3(sin(uTime*3.1+q+p.x*2.), sin(uTime*2.7+q*1.7), sin(uTime*3.7+q*.7+p.z*2.))*.030*fx*(.6+gust); }
+      vec3 off = windAt(uTime, p, o0, fx, aMat.w, leaf); vVel += mat3(M)*(off-windAt(uTime-uDt, p, o0, fx, aMat.w, leaf));
       p += off;`,
-    fragmentPars: 'flat in float vPuff;', surf: SURF_TREE });
+    fragmentPars: `flat in float vPuff;
+      // height of the bark (0 in a furrow .. 1 on a plate), fine grain. p: metres round and along the limb
+      vec2 barkH(vec2 p){ vec2 w = p+(vec2(vnoise(p*vec2(7.,3.)),vnoise(p*vec2(6.,4.)+9.))-.5)*.07; float a = abs(vnoise(w*vec2(34.,6.5))*2.-1.), b = abs(vnoise(w*vec2(19.,27.)+5.)*2.-1.), c = vnoise(p*vec2(120.,60.)); return vec2(smoothstep(.02,.42,a)*(.62+.38*smoothstep(.0,.30,b))*(.80+.20*c), c); }`, surf: SURF_TREE });
 }
 const SURF_TREE = /* glsl */`
       int id = int(vMat.x+.5); float snow = vInst.x;
       if (id == 44) {
-        int kind = int(vMat.y+.5); bool conifer = kind == 5; if (conifer) kind = 3; vec4 t = texture(uLeafTex, vUv+vec2(vInst.w > .5 ? floor(vInst.w-.5)*.125 : 0., 0.), -.9);       // tufts and bushes: the instance picks the cell
+        int kind = int(vMat.y+.5); bool conifer = kind == 5; if (conifer) kind = 3; vec2 uv = vUv+vec2(vInst.w > .5 ? floor(vInst.w-.5)*.125 : 0., 0.), ts = vec2(textureSize(uLeafTex,0)); vec4 t = texture(uLeafTex, uv, SURF_BIAS-.3);       // tufts and bushes: the instance picks the cell
         vec3 n0 = normalize(vN); float card = fract(vMat.w*.0754), px = length(gPx)+length(gPy), leafy = 0.; float cap = kind == 4 ? 0. : snow*smoothstep(.30,.66,n0.y*.62+(card-.5)*.85+(vnoise(vWPos.xz*2.7)-.5)*.55+(luma(t.rgb)-.10)*.8+.02);
-        // the edge of a spray is a matter of chance, new in every frame: the temporal filter turns it into the soft edge of a cloud of small things
+        // fp: texels under a pixel, elem: how many pixels a single blossom or leaf of this cell covers. Where one can see it, its outline is cut sharp, one pixel wide in every mip level; where it is smaller than
+        // a pixel the edge of a spray is a matter of chance, new in every frame: the temporal filter turns it into the soft edge of a cloud of small things
+        float fp = max(max(length(gUx*ts),length(gUy*ts)),.05), elem = (kind == 0 ? (vPuff > .5 ? 12. : 38.) : kind == 2 ? (vPuff > .5 ? 14. : 20.) : 9.)*ts.x/2048./fp, crisp = smoothstep(.7,2.6,elem);
         float soft = kind == 3 || kind == 1 ? .8 : 1., dn = fract(52.9829189*fract(dot(gl_FragCoord.xy+5.588238*mod(uFrame,32.), vec2(.06711056,.00583715))));
-        if (vPuff > .5) { // clusters in two sizes: the picture of the cell, blurred, says where there are leaves, the same cell again three times as fine gives the single ones: crisp edges, holes, light and dark leaves. dn makes it a haze of leaves where they are smaller than a pixel
-          vec2 cs = vec2(8.,4.), q = vUv*cs, c0 = floor(q), f0 = q-c0; float k = kind == 2 ? 2.6 : kind == 0 ? 2.8 : 1.9; vec2 f1 = .15+.70*abs(fract(f0*k*.5+vec2(card,fract(card*7.3)))*2.-1.), gx = gUx*.45*k, gy = gUy*.45*k, r0 = f0*2.-1.; vec4 u = textureGrad(uLeafTex, (c0+f1)/cs, gx, gy), b = textureLod(uLeafTex, (c0+clamp(f0,.07,.93))/cs, log2(float(textureSize(uLeafTex,0).x))-6.);
+        if (vPuff > .5 && kind != 0 && kind != 2) { // clusters in two sizes: the picture of the cell, blurred, says where there are leaves, the same cell again three times as fine gives the single ones: crisp edges, holes, light and dark leaves. dn makes it a haze of leaves where they are smaller than a pixel
+          vec2 cs = vec2(8.,4.), q = vUv*cs, c0 = floor(q), f0 = q-c0; float k = 1.9; vec2 f1 = .15+.70*abs(fract(f0*k*.5+vec2(card,fract(card*7.3)))*2.-1.), gx = gUx*.45*k, gy = gUy*.45*k, r0 = f0*2.-1.; vec4 u = textureGrad(uLeafTex, (c0+f1)/cs, gx, gy), b = textureLod(uLeafTex, (c0+clamp(f0,.07,.93))/cs, log2(ts.x)-6.);
           float lb = max(sqrt(luma(b.rgb)),.02), l1 = sqrt(luma(t.rgb)), l2 = sqrt(luma(u.rgb)), far = smoothstep(.03,.16,px), ang = atan(r0.y+1e-4,r0.x), rim = length(r0)*(1.+.13*sin(ang*3.+card*40.)+.09*sin(ang*7.+card*90.));      // the blurred cell is the mean, no leaf counts for more than its difference from it
-          leafy = (l2-lb)/lb; if (kind != 4) { t.rgb = mix(t.rgb, u.rgb, .62); t.a = saturate(.5+(b.a*(1.-smoothstep(.50,1.04,rim))*1.25-.62+leafy*(kind == 2 ? 1.7 : kind == 0 ? 3.0 : 1.1)+(l1-lb)/lb*.55)*mix(2.6,1.2,far)+(u.a-.9)*.9+(kind == 0 ? leafy*.9*smoothstep(.45,.95,rim) : 0.)); soft = mix(.35,1.,far); } }
-        // blossom near the eye: the same cell again, two and a half times as fine, breaks the edges of a spray into single flowers and lets the sky through
-        if (kind == 0 && vPuff < .5) { vec2 cs = vec2(8.,4.), q = vUv*cs, c0 = floor(q), f1 = .12+.76*abs(fract((q-c0)*1.35+vec2(card,fract(card*7.3)))*2.-1.); vec4 u = textureGrad(uLeafTex, (c0+f1)/cs, gUx*2.05, gUy*2.05); float nr = 1.-smoothstep(.05,.18,px); t.a = mix(t.a, saturate(t.a*1.08-(1.-u.a)*.60), nr); t.rgb *= mix(1., .64+.52*smoothstep(.25,.95,sqrt(luma(u.rgb))), nr); }
+          float nk = smoothstep(1.6,4.,elem), a0 = saturate((t.a-.41)*max(1.7,1./fp)+.41);      // near the camera the cell itself is sharp enough
+          leafy = (l2-lb)/lb; if (kind != 4) { t.rgb = mix(t.rgb, u.rgb, .62*(1.-nk)); t.a = saturate(.5+(b.a*(1.-smoothstep(.50,1.04,rim))*1.25-.62+leafy*1.1+(l1-lb)/lb*.55)*mix(2.6,1.2,far)+(u.a-.9)*.9); t.a = mix(t.a, a0, nk); soft = mix(.35,1.,far); } }
+        else t.a = saturate((t.a-.41)*mix(1.,max(1.7,1./fp),crisp)+.41);
         float thr = mix(mix(.41, .06+.70*dn, soft), .16, cap); if (t.a < thr) discard;
+        #if LEAF_TAPS > 1
+        // relief: the same picture a little further towards the sun. What stands in front there shades this leaf, where there is nothing its edge catches the light
+        if (kind != 4 && elem > 1.2) { vec3 e1 = cross(gPy,n0), e2 = cross(n0,gPx), T1 = e1*gUx.x+e2*gUy.x, T2 = e1*gUx.y+e2*gUy.y; vec2 to = vec2(dot(T1,uSunDir),dot(T2,uSunDir))*inversesqrt(max(max(dot(T1,T1),dot(T2,T2)),1e-20)); vec4 o2 = textureGrad(uLeafTex, uv+to*max(3.2,fp*1.1*2048./ts.x)/vec2(2048.,1024.), gUx*.7, gUy*.7); t.rgb *= 1.+clamp((luma(t.rgb)-luma(o2.rgb)*o2.a)*2.2, -.24, .40)*crisp; }
+        #endif
         // (a cluster deep in a conifer that looks away from the eye would mirror the sky like snow: it is turned back)
         // against the sun the rim of a bent cluster would shine like wet paint (Fresnel); real crowns shade themselves there and let the light through instead: the normal turns to the eye
-        if (kind != 4) n0 = normalize(n0+V*.95*smoothstep(.15,.85,dot(-V,uSunDir))); if (conifer) n0 = normalize(n0+V*max(.45-dot(n0,V),0.)*1.2); s.N = s.Ng = n0; float ao = vCol.a*mix(1.,mix(.72,1.08,smoothstep(-.35,.30,leafy)),vPuff); vec3 c = t.rgb*vCol.rgb; float cl = luma(c);
+        if (kind != 4) n0 = normalize(n0+V*.95*smoothstep(.15,.85,dot(-V,uSunDir))); if (conifer) n0 = normalize(n0+V*max(.45-dot(n0,V),0.)*1.2); s.N = s.Ng = n0; float ao = vCol.a*mix(1.,mix(.72,1.08,smoothstep(-.35,.30,leafy)),kind == 0 || kind == 2 ? 0. : vPuff); vec3 c = t.rgb*vCol.rgb; float cl = luma(c);
         s.rough = .62; s.f0 = .025; s.specOcc = .4;
-        if (kind == 0) { // petals: thin and white, the shade between them turns to rose because light goes through many of them
-          c = mix(c, vec3(cl), .52)*vec3(1.12,1.025,.985); float pk = 1.-smoothstep(.35,.95,ao); s.albedo = min(mix(c, c*vec3(.98,.83,.87), .06+.60*pk)*(.88+.10*card)*mix(.34,1.04,smoothstep(.22,.86,ao)), vec3(.92)); s.trans = .5; s.transCol = c*vec3(1.,.90,.88)*.9; s.rough = .75; s.specOcc = .2;
-        } else if (kind == 2) { // maple: the whole tree has one colour, every spray its own shade of it, the outer sprays turn first
-          float q = clamp(vInst.y+(card-.5)*mix(.26,.40,vPuff)+(ao-.75)*mix(.22,.50,vPuff)+vPuff*.10*n0.y, 0., 1.); vec3 a = q < .25 ? mix(vec3(.10,.20,.028), vec3(.42,.36,.035), q*4.) : q < .5 ? mix(vec3(.42,.36,.035), vec3(.62,.25,.020), q*4.-1.) : q < .75 ? mix(vec3(.62,.25,.020), vec3(.56,.062,.014), q*4.-2.) : mix(vec3(.56,.062,.014), vec3(.30,.014,.018), q*4.-3.);
-          float v = mix(.42,1.02,saturate(cl*1.35)); s.albedo = a*v*mix(.42,.95,smoothstep(.36,.9,ao)); s.trans = .75; s.transCol = pow(a, vec3(.86))*v*vec3(1.25,1.,.7); s.rough = .55;
+        if (kind == 0) { // petals: thin and nearly white, every tree with its own breath of pink; the shade between them turns to a cool rose because light goes through many of them
+          c = mix(c, vec3(cl), .38)*mix(vec3(1.02,1.045,1.055), vec3(1.05,.975,1.02), vInst.z); float pk = 1.-smoothstep(.35,.95,ao);
+          // the hills behind the town are a wood of wild cherries, every clump a tree of its own: white, pink, copper where the young leaves come with the flowers, fresh green in between, and wide soft shade from tree to tree
+          float wild = smoothstep(38.,46.,abs(vWPos.x)); if (wild > 0.) { float w1 = fract(card*17.3), w2 = vnoise(vWPos.xz*.055+3.), w3 = vnoise(vec2(vWPos.x+vWPos.z*.8,vWPos.y*1.7)*.42); vec3 tn = w1 < .18 ? vec3(.40,.50,.28) : w1 < .30 ? vec3(.58,.50,.44) : w1 < .62 ? vec3(.90,.91,.97) : vec3(.97,1.01,1.03); c *= mix(vec3(1.), tn*(.40+.42*w2+.36*w3), wild); } s.albedo = min(mix(c, c*vec3(.98,.90,.95), .55*pk)*(.90+.12*card)*mix(.56,1.10,smoothstep(.22,.86,ao)), vec3(.94)); s.trans = .6; s.transCol = c*vec3(1.,.93,.92)*.9; s.rough = .62; s.specOcc = .25;
+        } else if (kind == 2) { // maple: the whole tree has one colour, every spray its own shade of it, the outer sprays turn first, and in every spray some leaves are ahead of the others (green channel of the atlas)
+          float turn = saturate(1.-t.g/max(t.r,1e-3)); cl = t.r*vCol.r; float q = clamp(vInst.y+(card-.5)*mix(.26,.34,vPuff)+(ao-.75)*mix(.22,.42,vPuff)+vPuff*.10*n0.y+.62*turn-.07, 0., 1.); vec3 a = q < .25 ? mix(vec3(.10,.20,.028), vec3(.37,.295,.045), q*4.) : q < .5 ? mix(vec3(.37,.295,.045), vec3(.47,.185,.026), q*4.-1.) : q < .75 ? mix(vec3(.47,.185,.026), vec3(.44,.052,.016), q*4.-2.) : mix(vec3(.44,.052,.016), vec3(.30,.014,.018), q*4.-3.);
+          float v = mix(.36,1.06,saturate(cl*1.35));
+          #if LEAF_TAPS > 1
+          // where single leaves are smaller than a pixel the mean of the cell is one flat colour: the light and dark of tiers and sprays (a metre, a hand) comes back from the place in the world
+          float nf = 1.-smoothstep(1.,3.2,elem); if (nf > 0.) { float a1 = vnoise(vec2(vWPos.x+vWPos.z*.7,vWPos.y*1.9)*1.15+card*3.), a2 = vnoise(vec2(vWPos.x-vWPos.z*.6,vWPos.y*1.5)*4.7+card*17.); v *= mix(1., clamp(.30+.85*a1+.62*(a2-.25),.25,1.35), nf*.85); }
+          #endif
+          s.albedo = a*v*mix(.30,1.02,smoothstep(.36,.92,ao)); s.trans = .42; s.transCol = pow(a, vec3(.92))*v*vec3(1.08,.96,.80)*mix(.45,1.,smoothstep(.36,.9,ao)); s.rough = .50;
         } else if (conifer) { // a wood of cedars and pines from afar: a dark mass, hardly any tone inside, never yellow. Against the sun only the needles at the very edge catch fire
           s.albedo = mix(vec3(.026,.042,.030), vec3(.052,.074,.040), saturate(cl*3.2-.05))*vCol.rgb.r*(.82+.34*card)*mix(.30,1.,smoothstep(.22,.85,ao)); s.trans = .05; s.transCol = vec3(.10,.09,.03); s.rough = .92; s.f0 = .012; s.specOcc = .06*smoothstep(.3,.8,ao);
           float back = saturate(dot(-V,uSunDir)); s.emissive = uSunColor*vec3(.26,.20,.08)*(1.-smoothstep(.0,.30,t.a-thr))*smoothstep(.62,.95,ao)*back*back*back*back*.16;
-        } else if (kind == 3) { s.albedo = c*(.72+.5*card)*mix(.5,1.,smoothstep(.3,.9,ao)); s.trans = .14; s.transCol = c*vec3(1.1,1.05,.5); s.rough = .8; s.specOcc = .30;
+        } else if (kind == 3) { c = mix(vec3(cl), c, .74)*vec3(.88,.98,.90); s.albedo = c*(.72+.5*card)*mix(.40,1.,smoothstep(.3,.9,ao)); s.trans = .14; s.transCol = c*vec3(1.1,1.05,.5); s.rough = .8; s.specOcc = .30;
         } else { c = mix(vec3(cl), c, .80)*mix(1.,.66,smoothstep(.0,.06,c.g-max(c.r*.98,c.b))); s.albedo = c*(.78+.4*card)*mix(.55,1.,smoothstep(.36,.9,ao)); s.trans = kind == 4 ? .55 : .25; s.transCol = c*vec3(1.05,1.,.50); s.rough = kind == 4 ? .72 : .82; s.specOcc = .25;
           if (kind == 4 && vInst.w > .5) { s.albedo *= .80; s.trans = .16; s.rough = .85; } }      // clumps on the ground: seen against the light they would glow like flowers
         // Light through the crown. The shadow map only knows that the far side of the crown is in the sun, so the sun is looked up beyond the crown and dimmed by the depth of leaves in between (baked ao)
@@ -235,8 +252,14 @@ const SURF_TREE = /* glsl */`
           float sl = shadow1(fp+vec3(0.,1.5*card,0.));
           #endif
           float th = mix(kind == 0 ? .08 : .25,1.,smoothstep(.36,.95,ao));
-          s.emissive = s.transCol*uSunColor*mix(.28,1.,sl)*th*(.026+.070*mu*mu*mu)*(kind == 0 ? 1.9 : kind == 2 ? .8 : vInst.w > .5 ? .30 : 1.); }
-        ZoneInfo zi = zoneAt(vWPos.z); s.emissive += s.transCol*s.trans*envDiff(normalize(vec3(-V.x,.55,-V.z)), zi)*.34*(.25+.75*ao);       // sky light shining through the leaves
+          s.emissive = s.transCol*uSunColor*mix(.28,1.,sl)*th*(.026+.070*mu*mu*mu)*(kind == 0 ? 1.9 : kind == 2 ? .62 : vInst.w > .5 ? .30 : 1.); }
+        ZoneInfo zi = zoneAt(vWPos.z); s.emissive += s.transCol*s.trans*envDiff(normalize(vec3(-V.x,.55,-V.z)), zi)*(kind == 0 ? .52 : .34)*(.25+.75*ao);       // sky light shining through the leaves
         if (cap > 0.) { float k = smoothstep(.25,.6,cap); s.albedo = mix(s.albedo, vec3(.80,.84,.90)*(.86+.14*t.r), k); s.trans *= 1.-k; s.emissive *= 1.-k; s.rough = mix(s.rough,.85,k); }
       } else { surfLib(s, id, vUv, 1.); s.albedo *= vCol.rgb; s.rough = clamp(s.rough, .5, 1.);
+        #if LEAF_TAPS > 1
+        if (id == ${SURF.BARK}) { // relief of old bark: long plates with furrows between them, short cross cracks, a crust of grey-green lichen on the side of the weather
+          float px = length(gPx)+length(gPy), nr = 1.-smoothstep(.010,.045,px); vec3 e1 = cross(gPy,s.Ng), e2 = cross(s.Ng,gPx), T1 = e1*gUx.x+e2*gUy.x, T2 = e1*gUx.y+e2*gUy.y; float im = inversesqrt(max(max(dot(T1,T1),dot(T2,T2)),1e-20)); vec2 h0 = barkH(vUv);
+          if (nr > 0.) { float e = .006; vec2 g = vec2(barkH(vUv+vec2(e,0.)).x, barkH(vUv+vec2(0.,e)).x)-h0.x; s.N = normalize(s.N-(T1*g.x+T2*g.y)*im*1.9*nr); }
+          s.albedo *= mix(1., .42+.95*h0.x, .35+.65*nr); s.ao *= mix(1., .55+.45*smoothstep(.15,.55,h0.x), nr); float li = smoothstep(.54,.70,vnoise(vWPos.xz*2.1+vWPos.y*1.7)+.30*(h0.y-.5))*smoothstep(.15,.5,h0.x); s.albedo = mix(s.albedo, vec3(.20,.225,.165)*(.7+.6*h0.y), li*.55); s.rough = mix(s.rough,.92,li*.6); }
+        #endif
         if (snow > 0. && s.N.y > .1) { float k = snow*smoothstep(.35,.62,normalize(vN).y+.25*(vnoise(vWPos.xz*7.)-.5)); s.albedo = mix(s.albedo, vec3(.80,.84,.90), k); s.rough = mix(s.rough,.85,k); } }`;

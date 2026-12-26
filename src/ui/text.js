@@ -21,6 +21,9 @@ export const W = {
   paused: t('ひと休み', 'Taking a break'), resume: t('続きを走る', 'Run on'), restart: t('はじめから', 'Start again'), sound: t('音', 'Sound'), full: t('全画面', 'Full screen'), pause: t('一時停止', 'Pause'), on: t('入', 'on'), off: t('切', 'off'),
   low: t('ゼンマイが残り少ない', 'His spring is running low'), near: t('紙一重', 'Close call'), drum: t('稲妻太鼓', 'Thunder drum'), charm: t('鍵のお守り', 'Key charm'),
   cost: t('ぶつかると小判を落とす。足りなければ、ゼンマイが切れる。', 'A hit costs coins. If you cannot pay, his spring runs down.'), beaten: t('最長記録を更新', 'Longest run so far'),
+  // the choice of the picture (quality.js): low mobile medium high ultra; a phone has fewer of them
+  look: t('画質', 'Picture'), auto: t('自動', 'Auto'), tier: TOUCH ? { low: t('軽い', 'Light'), mobile: t('標準', 'Standard'), medium: t('高', 'High'), high: t('最高', 'Best'), ultra: t('最高', 'Best') } : { low: t('軽い', 'Light'), mobile: t('軽い', 'Light'), medium: t('標準', 'Standard'), high: t('高', 'High'), ultra: t('最高', 'Best') },
+  switch: t('読み込み直して切りかえる', 'Reload and switch'), close: t('とじる', 'Close'), wait: t('読み込んでいます', 'Loading'),
   km: v => t(`${kanji(v)}メートル`, `${num(v)} m`),
 };
 // Shown one after the other while the world is built, after W.who

@@ -10,7 +10,7 @@
 //   ctx.sky.bakeAll(report)                 boot. On a software renderer nothing is baked before it is needed, and smaller (tests stay fast); ?skies=full does there what a real card does
 //   ctx.sky.light(a, b, t, ...)             daylight.js: show the mix of two skies. While t is between 0 and 1 the two panoramas are mixed into one small target per frame, so that everybody else keeps
 //                                           reading ONE uSkyTex. The dome mixes the sharp insets itself
-// Memory: R11F_G11F_B10F (4 bytes, the bake dithers over its coarse steps), soft skies (dawn, dusk, night) at two thirds of the size. all five together: low 32 MB, medium 52 MB, high 65 MB, ultra 80 MB
+// Memory: R11F_G11F_B10F (4 bytes, the bake dithers over its coarse steps), soft skies (dusk, night, and dawn on small tiers) at two thirds of the size. all five together: low 32 MB, medium 58 MB, high 74 MB, ultra 91 MB
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { fsMaterial, fsPass } from './fs.js';
@@ -30,11 +30,11 @@ const NC = 13, NB = 11, NL = 2;                       // cumulus clusters x blob
 //   look            exposure, air and grade of this light. Everything it does not name keeps the default of pipeline.look
 export const PRESETS = {
   dawn: {
-    az: 26, el: 11.5, sun: [8.6, 5.25, 3.10], disc: { az: 26, el: 7.6 }, night: .30, lamp: .55, env: 1.0, disk: 7, diskR: .0092, stars: 0, amb: [.38, .33, .39],
-    zen: [.044, .108, .235], mid: [.165, .225, .360], horS: [1.12, .72, .47], horA: [.42, .375, .470], glow: [1, .62, .36], glowK: [5, .46, .10], veil: [.52, .44, .46, .30], skyK: [9, .06, 9, .80], nd: .95,
-    cloudSun: [2.1, 1.02, .66], ambT: [.17, .17, .26], ambB: [.27, .19, .21], cirrusS: [1.70, .82, .56], cirrusA: [.52, .36, .42], cirrus: .55, haze: [.46, .43, .50], hazeS: [1.05, .74, .54], city: [0, 0, 0],
-    layers: [{ base: 5.2, thick: .5, cover: .40, scale: 13, stretch: 3.4, ero: .5, den: .8, wind: 62, el: -1 }, { base: 1.5, thick: .22, cover: .36, scale: 7, stretch: 4.6, ero: .3, den: 1.6, wind: 84, el: 1 }],
-    look: { fog: .0016, fogH: 1 / 60, key: .215, toe: .0110, mist: .0050, mistH: 1 / 4.5, fogSun: 1.35, phase: .030, shTint: [.88, .97, 1.15], hiTint: [1.03, .995, .97], shSat: .60 },
+    az: 26, el: 11.5, sun: [8.9, 6.35, 4.45], disc: { az: 26, el: 7.6 }, night: .30, lamp: .55, env: 1.0, disk: 7, diskR: .0092, stars: 0, amb: [.38, .33, .39],
+    zen: [.036, .100, .245], mid: [.120, .200, .365], horS: [1.12, .72, .47], horA: [.42, .375, .470], glow: [1, .62, .36], glowK: [5, .46, .10], veil: [.52, .44, .46, .30], skyK: [9, .06, 9, .80], nd: .95,
+    cloudSun: [2.15, 1.32, .96], ambT: [.17, .185, .27], ambB: [.27, .205, .225], cirrusS: [1.75, 1.10, .86], cirrusA: [.52, .43, .52], cirrus: .48, haze: [.44, .435, .53], hazeS: [1.06, .80, .635], city: [0, 0, 0],
+    layers: [{ base: 5.2, thick: .42, cover: .47, scale: 3.6, stretch: 1.35, ero: .9, den: 1.7, wind: 58, el: -1, low: 1.9 }, { base: 2.0, thick: .42, cover: .37, scale: 7, stretch: 1.9, ero: 1.0, den: 1.8, wind: 78, el: 1, low: 1.5 }],
+    look: { fog: .0016, fogH: 1 / 60, key: .215, toe: .0110, mist: .0050, mistH: 1 / 4.5, fogSun: 1.35, phase: .030, shTint: [.88, .97, 1.15], hiTint: [1.02, .998, .98], satur: 1.18, shSat: .66 },
   },
   day: {
     az: 34, el: 48, sun: [16.5, 15.2, 13.2], night: 0, lamp: .12, env: 1.06, disk: 9, diskR: .0085, stars: 0, amb: [.64, .74, .95],
@@ -46,14 +46,14 @@ export const PRESETS = {
       { az: 44, D: 12, base: .6, top: 3.6, w: 2.2, t: .55, seed: 58 }, { az: -37, D: 14, base: .6, top: 3.0, w: 2.6, t: .3, seed: 63 }, { az: -52, D: 11, base: .6, top: 4.2, w: 2.2, t: .6, seed: 71 },
       { az: 74, D: 12, base: .9, top: 3.0, w: 2.8, t: .4, seed: 85 }, { az: -95, D: 10, base: .9, top: 4.0, w: 3.0, t: .5, seed: 92 }, { az: 140, D: 11, base: .9, top: 3.4, w: 3.2, t: .5, seed: 104 }, { az: -150, D: 12, base: .9, top: 4.2, w: 3.2, t: .5, seed: 117 },
     ],
-    look: { fog: .0019, fogH: 1 / 110, key: .25, local: .42, fogSun: 1.1, phase: .012, shTint: [.93, .98, 1.09], hiTint: [1.01, 1, .985], satur: 1.09, toe: .0080, shSat: .80 },
+    look: { fog: .0019, fogH: 1 / 110, key: .24, local: .42, fogSun: 1.1, phase: .012, shTint: [.93, .98, 1.09], hiTint: [1.01, 1, .985], satur: 1.15, toe: .0100, shSat: .80 },
   },
   sunset: {
     az: 24, el: 9, sun: [10.8, 5.5, 2.45], night: .18, lamp: .60, env: 1.05, disk: 7, diskR: .0095, stars: 0, amb: [.36, .235, .26],
     zen: [.022, .058, .170], mid: [.105, .118, .240], horS: [1.00, .43, .155], horA: [.30, .200, .285], glow: [1, .46, .145], glowK: [5, .33, .045], veil: [.46, .27, .20, .20], skyK: [7.5, .10, 9, .70], nd: .92,
-    cloudSun: [3.7, 1.55, .60], ambT: [.085, .105, .22], ambB: [.150, .105, .170], cirrusS: [1.8, .78, .34], cirrusA: [.34, .20, .28], cirrus: .35, haze: [.36, .230, .280], hazeS: [.86, .415, .20], city: [0, 0, 0],
+    cloudSun: [3.7, 1.55, .60], ambT: [.085, .105, .22], ambB: [.150, .105, .170], cirrusS: [1.8, .78, .34], cirrusA: [.34, .20, .28], cirrus: .35, haze: [.315, .228, .315], hazeS: [.92, .485, .275], city: [0, 0, 0],
     layers: [{ base: 3.4, thick: .65, cover: .60, scale: 10, stretch: 1.5, ero: 1.1, den: 1.5, wind: 58, el: -2, low: 1.9 }, { base: 1.7, thick: .55, cover: .34, scale: 6, stretch: 1.8, ero: .9, den: 2.4, wind: 70, el: 0, low: 1.6 }],
-    look: { fog: .0015, fogH: 1 / 90, fogSun: 1.35, phase: .030, shaftIn: 1.6, wb: .30, shTint: [.90, .97, 1.13], hiTint: [1.02, 1, .975], satur: 1.0, shSat: .45, toe: .0065 },
+    look: { fog: .0013, fogH: 1 / 90, fogSun: 1.25, phase: .026, shaftIn: 1.6, wb: .30, shTint: [.90, .97, 1.13], hiTint: [1.02, 1, .98], satur: 1.05, shSat: .50, toe: .0065 },
   },
   dusk: {
     az: 22, el: 26, moon: 1, sun: [.34, .46, .80], disc: { az: 26, el: 13.5 }, lit: { az: 30, el: 1.5 }, night: .80, lamp: 1, env: 1.1, disk: 3.2, diskR: .0125, stars: .35, amb: [.048, .064, .139],
@@ -67,10 +67,10 @@ export const PRESETS = {
     zen: [.0016, .0042, .0150], mid: [.0036, .0095, .0300], horS: [.030, .034, .062], horA: [.028, .028, .050], glow: [.5, .7, 1], glowK: [.07, .040, .010], veil: [0, 0, 0, 0], skyK: [10, .16, 12, .66], nd: 1,
     cloudSun: [.13, .165, .25], ambT: [.0045, .0075, .019], ambB: [.030, .020, .024], cirrusS: [.05, .06, .09], cirrusA: [.016, .022, .040], cirrus: .5, haze: [.034, .027, .036], hazeS: [.046, .042, .058], city: [.060, .032, .030],
     layers: [{ base: 3.2, thick: .5, cover: .47, scale: 15, stretch: 2.6, ero: 1.0, den: .75, wind: 66, low: 1.7 }],
-    look: { fog: .0017, fogH: 1 / 60, fogSun: 1, phase: .02, key: .130, local: .36, aeMax: 2.6, bloom: .065, wb: .75, shTint: [.84, .98, 1.24], hiTint: [1.01, 1, .985], satur: .98, toe: .0085, shSat: .42 },
+    look: { fog: .0017, fogH: 1 / 60, fogSun: 1, phase: .02, key: .138, local: .38, aeMax: 2.6, bloom: .065, wb: .75, shTint: [.84, .98, 1.24], hiTint: [1.01, 1, .985], satur: 1.05, toe: .0058, shSat: .42 },
   },
 };
-export const SKIES = Object.keys(PRESETS), SHARP = { day: 1, sunset: 1 };        // the soft skies need fewer pixels: stars and moon are not in the texture
+export const SKIES = Object.keys(PRESETS), SHARP = { day: 0, sunset: 0, dawn: 3000 };        // full size from this width of the inset on. The soft skies need fewer pixels: stars and moon are not in the texture
 
 // --- cloud layout ------------------------------------------------------------
 // az (deg, + = right), D distance km, base/top km, w half width km, t = tower 0..1 (narrow top), seed
@@ -166,11 +166,11 @@ float layDen(int i, vec3 p, bool fine){
   vec4 A=uLayA[i], B=uLayB[i]; float h=(p.y-A.x)/A.y; if(h<=0.||h>=1.) return 0.; float cs=cos(B.w), sn=sin(B.w); vec2 q=vec2(cs*p.x+sn*p.z, -sn*p.x+cs*p.z); q=vec2(q.x, q.y/B.x)/A.w;
   float low=textureLod(uN3, vec3(q*.23+float(i)*.37, .37), 0.).b, n=textureLod(uN3, vec3(q.x, p.y/A.w+.13, q.y), 0.).r;
   float c=A.z+(low-.5)*uLow[i]-gGap, sh=smoothstep(0.,.30,h)*(1.-h*h*h); float d=n*1.15-.10-(1.-c)-(1.-sh)*.34;
-  if(fine){ if(d<-.06) return 0.; d-=(1.-textureLod(uN3, vec3(q.x*3.3+low, p.y/A.w*3.3, q.y*3.3), 0.).g)*.26*B.y; d-=(1.-textureLod(uN3, vec3(q.x*9.1, p.y/A.w*9.1, q.y*9.1), 0.).b)*.11*B.y; }
+  if(fine){ if(d<-.06) return 0.; d-=(1.-textureLod(uN3, vec3(q.x*3.3+low, p.y/A.w*3.3, q.y*3.3), 0.).g)*.26*B.y; d-=(1.-textureLod(uN3, vec3(q.x*9.1, p.y/A.w*9.1, q.y*9.1), 0.).b)*.11*B.y; d-=(1.-textureLod(uN3, vec3(q.x*23.7+n, p.y/A.w*23.7, q.y*23.7), 0.).g)*.055*B.y; }
   return saturate(d*4.5)*B.z;
 }
 vec3 layer(int i, vec3 d, vec3 c, float mu, float jit){
-  const float R=1800.; float y=max(d.y,.002), Ry=R*y; vec2 T0=vec2(sqrt(Ry*Ry+2.*R*uLayA[i].x), sqrt(Ry*Ry+2.*R*(uLayA[i].x+uLayA[i].y)))-Ry; const int N=48; float dt=(T0.y-T0.x)/float(N), T=1., wd=0., ws=0.; vec3 acc=vec3(0.), L=uLayL[i]; float th=uLayA[i].y;
+  const float R=1800.; float y=max(d.y,.002), Ry=R*y; vec2 T0=vec2(sqrt(Ry*Ry+2.*R*uLayA[i].x), sqrt(Ry*Ry+2.*R*(uLayA[i].x+uLayA[i].y)))-Ry; const int N=64; float dt=(T0.y-T0.x)/float(N), T=1., wd=0., ws=0.; vec3 acc=vec3(0.), L=uLayL[i]; float th=uLayA[i].y;
   float pf=mix(hg(mu,.72),hg(mu,-.15),.45), pf2=mix(hg(mu,.35),1.,.5);
   for(int k=0;k<N;k++){ float t=T0.x+(float(k)+jit)*dt; vec3 p=d*t; p.y+=dot(p.xz,p.xz)/(2.*R); float den=layDen(i,p,true); if(den<.004) continue;
     float tau=0., s=th*.13, ps=0.; for(int m=0;m<5;m++){ tau+=layDen(i,p+L*(ps+s*.5),m<2)*s; ps+=s; s*=1.8; } tau*=6./max(th,.3)*.75; float h=saturate((p.y-uLayA[i].x)/th);
@@ -178,15 +178,19 @@ vec3 layer(int i, vec3 d, vec3 c, float mu, float jit){
     float dT=exp(-den*min(dt,th*3.)*2.6/max(th,.25)); acc+=(sun+amb)*T*(1.-dT); wd+=t*T*(1.-dT); ws+=T*(1.-dT); T*=dT; if(T<.02) break; }
   if(ws<=0.) return c; float dist=wd/ws, sn=pow(saturate(dot(normalize(d.xz),normalize(uSunDir.xz))*.5+.5),7.), f=1.-exp(-dist*.0075*(1.+3.*exp(-d.y*22.))); acc=mix(acc, mix(mix(uHaze,uHazeS,sn),c,.45)*ws, f); return c*T+acc;
 }
-// cirrus: feathered brush strokes on a high plane, combed along one wind direction that meets the horizon just left of the axis, so they fan out and rise towards the sun
+// high ice clouds, thin as breath: fibres of several widths in soft patches, all combed along one wind that meets the horizon just left of the axis, and between them fields of small ripples (mackerel sky).
+// Fibres differ little from the gaps between them and every edge is soft: with more contrast than that they are strokes of a brush
 vec3 highClouds(vec3 d, vec3 c, float mu){
-  float y=max(d.y,0.); if(y<.004) return c; vec2 h=normalize(d.xz+1e-5); float sa=saturate(dot(h,normalize(uSunDir.xz))*.5+.5); vec3 lit=mix(uCirA,uCirS,pow(saturate(mu*.5+.5),5.))*(1.+1.1*exp(-acos(clamp(mu,-1.,1.))*4.5));
+  float y=max(d.y,0.); if(y<.004) return c; vec2 h=normalize(d.xz+1e-5); float sa=saturate(dot(h,normalize(uSunDir.xz))*.5+.5), a0=acos(clamp(mu,-1.,1.)); vec3 lit=mix(uCirA,uCirS,pow(saturate(mu*.5+.5),4.))*(1.+1.3*exp(-a0*4.));
   vec2 p=d.xz/(y+.085), q=vec2(dot(p,vec2(-.139,-.990)), dot(p,vec2(.990,-.139)));
-  q+=(vec2(fbm(q*vec2(.45,.8)+3.),fbm(q*vec2(.45,.8)+17.))-.5)*vec2(.9,.55);
-  float gate=smoothstep(.80,.985,sa), ks=uSkyK.y+mix(.12,-.155,gate);
-  float band=smoothstep(.44+ks,.66+ks,fbm(q*vec2(.55,1.5)+vec2(5.,2.3))), st=fbm(q*vec2(1.1,5.2)+11.), fine=fbm(q*vec2(3.2,24.)+vec2(st*2.5,0.));
-  float a=band*smoothstep(.34,.78,st*.68+fine*.42)*(.55+.75*fine), veil=smoothstep(.35,.8,fbm(q*vec2(.5,1.3)+77.))*.05*sa;
-  a=max(a,veil)*uCirrus*smoothstep(.02,.12,y); return mix(c, lit*(.74+.42*smoothstep(.35,.8,fine)), saturate(a*1.15)*.80);
+  q+=(vec2(vnoise(q*vec2(.21,.30)+3.),vnoise(q*vec2(.21,.30)+17.))-.5)*vec2(1.3,1.15); q.y+=(vnoise(q*vec2(1.1,.9)+31.)-.5)*.11;      // wide bends only: small whirls make marble of it
+  float ks=uSkyK.y-.06, env=smoothstep(.44+ks,.84+ks,fbm(q*vec2(.42,.80)+vec2(5.,2.3))+.22*(fbm(q*vec2(1.3,2.2)+41.)-.5));
+  float f1=fbm(q*vec2(.55,3.1)+11.), f2=fbm(q*vec2(1.1,12.)+vec2(f1*.7,3.)), f3=fbm(q*vec2(2.7,44.)+vec2(f2*.6,9.)), fib=f1*.38+f2*.36+f3*.26;
+  float ci=env*smoothstep(.30,.74,fib+.16*env)*(.62+.38*smoothstep(.35,.65,f2));
+  // ripples: small tufts in rows across the wind, brighter towards the sun, dissolving at the rim of their field
+  vec2 r=q*vec2(1.,.92)*10.; float field=smoothstep(.57,.80,fbm(q*vec2(.55,.75)+vec2(61.,8.))+.05*sa)*smoothstep(.05,.16,y); vec2 w=(vec2(vnoise(r*.37+7.),vnoise(r*.37+19.))-.5)*.9; float cell=textureLod(uN3,vec3((r+w)*vec2(.115,.082),.21),0.).g, cl2=textureLod(uN3,vec3((r+w)*vec2(.31,.24),.63),0.).g, cc=field*smoothstep(.36,.80,cell*.74+cl2*.26+.10*field)*(.70+.30*fbm(r*3.1));
+  float veil=smoothstep(.30,.85,fbm(q*vec2(.35,.7)+77.))*.10*sa, fade=smoothstep(.015,.13,y);
+  float al=1.-exp(-(max(ci*1.05,veil)+cc*.60)*uCirrus*fade*1.55); vec3 col=lit*(.80+.34*smoothstep(.30,.72,fib)+.10*cc); return mix(c, col, saturate(al)*.86);
 }
 vec3 skyFn(vec3 d){
   float mu=dot(d,uSunDir), jit=ign(gl_FragCoord.xy); vec3 c=clearSky(d,mu);
@@ -214,12 +218,14 @@ const NAMES = { uZen: 'zen', uMid: 'mid', uHorS: 'horS', uHorA: 'horA', uGlow: '
 const toDir = (v, az, el) => v.set(Math.sin(az * DEG) * Math.cos(el * DEG), Math.sin(el * DEG), -Math.cos(az * DEG) * Math.cos(el * DEG));
 const DOME = /* glsl */`
 layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2; in vec3 vD; uniform vec3 uDiscDir,uSunColor; uniform float uDisk, uMix, uStars, uTime; uniform vec4 uDiskP, uFront; uniform vec2 uHalo; uniform sampler2D uFrontA, uFrontB;      // uDiskP: brightness, radius, moon 0/1, strength
-// one star in some cells of a grid. Soft edges of more than a pixel: nothing that blinks when the camera shakes
-float stars(vec2 e){ float w=max(cos(e.y),.2); vec2 g=e*vec2(95.*w,95.), i=floor(g), f=fract(g); vec3 h=hash32(i+7.); float b=hash12(i+3.); if(b<.80) return 0.; float m=h.z*h.z*h.z, r=length(f-(.25+.5*h.xy)); return (1.-smoothstep(0.,.13+.10*m,r))*(.10+2.4*m*m)*(.8+.2*sin(uTime*(2.+4.*h.x)+b*90.)); }
+// stars in two grids: a dust of faint ones and few bright ones, each in the colour of its heat (blue-white to amber). Round and never smaller than a pixel (e.g. px radians): nothing blinks when the camera shakes
+vec3 star1(vec2 e, float n, float dens, float px, float gain, float o){ float iy=floor(e.y*n), w=max(cos((iy+.5)/n),.2); vec2 g=vec2(e.x*n*w,e.y*n), i=vec2(floor(g.x),iy), f=g-i; vec3 h=hash32(i+o); float b=hash12(i+o+3.), k=hash12(i+o+19.); if(b<dens) return vec3(0.); float m=pow(h.z,14.), z=.00026+.00085*m, R=max(z,px*.62)*n, r=length(f-(.22+.56*h.xy)), q=sq(z*n/R);
+  vec3 col=mix(mix(vec3(1.,.70,.45),vec3(1.,.95,.88),smoothstep(0.,.35,k)),vec3(.70,.82,1.),smoothstep(.45,1.,k)); float tw=1.-.28*m*(.5+.5*sin(uTime*(2.+4.*h.x)+b*90.)); return col*gain*(q*(.018+.17*pow(h.z,6.)+9.*m)*tw*exp(-r*r/(R*R)*1.6)+.035*m*exp(-r*r/(R*R)*.10)); }
+vec3 stars(vec2 e, float px){ return star1(e,150.,.60,px,.9,7.)+star1(e,62.,.80,px,2.2,71.); }
 void main(){ vec3 d=normalize(vD); vec3 c=skyColor(d);
-  vec2 e=vec2(atan(d.x,-d.z), asin(clamp(d.y,-1.,1.))); vec2 uv=vec2(e.x/uFront.x*.5+.5, (e.y-uFront.y)/(uFront.z-uFront.y));
+  vec2 e=vec2(atan(d.x,-d.z), asin(clamp(d.y,-1.,1.))); float spx=length(vec2(dFdx(e.y),dFdy(e.y))); vec2 uv=vec2(e.x/uFront.x*.5+.5, (e.y-uFront.y)/(uFront.z-uFront.y));
   vec2 ed=min(uv,1.-uv); float k=smoothstep(0.,.03,min(ed.x,ed.y)); if(k>0.){ vec3 f=textureLod(uFrontA,uv,0.).rgb; if(uMix>0.) f=mix(f,textureLod(uFrontB,uv,0.).rgb,smoothstep(0.,1.,uMix*1.9-.9*saturate(e.y*1.9))); c=mix(c,f,k); }      // two skies: the new clouds rise from the horizon while the old ones are still there above, two half visible pictures would only be grey
-  if(uStars*uDisk>0.) { float dark=saturate(1.-luma(c)*14.); c+=vec3(.80,.90,1.)*stars(e)*uStars*.34*dark*smoothstep(.02,.30,d.y); }      // clouds and the glow of the towns outshine them
+  if(uStars*uDisk>0.) { float dark=saturate(1.-luma(c)*14.); c+=stars(e,clamp(spx,.0002,.004))*uStars*.30*dark*smoothstep(.02,.30,d.y); }      // clouds and the glow of the towns outshine them
   float ca=dot(d,uDiscDir), a=acos(clamp(ca,-1.,1.)), r=uDiskP.y;
   if(uDiskP.z<.5) c+=uSunColor*uDisk*step(-.02,d.y)*(uDiskP.x*(1.-smoothstep(r*.6,r*1.15,a))+uHalo.x*exp(-a*46.)+uHalo.y*exp(-a*11.));      // core, and the air that glows round it: 1.2 and 5 degrees
   else if(a<r*1.6){ // a moon a few days old: the lit side points to where the sun went down (low right), the rest shimmers in the light of the earth
@@ -268,7 +274,7 @@ export class Sky {
   _strip(rt, mode, y0, y1) { rt.scissorTest = true; rt.scissor.set(0, y0, rt.width, y1 - y0); rt.viewport.set(0, 0, rt.width, rt.height); this.mat.uniforms.uMode.value = mode; fsPass(this.renderer, this.mat, rt); rt.scissorTest = false; }
   // bake one sky now
   bake(name) {
-    const fw = SHARP[name] || this.soft ? this.fw : Math.round(this.fw * 2 / 3 / 8) * 8, fh = Math.round(fw * (FRONT.el1 - FRONT.el0) / (FRONT.az * 2) / 8) * 8, s = this.sets[name] ||= { pano: this._rt(this.pw, this.pw / 2, true), front: this._rt(fw, fh) }; this._load(name);
+    const fw = this.fw >= (SHARP[name] ?? 1e9) || this.soft ? this.fw : Math.round(this.fw * 2 / 3 / 8) * 8, fh = Math.round(fw * (FRONT.el1 - FRONT.el0) / (FRONT.az * 2) / 8) * 8, s = this.sets[name] ||= { pano: this._rt(this.pw, this.pw / 2, true), front: this._rt(fw, fh) }; this._load(name);
     for (const [rt, m] of [[s.pano, 0], [s.front, 1]]) { const N = this.soft ? 1 : 8; for (let i = 0; i < N; i++) { this._strip(rt, m, Math.floor(rt.height * i / N), Math.floor(rt.height * (i + 1) / N)); if (!this.soft) this.renderer.getContext().flush(); } }   // strips keep single draws short (no GPU watchdog)
     { const t = this._rt(fw, fh); this.mBox.uniforms.tA.value = s.front.texture; fsPass(this.renderer, this.mBox, t); s.front.dispose(); s.front = t; }
     this.renderer.setRenderTarget(null); return s;

@@ -4,6 +4,7 @@
 //   solid    : box (oriented), hat (a disc above), chest and neck, roof. A tail never passes through the box or the hat
 //   garbage  : a number with a fraction that is handed to a function which is not inlined is put into a box of its own. A thousand calls per step were 30 KB per frame, so here only arrays and
 //              whole numbers cross a call: the threads of the cloth stand in tables (threads()), turn() works in place
+//   smooth   : a display does not run in step with the simulation: what is drawn lies between the last two steps (q, p), and the root, which has to sit on his neck, is set anew in every frame
 //   stable   : fixed steps of 1/120 s, at most six per frame, every speed clamped; after a cut settle() starts from a straight line and runs one second
 import { B, BOX, SCARF } from './runner_rig.js';
 const N = SCARF.N, NP = N * 2, H = 1 / 120, { sin, cos, sqrt, max, min, abs } = Math;
@@ -18,12 +19,13 @@ function threads(L, odd) { const ij = [], d = [], link = (i, j, l, wi, k = 1) =>
 const THREADS = [0, 1].map(t => [0, 1].map(odd => threads(SCARF.SEG[t], odd)));
 
 export class Scarf {
-  constructor() { this.p = [0, 1].map(() => new Float64Array(NP * 3)); this.o = [0, 1].map(() => new Float64Array(NP * 3)); this.acc = 0; this.t = 0; this.w = new Float64Array(3); this.v = new Float64Array(3); this.a = new Float64Array(12); this.calm = 0; this.cold = true; this.lag = new Float64Array(3); }
+  constructor() { this.p = [0, 1].map(() => new Float64Array(NP * 3)); this.o = [0, 1].map(() => new Float64Array(NP * 3)); this.q = [0, 1].map(() => new Float64Array(NP * 3)); this.r = [0, 1].map(() => new Float64Array(NP * 3)); this.acc = 0; this.t = 0; this.w = new Float64Array(3); this.v = new Float64Array(3); this.a = new Float64Array(12); this.calm = 0; this.cold = true; this.lag = new Float64Array(3); }
   // the root of a tail: two points at the knot, two on their way over the shoulder (chest frame)
   _pins(fr, t) { const p = this.p[t], o = this.o[t], a = this.a, c = B.chest, P = PINS[t]; for (let i = 0; i < 12; i += 3) { a[0] = P[i]; a[1] = P[i + 1]; a[2] = P[i + 2]; turn(a, fr.q, c * 4, 1); for (let k = 0; k < 3; k++) { o[i + k] = p[i + k]; p[i + k] = a[k] + fr.p[c * 3 + k]; } } }
-  settle(fr, st) { for (let t = 0; t < 2; t++) { this._pins(fr, t); const p = this.p[t], s = t ? -1 : 1, L = SCARF.SEG[t], air = min(1, (st.speed || 0) / 8); for (let i = 2; i < N; i++) for (let e = 0; e < 2; e++) { const q = (i * 2 + e) * 3, r = (2 + e) * 3; p[q] = p[r] + s * (i - 1) * L * .5; p[q + 1] = p[r + 1] - (i - 1) * L * .7 * (1 - air); p[q + 2] = p[r + 2] + (i - 1) * L * (.3 + .6 * air); } this.o[t].set(p); } this.v.fill(0); this.lag.fill(0); for (let i = 0; i < 150; i++) this._step(fr, st); }
+  settle(fr, st) { for (let t = 0; t < 2; t++) { this._pins(fr, t); const p = this.p[t], s = t ? -1 : 1, L = SCARF.SEG[t], air = min(1, (st.speed || 0) / 8); for (let i = 2; i < N; i++) for (let e = 0; e < 2; e++) { const q = (i * 2 + e) * 3, r = (2 + e) * 3; p[q] = p[r] + s * (i - 1) * L * .5; p[q + 1] = p[r + 1] - (i - 1) * L * .7 * (1 - air); p[q + 2] = p[r + 2] + (i - 1) * L * (.3 + .6 * air); } this.o[t].set(p); } this.v.fill(0); this.lag.fill(0); for (let i = 0; i < 150; i++) this._step(fr, st); for (let t = 0; t < 2; t++) this.q[t].set(this.p[t]); }
   // cx, cy: how fast he really moves sideways / up (world), speed: along the run
-  update(dt, st, fr, ground) { this.ground = ground; if (this.cold) { this.cold = false; this.settle(fr, st); } this.acc = min(this.acc + dt, 6 * H); while (this.acc >= H) { this.acc -= H; this._step(fr, st); } this._write(fr); }
+  update(dt, st, fr, ground) { this.ground = ground; if (this.cold) { this.cold = false; this.settle(fr, st); } this.acc = min(this.acc + dt, 6 * H); while (this.acc >= H) { this.acc -= H; this.q[0].set(this.p[0]); this.q[1].set(this.p[1]); this._step(fr, st); } this._between(fr, this.acc / H); this._write(fr); }
+  _between(fr, k) { const a = this.a, c = B.chest; for (let t = 0; t < 2; t++) { const p = this.p[t], q = this.q[t], r = this.r[t], P = PINS[t]; for (let i = 12; i < NP * 3; i++) r[i] = q[i] + (p[i] - q[i]) * k; for (let i = 0; i < 12; i += 3) { a[0] = P[i]; a[1] = P[i + 1]; a[2] = P[i + 2]; turn(a, fr.q, c * 4, 1); for (let e = 0; e < 3; e++) r[i + e] = a[e] + fr.p[c * 3 + e]; } } }
   _step(fr, st) {
     this.t += H; const T = this.t, w = this.w, v = this.v, dead = st.state === 'dead', run = dead ? 0 : (st.speed || 0), sx = st.vel ? max(-20, min(20, st.vel.x)) : 0, sy = max(-14, min(14, st.vy || 0)); v[0] += (sx - v[0]) * .22; v[1] += (sy - v[1]) * .30; v[2] += (run - v[2]) * .05;
     // the air he meets; a real 25 m/s would hold the cloth like a board, so the speed is pressed together
@@ -56,7 +58,7 @@ export class Scarf {
   }
   // points -> bones (a little rounder than the points): y against the cloth, x across, z = normal
   _write(fr) {
-    for (let t = 0; t < 2; t++) { const p = this.p[t], b0 = B['sc' + t + '_0']; for (let i = 0; i < N; i++) { const b = (b0 + i) * 3, q = (b0 + i) * 4, A = i * 6, u = max(0, i - 1) * 6, d = min(N - 1, i + 1) * 6; let X = p[A + 3] - p[A], Y = p[A + 4] - p[A + 1], Z = p[A + 5] - p[A + 2], yx = p[u] + p[u + 3] - p[d] - p[d + 3], yy = p[u + 1] + p[u + 4] - p[d + 1] - p[d + 4], yz = p[u + 2] + p[u + 5] - p[d + 2] - p[d + 5];
+    for (let t = 0; t < 2; t++) { const p = this.r[t], b0 = B['sc' + t + '_0']; for (let i = 0; i < N; i++) { const b = (b0 + i) * 3, q = (b0 + i) * 4, A = i * 6, u = max(0, i - 1) * 6, d = min(N - 1, i + 1) * 6; let X = p[A + 3] - p[A], Y = p[A + 4] - p[A + 1], Z = p[A + 5] - p[A + 2], yx = p[u] + p[u + 3] - p[d] - p[d + 3], yy = p[u + 1] + p[u + 4] - p[d + 1] - p[d + 4], yz = p[u + 2] + p[u + 5] - p[d + 2] - p[d + 5];
       let l = 1 / (sqrt(yx * yx + yy * yy + yz * yz) + 1e-9); yx *= l; yy *= l; yz *= l; l = X * yx + Y * yy + Z * yz; X -= yx * l; Y -= yy * l; Z -= yz * l; l = 1 / (sqrt(X * X + Y * Y + Z * Z) + 1e-9); X *= l; Y *= l; Z *= l; const zx = Y * yz - Z * yy, zy = Z * yx - X * yz, zz = X * yy - Y * yx;
       const m = i > 1 && i < N - 1 ? .25 : 0; for (let k = 0; k < 3; k++) fr.p[b + k] = (p[A + k] + p[A + 3 + k]) * (.5 - m) + (m ? (p[A - 6 + k] + p[A - 3 + k] + p[A + 6 + k] + p[A + 9 + k]) * m * .5 : 0); m9[0] = X; m9[1] = Y; m9[2] = Z; m9[3] = yx; m9[4] = yy; m9[5] = yz; m9[6] = zx; m9[7] = zy; m9[8] = zz; quat(fr.q, q, m9); } }
   }

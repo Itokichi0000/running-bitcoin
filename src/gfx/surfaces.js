@@ -64,7 +64,7 @@ void main(){ vec4 n=textureLod(tN,vUv,uLod); float r=textureLod(tS1,vUv,uLod).r;
 export function bakeSurfaces(renderer, size = 512) {
   const T = THREE, half = { type: T.HalfFloatType, format: T.RGBAFormat, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, generateMipmaps: true, depthBuffer: false, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping };
   const opt = { type: T.UnsignedByteType, format: T.RGBAFormat, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, generateMipmaps: false, depthBuffer: false };
-  const mk = () => { const t = new T.WebGLArrayRenderTarget(size, size, NUM_SURF_LAYERS, opt); t.texture.wrapS = t.texture.wrapT = T.RepeatWrapping; t.texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); return t; };
+  const mk = () => { const t = new T.WebGLArrayRenderTarget(size, size, NUM_SURF_LAYERS, opt); t.texture.wrapS = t.texture.wrapT = T.RepeatWrapping; t.texture.anisotropy = Math.min(size >= 768 ? 16 : 8, renderer.capabilities.getMaxAnisotropy()); return t; };       // the tiers with large layers have the card for it: paving and decks are always seen at a flat angle
   const A = mk(), N = mk(), noise = new T.WebGLRenderTarget(size, size, { ...half, count: 2 }), src = new T.WebGLRenderTarget(size, size, { ...half, count: 2 }), nrm = new T.WebGLRenderTarget(size, size, half);
   const v = value => ({ value }), uId = v(0), uSize = v(size), uSc = v(new T.Vector2(1, 1)), uLod = v(0), [n0, n1] = noise.textures, [s0, s1] = src.textures;
   const mNoise = fsMaterial(GLSL_COMMON + NOISE, { uSize });
@@ -76,7 +76,8 @@ export function bakeSurfaces(renderer, size = 512) {
   const bake = () => { fsPass(renderer, mNoise, noise);
   // allocate every mip level of both arrays once (contents are overwritten below)
   A.texture.generateMipmaps = N.texture.generateMipmaps = true; fsPass(renderer, mA, A, 0); fsPass(renderer, mN, N, 0); A.texture.generateMipmaps = N.texture.generateMipmaps = false;
-  const levels = Math.log2(size) + 1;
+  if (size >= 768 && G.uSignTex.value?.image) G.uSignTex.value.anisotropy = A.texture.anisotropy;       // signs beside the canal are seen from the side as well
+  const levels = Math.floor(Math.log2(size)) + 1;
   for (let i = 0; i < NUM_SURF_LAYERS; i++) {
     uId.value = i; uSc.value.fromArray(SURF_SCALE[i]); const [lo, hi, cav, paint] = SURF_RELIEF[i] ?? [0, 1, 0, 0];
     mA.uniforms.uHmin.value = lo; mA.uniforms.uHmax.value = hi; mA.uniforms.uPaint.value = paint; mNrm.uniforms.uCav.value = cav;

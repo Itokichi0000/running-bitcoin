@@ -21,7 +21,7 @@
 // COST (triangles near / mid / far)   machiya 7 m 7k / 3.2k / .2k · hatago 16 m 31k / 18k / 1.7k · kura 7k / 2.5k / .1k · nagaya 18 m 7k / 2.7k / .1k · minka 4.5k / 4.2k / .3k · teaHouse 4k / 3k / .5k · boatHouse 4k / 2.2k / .1k · bathHouse 15k / 8k / .7k
 //   yagura 19k / 8k / .6k · keep 59k / 40k / 2.3k · pagoda 30k / 15k / 1.6k · drumTower 4k / 3k / .9k · gateHouse 13k / 5k / .5k · waterGate 31k / 21k / 2k · archBridge 10k / 9k / 1.6k · coveredBridge 13k / 8k / 1.1k · stoneArch 1.2k / 1.2k / .3k · aqueduct 40 m 10k / 8k / .5k · torii .6k / .6k / .2k · festoon 4k / 2k / .4k · yatai .9k
 //   chunk() shows the near version only up to tileDist (28 m), mid up to lodDist (95 m), and gives shadows and mirror the far one wherever nobody can tell. Measure your place with node tests/cost.mjs (docs/ARCHITECTURE.md, "What does my place cost?")
-//   quality.tiles === false or quality 'low': no near version (a quarter of the memory). share: 'a' .. reuse the geometry of a chunk for others of the same length: use it for every zone longer than 120 m (a unique 60 m chunk is ~10 MB on the GPU).
+//   quality.tiles === false or quality.lean (low, mobile): no near version (a quarter of the memory). share: 'a' .. reuse the geometry of a chunk for others of the same length: use it for every zone longer than 120 m (a unique 60 m chunk is ~10 MB on the GPU).
 //
 // CHUNKS     chunk(ctx, { s0, s1, name, seed, snow, lamp, share, tileDist, lodDist, cast, far, behind, build(k, L) }) -> chunk { lights, tris: [near, mid, far] }
 //            bank(k, side, { x: 13.5 edge, y: 1.6, s, len, front: 17, depth: 30, seed, kinds, opts, clear: [[from, to]], houses, back: rows of plain houses behind, face: 'cut' | 'boulder', ground: SURF id, groundTint, landings, stairs, boats: chance of a moored boat per landing, lamps: metres between, lampKind, dense: clutter, stalls, strings, stringCol, moor, wide: [[from, to]] broad flights of stairs down to the water })
@@ -73,7 +73,7 @@ export * as signs from './wa_signs.js';
 //   near (every tile a tile)  up to tileDist (28 m) from the camera, cut along z in slices of 6 m, so that a long chunk costs only what is close
 //   mid  (k.mid)              behind that, up to lodDist: flat tiled surfaces with a modelled eaves row, about half of the triangles
 //   far  (k.lod)              beyond lodDist, and wherever nobody looks closely: shadows from 26 m on and the water mirror from 20 m on always use it
-// Near and mid together are at most 2 draw calls (one index buffer each, drawRange), cloth 1 more, shadows 1 or 2 per cascade. On quality tiers without tiles (quality.tiles === false, or 'low') the near version is not built at all.
+// Near and mid together are at most 2 draw calls (one index buffer each, drawRange), cloth 1 more, shadows 1 or 2 per cascade. On quality tiers without tiles (quality.tiles === false, or quality.lean) the near version is not built at all.
 // The vertices are packed (geo.js pack(): 24 bytes) and the index is cut by the middle of each triangle: no single quad longer than about 20 m along the canal, please.
 // share: any string. Chunks with the same share key and length use the same geometry (built once): repeat every second or third street row, it saves memory and start time.
 const SL = 6, SHARED = new Map(), clampI = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -88,7 +88,7 @@ const borrow = (g, key) => { const p = POOL[key]; if (p) for (const b of BUFS) g
 // a second geometry object on the same buffers (own draw range)
 const twin = g => { const t = new THREE.BufferGeometry(); for (const n in g.attributes) t.setAttribute(n, g.attributes[n]); t.setIndex(g.index); t.userData = g.userData; t.boundingBox = g.boundingBox; t.boundingSphere = g.boundingSphere; return t; };
 export function chunk(ctx, { s0, s1, name, seed = 1, snow = 0, lamp = 1, lodDist = 95, tileDist, cast = true, far = 0, behind, share, build }) {
-  const L = s1 - s0, q = ctx.quality, tiles = q.tiles ?? q.name !== 'low', reach = tileDist ?? q.tileDist ?? 28, id = share && `${share}|${L}|${snow}|${lamp}`; let p = id && SHARED.get(id);
+  const L = s1 - s0, q = ctx.quality, tiles = q.tiles ?? !q.lean, reach = tileDist ?? q.tileDist ?? 28, id = share && `${share}|${L}|${snow}|${lamp}`; let p = id && SHARED.get(id);
   if (!p) { const make = o => { const k = new Kit({ ...o, seed, snow, lamp, density: q.density }); borrow(k.g, 'g'); build(k, L); const geo = g => g.verts ? g.geometry() : null, r = { g: geo(k.g), c: o.mid && tiles ? null : geo(k.c), lights: k.lights, tris: k.tris }; giveBack(k.g, 'g'); return r; }, a = tiles ? make({}) : null, m = make({ mid: true }), b = make({ lod: true });
     p = { near: a && a.g, mid: m.g, far: b.g, cloth: (a || m).c, farCloth: b.c, lights: (a || m).lights, tris: [a ? a.tris : m.tris, m.tris, b.tris] }; for (const [g, o] of [['near', 'ofN'], ['mid', 'ofM'], ['far', 'ofF']]) if (p[g]) { p[o] = slices(p[g], L); pack(p[g]); } if (id) SHARED.set(id, p); }
   const S = ctx.mats.surface, object = new THREE.Group(), lod = new THREE.Group(), N = Math.max(1, Math.ceil(L / SL)), put = (o, g, mat, { cast: c = cast, own = !!id } = {}) => { if (!g) return null; const m = place(finishMesh(new THREE.Mesh(own ? twin(g) : g, mat), { cast: c, name })); o.add(m); return m; };

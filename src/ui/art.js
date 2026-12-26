@@ -73,5 +73,6 @@ export const ICON = {
   sound: I('<path fill="currentColor" d="M3.4 9.4h3.4L11.4 5v14l-4.6-4.4H3.4Z"/><path class="on" d="M15 8.8c1.8 1.8 1.8 4.6 0 6.4M17.8 6c3.3 3.3 3.3 8.7 0 12"/><path class="off" d="m15.4 9.6 5 4.8m0-4.8-5 4.8"/>'),
   full: I('<path class="on" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="off" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/>'),
   pic: I('<path d="M12 3.5v11.200M7.600 10.400 12 14.800l4.400-4.400M4 16.500V20h16v-3.500"/>', 2),
+  look: I('<path d="M4 7.500h8.500M18.500 7.500H20M4 16.500h1.500M11.500 16.500H20"/><circle cx="15.500" cy="7.500" r="2.600"/><circle cx="8.500" cy="16.500" r="2.600"/>', 1.9),
   pause: I('<path d="M8.6 5v14M15.4 5v14"/>', 2.6),
 };

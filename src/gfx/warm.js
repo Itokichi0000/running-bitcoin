@@ -30,7 +30,7 @@ export class Warm {
   async draw(ctx, report) {
     const { renderer: r, camera } = this, { scene, fxScene, pipeline: pl, shadows } = ctx, S = new THREE.Scene(); S.matrixAutoUpdate = S.matrixWorldAutoUpdate = false; const ac = r.autoClear; r.autoClear = false; scene.updateMatrixWorld(true); fxScene.updateMatrixWorld(true);
     const jobs = [], pick = (root, target, mat, filter) => { const best = new Map(); root.traverse(o => { if (!solid(o) || (filter && !filter(o))) return; const k = `${(mat || o.material).uuid}|${kind(o)}`, n = o.geometry.attributes.position?.count || 0, b = best.get(k); if (!b || n < b[1]) best.set(k, [o, n]); }); for (const [o] of best.values()) jobs.push([o, target, mat]); };      // the smallest mesh of every kind
-    pick(scene, pl.gb); if (pl.mir) pick(scene, pl.mir); pick(fxScene, pl.hdrFx); if (shadows) pick(scene, shadows.rt, shadows.mat, o => o.layers.isEnabled(1));
+    pick(scene, pl.gb); if (pl.mir || pl.dk) pick(scene, pl.mir || pl.dk); pick(fxScene, pl.hdrFx); if (shadows) pick(scene, shadows.rt, shadows.mat, o => o.layers.isEnabled(1));
     for (let i = 0; i < jobs.length; i++) {
       const [o, t, mat] = jobs[i], v = t.viewport.clone(), sc = t.scissor.clone(), st = t.scissorTest; t.viewport.set(0, 0, 4, 4); t.scissor.set(0, 0, 4, 4); t.scissorTest = true; S.overrideMaterial = mat || null; S.children = [standIn(o)];
       r.setRenderTarget(t); r.render(S, camera); t.viewport.copy(v); t.scissor.copy(sc); t.scissorTest = st; await this.fence(); report?.(i + 1, jobs.length);

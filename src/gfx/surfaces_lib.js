@@ -189,8 +189,19 @@ void lacquer(vec2 uv, inout Mat m){
 // painted timber (vermilion, black, white: the vertex colour): grain stands through the paint, chips show grey wood, sun side is chalky
 void vermilion(vec2 uv, inout Mat m){
   vec4 a1=na(uv,1.,77.), a4=na(uv,4.,78.), b1=nb(uv+vec2((a1.r-.5)*.02,0.),1.,6.), b2=nb(uv,2.,9.); float fb=b1.a*.55+b2.a*.45; float k=na(vec2(uv.x*2.,uv.y),4.,79.).r*.34+na(vec2(uv.x*2.,uv.y),12.,80.).g*.26+a4.b*.20+a1.g*.22+(fb-.5)*.08; float chip=ss(.826,.843,k), rim=ss(.800,.826,k)*(1.-chip), ck=ss(.70,.90,nb(vec2(uv.x*2.,uv.y),2.,12.).a)*ss(.56,.70,a1.r)*.45;          // cracks as fine as the grain, never slits
-  vec3 c=vec3(.905,.885,.875)*(.93+.12*a1.g); c*=.955+.09*fb; c=mix(c,vec3(.95,.94,.93),ss(.45,.75,a1.r)*.35); c=mix(c,c*vec3(.55,.52,.52),ss(.52,.84,b1.b*.6+a4.g*.4)*.42); c*=1.-.25*rim; c*=1.-.5*ck; float dk=ss(.62,.76,a4.r*.5+a1.b*.5); c*=1.-.14*dk;
+  vec3 c=vec3(.905,.885,.875)*(.93+.12*a1.g); c*=.955+.09*fb; c=mix(c,vec3(.95,.93,.91),ss(.45,.75,a1.r)*.18); c=mix(c,c*vec3(.70,.62,.62),ss(.52,.84,b1.b*.6+a4.g*.4)*.30); c*=1.-.25*rim; c*=1.-.5*ck; float dk=ss(.62,.76,a4.r*.5+a1.b*.5); c*=1.-.14*dk;
   vec3 u=mix(vec3(.225,.180,.145),vec3(.380,.335,.285),fb)*(.8+.4*a4.g); m.c=c; m.u=u; m.t=(1.-chip)*(1.-.75*ck); m.r=mix(.46+.18*ss(.35,.75,a1.r)+.08*(fb-.5),.90,chip); m.h=(1.-chip)*.0007+rim*.0004+(fb-.5)*(.0007+.0010*chip)-ck*.0009+(a1.g-.5)*.002; }
+// Fine layers: relief and gloss of the last two metres. Their mean is neutral: ao = light and dark round .5, roughness round .5. surfLibX adds them to the material (SURF_F says to which)
+void fineWood(vec2 uv, inout Mat m){                                 // fibres along v, open pores as short dashes, hair cracks, a few scratches across
+  vec4 a1=na(uv,1.,20.), a4=na(uv,4.,21.); vec2 q=uv+vec2((a1.r-.5)*.012,0.); float fb=nb(q,1.,1.).a*.40+nb(q,2.,4.).a*.38+nb(q,4.,6.).a*.22, po=0.; for(int l=0;l<2;l++){ vec2 n=l==0?vec2(150.,14.):vec2(260.,26.), p=vec2(q.x,uv.y)*n; float c=floor(p.x); p.y+=hs(vec2(mod(c,n.x),float(l)+3.))*n.y; vec2 i=vec2(mod(c,n.x),mod(floor(p.y),n.y)), f=fract(p)-.5; vec3 h=h3(i+float(l)*31.); po=max(po, step(.52,h.x)*(1.-ss(.18,.42,abs(f.x+(h.y-.5)*.3)))*(1.-ss(.20+.25*h.z,.28+.25*h.z,abs(f.y)))); }
+  float ck=ss(.76,.83,nb(q,1.,12.).b)*ss(.45,.62,a1.g), sc=ss(.80,.87,nb(vec2(uv.y+uv.x*.0,uv.x),1.,9.).a)*ss(.55,.70,a4.g);
+  m.ao=clamp(.5+(fb-.5)*.95-.26*po-.30*ck+.12*sc,0.,1.); m.r=clamp(.5-(fb-.5)*.42+.16*po+.12*ck-.06*sc,.05,1.); m.h=(fb-.5)*.00095-po*.00042-ck*.0010-sc*.00022; }
+void fineStone(vec2 uv, inout Mat m){                                // crystals of two sizes, pits, a few bright flakes that shine
+  vec4 a2=na(uv,2.,22.), a5=na(uv,5.,23.); vec2 g=vec2(9.); float md=9.; vec2 p=uv*70.+(a5.rg-.5)*2., i=floor(p), f=p-i; for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ vec2 o=vec2(x,y), h=hash22(mod(i+o,70.)+8.), r=o+h-f; float d=dot(r,r); if(d<md){ md=d; g=mod(i+o,70.); } } vec3 v=h3(g+4.); float r1,r2, p1=dots(uv+(a5.gb-.5)*.02,34.,.40,.05,.22,3.,r1), p2=dots(uv+(a5.br-.5)*.02,70.,.30,.08,.26,6.,r2), fl=step(.93,v.z);
+  m.ao=clamp(.5+(v.x-.5)*.42+(a2.a-.5)*.7+(a5.b-.5)*.35-.34*max(p1,p2*.7)+.18*fl,0.,1.); m.r=clamp(.52+(v.y-.5)*.16-.30*fl+.14*p1,.05,1.); m.h=(v.x-.5)*.0011+(a2.a-.5)*.0014+(a5.b-.5)*.0022-p1*.0022-p2*.0010; }
+void fineSkin(vec2 uv, inout Mat m){                                 // a surface that somebody polished: the wavy skin of paint, wiping marks, hair scratches, dust
+  vec4 a1=na(uv,1.,24.), a3=na(uv,3.,25.), a7=na(uv,7.,26.); float s1=nb(vec2(uv.x+uv.y,uv.y-uv.x)+(a1.rg-.5)*.05,1.,2.).a, s2=nb(vec2(uv.y*2.-uv.x,uv.x*2.+uv.y)+(a1.gb-.5)*.05,1.,7.).a, s3=nb(vec2(uv.x*2.-uv.y,uv.x+uv.y*2.),1.,11.).a, sc=ss(.76,.85,s1)*ss(.42,.62,a3.r)+ss(.78,.86,s2)*ss(.45,.65,a3.g)+ss(.80,.87,s3)*ss(.45,.62,a1.b), q, du=dots(uv,90.,.12,.03,.16,3.,q); sc=min(sc,1.);
+  m.ao=clamp(.5+(a3.b-.5)*.30+.20*du+.10*sc-.12*ss(.6,.8,a7.b),0.,1.); m.r=clamp(.5+(a1.g-.5)*.34+(a3.r-.5)*.20+.16*sc+.30*du,.05,1.); m.h=(a7.b-.5)*.00016+(a3.r-.5)*.00030-sc*.00006+du*.00010; }
 void concrete(vec2 uv, inout Mat m){                                 // fair-faced: panels 1.8 x .9 m, tie holes, cloudy skin
   vec4 a1=na(uv,1.,12.), a4=na(uv,4.,13.), a8=na(uv,8.,14.), b1=nb(uv,1.,5.); vec2 id,f,sz; float d; bond(uv,vec2(2.,4.),0.,.001,id,d,f,sz); vec3 v=h3(id+2.); float jn=1.-ins(d,.0030); vec2 t=abs(f)-sz*vec2(.25,.25); float th=length(t), hole=1.-ins(th,.0135), cone=1.-ss(.0135,.0165,th);
   vec3 c=vec3(.610,.608,.600)*(.95+.10*v.x); c*=.87+.25*a1.r; c*=.94+.13*a4.b; c*=.97+.06*a8.a; float q; float bug=max(dots(uv+a4.gb*.02,48.,.24,.05,.15,2.,q),dots(uv+a4.br*.02,21.,.16,.04,.10,7.,q)); c=mix(c,vec3(.360,.350,.335),ss(.52,.86,b1.b*.62+a1.g*.42)*.40); c=mix(c,vec3(.74,.735,.725),ss(.60,.78,a1.g*.5+a4.r*.5)*.22);
@@ -250,7 +261,7 @@ void material(int id, vec2 uv, inout Mat m){
   #elif GROUP==1
     if(id==7) kawara(uv,m); else if(id==8) tileSkin(uv,m); else if(id==9) plaster(uv,m); else if(id==10) namako(uv,m); else if(id==11) earth(uv,m); else if(id==12) rampart(uv,m); else if(id==13) stoneCut(uv,m); else paving(uv,m);
   #elif GROUP==2
-    if(id==15) ground(uv,m); else if(id==16) moss(uv,m); else if(id==17) cliff(uv,m); else if(id==18) snow(uv,m); else if(id==19) lacquer(uv,m); else if(id==20) vermilion(uv,m); else if(id==33) concrete(uv,m); else if(id==34) panel(uv,m);
+    if(id==15) ground(uv,m); else if(id==16) moss(uv,m); else if(id==17) cliff(uv,m); else if(id==18) snow(uv,m); else if(id==19) lacquer(uv,m); else if(id==20) vermilion(uv,m); else if(id==33) concrete(uv,m); else if(id==34) panel(uv,m); else if(id==36) fineWood(uv,m); else if(id==37) fineStone(uv,m); else if(id==38) fineSkin(uv,m);
     else { vec4 a=na(uv,1.,80.), b=nb(uv,1.,4.), a2=na(uv,2.,83.); m.c=vec3(a.r, ss(.42,.95,b.b*.62+a.g*.42), a2.g); m.t=a.b; m.r=.5; }        // MACRO: large-scale variation maps (raw values)
   #else
     if(id==21) gold(uv,m); else if(id==22) bronze(uv,m); else if(id==23) iron(uv,m); else if(id==24) brass(uv,m); else if(id==25) rope(uv,m); else if(id==26) straw(uv,m); else if(id==27) fabric(uv,m); else if(id==28) paper(uv,m); else if(id==29) bamboo(uv,m); else if(id==31) reed(uv,m); else steel(uv,m);
@@ -258,4 +269,4 @@ void material(int id, vec2 uv, inout Mat m){
 }
 `;
 // which program bakes which layer
-export const SURF_GROUP_OF = id => id <= 6 || id === 30 ? 0 : id <= 14 ? 1 : id <= 20 || (id >= 32 && id <= 34) ? 2 : 3;
+export const SURF_GROUP_OF = id => id <= 6 || id === 30 ? 0 : id <= 14 ? 1 : id <= 20 || (id >= 32 && id <= 34) || id >= 36 ? 2 : 3;

@@ -7,6 +7,7 @@ export const G = {
   uDt:         { value: 1 / 60 },
   uFrame:      { value: 0 },
   uRes:        { value: new THREE.Vector2(1, 1) },        // internal render resolution
+  uMip:        { value: -.6 },                              // mip bias of the surface textures: the picture is put together from many jittered frames at the size of the canvas, so the textures are read as finely as the CANVAS needs (gfx/pipeline.js)
   uLoop:       { value: LOOP },
 
   uSunDir:     { value: new THREE.Vector3(0.5, 0.45, -0.7).normalize() }, // towards the sun
@@ -21,6 +22,11 @@ export const G = {
   uShadowM:    { value: [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()] },
   uShadowTexel:{ value: new THREE.Vector4(1, 1, 1, 1) },    // world size of a shadow texel per cascade
   uShadowOn:   { value: 1 },
+  uShadowQ:    { value: new THREE.Vector2(0, 0) },           // taps, contact hardening (tier key `soft`)
+
+  uLampTex:    { value: null },                             // the standing lamps of the ring in a grid, see lamps.js
+  uLampN:      { value: new THREE.Vector4() },              // lamps per cell, reach (m), strength, moving lamps
+  uLampM:      { value: Array.from({ length: 16 }, () => new THREE.Vector4()) },      // the moving ones: place + 1 / reach^2, power + size
 
   uEnvTex:     { value: null },                             // prefiltered octahedral probes (2D array)
   uEnvInt:     { value: 1 },

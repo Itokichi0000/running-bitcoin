@@ -25,6 +25,14 @@ export function bar(g, x0, y0, z0, x1, y1, z1, ax = 'z', skip = '', aoY) {
   face('+x', [1, 0, 0], [x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]); face('-x', [-1, 0, 0], [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]);
   face('+y', [0, 1, 0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]); face('-y', [0, -1, 0], [x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]); return g;
 }
+// timber with its edges taken off (b metres): 24 corners, the normals turn over the edge, so that every corner carries a line of light. Grain along ax, like bar(). 44 triangles: for what one sees from near by
+export function bev(g, x0, y0, z0, x1, y1, z1, ax = 'z', b = .008, ao0 = 1) {
+  const c = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], h = [Math.abs(x1 - x0) / 2, Math.abs(y1 - y0) / 2, Math.abs(z1 - z0) / 2], k = 'xyz'.indexOf(ax), o = off = (off + .737) % 9.1, id = {}; b = Math.min(b, h[0] * .45, h[1] * .45, h[2] * .45);
+  const at = (i, s, t, u) => id[i + '|' + s + t + u] ??= (() => { const p = [0, 0, 0], n = [0, 0, 0], j = (i + 1) % 3, l = (i + 2) % 3, m = k === i ? j : 3 - k - i; p[i] = c[i] + s * h[i]; p[j] = c[j] + t * (h[j] - b); p[l] = c[l] + u * (h[l] - b); n[i] = s; return g.v(...p, ...n, (k === i ? p[l] * .3 : p[k]) + o, p[m] + o * .37, p[1] < c[1] ? ao0 : 1); })();
+  const tri = (f, A, B, C) => f > 0 ? g.tri(A, B, C) : g.tri(A, C, B);
+  for (let i = 0; i < 3; i++) for (const s of [-1, 1]) { const A = at(i, s, -1, -1), B = at(i, s, 1, -1), C = at(i, s, 1, 1), D = at(i, s, -1, 1); tri(s, A, B, C); tri(s, A, C, D); for (const t of [-1, 1]) { const j = (i + 1) % 3, P = at(i, s, t, -1), Q = at(j, t, -1, s), R = at(j, t, 1, s), T = at(i, s, t, 1); tri(s * t, P, Q, R); tri(s * t, P, R, T); } }
+  for (const s of [-1, 1]) for (const t of [-1, 1]) for (const u of [-1, 1]) tri(s * t * u, at(0, s, t, u), at(1, t, u, s), at(2, u, s, t)); return g;
+}
 // Round pole / rope through points, grain along the pole (u = length)
 export function pole(g, pts, r, seg = 6, caps = false) {
   let u = (off = (off + .37) % 7); for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1], d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1e-6; d[0] /= l; d[1] /= l; d[2] /= l; const h = Math.abs(d[1]) < .9 ? [0, 1, 0] : [1, 0, 0]; let X = [h[1] * d[2] - h[2] * d[1], h[2] * d[0] - h[0] * d[2], h[0] * d[1] - h[1] * d[0]]; const q = Math.hypot(...X); X = X.map(v => v / q); const Y = [d[1] * X[2] - d[2] * X[1], d[2] * X[0] - d[0] * X[2], d[0] * X[1] - d[1] * X[0]];
@@ -83,12 +91,12 @@ function roof(g, kind, lod) {
   g.set(TS.ROOF + kind, '#fff'); g.quad([-1.47, R, 0], [1.47, R, 0], [1.47, R, -L], [-1.47, R, -L]); const [rs, rt] = RIM[kind], dark = kind === 3 ? '#2a1a14' : kind === 4 ? '#3a342e' : '#a88a68', wood = kind === 3 ? SURF.LACQUER : SURF.WOOD_BEAM;
   for (const s of [-1, 1]) { // edge board with a low rim: 4.5 cm above the planks
     if (kind === 1 && lod < 2) { g.set(rs, rt); pole(g, [[s * 1.492, R + .018, 0], [s * 1.492, R + .018, -L]], .036, 8, true); g.set(SURF.WOOD_BEAM, '#a88a68'); bar(g, s * 1.44, R - .11, -L, s * W, R - .012, 0, 'z'); }
-    else { g.set(rs, rt); bar(g, s * 1.46, R - .11, -L, s * W, R + .045, 0, 'z', '-y'); }
+    else { g.set(rs, rt); lod ? bar(g, s * 1.46, R - .11, -L, s * W, R + .045, 0, 'z', '-y') : bev(g, s * 1.46, R - .11, -L, s * W, R + .045, 0, 'z', kind === 2 ? .016 : .011); }
     if (lod < 2) { g.set(wood, dark, { ao: .75 }); bar(g, s * 1.30, EAVE, -L + .15, s * 1.42, EAVE + .11, -.15, 'z'); }                                                   // eave purlin
     if (kind === 3) { g.set(SURF.GOLD, '#fff'); const st = lod ? 4.3 : 2.15; for (let z = -.02; z > -L; z -= st) bar(g, s * 1.452, R - .115, z - .16, s * (W + .006), R + .051, z, 'z', '-y'); }
     if (kind === 5 && lod < 2) { g.set(SURF.ROPE, '#fff'); pole(g, [[s * 1.44, R + .022, -.1], [s * 1.44, R + .022, -L + .1]], .018, 5); }
   }
-  g.set(rs === SURF.BAMBOO ? SURF.WOOD_BEAM : rs, rs === SURF.BAMBOO ? '#a88a68' : rt); bar(g, -W, R - .13, -.055, W, R + .004, .0, 'x', '+y'); bar(g, -W, R - .13, -L, W, R + .004, -L + .055, 'x', '+y');
+  g.set(rs === SURF.BAMBOO ? SURF.WOOD_BEAM : rs, rs === SURF.BAMBOO ? '#a88a68' : rt); lod ? bar(g, -W, R - .13, -.055, W, R + .004, .0, 'x', '+y') : bev(g, -W, R - .13, -.055, W, R + .004, .013, 'x', .010); bar(g, -W, R - .13, -L, W, R + .004, -L + .055, 'x', '+y');
   g.set(SURF.WOOD_CEDAR, kind === 4 ? '#4a423c' : '#b39a7c', { ao: .55 }); g.quad([-1.46, R - .08, -L], [1.46, R - .08, -L], [1.46, R - .08, 0], [-1.46, R - .08, 0]);           // underside of the boards
   if (lod < 2) { g.set(wood, dark, { ao: .7 }); const st = lod ? .86 : .43; for (let z = -.215; z > -L; z -= st) for (const s of [-1, 1]) bar(g, s * 1.05, R - .19, z - .032, s * 1.50, R - .115, z + .032, 'x', s > 0 ? '-x' : '+x'); if (!lod && kind !== 4) { g.set(kind === 3 ? SURF.GOLD : SURF.PLAIN, kind === 3 ? '#fff' : '#e8e2d2'); for (let z = -.215; z > -L; z -= st) for (const s of [-1, 1]) bar(g, s * 1.50, R - .192, z - .034, s * 1.506, R - .113, z + .034, 'y', s > 0 ? '-x' : '+x'); } }      // rafters, their ends painted white against the rot (gilt on the barge)
   // battens that hold the mats of the freighter / iron straps on the charcoal boat: lower than 3 cm, a foot does not notice them
@@ -212,7 +220,7 @@ function gear(g, k) {
   if (k === 0) { // iron cleat with a rope made fast on it, the rest coiled beside
     g.set(SURF.IRON, '#7a746e'); bar(g, -.05, 0, -.10, .05, .02, .10, 'z', '-y'); for (const z of [-.055, .055]) bar(g, -.02, .02, z - .018, .02, .07, z + .018, 'y', '-y'); pole(g, [[0, .082, -.17], [0, .076, 0], [0, .082, .17]], .020, 7, true); g.set(SURF.ROPE, '#e0cc9c'); for (let i = 0; i < 3; i++) bar(g, -.045 + i * .004, .03 + i * .017, -.07, .045 - i * .004, .045 + i * .017, .07, 'z'); g.translate(0, 0, .50); rope(.140, .020); rope(.105, .022); rope(.132, .056); rope(.090, .058); rope(.118, .092); }
   else if (k === 1) { // a flat winnowing basket with things left to dry in it, a second one leaning in it
-    g.push().translate(-.01, 0, 0); g.set(SURF.REED, '#e6cf9a'); g.lathe([[.001, .012], [.125, .016], [.150, .052], [.158, .056], [.146, .040], [.120, .006]], 14); g.set(SURF.BAMBOO, '#c8b070'); g.lathe([[.150, .046], [.162, .054], [.150, .064]], 14); for (let i = 0; i < 11; i++) { const a = i * 2.4, q = .030 + .028 * Math.sqrt(i); g.set(SURF.FABRIC, ['#c8622c', '#b8481e', '#d88838'][i % 3]); g.sphere(Math.cos(a) * q, .034, Math.sin(a) * q, .021, 6, 4, .6); } g.pop(); }
+    g.push().translate(-.01, 0, 0); g.set(SURF.REED, '#e6cf9a'); g.lathe([[.120, .006], [.146, .040], [.158, .056], [.150, .052], [.125, .016], [.001, .012]], 14); g.set(SURF.BAMBOO, '#c8b070'); g.lathe([[.150, .046], [.162, .054], [.150, .064]], 14); for (let i = 0; i < 11; i++) { const a = i * 2.4, q = .030 + .028 * Math.sqrt(i); g.set(SURF.FABRIC, ['#c8622c', '#b8481e', '#d88838'][i % 3]); g.sphere(Math.cos(a) * q, .034, Math.sin(a) * q, .021, 6, 4, .6); } g.pop(); }
   else if (k === 2) { // a pair of straw sandals drying in the sun and a wooden dipper
     for (const [x, ry] of [[-.055, .1], [.06, -.06]]) { g.push().translate(x, 0, 0).rotateY(ry); g.set(SURF.STRAW, '#e8d4a0'); g.bevelBox(-.042, 0, -.12, .042, .018, .12, .008); g.set(SURF.FABRIC, '#b83a24'); pole(g, [[-.035, .018, .02], [0, .04, -.05], [0, .016, -.075]], .007, 4); pole(g, [[.035, .018, .02], [0, .04, -.05]], .007, 4); g.pop(); }
     g.set(SURF.WOOD_CEDAR, '#d8b888'); g.push().translate(.01, 0, -.42); g.lathe([[.045, 0], [.05, .075], [.044, .075], [.040, .012], [.001, .012]], 10); g.pop(); g.set(SURF.WOOD_BEAM, '#c8a478'); pole(g, [[.01, .06, -.38], [.03, .035, .02 - .1]], .009, 5, true); }

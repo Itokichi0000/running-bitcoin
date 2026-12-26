@@ -5,6 +5,7 @@ import { G } from './uniforms.js';
 import { GLSL_COMMON, ENV_LEVELS } from './glsl.js';
 import { PRESETS } from './sky.js';
 import { ZONES, LOOP, INDOOR } from '../config.js';
+import { lamps } from './lamps.js';
 
 // Probe positions (S): the middle of the zone unless AT says otherwise (nothing big may hang right in front of a probe: every window of the zone would mirror that close-up).
 // OCC: typical height of what stands at |x| = 15 (parallax correction of reflections + sun shadow beyond the last cascade), 0 = open. Indoors: height of the ceiling
@@ -64,6 +65,7 @@ export class Probes {
   filter(k, l0 = 0, l1 = ENV_LEVELS) { const u = this.mat.uniforms; for (let l = l0; l <= l1; l++) { u.uIrr.value = l === ENV_LEVELS ? 1 : 0; u.uRough.value = Math.pow(l / 5, 1.5); fsPass(this.renderer, this.mat, this.rt, k * (ENV_LEVELS + 1) + l); } this.renderer.setRenderTarget(null); }
   // Bounce 0: every probe holds the open sky of its own light. A fair (slightly too bright) first bounce outdoors
   seed(ctx) {
+    lamps.scan(ctx);      // the world is finished and its vertices are still in main memory
     const { scene, world, daylight } = ctx, r = this.renderer, f = r.autoClear, vis = world.root.visible, disk = sunDisk(scene, 0); world.root.visible = false; ctx.hideForProbes?.(true); r.autoClear = true;
     const done = new Set(); for (const P of PROBES) { if (done.has(P.sky)) continue; done.add(P.sky); daylight.update(this._place(P)); this.cubeCam.position.set(0, P.y, 0); this.cubeCam.updateMatrixWorld(true); this.cubeCam.update(r, scene); PROBES.forEach((q, i) => { if (q.sky === P.sky) this.filter(i); }); }
     r.autoClear = f; world.root.visible = vis; ctx.hideForProbes?.(false); sunDisk(scene, disk);

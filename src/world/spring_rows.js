@@ -29,7 +29,7 @@ function cutZ(geo, d) { const I = geo.index.array, P = geo.attributes.position.a
 
 export class Town {
   constructor(ctx, kinds) {
-    this.ctx = ctx; const q = ctx.quality; this.tiles = q.tiles !== false && q.name !== 'low'; this.near = q.name === 'medium' ? 36 : 46; this.far = q.name === 'low' ? 76 : 88; this.view = 440; this.cl = new Kit({}); this.shared = new Map(); this.K = {}; this.H = []; this.back = []; this.edge = []; this.extra = [];
+    this.ctx = ctx; const q = ctx.quality; this.tiles = q.tiles !== false && !q.lean; this.near = q.level < 3 ? 36 : 46; this.far = q.lean ? 76 : 88; this.view = 440; this.cl = new Kit({}); this.shared = new Map(); this.K = {}; this.H = []; this.back = []; this.edge = []; this.extra = [];
     for (const n in kinds) this.K[n] = { ...kinds[n], name: n, at: [] };
   }
   put(name, side, x, y, S, tint = '#ffffff') { const K = this.K[name]; if (!K) { console.warn('spring: no house', name); return S; } const h = { K, side, x, y, S, tint, W: K.W, i: K.at.length, lv: -1 }; K.at.push(h); this.H.push(h); return S + K.W; }

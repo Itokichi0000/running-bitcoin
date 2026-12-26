@@ -12,7 +12,7 @@ import { POSTS, BEAMS } from './torii_signs.js';
 
 const { sin, cos, PI } = Math, TAU = PI * 2;
 // paint by age: orange-red when fresh, brick, rose-brown, at last bare grey wood with rests of colour
-const RED = ['#d63c17', '#cc3a1c', '#bd4128', '#a8503c', '#94604f', '#84695c'];
+const RED = ['#d63c17', '#cf3715', '#c23514', '#b03416', '#9c371c', '#864028'];          // age makes the red deeper and duller, not paler: a light rose-brown turns mauve in the blue light under the trees
 export const paint = (age, j = 0) => { const t = Math.min(.999, Math.max(0, age)) * (RED.length - 1), i = Math.floor(t), a = rgb(RED[i]), b = rgb(RED[i + 1]), f = t - i, q = .94 + .12 * j; return '#' + [0, 1, 2].map(n => Math.min(255, Math.round((a[n] + (b[n] - a[n]) * f) * q)).toString(16).padStart(2, '0')).join(''); };
 const BLACK = '#1b1614';
 

@@ -119,7 +119,7 @@ function clump(v) {
 let MODEL = null; export const model = () => MODEL ||= { skirt: [0, 1].map(v => [0, 1].map(l => skirt(v, l))), crown: [0, 1, 2].map(v => [0, 1, 2].map(l => crown(v, l))), bough: [0, 1, 2].map(v => [0, 1, 2].map(l => bough(v, l))), clump: [0, 1, 2, 3].map(clump) };
 const group = () => { const o = new THREE.Group(); o.matrixAutoUpdate = false; return o; };
 export function greens(ctx, s0, L) {
-  const M = model(), mat = ctx.scene.getObjectByName('life-cedar0-0').material, near = group(), far = group(), dens = ctx.quality.density, low = ctx.quality.name === 'low', r = makeRng(s0 + 71);
+  const M = model(), mat = ctx.scene.getObjectByName('life-cedar0-0').material, near = group(), far = group(), dens = ctx.quality.density, low = ctx.quality.lean, r = makeRng(s0 + 71);
   const put = (o, geo, list, data, name, cast = false, seen = true) => { if (!list.length) return; const m = instanced(geo, mat, list, { cast, name, data }); if (!seen) m.layers.disable(0); o.add(m); return m; };
   const D = () => [0, .5, r(), 0];      // snow, hue, random, cell
   const T = trees(s0, s0 + L), C = [0, 1, 2].map(() => ({ m: [], d: [] })), B = [0, 1, 2].map(() => ({ m: [], d: [] })), Z = { m: [], d: [] }, E = [0, 1].map(() => ({ m: [], d: [] }));

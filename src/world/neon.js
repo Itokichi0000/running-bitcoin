@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { CANAL } from '../config.js';
 import * as K from './neon_kit.js';
-import { bake, buildGlow, uBeat, uBlock } from './neon_mat.js';
+import { bake, buildGlow, boxFace, uBeat, uBlock } from './neon_mat.js';
 import { koi, drones, blockDragon, steam } from './neon_koi.js';
 import show from './wa_show.js';
 import { towerDress } from './spring_places.js';
@@ -81,14 +81,14 @@ function nameGate(k) { const g = k.g, y = 11.75, W = 13.6; for (const s of [-1, 
 // timber bow bridge with a line of light along both edges; the people on it carry lit umbrellas
 const CROWN = 12.7, bow = WA.bowDeck({ crown: CROWN, end: 7.4, half: 13.9 });
 function umbrellaBridge(k) { WA.archBridge(k, { crown: CROWN, seed: 5, lamps: false }); for (const z of [.1, -3.7]) K.tube(k, Array.from({ length: 19 }, (_, i) => { const x = -13.8 + i * 27.6 / 18; return [x, bow(x) - .32, z]; }), z > 0 ? C.gold : C.red, 9, .05, 47);
-  k.push().translate(0, CROWN - 1.9, .3); const g = k.g; g.set(SURF.PANEL, '#241c18').box(-3.3, 0, -.18, 3.3, 1.55, 0); K.L(k).set(K.KIND.BOX_SIGN, '#c8200c', { emit: 3.4, rough: -.5, seed: 62 }).quad([-3.1, .05, .02], [3.1, .05, .02], [3.1, 1.5, .02], [-3.1, 1.5, .02], { uv: WA_UV('neon-kinga') }); K.glow(k, 0, .8, .4, 4.2, 1.7, C.red, .10); k.pop();
+  k.push().translate(0, CROWN - 1.9, .3); const g = k.g; g.set(SURF.PANEL, '#241c18').box(-3.3, 0, -.18, 3.3, 1.55, 0); boxFace(K.L(k).set(K.KIND.BOX_SIGN, '#c8200c', { emit: 3.4, rough: -.5, seed: 62 }), 6.2, 1.45, WA_UV('neon-kinga'), { y: .05, z: .02 }); K.glow(k, 0, .8, .4, 4.2, 1.7, C.red, .10); k.pop();
   const r = makeRng(77), col = ['#ff5a34', '#ffc46a', '#ff3a4a', '#ffe0a8', '#ff8a3a', '#7ad8ff']; for (let i = 0; i < (k.lod ? 9 : 17); i++) { const x = -11.6 + 23.2 * (i + .5 * r()) / 17, z = -.6 - 2.5 * r(), y = bow(x); K.umbrella(k, x, y, z, { r: .55 + .14 * r(), h: 2.0 + .15 * r(), col: col[r.int(0, 5)], tilt: (r() - .5) * .3, yaw: r() * 6, em: 1.9 }); K.spot(k, 'crowd', x + .12, y, z, {}); } }
 // The water gate of the lap line: the gate of the kit, a golden coin mark in tubes, two bells, the number of the newest block, a rope for the New Year
 function lapGate(k) { const g = k.g; WA.waterGate(k, { lift: 1, seed: 4 }); const yB = 18.6;
   k.push().translate(0, yB - 1.95, 2.55); const w = 12.4, h = 2.5; g.set(SURF.LACQUER, '#1a0f0c').box(-w / 2 - .35, -.3, -.3, w / 2 + .35, h + .3, 0, {}); g.set(SURF.GOLD, '#fff'); for (const [a, b, c, d] of [[-w / 2 - .4, -.36, w / 2 + .4, -.24], [-w / 2 - .4, h + .24, w / 2 + .4, h + .36], [-w / 2 - .42, -.36, -w / 2 - .3, h + .36], [w / 2 + .3, -.36, w / 2 + .42, h + .36]]) g.box(a, b, -.1, c, d, .07, { skip: '-z' });
   K.L(k).set(K.KIND.COUNTER, C.gold, { emit: 10, seed: 63 }).quad([-w / 2, 0, .03], [w / 2, 0, .03], [w / 2, h, .03], [-w / 2, h, .03], { uv: [0, 0, 1, 1] }); K.glow(k, 0, h / 2, .5, w * .62, h * 1.3, C.gold, .09); k.pop();
   // what the number is: a paper box with a light in it, the reading over the last character
-  k.push().translate(0, yB + 1.0, 2.7); g.set(SURF.LACQUER, '#7d1d12').box(-2.85, -.08, -.34, 2.85, 1.86, 0); g.set(SURF.GOLD, '#fff'); for (const q of [-.08, 1.80]) g.box(-2.9, q, -.1, 2.9, q + .07, .07, { skip: '-z' }); K.L(k).set(K.KIND.BOX_SIGN, '#a81c0a', { emit: 3.6, rough: -.5, seed: 64 }).quad([-2.68, .02, .02], [2.68, .02, .02], [2.68, 1.78, .02], [-2.68, 1.78, .02], { uv: WA_UV('neon-block') }); K.glow(k, 0, .9, .4, 3.6, 2.0, C.red, .10); k.pop();
+  k.push().translate(0, yB + 1.0, 2.7); g.set(SURF.LACQUER, '#7d1d12').box(-2.85, -.08, -.34, 2.85, 1.86, 0); g.set(SURF.GOLD, '#fff'); for (const q of [-.08, 1.80]) g.box(-2.9, q, -.1, 2.9, q + .07, .07, { skip: '-z' }); boxFace(K.L(k).set(K.KIND.BOX_SIGN, '#a81c0a', { emit: 3.6, rough: -.5, seed: 64 }), 5.36, 1.76, WA_UV('neon-block'), { y: .02, z: .02 }); K.glow(k, 0, .9, .4, 3.6, 2.0, C.red, .10); k.pop();
   // 迎 | 春: spring is welcomed left and right of the coin, vermilion tubes on black boards
   for (const s of [-1, 1]) { const q = 3.5; k.push().translate(s * 5.35, 11.75, .72); g.set(SURF.LACQUER, '#160c0a').box(-q / 2 - .16, -.16, -.2, q / 2 + .16, q + .16, 0); g.set(SURF.GOLD, '#fff'); for (const e of [-1, 1]) { g.box(e * (q / 2 + .16) - .05, -.2, -.12, e * (q / 2 + .16) + .05, q + .2, .06, { skip: '-z' }); const y = e < 0 ? -.16 : q + .16; g.box(-q / 2 - .2, y - .05, -.12, q / 2 + .2, y + .05, .06, { skip: '-z' }); } K.L(k).set(K.KIND.TUBE_SIGN, '#ff3418', { emit: 11, seed: 66 + s }).quad([-q / 2, 0, .02], [q / 2, 0, .02], [q / 2, q, .02], [-q / 2, q, .02], { uv: WA_UV(s < 0 ? 'neon-gei' : 'neon-shun') }); K.glow(k, 0, q / 2, .6, q * .8, q * .8, C.red, .14); k.pop(); }
   const q = 4.7; k.push().translate(0, 11.15, .62); K.L(k).set(K.KIND.TUBE_SIGN, '#ffa62a', { emit: 13, seed: 65 }).quad([-q / 2, 0, 0], [q / 2, 0, 0], [q / 2, q, 0], [-q / 2, q, 0], { uv: WA_UV('neon-o-coin') }); K.glow(k, 0, q / 2, .6, q * .95, q * .95, C.gold, .2); k.pop();

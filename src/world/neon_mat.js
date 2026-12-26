@@ -4,8 +4,8 @@
 // litMaterial(ctx)   the uber material plus the light of the street. The probe of a zone gives one light for 240 m; here every shop, lantern and sign adds its colour to a small map (S along the canal x four heights x two
 //                    banks, addLight() while building, bake() at the end) and every wall, stone and plank reads it. So paving glows warm before a shop and a facade turns vermilion beside a red sign, for one texture read.
 // ledMaterial(ctx)   everything that emits a picture. The kind stands in aMat.x (KIND below), aMat.y = strength, aMat.w = seed (picture, flicker), vertex colour = colour of the light.
-//   TUBE         glass tube: white core, coloured rim. uv free
-//   TUBE_SIGN    writing of neon_signs.js as glass tubes on a dark board. uv = atlas      BOX_SIGN  the same writing on a lit box; roughness code < 128: light writing on coloured glass, else ink on paper
+//   TUBE         glass tube: white core, coloured rim. uv free          STRIP  flat profile with a frosted cover and lamps behind it. uv u in metres, v 0..1 across
+//   TUBE_SIGN    writing of neon_signs.js as glass tubes on a dark board. uv = atlas      BOX_SIGN  the same writing on a lit box; roughness code < 128: light writing on coloured glass, else ink on paper. ao = 0 at the rim of the box, 1 in the middle: the light falls off to the edges (boxFace() makes it)
 //   SCREEN       giant scroll. uv 0..1, roughness code / 128 = width / height, seed % 8 = picture: 0 carp climbs a fall | 1 cranes before the moon | 2 dragon of blocks | 3 waves
 //   LANTERN      paper lantern of some metres with the same pictures in ink. uv 0..1 round and up
 //   LATTICE      wooden bars whose edges are lit, behind them rooms. uv in metres, seed picks the pattern
@@ -18,7 +18,7 @@ import { signUV } from './signs.js';
 import { QUAD, BLEND } from './canal_spray.js';
 import { GLSL_AGE } from './spring_mat.js';
 
-export const KIND = { TUBE: 0, TUBE_SIGN: 1, BOX_SIGN: 2, SCREEN: 3, LANTERN: 4, LATTICE: 5, COUNTER: 6, VENDING: 7, UMBRELLA: 8, ROOMS: 9 };
+export const KIND = { TUBE: 0, TUBE_SIGN: 1, BOX_SIGN: 2, SCREEN: 3, LANTERN: 4, LATTICE: 5, COUNTER: 6, VENDING: 7, UMBRELLA: 8, ROOMS: 9, STRIP: 10 };
 export const uBeat = { value: 0 }, uBlock = { value: 981000 };
 
 // --- light map of the street -----------------------------------------------------------------------------------------------------------------
@@ -30,7 +30,9 @@ export function addLight(S, x, y, col, p, r = 3.5) {
 }
 export const tex = new THREE.DataTexture(new Uint16Array(W * ROWS * 4), W, ROWS, THREE.RGBAFormat, THREE.HalfFloatType); tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true;
 export function bake() { const d = tex.image.data, H = THREE.DataUtils.toHalfFloat, soft = v => 2.6 * (1 - Math.exp(-v / 2.6)); for (let i = 0; i < W * ROWS; i++) { for (let c = 0; c < 3; c++) d[i * 4 + c] = H(soft(ACC[i * 3 + c])); d[i * 4 + 3] = H(1); } ACC.fill(0); tex.needsUpdate = true; }
+// lampNear(): 1 where the lamps of gfx/lamps.js reach, 0 beyond them and in the tiers without them: there the map has to carry all the light alone
 export const GLSL_STREET = /* glsl */`uniform sampler2D uStreet;
+float lampNear(){ return uLampN.z > 0. ? 1.-smoothstep(uLampN.y*.6,uLampN.y,length(vRel)) : 0.; }
 vec3 street(vec3 p, vec3 N){ float u = (mod(-p.z,uLoop)-${S0}.)/${W}.; if (u <= 0. || u >= 1.) return vec3(0.); float y = p.y, t = y < 7. ? (y-1.6)/5.4 : y < 13. ? 1.+(y-7.)/6. : 2.+(y-13.)/9., ax = abs(p.x), sd = p.x < 0. ? -1. : 1.;
   vec3 E = textureLod(uStreet, vec2(u, ((sd < 0. ? 0. : 4.)+.5+clamp(t,0.,3.))/8.), 0.).rgb*exp(-max(y-24.,0.)*.12);
   float w = .26+.74*max(dot(N, normalize(vec3(-sd*.52,.42,.46))),0.);                       // the lamps hang in front of the houses, over the quay
@@ -48,22 +50,30 @@ float veil(vec3 p, float e){ float cs = mod(-cameraPosition.z, uLoop); if (cs < 
 const VEIL_FS = '  if (!isOrthographic) { float v_ = veil(vWPos,0.); if (v_ < .999 && fract(52.9829189*fract(dot(gl_FragCoord.xy+5.588238*mod(uFrame,32.), vec2(.06711056,.00583715)))) >= v_) discard; }\n';
 // Wet stone in front of the houses: the ray that leaves it runs into the facades, 17.1 m from the axis. What shines there stands in the street map (one metre fine, four heights); lamps, windows and signs are narrow, so the light
 // is broken into upright streaks that hang below them and tremble with the unevenness of the stones
-const GLSL_WET = /* glsl */`
+export const GLSL_WET = /* glsl */`
 void wetStreet(inout Surf s, vec3 V, vec3 Ng){ float ax = abs(vWPos.x); if (Ng.y < .8 || ax < 13.2 || ax > 17.6 || vWPos.y < 1.2 || vWPos.y > 2.4) return; float sd = vWPos.x < 0. ? -1. : 1.;
   // a film of water: black stone between the lamps, in the hollows a mirror. Below roughness .44 the engine looks for the real picture in it (signs, lanterns, people), the map below gives what is not on the screen
-  float hol = smoothstep(.36,.62,fbm(vWPos.xz*vec2(.55,.32)+3.)); s.albedo *= mix(.52,.26,hol); s.rough = mix(max(s.rough*.62,.24),.055,hol); s.f0 = .045; s.N = normalize(mix(s.N,Ng,mix(.55,.96,hol)));
+  // Puddles end in a line a few millimetres wide, round them the stone is black with water
+  float fb_ = fbm(vWPos.xz*vec2(.55,.32)+3.)+(vnoise(vWPos.xz*5.3)-.5)*.035, pw = .006+(length(gPx)+length(gPy))*.16, hol = smoothstep(.505-pw,.505+pw,fb_), damp = smoothstep(.36,.50,fb_); s.albedo *= mix(.42,.20,damp); s.rough = mix(mix(max(s.rough*.62,.24),.15,damp),.035,hol); s.f0 = .040; s.N = normalize(mix(s.N,Ng,mix(.45,.985,hol)));
   vec3 R = reflect(-V, normalize(mix(Ng,s.N,.55))); float rx = R.x*sd; if (rx < .015 || R.y < .01) return;
   vec3 h = vWPos+R*min(max(17.1-ax,.05)/rx,30.); float u = (mod(-h.z,uLoop)-${S0}.)/${W}.; if (u <= 0. || u >= 1.) return; float y = h.y, t = y < 7. ? (y-1.6)/5.4 : y < 13. ? 1.+(y-7.)/6. : 2.+(y-13.)/9.;
   vec3 E = textureLod(uStreet, vec2(u, ((sd < 0. ? 0. : 4.)+.5+clamp(t,0.,3.))/8.), 0.).rgb*smoothstep(1.2,2.6,y)*exp(-max(y-10.,0.)*.10); E = max(mix(vec3(dot(E,vec3(.33))),E,1.22),vec3(0.))*vec3(1.,.74,.66); E /= 1.+.55*max(E.r,max(E.g,E.b)); float st = vnoise(vec2(h.z*1.9+sd*7.,y*.35)), s2 = vnoise(vec2(h.z*5.3,y*.6+3.)); float k = .22+2.1*sq(smoothstep(.40,.88,st*.6+s2*.4));
-  float c = 1.-saturate(dot(V,normalize(mix(Ng,s.N,.3)))), fr = .035+.965*c*c*c*c*c, gl = 1.-smoothstep(.16,.62,s.rough); s.emissive += E*k*fr*gl*.95*uLamp; }
+  float c = 1.-saturate(dot(V,normalize(mix(Ng,s.N,.3)))), fr = .035+.965*c*c*c*c*c, gl = 1.-smoothstep(.16,.62,s.rough); s.emissive += E*k*fr*gl*mix(.90,.42,lampNear())*uLamp; }          // weak: near by the lamps themselves shine in the water (gfx/lamps.js), what is on the screen is mirrored by REFLECT
 `;
 let lit = null, led = null;
+// LAMPS_OWN: the map holds the light of the same lamps that gfx/lamps.js adds near the camera. Half of each: the map reaches everywhere, the lamps give form and highlights
 export function litMaterial(ctx) {
   if (lit) return lit; const m = ctx.mats.surface, at = '  float amb, refl;', fs = m.fragmentShader; if (!fs.includes(at) || !fs.includes('void main(){')) return lit = m;      // materials.js has changed: the zone still stands, only without its street light
-  const n = new THREE.ShaderMaterial({ name: 'surface-street', glslVersion: THREE.GLSL3, side: m.side, defines: { ...m.defines }, uniforms: { ...m.uniforms, uStreet: { value: tex } }, vertexShader: m.vertexShader,
-    fragmentShader: fs.replace(/void main\(\)\{(?=\s*Surf s)/, (fs.includes('float veil(') ? '' : VEIL) + GLSL_AGE + GLSL_STREET + GLSL_WET + 'void main(){').replace(at, VEIL_FS + '  age(s, int(vMat.x+.5), Ng, vec2(.9,0.));\n  wetStreet(s, V, Ng);\n  if (vMat.x > 39.5) { float l_ = max(max(s.emissive.r,s.emissive.g),s.emissive.b); if (l_ > 1e-4) { vec3 h_ = s.emissive/l_; s.emissive = h_*mix(vec3(1.),h_,.45)*l_/(1.+.10*l_); } }\n  if (vMat.x < 39.5 || vMat.x > 45.5) s.emissive += s.albedo*(1.-s.metal*.75)*street(vWPos, s.N)*mix(s.ao,1.,.25);\n' + at) });
+  const n = new THREE.ShaderMaterial({ name: 'surface-street', glslVersion: THREE.GLSL3, side: m.side, defines: { ...m.defines, LAMPS_OWN: '.45' }, uniforms: { ...m.uniforms, uStreet: { value: tex } }, vertexShader: m.vertexShader,
+    fragmentShader: fs.replace(/void main\(\)\{(?=\s*Surf s)/, (fs.includes('float veil(') ? '' : VEIL) + GLSL_AGE + GLSL_STREET + GLSL_WET + 'void main(){').replace(at, VEIL_FS + '  age(s, int(vMat.x+.5), Ng, vec2(.9,0.));\n  wetStreet(s, V, Ng);\n  if (vMat.x > 39.5) { float l_ = max(max(s.emissive.r,s.emissive.g),s.emissive.b); if (l_ > 1e-4) { vec3 h_ = s.emissive/l_; s.emissive = h_*mix(vec3(1.),h_,.45)*l_/(1.+.10*l_); } }\n  if (vMat.x < 39.5 || vMat.x > 45.5) s.emissive += s.albedo*(1.-s.metal*.75)*street(vWPos, s.N)*mix(s.ao,1.,.25)*mix(1.25,.80,lampNear());\n' + at) });
   if (!n.fragmentShader.includes('vec3 street(')) return lit = m; return lit = n;
 }
+
+// front of a light box w x h in the plane z, foot at y, centred on x = 0: a ring of 14 cm round it carries ao from 0 to 1, the shader reads the distance to the rim from it. The state of g (kind, colour, strength) is the caller's
+export function boxFace(g, w, h, uv, { y = 0, z = 0 } = {}) {
+  const e = Math.min(.16, w * .22, h * .22), X = [-w / 2, -w / 2 + e, w / 2 - e, w / 2], Y = [0, e, h - e, h], ao = g._ao; g.ao(1); const id = [];
+  for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) id.push(g.v(X[i], y + Y[j], z, 0, 0, 1, uv[0] + (uv[2] - uv[0]) * (X[i] / w + .5), uv[1] + (uv[3] - uv[1]) * Y[j] / h, i % 3 && j % 3 ? 1 : 0));
+  for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) { const a = id[j * 4 + i], b = id[j * 4 + i + 1], c = id[j * 4 + i + 5], d = id[j * 4 + i + 4]; (i === 2 && j === 0) || (i === 0 && j === 2) ? g.tri(a, b, d).tri(b, c, d) : g.tri(a, b, c).tri(a, c, d); } g._ao = ao; return g; }
 
 // --- everything that emits ---------------------------------------------------------------------------------------------------------------------
 // The four pictures. P: x from -a/2 to a/2, y 0..1 (up). Returns ink, vermilion, gold, wash (pale middle tone), each 0..1
@@ -136,14 +146,21 @@ vec4 waves(vec2 P, float a, float t, float e){
   return r; }
 vec4 picture(int k, vec2 P, float a, float t, float e){ return k == 0 ? carp(P,a,t,e) : k == 1 ? cranes(P,a,t,e) : k == 2 ? dragon(P,a,t,e) : waves(P,a,t,e); }
 `;
-const LED = VEIL_FS + /* glsl */`
+export const LED = VEIL_FS + /* glsl */`
   int id = int(vMat.x+.5); float em = vMat.y/255.; em = em*em*60.; vec3 c = vCol.rgb; float sd = floor(vSeed*255.+.5), nv = saturate(dot(Ng,V)), px = length(gPx)+length(gPy), t = uTime;
   // one sign in nine has a tired tube, one in five breathes with the drum
   float hs = hash11(sd*3.1+.7), fl = 1.; if (hs < .11) { float n = hash11(floor(t*11.)+sd*7.); fl = n < .10 ? .25 : n < .16 ? .7 : 1.; fl *= .93+.07*sin(t*73.); } else if (hs > .80) fl = .72+.42*uBeat;
   s.albedo = vec3(.012); s.rough = .35; s.f0 = .04;
-  if (id == 0) { s.emissive = mix(c, vec3(1.,.80,.58)*max(max(c.r,c.g),c.b), .30*smoothstep(.6,1.,nv))*em*fl*(.55+.35*nv); s.albedo = c*.3; }
-  else if (id == 1) { vec4 T = textureGrad(uSignTex, vUv, gUx, gUy); float line = T.g, fill = T.r, halo = T.b; vec3 hot = mix(c, vec3(1.,.86,.68)*max(max(c.r,c.g),c.b), .42*smoothstep(.6,1.,line)); s.emissive = (hot*line*1.35+c*fill*.20+c*c*halo*.15)*em*fl; s.albedo = mix(vec3(.030,.024,.022), c*.12, fill); s.rough = .42; }
-  else if (id == 2) { vec4 T = textureGrad(uSignTex, vUv, gUx, gUy); bool dark = vMat.z > 127.; float ed = .82+.18*T.b; if (dark) { s.emissive = c*em*(1.-.965*T.r)*ed*fl; s.albedo = vec3(.5)*(1.-T.r); } else { s.emissive = mix(c, vec3(1.,.95,.86)*max(max(c.r,c.g),c.b)*1.5, T.r)*em*ed*fl; s.albedo = c*.4; } s.rough = .25; }
+  float mx = max(max(c.r,c.g),c.b); vec3 white = mix(c, vec3(1.,.80,.62)*mx, .55);          // never quite white: the picture itself burns out what is far too bright, and a neon sign lives by its colour
+  // gas in a glass tube: where one looks through the thick of it, it is white hot, only the skin has the colour. The glass itself shines
+  if (id == 0) { float hot = nv*nv*nv; s.emissive = (c*(.25+.55*nv)+white*hot*.95)*em*fl*.80; s.albedo = c*.10+.01; s.rough = .10; s.f0 = .05; }
+  else if (id == 10) { float v = abs(vUv.y-.5)*2., d = abs(fract(vUv.x*8.)-.5)*2., n = saturate(1.4-length(gUx)*14.), hot = exp(-v*v*3.4)*mix(.62, .30+.75*exp(-d*d*4.), n); s.emissive = mix(c, white, .55*hot)*(.20+1.05*hot)*em*fl*.95*(1.-.7*smoothstep(.86,.98,v)); s.albedo = c*.3; s.rough = .30; }
+  else if (id == 1) {        // the board hangs a hand behind the tubes: its own picture slides against them, and it carries the light they throw on it
+    vec3 ga = cross(gPy,Ng), gb = cross(Ng,gPx); float det = dot(gPx,ga); det = (det < 0. ? -1. : 1.)*max(abs(det),1e-12); vec3 O = (Ng*dot(V,Ng)-V)/max(nv,.30)*.065; vec2 off = vec2(dot((ga*gUx.x+gb*gUy.x)/det,O), dot((ga*gUx.y+gb*gUy.y)/det,O));
+    vec4 T = signTex(vUv), B = textureGrad(uSignTex, vUv+off, gUx, gUy); float line = T.g, soft_ = smoothstep(.42,.95,T.b), on = fl; vec3 board = c*B.r*.10+(c*.7+c*c*.3)*B.b*B.b*.30;
+    s.emissive = mix(board*em*on, mix(c, white, .85*sq(soft_))*(.80+.85*soft_)*em*on, line); s.albedo = mix(mix(vec3(.022,.018,.017), c*.10, B.r)*(1.-.5*B.g), vec3(.10), line); s.rough = mix(.24,.08,line); s.f0 = .045; }
+  else if (id == 2) { vec4 T = signTex(vUv); bool dark = vMat.z > 127.; float rim = smoothstep(.0,1.,vCol.a), ed = (.34+.80*rim)*(.93+.14*vnoise(vOPos.xy*vec2(1.7,2.3)+sd)); s.ao = 1.;
+    if (dark) { s.emissive = mix(c*vec3(1.,.80,.60), c*vec3(1.08,1.,.92), rim)*em*(1.-.972*T.r)*ed*fl; s.albedo = vec3(.5)*(1.-T.r); } else { s.emissive = mix(c*(.75+.35*c), white*1.7, T.r)*em*ed*fl; s.albedo = c*.4; } s.rough = .13; s.f0 = .045; }
   else if (id == 3 || id == 4) {
     float a = id == 3 ? vMat.z/128. : .92, rows = id == 3 ? (mod(sd,8.) < 1.5 ? 330. : 170.) : 90.; vec2 u = vUv; int k = int(mod(sd,8.)+.5); float pw = length(gUy)+length(gUx), cell = 1./rows, lod = smoothstep(.35,1.1,pw*rows);     // LEDs dissolve before they get smaller than a pixel
     float lt = id == 4 ? uTime*.8+sd : uTime; vec2 P; float side = 1.;
