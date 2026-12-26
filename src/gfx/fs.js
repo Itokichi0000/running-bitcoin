@@ -18,3 +18,6 @@ export function fsPass(renderer, material, target, layer = 0, mip = 0) {
   mesh.material = material; renderer.setRenderTarget(target, layer, mip);
   const ac = renderer.autoClear; renderer.autoClear = false; renderer.render(scene, cam); renderer.autoClear = ac;
 }
+// The same for a pass over a whole plain 2D target of the frame, on phones: cleared first. A tile-based card then starts with empty tiles, otherwise it reads the old picture back only to paint over it (some 60 MB a frame).
+// Never invalidateFramebuffer instead: in Safari it threw away layers that had been baked long before (no clouds, no light from the probes), and Chromium shows nothing of it
+export function fsFresh(renderer, material, target) { renderer.setRenderTarget(target); renderer.clear(true, false, false); fsPass(renderer, material, target); }
