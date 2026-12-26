@@ -144,7 +144,7 @@ const ZERO = new THREE.Vector3(), OUTDOOR = /facade|backdrop|led|foliage|water|r
 export function makeMaterial({ name = 'surf', uniforms = {}, defines = {}, side = THREE.FrontSide, vertexPars = '', vertexDeform = '', fragmentPars = '', surf = '' } = {}) {
   const lamps = !OUTDOOR.test(name) && !fragmentPars.includes('vec3 indoorLight(');       // interiors bring their own version
   const m = new THREE.ShaderMaterial({
-    name, glslVersion: THREE.GLSL3, side, defines: /^runner/.test(name) ? { HERO: 1, ...defines } : { ...defines },
+    name, glslVersion: THREE.GLSL3, side, defines: { ...(/^runner/.test(name) && { HERO: 1 }), ...defines },
     uniforms: sharedUniforms({ uVel: { value: ZERO.clone() }, ...uniforms }),
     vertexShader: VERT(vertexPars, vertexDeform),
     fragmentShader: FRAG(SPECIAL_PARS + '\n' + (lamps ? GLSL_INDOOR : '') + fragmentPars, surf, lamps),

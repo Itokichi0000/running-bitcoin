@@ -99,7 +99,7 @@ void bark(vec2 uv, inout Mat m){
 // smoked clay (ibushi): silver grey, darker where the smoke was thick, lichen and dust with age. k = random numbers of the tile
 void smoked(vec2 uv, vec3 k, inout Mat m, float lod){
   vec4 a2=na(uv,2.,30.), a6=na(uv,6.,31.); vec3 c=mix(vec3(.300,.306,.316), vec3(.365,.369,.374), k.x); c=mix(c,vec3(.245,.250,.262),step(.90,k.y)*.6); c=mix(c,vec3(.430,.415,.390),step(.94,k.z)*.6); c*=.90+.20*a2.r; c*=.93+.14*a6.b;
-  m.c=c; m.r=.44+.16*k.y+.16*(a2.g-.5)+.08*(a6.b-.5); m.h+=(a6.b-.5)*.0007*lod; }
+  m.c=c; m.r=.34+.20*k.y+.26*(a2.g-.5)+.14*(a6.b-.5); m.h+=(a6.b-.5)*.0007*lod; }
 // field of pan tiles (sangawara): flat S across u, courses up v
 void kawara(vec2 uv, inout Mat m){
   vec2 n=vec2(9.,10.); vec4 a1=na(uv,1.,32.), a5=na(uv,5.,33.), b1=nb(uv,1.,3.); vec2 cl=uSc/n; float cx=floor(uv.x*n.x); vec3 cj=h3(vec2(mod(cx,n.x),88.)); float y=uv.y*n.y+(hs(vec2(mod(cx,n.x),floor(uv.y*n.y+.5)))-.5)*.05, R=floor(y), fy=y-R; float x=uv.x*n.x, t=x-cx; vec3 k=h3(vec2(cx,mod(R,n.y)));

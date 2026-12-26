@@ -43,10 +43,25 @@ export function ring(px) {
 }
 
 // handmade paper: long fibres and a little mottling, as a tile for CSS
-export function paper(n = 220) {
-  const [c, x] = cv(n, n), r = makeRng(9); x.fillStyle = PAPER; x.fillRect(0, 0, n, n); for (let i = 0; i < 60; i++) { const a = r() * n, b = r() * n, q = 14 + r() * 34; for (const dx of [0, -n, n]) for (const dy of [0, -n, n]) { const g = x.createRadialGradient(a + dx, b + dy, 0, a + dx, b + dy, q); g.addColorStop(0, i & 1 ? 'rgba(150,116,66,.035)' : 'rgba(255,255,255,.07)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(a + dx - q, b + dy - q, q * 2, q * 2); } }
+export function paper(n = 220) { const [c, x] = cv(n, n); paperOn(x, n); return c.toDataURL('image/png'); }
+function paperOn(x, n) {
+  const r = makeRng(9); x.fillStyle = PAPER; x.fillRect(0, 0, n, n); for (let i = 0; i < 60; i++) { const a = r() * n, b = r() * n, q = 14 + r() * 34; for (const dx of [0, -n, n]) for (const dy of [0, -n, n]) { const g = x.createRadialGradient(a + dx, b + dy, 0, a + dx, b + dy, q); g.addColorStop(0, i & 1 ? 'rgba(150,116,66,.035)' : 'rgba(255,255,255,.07)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(a + dx - q, b + dy - q, q * 2, q * 2); } }
   x.lineWidth = .7; for (let i = 0; i < 90; i++) { const a = r() * n, b = r() * n, t = r() * 6.283, l = 8 + r() * 26, k = (r() - .5) * 1.2; x.strokeStyle = i % 3 ? 'rgba(120,88,48,.13)' : 'rgba(255,255,255,.5)'; for (const dx of [0, -n, n]) for (const dy of [0, -n, n]) { x.beginPath(); x.moveTo(a + dx, b + dy); x.quadraticCurveTo(a + dx + Math.cos(t + k) * l * .5, b + dy + Math.sin(t + k) * l * .5, a + dx + Math.cos(t) * l, b + dy + Math.sin(t) * l); x.stroke(); } }
-  return c.toDataURL('image/png');
+}
+
+// the end of a run as a picture to keep: the last view, the title slip of the book, the distance on black lacquer. gl = the canvas of the game (it has to be read in the frame it was drawn in),
+// dist and coins = finished strings, unit = of the coins, mark = letters of the seal (record) or the season, sub = the name in the reader's language or ''
+export function keepsake(gl, { dist, coins, unit, mark, sub }) {
+  const tall = gl.height > gl.width, W = tall ? 1080 : 1600, H = tall ? 1350 : 900, [c, x] = cv(W, H), k = Math.max(W / gl.width, H / gl.height), u = Math.min(W, H) / 100; x.imageSmoothingQuality = 'high';
+  x.drawImage(gl, (W - gl.width * k) / 2, (H - gl.height * k) * (tall ? .62 : .5), gl.width * k, gl.height * k);
+  const g = x.createLinearGradient(0, H * .62, 0, H); g.addColorStop(0, 'rgba(14,8,6,0)'); g.addColorStop(1, 'rgba(14,8,6,.62)'); x.fillStyle = g; x.fillRect(0, H * .62, W, H * .38);
+  const soft = (b, y, a) => { x.shadowColor = `rgba(20,10,4,${a})`; x.shadowBlur = b; x.shadowOffsetY = y; }, flat = () => { x.shadowColor = 'transparent'; };
+  // the slip: paper, double rule, the name from top to bottom
+  { const w = u * 17, h = u * 61, X = W - w - u * 6, Y = u * 6, f = u * 8.6; soft(u * 3, u, .5); const t = cv(220, 220)[1]; paperOn(t, 220); x.fillStyle = x.createPattern(t.canvas, 'repeat'); x.fillRect(X, Y, w, h); flat(); x.strokeStyle = INK; x.lineWidth = u * .32; x.strokeRect(X + u * 1.1, Y + u * 1.1, w - u * 2.2, h - u * 2.2); x.lineWidth = 1.2; x.strokeRect(X + u * 1.75, Y + u * 1.75, w - u * 3.5, h - u * 3.5);
+    x.fillStyle = INK; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `400 ${f}px Fude, "Hiragino Mincho ProN", "Yu Mincho", serif`; [...'からくり飛脚'].forEach((q, i) => x.fillText(q, X + w * .5, Y + u * 8.2 + i * f * 1.045)); const s = seal(mark, Math.round(u * 8.5), 8); x.save(); x.translate(X - u * .5, Y + h - u * 1.5); x.rotate(-.07); x.drawImage(s, -s.width / 2, -s.height / 2); x.restore(); }
+  // the distance and the coins
+  x.textAlign = 'left'; x.textBaseline = 'alphabetic'; const L = u * 6, B = H - u * 7; soft(u * 1.6, u * .3, .8); x.fillStyle = '#f6eddb'; x.font = `800 ${u * 13}px Mincho, "Hiragino Mincho ProN", serif`; x.fillText(dist, L, B - u * 7.4); let a = x.measureText(dist).width; x.font = `500 ${u * 4.4}px Gothic, sans-serif`; x.fillText('m', L + a + u * 1.4, B - u * 7.4);
+  const o = koban(Math.round(u * 5.4)); x.drawImage(o, L, B - u * 4.4); x.font = `900 ${u * 4.4}px Gothic, sans-serif`; x.fillText(coins, L + o.width + u * 1.4, B - u * .2); a = x.measureText(coins).width; x.font = `500 ${u * 2.7}px Gothic, sans-serif`; if (unit) x.fillText(unit, L + o.width + u * 2 + a, B - u * .2); if (sub) { x.textAlign = 'right'; x.font = `800 ${u * 3.4}px Mincho, Georgia, serif`; x.fillText(sub, W - u * 6, B - u * .2); } flat(); return c;
 }
 
 // line icons (viewBox 24, stroke = current colour): thunder drum, charm with a key, wind-up key, sound, full screen
@@ -57,5 +72,6 @@ export const ICON = {
   key: I('<g transform="rotate(38 12 12)"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M10.7 9.6V18h-1v3.2h4.6V18h-1V9.6c1 .7 2.2 1 3.4 1a4.6 4.6 0 0 0 0-9.2c-2 0-3.8 1.2-4.7 2.7C11.1 2.6 9.300 1.400 7.300 1.400a4.6 4.6 0 0 0 0 9.2c1.200 0 2.400-.3 3.400-1ZM7.300 4a2 2 0 1 1 0 4 2 2 0 0 1 0-4Zm9.400 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z"/></g>'),
   sound: I('<path fill="currentColor" d="M3.4 9.4h3.4L11.4 5v14l-4.6-4.4H3.4Z"/><path class="on" d="M15 8.8c1.8 1.8 1.8 4.6 0 6.4M17.8 6c3.3 3.3 3.3 8.7 0 12"/><path class="off" d="m15.4 9.6 5 4.8m0-4.8-5 4.8"/>'),
   full: I('<path class="on" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="off" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/>'),
+  pic: I('<path d="M12 3.5v11.200M7.600 10.400 12 14.800l4.400-4.400M4 16.500V20h16v-3.500"/>', 2),
   pause: I('<path d="M8.6 5v14M15.4 5v14"/>', 2.6),
 };

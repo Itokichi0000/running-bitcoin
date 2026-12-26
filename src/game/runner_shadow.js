@@ -14,7 +14,7 @@ export class ContactShadow {
         void main(){ vec3 e = normalize(vW-cameraPosition), p = vW+e*((vW.y-uY)/max(-e.y,.05)); float v = 1.;
           for (int i=1;i<10;i++) v *= 1.-.80*occ(p, uCapA[i], uCapB[i]);
           v *= (1.-.92*occ(p, uFeet[0], uFeet[1]))*(1.-.92*occ(p, uFeet[2], uFeet[3]));
-          vec2 q = abs(vW.xz-uC.xz)/vec2(1.6,1.8); float f = smoothstep(1.,.6,max(q.x,q.y)); vec3 d = uBox[0]+uBox[3]*.13-p; float l2 = dot(d,d), l = sqrt(l2); vec3 dn = d/max(l,1e-3); float e1 = saturate1(dn.y)*(.30+.70*saturate1(-dot(dn,uBox[3])))/(l2+.10);      // the back of the box shines backwards and down
+          vec2 q = abs(vW.xz-uC.xz)/vec2(1.6,1.8); float f = (1.-smoothstep(.6,1.,max(q.x,q.y))); vec3 d = uBox[0]+uBox[3]*.13-p; float l2 = dot(d,d), l = sqrt(l2); vec3 dn = d/max(l,1e-3); float e1 = saturate1(dn.y)*(.30+.70*saturate1(-dot(dn,uBox[3])))/(l2+.10);      // the back of the box shines backwards and down
           o = vec4(uLight*e1*f*v, (1.-v)*f*.9); }` });
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.name = 'runner-contact'; this.mesh.frustumCulled = false; this.mesh.matrixAutoUpdate = false; this.mesh.renderOrder = -5; ctx.fxScene.add(this.mesh);
   }

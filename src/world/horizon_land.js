@@ -22,14 +22,14 @@ export function landY(d, S, x) { // blended over 30 m at the borders, or the gro
 
 const SURFACE = /* glsl */`
   float S = mod(-vWPos.z,uLoop), dist = length(vRel), fp = max(length(gPx),length(gPy)); vec2 p = vWPos.xz; vec3 w = vK; // fields, snow, city (the rest is forest floor)
-  float n1 = vnoise(p*.021), n2 = vnoise(p*.13+7.), n3 = vnoise(p*1.1), n4 = vnoise(p*4.7), fine = smoothstep(.6,.1,fp); vec3 c = mix(vec3(.050,.075,.026), vec3(.10,.10,.045), n2)*(.7+.6*n3); s.rough = .92;
+  float n1 = vnoise(p*.021), n2 = vnoise(p*.13+7.), n3 = vnoise(p*1.1), n4 = vnoise(p*4.7), fine = (1.-smoothstep(.1,.6,fp)); vec3 c = mix(vec3(.050,.075,.026), vec3(.10,.10,.045), n2)*(.7+.6*n3); s.rough = .92;
   // fields: plots of 26 x 14 m between earth walls, each with its own crop; on a slope they become terraces that follow the height
   vec2 q = vec2(p.y+6.*vnoise(p*.012)*4., mix(p.x, sign(p.x)*vWPos.y*9., smoothstep(3.,10.,vWPos.y))+8.*vnoise(p*.02+9.)); vec2 cell = vec2(26.,13.), id = floor(q/cell), f = (fract(q/cell)-.5)*cell; float h = hash12(id+3.), e = min(cell.x*.5-abs(f.x),cell.y*.5-abs(f.y)), wall = 1.-smoothstep(.35,.75+fp,e);
   float rice = step(362.,S)*step(S,900.); vec3 crop = rice > .5 ? mix(vec3(.105,.235,.035), vec3(.20,.30,.055), h) : (h < .3 ? vec3(.40,.34,.035) : h < .55 ? vec3(.13,.21,.050) : h < .75 ? vec3(.115,.075,.050) : vec3(.17,.20,.075)); crop *= .72+.5*mix(.5,sin(f.y*6.283/.45)*.5+.5,fine*.8)*(.6+.8*n4); crop = mix(crop, vec3(.13,.145,.055)*(.7+.6*n3), wall);
   c = mix(c, crop, w.x); if (w.x > .4 && rice > .5 && wall < .5 && h > .55) { s.rough = .22; c *= .55; }                                                        // some paddies stand under water
   vec3 sn = vec3(.70,.74,.82)*(.86+.18*n2+.05*n3); c = mix(c, sn, w.y); s.rough = mix(s.rough,.78,w.y); vec3 ci = mix(vec3(.020,.021,.025), vec3(.045,.042,.042), n2)*(.7+.6*n3); c = mix(c, ci, w.z); s.rough = mix(s.rough, mix(.25,.7,n2), w.z);
   // the city: streets of light seen from above, a grid of small warm points
-  vec2 g = p/vec2(11.,7.); vec2 gi = floor(g), gf = fract(g)-.5; float lamp = step(.80,hash12(gi))*smoothstep(.16+fp*.08,.02,length(gf)); s.emissive = w.z*uNight*(lamp*mix(vec3(9.,4.6,1.6),vec3(2.6,5.,8.),step(.8,hash12(gi+9.)))+vec3(.030,.020,.022)*n1)*smoothstep(30.,80.,abs(p.x))*smoothstep(1.4,.6,fp);
+  vec2 g = p/vec2(11.,7.); vec2 gi = floor(g), gf = fract(g)-.5; float lamp = step(.80,hash12(gi))*(1.-smoothstep(.02,.16+fp*.08,length(gf))); s.emissive = w.z*uNight*(lamp*mix(vec3(9.,4.6,1.6),vec3(2.6,5.,8.),step(.8,hash12(gi+9.)))+vec3(.030,.020,.022)*n1)*smoothstep(30.,80.,abs(p.x))*(1.-smoothstep(.6,1.4,fp));
   s.albedo = c; s.N = normalize(Ng+vec3(n3-.5,0.,n4-.5)*.5*fine); s.ao = 1.; s.specOcc = .6;
 `;
 export function land(ctx) {

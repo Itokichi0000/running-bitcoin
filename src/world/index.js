@@ -12,6 +12,11 @@ import { mod } from '../util.js';
 const hidden = (camS, z) => { if (camS >= INDOOR.S1 || camS < INDOOR.S1 - 1000 || z < INDOOR.S0 + 14) return false; const { S0, S1 } = INDOOR;
   return z < S0 + 138 ? camS < S0 - (z > S0 + 60 ? 90 : 210) : z < S1 - 1 ? camS < S0 - 30 : z > S1 + (camS < S0 - 30 ? -9 : camS < S1 - 170 ? 50 : camS < S1 - 70 ? 190 : 1e9); };
 
+// From the alley of the last night the next morning is seen only through the water gate at S 2040: first its canal and the fronts close to it, more and more of it on the way there. Returns the view distance for a chunk of the next lap
+const beyondGate = (camS, view) => { if (camS < 1790 || camS > 2036) return view; const t = Math.max(0, (camS - 1965) / 71); return Math.min(view, LOOP - camS + 95 + (view - 95) * t * t); };
+// glowing sheets and swarms that belong to one place but are a single mesh for the whole ring: [name, from S, to S]. Outside they are not drawn at all
+const ONLY = [['neon-glow', 1300, 2060], ['neon-koi', 1300, 2050], ['gorge-haze', 780, 1560], ['neon-drones', 1300, 2050], ['neon-dragon', 1300, 2050], ['neon-dragon-head', 1300, 2050]];
+
 export class World {
   constructor(ctx) { this.ctx = ctx; this.chunks = []; this.root = new THREE.Group(); this.root.name = 'world'; this.root.matrixAutoUpdate = false; this.root.userData.chunks = this.chunks; ctx.scene.add(this.root); this.viewDist = VIEW_DIST; }
   // behind: how far behind the camera this chunk must stay alive (shadows, tall things). far: override of the view distance.
@@ -23,12 +28,16 @@ export class World {
   }
   _place(c, camS, camZ) { // choose the copy of the chunk nearest ahead of the camera
     let d = mod(c.s0 - camS + c.behind + (c.s1 - c.s0), LOOP) - c.behind - (c.s1 - c.s0);   // distance from camera to chunk start, in [-(len+behind), LOOP-len-behind)
-    const on = d < (c.far || this.viewDist) && !(c.name !== 'canal' && hidden(camS, c.s0)); const near = !c.lod || d < c.lodDist; c.on = on; c.near = near; c.object.visible = on && near; if (c.lod) c.lod.visible = on && !near;
+    const next = c.s0 < 1000 && camS > 1790, on = d < (next ? beyondGate(camS, c.far || this.viewDist) : c.far || this.viewDist) && !(c.name !== 'canal' && hidden(camS, c.s0)); const near = !c.lod || d < c.lodDist; c.on = on; c.near = near; c.object.visible = on && near; if (c.lod) c.lod.visible = on && !near;
     if (on) { const z = camZ - d; if (!(Math.abs(z - c.z) < 1e-3)) { c.z = z; for (const o of [c.object, c.lod]) if (o) { o.position.z = z; o.updateMatrix(); o.updateMatrixWorld(true); } } }
     return on && near;
   }
   // camera at world z = camZ; S = -z (mod LOOP)
-  update(dt, camZ, t) { const camS = mod(-camZ, LOOP); for (const c of this.chunks) if (this._place(c, camS, camZ) && c.update) c.update(dt, t, c); }
+  update(dt, camZ, t) { const camS = mod(-camZ, LOOP); this._local(camS); for (const c of this.chunks) if (this._place(c, camS, camZ) && c.update) c.update(dt, t, c); }
+  _local(S) {
+    const L = this.local ||= [this.ctx.fxScene, this.ctx.pipeline.mirFx, this.ctx.scene].flatMap(sc => (sc?.children || []).flatMap(o => ONLY.filter(q => q[0] === o.name).map(([, a, b]) => ({ o, a, b, off: false }))));
+    for (let i = 0; i < L.length; i++) { const q = L[i], v = S > q.a && S < q.b; if (!v) { if (q.o.visible) { q.o.visible = false; q.off = true; } } else if (q.off) { q.o.visible = true; q.off = false; } }
+  }
   // make everything around S visible (probe capture), what is further than 50 m in its cheap version; returns the world z to put the camera at
   focus(S) { const z = -S; for (const c of this.chunks) { // allow behind too
       let best = null; for (const k of [-LOOP, 0, LOOP]) { const a = c.s0 + k - S, b = c.s1 + k - S; const dist = a > 0 ? a : b < 0 ? -b : 0; if (best === null || dist < best.dist) best = { dist, a }; }

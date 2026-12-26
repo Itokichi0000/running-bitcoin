@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { LOOP } from '../config.js';
 import { GeoBuilder, finishMesh } from '../gfx/geo.js';
 import { GLSL_COMMON } from '../gfx/glsl.js';
+import { VEIL } from './neon_mat.js';
 import { SURF } from './wa_core.js';
 import { QUAD, BLEND } from './canal_spray.js';
 
@@ -30,20 +31,20 @@ export function koi(ctx, list) {
   const g = body(), n = list.length, a = new Float32Array(n * 4), b = new Float32Array(n * 4), c = new Float32Array(n * 4); list.forEach((q, i) => { a.set([q.x, q.y, q.S, q.len], i * 4); b.set([q.rx, q.rz, q.speed, q.ph], i * 4); c.set([q.kind || 0, i * 3.7 + 1, q.dy ?? 1.2, q.k ?? 1], i * 4); });
   g.setAttribute('iA', new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(b, 4)); g.setAttribute('iC', new THREE.InstancedBufferAttribute(c, 4)); g.instanceCount = n;
   const m = new THREE.ShaderMaterial({ name: 'neon-koi', glslVersion: THREE.GLSL3, ...BLEND, uniforms: { uLoop: ctx.G.uLoop, uTime: ctx.G.uTime },
-    vertexShader: /* glsl */`in vec3 aP; in vec4 iA, iB, iC; uniform float uLoop, uTime; out vec3 vN, vR, vP; out vec4 vK;
+    vertexShader: /* glsl */`in vec3 aP; in vec4 iA, iB, iC; uniform float uLoop, uTime; out vec3 vN, vR, vP; out vec4 vK;${VEIL}
       void main(){ float d = mod(iA.z+cameraPosition.z+60.,uLoop)-60., t = uTime, ph = iB.w+t*iB.z/max(iB.y,1.); if (d > 330.) { gl_Position = vec4(0.,0.,2.,1.); return; }
         vec3 o = vec3(iA.x+iB.x*sin(ph), iA.y+iC.z*sin(ph*2.+iC.y), cameraPosition.z-d+iB.y*cos(ph)), f = normalize(vec3(iB.x*cos(ph), 2.*iC.z*cos(ph*2.+iC.y), -iB.y*sin(ph)));      // the way it swims
         vec3 p = position, q = normal; float s = p.z+.5, w = t*3.1+iC.y, A = .012+.085*s*s, k = 6.2; float dx = A*sin(s*k-w), sl = A*k*cos(s*k-w)+.17*s*sin(s*k-w); if (aP.x > 1.) p += normal*0.; if (abs(position.x) > .05 && aP.x >= 1.) p.y += .035*sin(w*.8+p.x*20.)*(aP.x-1.);
         p.x += dx; q.x -= 0.; q = normalize(vec3(q.x, q.y, q.z-q.x*sl)); vec3 r = normalize(cross(f,vec3(0.,1.,0.))), u = cross(r,f); float roll = .22*sin(ph); vec3 r2 = r*cos(roll)+u*sin(roll), u2 = u*cos(roll)-r*sin(roll);
-        vec3 wp = o+(r2*p.x+u2*p.y-f*p.z)*iA.w; vN = r2*q.x+u2*q.y-f*q.z; vR = wp-cameraPosition; vP = aP; vK = vec4(iC.x,iC.y,iC.w*smoothstep(9.,24.,d+20.)*(1.-smoothstep(240.,320.,d)),wp.y); gl_Position = projectionMatrix*viewMatrix*vec4(wp,1.); }`,
+        vec3 wp = o+(r2*p.x+u2*p.y-f*p.z)*iA.w; vN = r2*q.x+u2*q.y-f*q.z; vR = wp-cameraPosition; vP = aP; vK = vec4(iC.x,iC.y,iC.w*smoothstep(9.,24.,d+20.)*(1.-smoothstep(240.,320.,d))*veil(o.y),wp.y); gl_Position = projectionMatrix*viewMatrix*vec4(wp,1.); }`,
     fragmentShader: GLSL_COMMON + /* glsl */`in vec3 vN, vR, vP; in vec4 vK; uniform float uTime; layout(location=0) out vec4 o; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2;
-      void main(){ o1 = o2 = vec4(0.); vec3 V = -normalize(vR); float l = length(vN), nv = l > 1e-4 ? abs(dot(vN/l,V)) : .5, rim = pow(1.-min(nv,1.),1.7), s = vP.y, u = vP.z, px = length(fwidth(vP.yz)); vec3 c; float k;
+      void main(){ o1 = o2 = vec4(0.); vec3 V = -normalize(vR); float l = length(vN), nv = l > 1e-4 ? abs(dot(vN/l,V)) : .5, ew = clamp(length(fwidth(vN/max(l,1e-4)))*1.2,.10,.45), rim = pow(1.-min(nv,1.),1.7)*smoothstep(0.,ew,nv), s = vP.y, u = vP.z, px = length(fwidth(vP.yz)); vec3 c; float k;
         vec3 white = vec3(.85,.50,.30), red = vec3(1.,.085,.012), gold = vec3(1.,.33,.03), blue = vec3(.06,.36,.80); float side = abs(fract(u+.25)*2.-1.);                 // 1 = back, 0 = belly
         float pat = smoothstep(.50,.58,vnoise(vec2(s*8.+vK.y*3.,side*3.1+vK.y))+.25*(side-.5));
         vec3 base = vK.x < .5 ? mix(white, red, pat) : vK.x < 1.5 ? mix(gold, white, .25*pat) : mix(blue, red, .8*(1.-smoothstep(.12,.30,side)));
         if (vP.x < .5) { vec2 q = vec2(s*46., u*30.); q.x += .5*mod(floor(q.y),2.); vec2 f = vec2(fract(q.x), fract(q.y)-.5); float sc = (1.-smoothstep(.02,.30,abs(length(f*vec2(1.,1.2))-.62)))*smoothstep(.17,.24,s)*(1.-smoothstep(.12,.40,px*40.)); float eye = 1.-smoothstep(.012,.020,length(vec2((s-.075)*1.1,(side-.60)*.16)));
           float gill = (1.-smoothstep(.0,.006,abs(s-.175-.03*sin(u*12.566))))*.7; k = .020+.42*pat+.85*rim+.34*sc+.5*gill+.9*eye; }
-        else { float e = vP.x-1., ray = abs(fract(u*11.)-.5)*2.; k = (.10+.62*smoothstep(.55,1.,ray)*(1.-smoothstep(.2,.6,px*11.)))*(1.-.55*e)+.55*smoothstep(.90,.99,e); base = mix(base, white, .25); }
+        else { float e = vP.x-1., ray = abs(fract(u*11.)-.5)*2.; k = (.10+.62*smoothstep(.55,1.,ray)*(1.-smoothstep(.2,.6,px*11.)))*(1.-.55*e)+.50*smoothstep(.70,.90,e)*(1.-smoothstep(.93,1.,e)); k *= 1.-smoothstep(.96,1.,e); base = mix(base, white, .25); }
         float ln = .80+.20*sin(vK.w*26.-uTime*2.), sweep = 1.+.9*exp(-sq((fract(s-uTime*.16+vK.y)-.5)*9.)); c = base*k*ln*sweep*(1.-smoothstep(.93,1.05,s)*.6)*vK.z; o = vec4(max(c,vec3(0.))*1.05, 0.); }` });
   const mk = () => { const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.matrixAutoUpdate = false; me.name = 'neon-koi'; me.renderOrder = 3; return me; }; return mk;
 }

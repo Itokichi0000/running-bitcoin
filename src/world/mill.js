@@ -2,11 +2,12 @@
 // 採掘堂 — THE GREAT MILL, S 800 .. 940: the hall where blocks are dug. A cathedral of old timber over the canal, six water wheels of 14 m, wooden and brass clockwork overhead, rows of trip hammers
 // that fall in time with the music on glowing blocks. Enters by a gable front at S 800 (seen from the gates of the forest), ends at the round door of the storehouse (vault.js, S 940).
 //
-//   every 20 m the same beat, crosswise: a water wheel on one bank, a forge on the other
-//     left   forge 810  wheel 830  forge 850  wheel 870  forge 890  wheel 910
-//     right  wheel 810  forge 830  wheel 850  forge 870  wheel 890  forge 910
+//   every 20 m the same beat, crosswise: a water wheel before a wall of light on one bank, another craft on the other (mill_sets.js)
+//     left   hammers 810  WHEEL 830    press 850  WHEEL 870  gear train 890  WHEEL 910
+//     right  WHEEL 810    smelter 830  WHEEL 850  store 870  WHEEL 890       hammers 910
 //   overhead (never below y 10.6 over the lanes): gears at S 818, 838, 866; the big wheel of the difficulty with its gilded ₿ at S 886
-//   light  day until S 882 (gfx/daylight.js): sun comes from ahead right, 48 degrees high. The roof lantern (S 862 .. 876) throws the great shaft onto the roofs at S 849 .. 863; four small openings.
+//   light  day until S 882 (gfx/daylight.js): sun comes from ahead right, 48 degrees high. The roof lantern (S 862 .. 876) throws the great shaft onto the roofs at S 849 .. 863; every bay has an opening of its own:
+//          those beside the ridge on the left put the wheels 830 and 870 and the gear train into full sun, those on the right lay a patch of sun over the boats or light a wheel from behind.
 //          All other light: indoor_light.js, which knows the places of forges and lanterns above. Change both together
 // Parts: mill_parts.js, chunks and moving machinery: mill_kit.js
 // ---------------------------------------------------------------------------
@@ -16,18 +17,21 @@ import { signUV } from './signs.js';
 import { makeRng, mod } from '../util.js';
 import { piece, shell, mover, beat, beams, sparks, showBetween } from './mill_kit.js';
 import * as M from './mill_parts.js';
+import * as T from './mill_sets.js';
 const { SURF, HP, PI, bar, beamX, beamZ, hash, sweep, rect } = WA, Y = CANAL.QUAY_Y, { WALL, roofY, OAK, SMOKE, PALE, HAMMERS: H } = M;
 
-export const FORGES = [[-1, 810], [1, 830], [-1, 850], [1, 870], [-1, 890], [1, 910]], WHEELS = [[1, 810], [-1, 830], [1, 850], [-1, 870], [1, 890], [-1, 910]];
+export const FORGES = [[-1, 810], [1, 910]], WHEELS = [[1, 810], [-1, 830], [1, 850], [-1, 870], [1, 890], [-1, 910]];
 // openings in the roof per bay of 20 m: [side, x0, x1, z0, z1] in metres after the start of the bay
-const HOLES = { 820: [[1, 8, 10.6, 2, 6]], 840: [[-1, 5.6, 8.6, 2, 6.4], [1, 15.8, 18.8, 15, 19]], 860: [[1, 3, 11.4, 2, 16]] };
+const HOLES = { 800: [[1, 3, 9.6, 10.4, 18]], 820: [[1, 8, 13.6, 2, 9], [-1, 1.4, 6.6, 12, 19.4]], 840: [[-1, 1.4, 6.6, .6, 7.6], [1, 12.6, 18.6, 8.6, 18]], 860: [[1, 3, 11.4, 2, 16], [-1, 1.4, 6.6, 12.5, 19.4]], 880: [[-1, 1.4, 6.6, .6, 7.6], [-1, 7.6, 13, 12, 19.4]], 900: [[-1, 5, 11, .6, 7.6], [1, 4, 9.6, 9, 16]] };
+export const holesAt = [];      // [x, S, half width] of the middle of every opening, for the shafts in the dust
+for (const s in HOLES) for (const [sg, x0, x1, z0, z1] of HOLES[s]) holesAt.push([sg * (x0 + x1) / 2, +s + (z0 + z1) / 2, (x1 - x0) / 2, (z1 - z0) / 2]);
 
 const CLEAR = { 860: [15], 920: [5, 15] };      // trusses without a tie beam: for the view of the big wheel, and of the round door
 
 export default function build(ctx) {
   const { canal, life } = ctx;
   // --- hull, bay by bay ---------------------------------------------------------------------------------------------------------------------
-  for (let s = 800, i = 0; s < 940; s += 20, i++) { const holes = HOLES[s] || []; piece(ctx, { s0: s, s1: s + 20, name: 'mill-hall', seed: 1 + i % 2, build(k, L) { M.frames(k, L, { holes, seed: 1 + i % 2, clear: CLEAR[s] }); if (i < 6) still(k, i); for (const [S, len, list, extra] of GEARS) if (S >= s && S < s + 20) { k.push().translate(0, 0, -(S - s)); gearFrame(k, len, list, extra); k.pop(); } } }); }
+  for (let s = 800, i = 0; s < 940; s += 20, i++) { const holes = HOLES[s] || []; piece(ctx, { s0: s, s1: s + 20, name: 'mill-hall', seed: 1 + i % 2, gloss: true, build(k, L) { M.frames(k, L, { holes, seed: 1 + i % 2, clear: CLEAR[s], day: i > 5 ? 0 : i % 2 ? -1 : 1 }); if (i < 6) still(k, i); for (const [S, len, list, extra] of GEARS) if (S >= s && S < s + 20) { k.push().translate(0, 0, -(S - s)); gearFrame(k, len, list, extra); k.pop(); } } }); }
   shell(ctx, { s0: 800, s1: 940, name: 'mill-shadow', build(g, L) { for (let s = 0; s < L; s += 20) { g.push().translate(0, 0, -s); const h = HOLES[800 + s] || []; for (const sg of [-1, 1]) { M.slope(g, sg, 20, h.filter(q => q[0] === sg).map(q => q.slice(1))); g.quad([sg * (WALL + .4), -1, 0], [sg * (WALL + .4), -1, -20], [sg * (WALL + .4), 14.4, -20], [sg * (WALL + .4), 14.4, 0]); g.quad([sg * 13.4, 1.55, 0], [sg * 22, 1.55, 0], [sg * 22, 1.55, -20], [sg * 13.4, 1.55, -20]);
           for (const q of h.filter(q => q[0] === sg)) { const n = Math.round((q[4] - q[3]) / 1.6), m = Math.max(2, Math.round((q[2] - q[1]) / 1.6)); for (let i = 1; i < n; i++) { const z = q[3] + (q[4] - q[3]) * i / n; bar(g, [sg * q[1], roofY(q[1]), -z], [sg * q[2], roofY(q[2]), -z], .18, .3, { ends: 0 }); } for (let i = 1; i < m; i++) { const x = q[1] + (q[2] - q[1]) * i / m; bar(g, [sg * x, roofY(x), -q[3]], [sg * x, roofY(x), -q[4]], .14, .2, { ends: 0 }); } } }
         for (const z of [5, 15]) { if (CLEAR[800 + s]?.includes(z)) continue; bar(g, [-14.9, 13, -z], [14.9, 13, -z], .9, .9, { ends: 0 }); beamX(g, -12, 12, 17.45, -z, .5, .42, { ends: 0 }); for (const sg of [-1, 1]) { bar(g, [sg * 14.6, 1.6, -z], [sg * 14.6, 16, -z], 1, 1, { ends: 0 }); bar(g, [sg * 7.1, 13, -z], [sg * 7.1, 20, -z], .4, .4, { ends: 0 }); } } g.pop(); }
@@ -36,20 +40,24 @@ export default function build(ctx) {
 
   front(ctx);
   // --- wheels, forges and the rail of the finished blocks: all that moves in a bay of 20 m is one mesh, alternately with the wheel on the right and on the left ----------------------
-  for (let s = 800, i = 0; s < 920; s += 20, i++) { const wheel = i % 2 ? -1 : 1; mover(ctx, { s0: s, s1: s + 20, name: 'mill-machines', share: 'machines' + i % 2, build(m, lod) { m.both(q => wheelParts(q, lod), [wheel]); m.both(q => hammerParts(q, lod), [-wheel]); m.both(q => railParts(q, lod)); } }); }
+  for (let s = 800, i = 0; s < 920; s += 20, i++) { const wheel = i % 2 ? -1 : 1; mover(ctx, { s0: s, s1: s + 20, name: 'mill-machines', build(m, lod) { m.both(q => wheelParts(q, lod), [wheel]); m.both(q => CRAFT[i][1]?.(q, lod), [-wheel]); m.both(q => railParts(q, lod)); } }); }
   for (const [sd, S] of WHEELS) if (canal) { const o = ctx.world.chunks.find(c => c.name === 'mill-hall' && S >= c.s0 && S < c.s1), z0 = -(S - o.s0); o.object.add(canal.fall({ x: sd * 12.4, y0: 0, y1: 10.75, z: z0 + 6.75, w: 1.9, yaw: 0, s0: o.s0, out: .55, lip: .9, split: .8, body: .72, mist: 0, seed: S % 17, tint: '#e2efff' }));
     canal.paint([{ x: sd * 12.3, S: S - 7.2, r: 2.6, foam: .95, rough: 1 }, { x: sd * 12, S: S - 4, r: 5, foam: .45, rough: .9 }, { x: sd * 11.4, S: S + 5, r: 6, foam: .22, rough: .7 }]); canal.mist([{ x: sd * 12.2, y: 1.2, S: S - 7.6, w: 2.0, h: 1.3, a: .34, kind: 1 }, { x: sd * 11.4, y: .7, S: S - 6, w: 2.2, h: .9, a: .2, kind: 1 }]); }
   const hits = []; for (const [sd, S] of FORGES) for (let i = 0; i < H.n; i++) hits.push([sd * -H.x, 2.38, S - (H.n / 2 - i - .5) * H.pitch, H.rate, H.ph(i), -sd]);
+  for (const e of [-.5, 0, .5]) hits.push([-15.5, 3.0, 850 + e, .25, 0, 1]); for (let i = 0; i < 4; i++) hits.push([13.6, 2.6, 830 - .4, 1.5, i / 4, -1]); for (let i = 0; i < 2; i++) hits.push([15.4, 3.4, 830.4 + i * .5, .5, .3 + i * .5, -1]);      // the press, the pour, the mouth of the great furnace
   gears(ctx); dress(ctx);
   // --- light in the dust --------------------------------------------------------------------------------------------------------------------------
-  const L = [], sun = [1, .93, .78], fire = [1, .42, .12], K = [-.503, -1, -.746], down = (x, y, S, d) => [x + K[0] * d, y - d, S + K[2] * d];
+  const L = [], sun = [1, .89, .68], fire = [1, .42, .12], K = [-.503, -1, -.746], down = (x, y, S, d) => [x + K[0] * d, y - d, S + K[2] * d];
   for (let i = 0; i < 5; i++) { const x = 4 + i * 1.6, S = 863.6 + (i * 2 % 5) * 2.7; L.push({ a: [x, roofY(x), S], b: down(x, roofY(x), S, roofY(x) - 2.6), wa: .9 + .5 * (i % 2), wb: 1.5 + .6 * (i % 3), col: sun, k: .26 }); }
-  for (const [x, S, k] of [[9.3, 824, .24], [-7.1, 844.2, .24], [17.3, 857, .2]]) for (const e of [-.7, .6]) L.push({ a: [x + e, roofY(x), S + e], b: down(x + e, roofY(x), S + e, roofY(x) - 3), wa: .7, wb: 1.1, col: sun, k });
+  for (const [x, S, w, l] of holesAt) if (S !== 869) for (let i = 0; i < 4; i++) { const X = x + w * .62 * [-.9, .5, -.2, 1][i], Z = S + l * .7 * [-.8, -.2, .5, .9][i]; L.push({ a: [X, roofY(X), Z], b: down(X, roofY(X), Z, roofY(X) - 2.6), wa: .5 + .35 * (i % 3), wb: 1.0 + .5 * (i % 2), col: sun, k: .20 }); }
+  // the cool day behind the wheels falls through their spokes
+  for (const [sd, S] of WHEELS) for (let i = 0; i < 4; i++) L.push({ a: [sd * 20.6, 11.6 - (i % 2) * 2.2, S - 5.4 + i * 3.4], b: [sd * (9.4 - (i % 3)), .4, S - 8.6 + i * 3.4], wa: .9, wb: 1.7, col: [.62, .84, 1], k: .10 });
   for (const [sd, S] of FORGES) L.push({ p: [sd * 14.6, 2.9, S - 2.4], r: 4.2, col: fire, k: .30, t: 1.01 }, { p: [sd * 14.6, 2.9, S + 2.4], r: 4.2, col: fire, k: .30, t: 1.5 });
+  L.push({ p: [13.9, 3.6, 829.6], r: 4.4, col: [1, .60, .24], k: .42 }, { p: [16.2, 3.4, 830.4], r: 5.6, col: fire, k: .42 }, { p: [-15.6, 3.6, 850], r: 5.4, col: fire, k: .46, t: 1.02 });
   for (const [sd, S] of WHEELS) for (const e of [-.45, .5]) L.push({ a: [sd * (12.4 + e), 10.9, S - 6.9], b: [sd * (12.4 + e * 1.4), -.3, S - 7.5], wa: .6, wb: .8, col: [1, .95, .86], k: .10 });      // the lamps in the falling water
   for (const [sd, S] of WHEELS) for (let i = 0; i < 9; i++) { const q = -1.15 + i * .29, z = 6.7 * Math.sin(q), y = 5.6 - 6.7 * Math.cos(q), x = 12.45 + (hash(S, i, 3) - .5) * 1.7; if (y > .3) L.push({ a: [sd * x, y, S - z], b: [sd * x, -.2, S - z + .1], wa: .03, wb: .07, col: [1, .93, .82], k: .15 }); }      // and what drips from the wheels
   const fx = [beams(ctx, L, 'mill'), sparks(ctx, hits, ctx.quality.density < .5 ? 8 : 16)];
-  if (canal) canal.mist([[-15.5, 815], [15.5, 836], [-15, 856], [15.5, 877], [-16, 896], [15, 918]].map(([x, S]) => ({ x, y: 5.2, S, w: 3.4, h: 2.6, a: .11, kind: 2 })));
+  if (canal) canal.mist([[-15.5, 815], [15.5, 836], [-15, 856], [15.5, 877], [-16, 896], [15, 918], [-14.2, 850], [-13.6, 848.6]].map(([x, S]) => ({ x, y: 5.2, S, w: 3.4, h: 2.6, a: .11, kind: 2 })));
   return { postUpdate(dt) { const S = mod(-ctx.camera.position.z, LOOP); beat(ctx, dt); for (const f of fx) showBetween(f, S, 560, 930); } };
 }
 
@@ -93,8 +101,11 @@ function hammerParts(m, lod) {
 }
 // the finished blocks travel along a rail under the tie beams towards the storehouse, one every 5 m
 function railParts(m, lod) { m.part({ how: 'slide', axis: 'z', c: [0, 0, 0], w: -2.4, a: 5 }, g => { const K = { g, lod, push() { g.push(); return K; }, pop() { g.pop(); return K; }, translate(x, y, z) { g.translate(x, y, z); return K; }, rotateY(a) { g.rotateY(a); return K; } }; for (let i = 0; i < 4; i++) { const z = -i * 5 - 5, x = -6.75, y = 10.3; M.block(K, x, y, z, .92, i * 2 + 1, { yaw: .1 * (i - 1) }); g.set(SURF.IRON, '#fff'); for (const u of [-1, 1]) bar(g, [x + u * .42, y + .9, z], [x, y + 1.35, z], .04, .04, { ends: 0 }); bar(g, [x, y + 1.3, z], [x, y + 1.72, z], .06, .06, { ends: 0 }); if (!lod) for (const v of [-.14, .14]) g.cyl([x - .06, y + 1.80, z + v], [x + .06, y + 1.80, z + v], .1, .1, 8); } }); }
+const hammers = k => { k.push().translate(0, 0, -10); M.forge(k); k.pop(); k.push().translate(0, 0, -3); drive(k, 7); for (const z of [-1.0, -13.2]) { k.push().translate(-19.7, 1.6, z); M.furnace(k); k.pop(); } k.pop(); };
+// the craft of every bay opposite its wheel: [what stands, what moves]
+const CRAFT = [[hammers, hammerParts], [T.smelter, T.smelterParts], [T.press, T.pressParts], [], [T.train, T.trainParts], [hammers, hammerParts]];
 // what stands still in a bay: race of the wheel, forge, the rail; z = 0 is the start of the bay
-function still(k, i) { const wheel = i % 2 ? -1 : 1, g = k.g; for (const [sd, fn] of [[wheel, () => { k.push().translate(0, 0, -2); race(k); k.pop(); }], [-wheel, () => { k.push().translate(0, 0, -10); M.forge(k); k.pop(); k.push().translate(0, 0, -3); drive(k, 7); for (const z of [-1.0, -13.2]) { k.push().translate(-19.7, 1.6, z); M.furnace(k); k.pop(); } k.pop(); }]]) { k.push(); if (sd > 0) k.scale(-1, 1, 1); fn(); k.pop(); }
+function still(k, i) { const wheel = i % 2 ? -1 : 1, g = k.g; for (const [sd, fn] of [[wheel, () => { k.push().translate(0, 0, -2); race(k); k.pop(); T.dayWall(k, i); }], [-wheel, () => CRAFT[i][0]?.(k)]]) { k.push(); if (sd > 0) k.scale(-1, 1, 1); fn(); k.pop(); } if (i === 3) T.store(k, 1);
   for (const x of [-6.75, 6.75]) { g.set(SURF.IRON, '#fff'); beamZ(g, x, 12.02, 0, -20, .12, .16, { ends: 0 }); if (!k.lod) for (const z of [-5, -15]) bar(g, [x, 12.1, z], [x, 12.9, z], .3, .1, { ends: 0 }); } }
 
 // flume, trestles and bearings of a water wheel; middle at z = -8
@@ -134,13 +145,14 @@ function dress(ctx) {
     { const sd = i % 2 ? 1 : -1, x = sd < 0 ? -13.95 : 12.55; g.set(SURF.BAMBOO, '#a48a5a').cyl([sd * 14.6, 11.72, -4.3], [sd * 12.4, 11.72, -4.3], .05, .05, 6); k.c.set(SURF.SIGN, '#fff', { ao: .95, seed: i * 31 }); WA.hang(k.c, [x, 11.66, -4.3], [x + 1.4, 11.66, -4.3], 5.4, { uv: signUV('mill-nobori-' + (i % 4 < 2 ? 'anzen' : 'tsuchi')), rows: k.lod ? 1 : 8, cols: k.lod ? 1 : 3, w: .7, belly: .12, out: .05 }); }
     for (const sg of [-1, 1]) for (let q = 0; q < 4; q++) WA.lantern(k, sg * 16.35, 9.6, -2.5 - q * 5, { kind: 'long', r: .22, em: 7, cord: .15, seed: q * 31 + i }); if (k.lod) return;
     // stacks of finished blocks in the gaps between forge and wheel
-    for (const sg of [-1, 1]) { const q = hash(i, sg + 2, 7); if (s < 920) { const z = -(i % 2 ? 1.2 : .6) - (q > .5 ? 0 : .4); M.blockStack(k, sg > 0 ? 14.7 : -16.5, z, { nx: 2, nz: 3, ny: 3, s: .86, seed: i * 3 + sg }); if (q > .3) WA.ladder(k, sg * 16.3, 1.6, -18.4, { h: 6.6, lean: .12, w: .5, yaw: -sg * HP }); } }
+    for (const sg of [-1, 1]) { const q = hash(i, sg + 2, 7); const craft = i > 0 && i < 5 && sg === (i % 2 ? 1 : -1); if (s < 920 && !craft) { const z = -(i % 2 ? 1.2 : .6) - (q > .5 ? 0 : .4); M.blockStack(k, sg > 0 ? 14.7 : -16.5, z, { nx: 2, nz: 3, ny: 3, s: .86, seed: i * 3 + sg }); if (q > .3) WA.ladder(k, sg * 16.3, 1.6, -18.4, { h: 6.6, lean: .12, w: .5, yaw: -sg * HP }); } }
     if (s >= 900) for (const sg of [-1, 1]) if (s >= 920 || sg < 0 && s === 1) { M.blockStack(k, sg > 0 ? 14.6 : -17.2, -1.5, { nx: 3, nz: 5, ny: 5, s: .95, seed: 5 + sg }); M.blockStack(k, sg > 0 ? 15.2 : -17.0, -8.5, { nx: 2, nz: 6, ny: 4, s: .95, seed: 8 + sg }); }
-  }, small(k) { const g = k.g, i = (s - 800) / 20, r = makeRng(s); for (const sg of [-1, 1]) { const at = (x, z) => [sg * x, 1.6, -z]; for (let q = 0; q < 5; q++) { const [x, y, z] = at(r.range(15.2, 19.6), r.range(1, 19)), t = r.int(0, 5); if (t === 0) WA.barrel(k, x, y, z, { r: .32, h: .6 }); else if (t === 1) WA.crate(k, x, y, z, { w: .8, h: .5, yaw: r() * 3 }); else if (t === 2) WA.bucket(k, x, y, z, { r: .24, h: .4, fill: '#ff7a20' }); else if (t === 3) WA.firewood(k, x, y, z, { w: 1.4, h: .8, yaw: HP, seed: i }); else WA.crate(k, x, y, z, { w: .6, h: .7, yaw: r() }); }
+  }, small(k) { const g = k.g, i = (s - 800) / 20, r = makeRng(s); for (const sg of [-1, 1]) { if (i > 0 && i < 5 && sg === (i % 2 ? 1 : -1)) continue; const at = (x, z) => [sg * x, 1.6, -z]; for (let q = 0; q < 5; q++) { const [x, y, z] = at(r.range(15.2, 19.6), r.range(1, 19)), t = r.int(0, 5); if (t === 0) WA.barrel(k, x, y, z, { r: .32, h: .6 }); else if (t === 1) WA.crate(k, x, y, z, { w: .8, h: .5, yaw: r() * 3 }); else if (t === 2) WA.bucket(k, x, y, z, { r: .24, h: .4, fill: '#ff7a20' }); else if (t === 3) WA.firewood(k, x, y, z, { w: 1.4, h: .8, yaw: HP, seed: i }); else WA.crate(k, x, y, z, { w: .6, h: .7, yaw: r() }); }
       // chain hoist with a block, hanging from the gallery beam
       const hz = -(6.4 + 9 * r()), hy = r.range(3.4, 5.2); WA.chain(g, [sg * 15.9, 12.9, hz], [sg * 15.9, hy + .95, hz], { r: .07, w: .03 }); g.set(SURF.IRON, '#fff').bevelBox(sg * 15.9 - .2, 12.5, hz - .2, sg * 15.9 + .2, 13.1, hz + .2, .04); M.block(k, sg * 15.9, hy, hz, .86, r.int(0, 5), { yaw: r() });
       g.set(SURF.IRON, '#fff'); for (const u of [-1, 1]) for (const v of [-1, 1]) bar(g, [sg * 15.9 + u * .4, hy + .86, hz + v * .4], [sg * 15.9, hy + 1.3, hz], .03, .03, { ends: 0 }); } if (s === 880) WA.uprightBoard(k, 13.3, 7.4, -4.3, .95, 'mill-nando', { h: 4.0 }); if (i % 3 === 1) WA.uprightBoard(k, -15.2, 8.6, -4.9 + .62, .9, 'mill-zujo'); } });
   if (!life) return; const chunks = ctx.world.chunks.filter(c => c.name === 'mill-things'), r = makeRng(77);
-  for (const c of chunks) { const list = []; for (const sg of [-1, 1]) { const f = FORGES.find(q => q[0] === sg && Math.abs(q[1] - c.s0 - 10) < 6); if (f) for (let i = 0; i < 3; i++) list.push([sg * r.range(16.3, 16.9), Y, -(f[1] - c.s0) + (i - 1) * 3.2, sg * -HP + r.range(-.5, .5), { pose: i % 2 ? 'hold' : 'free' }]); for (let i = 0; i < 2; i++) list.push([sg * r.range(16.9, 18.2), 7.2, -r.range(1, 19), sg * HP + r.range(-.6, .6) + (sg > 0 ? 0 : 0), { pose: r() < .5 ? 'fold' : 'free' }]); if (r() < .7) list.push([sg * r.range(14.2, 15.5), Y, -r.range(1, 5), sg * -HP + r.range(-1, 1)]); }
+  for (const c of chunks) { const list = []; for (const sg of [-1, 1]) { const f = FORGES.find(q => q[0] === sg && Math.abs(q[1] - c.s0 - 10) < 6); if (f) for (let i = 0; i < 3; i++) list.push([sg * r.range(16.3, 16.9), Y, -(f[1] - c.s0) + (i - 1) * 3.2, sg * -HP + r.range(-.5, .5), { pose: i % 2 ? 'hold' : 'free' }]); for (let i = 0; i < 2; i++) list.push([sg * r.range(16.9, 18.2), 7.2, -r.range(1, 19), sg * HP + r.range(-.6, .6) + (sg > 0 ? 0 : 0), { pose: r() < .5 ? 'fold' : 'free' }]); if (r() < .7 && c.s0 !== 860 && c.s0 !== 820) list.push([sg * r.range(14.2, 15.5), Y, -r.range(1, 5), sg * -HP + r.range(-1, 1)]); }
+    if (c.s0 === 860) for (let i = 0; i < 4; i++) list.push([14.35 + i * .32, Y, -3.2 + i * .85, HP * .1 + r.range(-.15, .15), { pose: 'hold' }]); if (c.s0 === 820) for (const z of [-3.6, -16.6]) list.push([15.2, Y, z + .3, -HP, { pose: 'hold' }], [15.1, Y, z - .8, -HP + .3, { pose: 'hold' }]); if (c.s0 === 840) list.push([-14.0, Y, -13.4, HP * .8, { pose: 'stick', options: ['pole'] }], [-14.1, Y, -6.2, HP * 1.2, { pose: 'hold' }]);
     life.people(c.object, { list, dress: 'worker', seed: c.s0, wave: .3 }); life.people(c.object, { x0: 17.2, x1: 18.6, y: Y, z0: -19, z1: -1, count: 1, walk: 1, dress: 'worker', seed: c.s0 + 1 }); }
 }

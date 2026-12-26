@@ -139,11 +139,12 @@ export default function build(ctx) {
   return Object.assign(api, { postUpdate, fire, shift(dz) { last.z += dz; fire.shift(dz); }, seek(S) { last.z = NaN; vel.set(0, 0, 0); fire.seek(S); } });
 }
 
-// Low banks of fog: on the water at dawn (they burn off towards the summer), the cold breath of the storehouse, a trace over the moat
+// Low banks of fog: on the water at dawn (they burn off towards the summer), the cold breath of the storehouse (not where the low sun falls in through its last gate: it draws every card as a wedge), a trace over the moat. The banks are upright cards and the camera looks down on them:
+// anything flatter than 1 : 5 or stronger than about a tenth reads as a pale bar lying on the water. The even layer of the morning is look.mist (gfx/sky.js), these only make it uneven
 function fog(ctx, rng) {
   const M = ctx.canal?.mist; if (!M) return; const L = [], put = (S0, S1, step, f) => { for (let S = S0; S < S1; S += step * rng.range(.6, 1.4)) L.push({ S: mod(S, LOOP), x: rng.sign() * rng.range(5, 12.5), kind: 0, ...f(S) }); };
-  put(-6, 330, 8, S => ({ y: rng.range(.35, .8), w: rng.range(4, 9), h: rng.range(.6, 1.25), a: rng.range(.10, .26) * (1 - Math.max(0, S) / 380) }));
-  put(946, 1056, 5, () => ({ y: rng.range(.2, .7), w: rng.range(4, 8), h: rng.range(.5, 1.1), a: rng.range(.10, .24) })); put(1500, 1796, 16, () => ({ y: rng.range(.2, .6), w: rng.range(5, 10), h: rng.range(.5, .9), a: rng.range(.05, .12) })); M(L);
+  put(-6, 330, 13, S => ({ y: rng.range(1.2, 1.9), w: rng.range(7, 11), h: rng.range(1.9, 2.9), a: rng.range(.04, .09) * (1 - Math.max(0, S) / 380) }));
+  put(946, 994, 7, () => ({ y: rng.range(.7, 1.2), w: rng.range(5, 8), h: rng.range(1.2, 1.9), a: rng.range(.05, .11) })); put(1500, 1796, 20, () => ({ y: rng.range(.7, 1.2), w: rng.range(7, 11), h: rng.range(1.4, 2.2), a: rng.range(.03, .06) })); M(L);
 }
 
 // ---------------------------------------------------------------------------
@@ -161,7 +162,7 @@ function fireworks(ctx, rng) {
       void main(){ int i = int(iS.x+.5); vec4 P = uPos[i], C = uCol[i], D = uCol2[i]; float t = uTime-P.w, k = C.w, r = iS.w, id = float(gl_InstanceID%${ST}); vP = position.xy; vC = vec3(0.); vG = 0.; gl_Position = vec4(0.,0.,2.,1.); float life = k > .5 && k < 1.5 ? 3.4 : k > 2.5 ? 2.6 : 2.1; if (t < -1.3 || t > life) return;
         vec3 a, b; float w = .16, br = 1.;
         if (t < 0.) { if (id > 13.5) return; float q = t-id*.035; if (q < -1.3) return; float e = 1.+q/1.3; vec3 O = P.xyz-vec3(6.*sin(r*0.+P.x),P.y*.9,0.); a = mix(O,P.xyz,e*(2.-e)); e = max(e-.05,0.); b = mix(O,P.xyz,e*(2.-e)); a.x += .25*sin(q*40.+id); vC = vec3(1.,.62,.28)*3.2*(1.-id/14.)*(1.-e*.6); w = .13; }
-        else if (id > ${ST - 1}.5-1.) { a = b = P.xyz; w = D.w*(1.3+.4*t); vG = 1.; vC = mix(C.rgb,vec3(1.,.8,.6),.3)*(1.6*exp(-t*9.)+.075*exp(-t*1.3)*smoothstep(life,life*.6,t)); }                       // the flash
+        else if (id > ${ST - 1}.5-1.) { a = b = P.xyz; w = D.w*(1.3+.4*t); vG = 1.; vC = mix(C.rgb,vec3(1.,.8,.6),.3)*(1.6*exp(-t*9.)+.075*exp(-t*1.3)*(1.-smoothstep(life*.6,life,t))); }                       // the flash
         else { vec3 d = vec3(sin(iS.y)*cos(iS.z),cos(iS.y),sin(iS.y)*sin(iS.z)); float sp = mix(.90,1.04,r); bool in_ = false;
           if (k > 1.5 && k < 2.5) { if (id < 150.) { in_ = true; sp *= .45; } else { float q = (id-150.)*6.2832/148.; vec3 X = normalize(vec3(1.,.25*sin(P.x),.3)), Y = normalize(vec3(-.2,1.,.35*cos(P.x))); d = X*cos(q)+Y*sin(q); sp = 1.; } } else if (k < .5 && id < 90.) { in_ = true; sp *= .48; }
           float tt = t, tail = k > .5 && k < 1.5 ? .85 : k < .5 ? .10+.42*t : .16; vec3 o = P.xyz; float R = D.w*sp, ff = 1.;

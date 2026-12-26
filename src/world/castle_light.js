@@ -7,6 +7,7 @@
 //   glow(k, x, y, z, I, R, col)                 a lamp without a body (light that falls out of a window, a fire). I = irradiance at 1 m, R = reach in m. Lanterns of the kit (k.lights) are taken by themselves
 //   flame / halo (k, x, y, z, size, col)        drawn by the sprite pool: one draw call for the whole zone
 // ---------------------------------------------------------------------------
+import { GLSL_AGE } from './spring_mat.js';
 import * as THREE from 'three';
 import { Kit, clothMaterial, rgb } from './wa_core.js';
 import { finishMesh } from '../gfx/geo.js';
@@ -36,9 +37,11 @@ function bake(geo, lamps) {
 }
 export function lampMaterial(ctx) {
   return ctx.mats.castle ||= ctx.mats.make({ name: 'castle-facade', defines: { PLACE: '1.,1.,1.,0.', OWN_SPACE: 'false' },
-    vertexPars: 'in vec4 aGlow, aGlowDir; out vec3 vGl, vGd;', vertexDeform: `vGl = aGlow.rgb*aGlow.rgb*${MAXE}.; vGd = aGlowDir.xyz;`, fragmentPars: 'in vec3 vGl, vGd;',
+    vertexPars: 'in vec4 aGlow, aGlowDir; out vec3 vGl, vGd;', vertexDeform: `vGl = aGlow.rgb*aGlow.rgb*${MAXE}.; vGd = aGlowDir.xyz;`, fragmentPars: 'in vec3 vGl, vGd;' + GLSL_AGE,
     surf: /* glsl */`int id = int(vMat.x+.5); float em = vMat.y/255.; em = em*em*60.;
-      if (id < 40) { surfLib(s, id, vUv, 1.); s.albedo *= vCol.rgb; s.rough = clamp(s.rough+(vMat.z-128.)/128.,.04,1.); s.emissive = vCol.rgb*em; settle(s, id, Ng, id == 18 ? vec4(1.,1.,0.,0.) : vec4(PLACE), OWN_SPACE); if (id == 18) sparkle(s, vWPos.xz+vWPos.y*.37, 1.); }
+      if (id < 40) { surfLib(s, id, vUv, 1.); s.albedo *= vCol.rgb; s.rough = clamp(s.rough+(vMat.z-128.)/128.,.04,1.); s.emissive = vCol.rgb*em; settle(s, id, Ng, id == 18 ? vec4(1.,1.,0.,0.) : vec4(PLACE), OWN_SPACE); if (id == 18) sparkle(s, vWPos.xz+vWPos.y*.37, 1.); else age(s, id, Ng, vec2(.75,0.));
+        // the last metres before the city: trodden, salted, half melted snow. Wet stone comes through in patches and wins before 1800
+        float ringS = mod(-vWPos.z, uLoop); if (id == 18 && ringS > 1766. && ringS < 1806.) { float n = fbm(vWPos.xz*.9), t = smoothstep(.0,.30,smoothstep(1766.,1802.,ringS)*1.35-n*.95), sl = smoothstep(0.,.5,t)*(1.-smoothstep(.5,1.,t)); s.albedo = mix(s.albedo, vec3(.060,.062,.068), t); s.albedo = mix(s.albedo, vec3(.30,.33,.38), sl*.5); s.rough = mix(s.rough, .16+.3*n, t); s.f0 = mix(s.f0,.04,t); s.N = normalize(mix(s.N,Ng,t*.6)); } }
       else specialSurf(s, id, V, Ng, em);
       float nl = max(dot(s.N, vGd), 0.), ng = max(dot(Ng, vGd), 0.); vec3 e = vGl*(nl*.82+ng*.10+.08)*uLamp*mix(.45,1.,s.ao);
       vec3 h = normalize(vGd+V*1.0001+vec3(0.,1e-3,0.)); float g = pow(saturate(dot(s.N,h)), 24.)*step(.02, vGl.r);

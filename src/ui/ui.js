@@ -5,7 +5,7 @@
 // Called by main.js:  message(id), window.__progress(p, name, ms), onReady();  by audio.js: mute(on)
 // ---------------------------------------------------------------------------
 import { prepareBody } from '../game/runner_load.js';
-import { koban, seal, ring, paper, ICON, RING_START } from './art.js';
+import { koban, seal, ring, paper, keepsake, ICON, RING_START } from './art.js';
 import { JA, TOUCH, TITLE, SUB, TITLE_EN, SUB_EN, W, TIPS, HINT, TROUBLE, num, lap as lapText } from './text.js';
 
 // full-screen message for the cases where the game cannot go on; works without any of the rest
@@ -31,7 +31,7 @@ const HTML = `
   </section>
   <section class="over" hidden><div class="sheet"><h2>${W.over}</h2><div class="rows">
     <dl><div class="d"><dt>${W.dist}</dt><dd></dd></div><div class="c"><dt>${W.coins}</dt><dd></dd></div><div class="r"><dt></dt><dd></dd></div></dl><p class="why"></p>
-    <button class="act">${ICON.key}<span>${W.again}</span>${TOUCH ? '' : `<kbd>${W.space}</kbd>`}</button></div><span class="mark"></span></div></section>
+    <button class="act">${ICON.key}<span>${W.again}</span>${TOUCH ? '' : `<kbd>${W.space}</kbd>`}</button><button class="pic">${ICON.pic}<span></span></button></div><span class="mark"></span></div></section>
   <section class="paused" hidden><div class="sheet"><h2>${W.paused}</h2><div class="rows"><button class="act resume"><span>${W.resume}</span>${TOUCH ? '' : '<kbd>Esc</kbd>'}</button><button class="again"><span>${W.restart}</span>${TOUCH ? '' : '<kbd>R</kbd>'}</button><button class="mute"><span>${W.sound}</span><em></em>${TOUCH ? '' : '<kbd>M</kbd>'}</button><button class="full" hidden><span>${W.full}</span><em></em>${TOUCH ? '' : '<kbd>F</kbd>'}</button></div></div></section>
   <section class="load"><div class="ring" role="progressbar" aria-label="${W.loading}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="veil"><i class="a"><u></u></i><i class="b"><u></u></i></div><p class="name" lang="ja">${TITLE}</p></div><p>${W.loading}</p><p class="tip"></p></section>`;
 
@@ -55,6 +55,9 @@ export default function build(ctx) {
   // --- buttons. Whoever clicks one does not lose the keyboard of the game to it
   const press = (s, f) => { for (const e of all(s)) e.addEventListener('click', q => { q.stopPropagation(); f(); if (q.detail) e.blur(); }); };
   press('.btns .pause, .resume', () => game()?.togglePause?.()); press('.mute', () => game()?.onInput?.('mute')); press('.paused .again', () => game()?.onInput?.('restart')); press('.title .go, .over .act', () => game()?.onInput?.('go'));
+  // the picture of this run: drawn in the frame the game has just drawn, then to the share sheet of the phone or into the downloads. Nothing leaves the machine by itself
+  let run = null; const file = b => new File([b], 'karakuri-courier.png', { type: 'image/png' }), canSend = TOUCH && (() => { try { return !!navigator.canShare?.({ files: [file(new Blob(['x']))] }); } catch { return false; } })(), picName = s => { $('.pic span').textContent = s || (canSend ? W.send : W.keep); }; picName();
+  press('.over .pic', () => requestAnimationFrame(() => { if (!run) return; let c; try { c = keepsake(document.getElementById('gl'), run); } catch { return; } c.toBlob(b => { if (!b) return; const f = file(b), save = () => { const a = document.createElement('a'), u = URL.createObjectURL(f); a.href = u; a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 20000); }; if (canSend) navigator.share({ files: [f] }).catch(e => { if (e.name !== 'AbortError') save(); }); else save(); }, 'image/png'); }));
   const canFull = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled), isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement), full = () => { try { const d = document, e = d.documentElement; (isFull() ? (d.exitFullscreen || d.webkitExitFullscreen).call(d) : (e.requestFullscreen || e.webkitRequestFullscreen).call(e, { navigationUI: 'hide' }))?.catch?.(() => {}); } catch {} };
   const words = () => { root.classList.toggle('isfull', isFull()); const m = root.classList.contains('muted'); $('.paused .mute em').textContent = m ? W.off : W.on; $('.paused .full em').textContent = isFull() ? W.on : W.off; for (const e of all('.mute')) e.setAttribute('aria-pressed', !m); };
   for (const e of all('.full')) show(e, canFull); press('.full', full); for (const e of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(e, words); words();
@@ -91,7 +94,7 @@ export default function build(ctx) {
       const v = (v, u) => `<b>${num(v)}</b>${u ? `<small>${u}</small>` : ''}`; $('.over .d dd').innerHTML = v(dist, 'm'); $('.over .c dd').innerHTML = v(taken, W.piece);
       $('.over .d dt').textContent = !JA && newBest ? W.newBest : W.dist; $('.over .c dt').textContent = !JA && newMost ? W.newMost : W.coins;      // the stamp says it in Japanese
       const r = $('.over .r'); r.hidden = newBest && !(most > taken); r.children[0].textContent = newBest ? W.most : W.best; r.children[1].innerHTML = newBest ? v(most, W.piece) : v(best, 'm'); $('.over .why').textContent = price ? W.why(price, had) : '';
-      const m = $('.over .mark'), k = newBest ? '最長' : newMost ? '最多' : ''; m.replaceChildren(...(k ? [stamp(k, 160, 8)] : [])); m.title = newBest ? W.newBest : newMost ? W.newMost : ''; show('.over', true);
+      const m = $('.over .mark'), k = newBest ? '最長' : newMost ? '最多' : ''; m.replaceChildren(...(k ? [stamp(k, 160, 8)] : [])); m.title = newBest ? W.newBest : newMost ? W.newMost : ''; run = { dist: num(dist), coins: num(taken), unit: W.piece, mark: k || inked || '壱', sub: JA ? '' : TITLE_EN }; show('.over', true);
     },
   };
   return api;

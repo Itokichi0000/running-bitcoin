@@ -160,7 +160,7 @@ const R1 = GEARS[0].n / GEARS[1].n, R2 = GEARS[0].n / GEARS[2].n;        // the 
 const WIND = 15;                                                        // the title: every 15 s he winds himself up (6 turns of the key) and looks back over his shoulder once
 export class Animator {
   constructor() {
-    this.tgt = new Pose(); this.out = new Pose(); this.off = new Float64Array(NJ * 4); this.offP = new Float64Array(3); this.v = new Float64Array(NP); this.sway = [0, 0, 0]; this.sv = [0, 0, 0]; this.pv = [0, 0, 0]; this.pp = [0, 0, 0]; this.clock = 0; this.wind = 0;
+    this.tgt = new Pose(); this.out = new Pose(); this.off = new Float64Array(NJ * 4); this.offP = new Float64Array(3); this.v = new Float64Array(NP); this.sway = [0, 0, 0]; this.sv = [0, 0, 0]; this.pv = [0, 0, 0]; this.pp = [0, 0, 0]; this.pa = [0, 0, 0]; this.loose = [0, 0, 0, 0]; this.lv = [0, 0, 0, 0]; this.clock = 0; this.wind = 0;
     this.state = ''; this.phase = .3; this.bt = 1; this.bd = .1; this.lead = 1; this.vy0 = 0; this.squash = 0; this.sqT = 0; this.fallV = 11; this.sside = 1; this.lean = 0; this.side = 0; this.snap = true; this.amp = 1; this.jump = 0; this.jumps = 0; this.deep = 0; this.sqA = 0; this.pw = new Float64Array(3);
     this.wet = 0; this.gear = 0; this.key = 0; this.life = 1; this.spring = .6; this.click = 0;      // wet: on the water; gear, key: angles; life: 1 .. 0 when he is out; spring: how far he is wound up (0..1, title and first seconds); click: the last ticks
   }
@@ -223,8 +223,13 @@ export class Animator {
   // cheap spring: lag of hem and sleeves
   secondary(dt, st, o) {
     if (dt <= 0) return; const h = Math.min(dt, 1 / 30); const w = this.pw; w[0] = o.p[0]; w[1] = o.p[1]; w[2] = o.p[2];
-    for (let i = 0; i < 3; i++) { const vel = (w[i] - this.pp[i]) / h + (i === 1 ? (st.vy || 0) : i === 0 ? (st.vel ? st.vel.x : 0) : 0); let a = (vel - this.pv[i]) / h; if (this.cold !== false || st.frozen) a = 0; a = Math.max(-60, Math.min(60, a)); this.pv[i] = vel; this.pp[i] = w[i]; this.sv[i] += (-a * .20 - 220 * this.sway[i] - 14 * this.sv[i]) * h; this.sway[i] = Math.max(-.028, Math.min(.028, this.sway[i] + this.sv[i] * h)); }
+    for (let i = 0; i < 3; i++) { const vel = (w[i] - this.pp[i]) / h + (i === 1 ? (st.vy || 0) : i === 0 ? (st.vel ? st.vel.x : 0) : 0); let a = (vel - this.pv[i]) / h; if (this.cold !== false || st.frozen) a = 0; a = Math.max(-60, Math.min(60, a)); this.pv[i] = vel; this.pp[i] = w[i]; this.pa[i] += (a - this.pa[i]) * .6; this.sv[i] += (-a * .20 - 220 * this.sway[i] - 14 * this.sv[i]) * h; this.sway[i] = Math.max(-.028, Math.min(.028, this.sway[i] + this.sv[i] * h)); }
+    // the box hangs on two straps and the hat sits on a padded ring: both answer every step a moment later. Springs with little damping, so that he rattles; bx, bz: the box swings out at the bottom and rolls, hx, hz: the hat nods and tilts
+    const k = st.frozen ? 0 : 1, ay = Math.max(-90, Math.min(90, this.pa[1])), ax = this.pa[0], q = this.loose, w2 = this.lv, run = st.speed || 0, tick = this.amp && !st.frozen && run > 1 ? sin(this.phase * TAU * 4) * .10 * Math.min(1, run / 20) : 0;
+    for (let i = 0; i < 4; i++) { const goal = i === 0 ? ay * .0013 + tick * .02 : i === 1 ? -ax * .0016 : i === 2 ? -ay * .0010 : ax * .0012, l = L_LIM[i]; w2[i] += ((goal * k - q[i]) * L_K[i] - w2[i] * L_D[i]) * h; q[i] = Math.max(-l * (i & 1 ? 1 : .45), Math.min(l, q[i] + w2[i] * h)); if (this.snapped) q[i] = w2[i] = 0; }
+    o.set(B.box, -q[0], 0, q[1]); o.set(B.hat, q[2], 0, q[3]);
     this.cold = false;
   }
 }
+const L_K = [620, 520, 900, 760], L_D = [15, 13, 20, 18], L_LIM = [.10, .075, .075, .06];      // box swing, box roll, hat nod, hat tilt: stiffness, damping, furthest angle (rad; the roll goes as far to one side as to the other)
 const IDLE = vec({ RA: 11, LA: 10, RT: 14, LT: 14, RE: 20, LE: 16, RC: 34, LC: 38, RP: 10, LP: 10, RW: 4, LW: 4 });

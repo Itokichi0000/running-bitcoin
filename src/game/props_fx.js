@@ -28,8 +28,8 @@ export class Fx {
       fragmentShader: GLSL_COMMON + GLSL_ENV + /* glsl */`uniform vec3 uSunDir, uSunColor; in vec2 vP; flat in vec4 vC; flat in float vT; in vec3 vW; flat in vec3 vN; out vec4 o;
         void main(){ float r = length(vP); vec3 c = vec3(0.); float a = 0.;
           if (vT < 1.) { float g = saturate(1.-r); c = vC.rgb*(pow(g,3.5)*.55+pow(g,14.)*1.6); }
-          else if (vT < 2.) { float g = saturate(1.-abs(vP.y))*smoothstep(1.,.2,abs(vP.x)); c = vC.rgb*g*g; }
-          else if (vT < 3.) { float n = fbm(vP*1.7+vC.xy*91.); float g = smoothstep(1.,0.,r+(n-.5)*.8); g *= g*saturate(1.6-1.6*r); a = g*vC.a*.62; if (a < .002) discard; ZoneInfo z = zoneAt(vW.z); vec3 L = envDiff(normalize(vec3(vP.x*.6,1.,vP.y*.4)),z)*1.0+(z.indoorW>0.&&abs(vW.x)<z.indoorW?vec3(0.):uSunColor*.045*(.6+.6*saturate(vP.x*.5+.5))); c = mix(vec3(.50,.42,.32),vec3(.82,.88,.92),vC.b)*L*a; }
+          else if (vT < 2.) { float g = saturate(1.-abs(vP.y))*(1.-smoothstep(.2,1.,abs(vP.x))); c = vC.rgb*g*g; }
+          else if (vT < 3.) { float n = fbm(vP*1.7+vC.xy*91.); float g = (1.-smoothstep(0.,1.,r+(n-.5)*.8)); g *= g*saturate(1.6-1.6*r); a = g*vC.a*.62; if (a < .002) discard; ZoneInfo z = zoneAt(vW.z); vec3 L = envDiff(normalize(vec3(vP.x*.6,1.,vP.y*.4)),z)*1.0+(z.indoorW>0.&&abs(vW.x)<z.indoorW?vec3(0.):uSunColor*.045*(.6+.6*saturate(vP.x*.5+.5))); c = mix(vec3(.50,.42,.32),vec3(.82,.88,.92),vC.b)*L*a; }
           else if (vT < 4.) { vec2 q = abs(vP); float s = max(pow(saturate(1.-q.x),6.)*exp(-q.y*q.y*900.*(.02+q.x)), pow(saturate(1.-q.y),6.)*exp(-q.x*q.x*900.*(.02+q.y))); c = vC.rgb*(s+pow(saturate(1.-r*1.6),4.)*.6); }
           else if (vT < 5.) { float g = exp(-sq((r-.86)*30.)); c = vC.rgb*g; }
           else { ZoneInfo z = zoneAt(vW.z); bool in_ = z.indoorW > 0. && abs(vW.x) < z.indoorW; vec3 V = normalize(cameraPosition-vW);
@@ -47,8 +47,8 @@ export class Fx {
         void main(){ vec3 n = normalize(vN), v = normalize(vV); float f = 1.-abs(dot(n,v)), lat = asin(clamp(vL.y,-1.,1.)); vec2 q = vec2(atan(vL.x,-vL.z)/6.28318*14., log(tan(.785398+lat*.5))/6.28318*14.);     // conformal (Mercator) map: the leaves keep their shape, they only get smaller towards the poles
           // triangles of a hexagonal grid, each divided from its centre: together they make the six-pointed leaves
           vec2 s = vec2(q.x-q.y*.57735, q.y*1.1547), i = floor(s), u = s-i; bool up = u.x+u.y < 1.; vec2 id = i*2.+(up ? 0. : 1.); if (!up) u = 1.-u; vec2 p = vec2(u.x+u.y*.5, u.y*.866); vec2 A = vec2(0.), B = vec2(1.,0.), C = vec2(.5,.866), M = vec2(.5,.2887);
-          float w = max(fwidth(q.x),fwidth(q.y))*.75, d = min(min(seg(p,A,M),seg(p,B,M)),seg(p,C,M)), e = min(min(p.y, seg(p,A,C)), seg(p,B,C)); float ln = (smoothstep(.006+w,.006-w*.3,d)*.6+smoothstep(.010+w,.010-w*.3,e))*min(1.,.045/(.012+w)); if (w > .3) ln = 0.;
-          float r = h(id), wave = .5+.5*sin(vL.y*7.-uTime*5.), pole = smoothstep(.99,.80,abs(vL.y)); float k = uK*(uBreak > 0. ? step(uBreak*1.15,r+.12)*(1.-uBreak) : 1.); float back = dot(n,v) < 0. ? .22 : 1.;
+          float w = max(fwidth(q.x),fwidth(q.y))*.75, d = min(min(seg(p,A,M),seg(p,B,M)),seg(p,C,M)), e = min(min(p.y, seg(p,A,C)), seg(p,B,C)); float ln = ((1.-smoothstep(.006-w*.3,.006+w,d))*.6+(1.-smoothstep(.010-w*.3,.010+w,e)))*min(1.,.045/(.012+w)); if (w > .3) ln = 0.;
+          float r = h(id), wave = .5+.5*sin(vL.y*7.-uTime*5.), pole = (1.-smoothstep(.80,.99,abs(vL.y))); float k = uK*(uBreak > 0. ? step(uBreak*1.15,r+.12)*(1.-uBreak) : 1.); float back = dot(n,v) < 0. ? .22 : 1.;
           vec3 c = vec3(1.,.55,.15)*(ln*(.045+1.0*f*f*f+.60*pow(wave,8.))*(uBreak > 0. ? 3.5 : 1.25)*pole+pow(f,6.)*.30+(uBreak > 0. ? .30*(1.-uBreak) : .0)*step(.6,r)); o = vec4(c*k*back*mix(.85,.22,uNight), 0.); }      // where he is, in the middle, it is a breath of lines; the rim and the wave that climbs over it carry the light` });
     const sh = this.shellMesh = new THREE.Mesh(sg, sm); sh.frustumCulled = false; sh.matrixAutoUpdate = false; sh.name = 'charmShell'; sh.visible = false; ctx.fxScene.add(sh); this.wk = 0; this.wb = 0;
     // particles

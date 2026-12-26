@@ -49,8 +49,10 @@ export class Probes {
       const half = j => (BLEND[ZONES[j].id] ?? BLEND.default) / 2, nx = (k + 1) % n;
       if (S < ZONES[k].s0 + half(k)) { a = (k + n - 1) % n; b = k; s0 = ZONES[k].s0 - half(k); s1 = ZONES[k].s0 + half(k); }
       else if (S > ZONES[k].s1 - half(nx)) { b = nx; s0 = ZONES[k].s1 - half(nx); s1 = ZONES[k].s1 + half(nx); }
-      d.set([a, b, s0, s1], i * 4); const ind = S > INDOOR.S0 + 26 && S < INDOOR.S1 - 26; const P = PROBES[k];
-      d.set([ind ? INDOOR.HALF_W : 0, INDOOR.HEIGHT, P.occH, 0], (W + i) * 4); d.fill(1, (2 * W + i) * 4, (2 * W + i) * 4 + 4); d.fill(1, (3 * W + i) * 4, (3 * W + i) * 4 + 4);
+      d.set([a, b, s0, s1], i * 4); const ind = S > INDOOR.S0 + 26 && S < INDOOR.S1 - 26; // the usual height of the houses glides from zone to zone: a step here is a hard line across the water (it bounds what the reflections of the probe and the drawn rows of houses reach up to). 0 = open country does not blend
+      const at = j => PROBES[(j + n) % n].occH, near = (q, S0) => { const h = at(k), o = at(q), u = Math.min(.5, Math.abs(S - S0) / 60); return h && o ? h + (o - h) * (.5 - u) * (1 + 2 * u * (1 - 2 * u)) : h; };
+      const occ = S - ZONES[k].s0 < ZONES[k].s1 - S ? near(k - 1, ZONES[k].s0) : near(k + 1, ZONES[k].s1);
+      d.set([ind ? INDOOR.HALF_W : 0, INDOOR.HEIGHT, occ, 0], (W + i) * 4); d.fill(1, (2 * W + i) * 4, (2 * W + i) * 4 + 4); d.fill(1, (3 * W + i) * 4, (3 * W + i) * 4 + 4);
     }
     this.lut = new THREE.DataTexture(d, W, 4, THREE.RGBAFormat, THREE.FloatType); this.lut.needsUpdate = true; G.uZoneLUT.value = this.lut; this.tint = new Float32Array(PROBES.length * 3).fill(1);
   }

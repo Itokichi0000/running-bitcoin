@@ -28,7 +28,7 @@ import { makeSpray } from './canal_spray.js';
 
 // Character of the water by zone:  chop (ripples, 1 = a fresh breeze) | clarity (how deep one sees) | petals | leaves | ice and slush | foam at the walls | body colour (diffuse, linear) | lit windows on the banks (only used where there is no mirror pass)
 const PLACE = {
-  spring:  [.50, 1.0, 1, 0, 0, .50, .020, .027, .013, .45],      // green-brown between the quays
+  spring:  [.68, 1.0, 1, 0, 0, .50, .020, .027, .013, .45],      // green-brown between the quays
   matsuri: [1.05, .9, 0, 0, 0, .55, .010, .025, .025, .15],      // the open river: deep blue-green, a warm wind on it
   torii:   [.17, .26, 0, .0, 0, .04, .0010, .0020, .0014, 0],     // still forest water, the gates stand on their own image
   mill:    [1.10, .8, 0, 0, 0, .90, .012, .014, .009, .15],

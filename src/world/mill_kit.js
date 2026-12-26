@@ -24,9 +24,12 @@ const SHARE = new Map(); let timer = 0;
 const later = () => { clearTimeout(timer); timer = setTimeout(() => SHARE.clear(), 9000); timer.unref?.(); };
 // second geometry object on the same buffers: three keeps one vertex state per geometry and material, the buffers themselves exist once
 const put = (o, g, mat, name, noMirror) => { if (!g) return null; const m = finishMesh(new THREE.Mesh(g, mat), { cast: false, name }); if (noMirror) m.userData.noMirror = true; o.add(m); return m; };
-export function piece(ctx, { s0, s1, name, seed = 1, share, lodDist = 95, far = 0, behind, build, small, flip = false }) {
+// oiled timber, wet stone, rubbed iron: how much smoother than in the open. Only for halls that ask for it (gloss: true)
+const GLOSS = { [SURF.WOOD_BEAM]: .24, [SURF.WOOD_DECK]: .22, [SURF.WOOD_CEDAR]: .16, [SURF.WOOD_DARK]: .14, [SURF.STONE_CUT]: .30, [SURF.RAMPART]: .26, [SURF.IRON]: .10 };
+const polish = k => { const g = k.g, set = g.set.bind(g); g.set = (id, t, o) => GLOSS[id] ? set(id, t, { ...o, rough: (o?.rough || 0) - GLOSS[id] }) : set(id, t, o); return k; };
+export function piece(ctx, { s0, s1, name, seed = 1, share, lodDist = 95, far = 0, behind, build, small, flip = false, gloss = false }) {
   const L = s1 - s0, id = share && `${share}|${L}`; let p = id && SHARE.get(id);
-  if (!p) { const make = (fn, o) => { if (!fn) return {}; const k = new Kit({ ...o, seed, density: ctx.quality.density }); fn(k, L); return { g: k.g.verts ? k.g.geometry() : null, c: k.c.verts ? k.c.geometry() : null, t: k.tris }; }; p = { a: make(build, { mid: true }), s: make(small, { mid: true }), b: make(build, { lod: true }) }; if (id) { SHARE.set(id, p); later(); } }
+  if (!p) { const make = (fn, o) => { if (!fn) return {}; const k = new Kit({ ...o, seed, density: ctx.quality.density }); if (gloss) polish(k); fn(k, L); return { g: k.g.verts ? k.g.geometry() : null, c: k.c.verts ? k.c.geometry() : null, t: k.tris }; }; p = { a: make(build, { mid: true }), s: make(small, { mid: true }), b: make(build, { lod: true }) }; if (id) { SHARE.set(id, p); later(); } }
   const object = new THREE.Group(), lod = new THREE.Group(); put(object, p.a.g, ctx.mats.surface, name); put(object, p.a.c, clothMaterial(ctx), name); put(object, p.s.g, ctx.mats.surface, name + '-small', true); put(object, p.s.c, clothMaterial(ctx), name + '-small', true); put(lod, p.b.g, ctx.mats.surface, name); put(lod, p.b.c, clothMaterial(ctx), name);
   if (flip) object.scale.x = lod.scale.x = -1; const c = ctx.world.add({ s0, s1, object, lod, lodDist, far, name, ...(behind ? { behind } : {}) }); c.tris = [p.a.t, p.s.t || 0, p.b.t]; return c;
 }
@@ -45,7 +48,9 @@ float lift(float b){ b = fract(b); return b < .10 ? .05*sin(b*31.416)*(1.-b*10.)
 export function moverMaterial(ctx) {
   return ctx.mats.machine ||= ctx.mats.make({ name: 'machine', uniforms: U, defines: { SURF_LITE: 1 }, vertexPars: PARS, vertexDeform: DEFORM, surf: /* glsl */`int id = int(vMat.x+.5); float em = vMat.y/255.; em = em*em*60.;
     if (id < 40) { surfLib(s, id, vUv, 1.); s.albedo *= vCol.rgb; s.rough = clamp(s.rough+(vMat.z-128.)/128., .04, 1.); s.emissive = vCol.rgb*em; } else specialSurf(s, id, V, Ng, em);
-    if (vWPos.y < 13. && id == 2) { s.albedo *= .62; s.rough = max(.2, s.rough-.42); }` });      // the boards of the water wheels (cedar) are dripping wet
+    if (id == 3) s.rough = max(.22, s.rough-.20);
+    float zS = mod(-vWPos.z, uLoop); if (zS > 945. && s.metal > .5 && vWPos.y > 7.5 && vWPos.y < 16.) { float q = hash12(vec2(floor(vWPos.x*1.51), floor(vWPos.y*.74)+floor(zS*.1)*7.)), d = -vRel.z-(8.+30.*q); s.emissive += vec3(1.,.76,.36)*(10.*exp(-d*d*.55)+2.*exp(-sq(d-6.)*.2))*s.albedo; }      // the keys of the storehouse: one after the other flashes as he comes near
+    if (vWPos.y < 13. && id == 2) { s.albedo *= .80; s.rough = max(.14, s.rough-.46); float px = length(vRel)*.0012, d = vnoise(vec2(vUv.x*26.+vWPos.x*7., vUv.y*2.6-uTime*2.3))*vnoise(vec2(vUv.x*3.1+4., vUv.y*1.1-uTime*.6)); s.rough = mix(s.rough, .06, smoothstep(.25,.5,d)); s.emissive += vec3(.62,.80,1.)*.11*smoothstep(.42,.75,d)*(1.-smoothstep(.02,.06,px)); }` });      // the boards of the water wheels (cedar) are dripping wet, water runs down them and catches the light of the great windows
 }
 class Mover { constructor() { this.g = new GeoBuilder(); this.runs = []; }
   part({ how = 'turn', axis = 'x', c = [0, 0, 0], w = 1, ph = 0, a = 0, r }, fn) { const v0 = this.g.verts; fn(this.g); this.runs.push([v0, this.g.verts, c, r ?? w, HOW[how] * 8 + AX[axis], ph, a]); return this; }

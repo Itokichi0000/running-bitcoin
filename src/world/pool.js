@@ -19,7 +19,7 @@ export class Pool {
     const geo = geometry, full = cap + lateCap; this.cap = cap; this.lateCap = lateCap; this.n = this.nl = this.all = 0; this.passes = passes;
     const m = this.mesh = new THREE.InstancedMesh(geo, material, full); m.name = name; m.frustumCulled = false; m.matrixAutoUpdate = false; m.count = 0; m.visible = false;
     const v = passes.includes('v'), mi = passes.includes('m'), sh = passes.includes('s'); if (sh) { if (v || mi) m.layers.enable(1); else m.layers.set(1); }
-    m.onBeforeRender = (r, sc, cam) => { const e = cam.projectionMatrix.elements; m.count = cam.isOrthographicCamera ? (sh && !(cam.userData.near && this.ms) ? this.all : 0) : Math.abs(e[2]) + Math.abs(e[6]) > 1e-6 ? (mi ? this.all : 0) : v ? this.n : 0; if (m.count) Pool.draws++; };
+    m.onBeforeRender = (r, sc, cam) => { const e = cam.projectionMatrix.elements; m.count = cam.isOrthographicCamera ? (sh && !(cam.userData.near && this.ms) && !(cam.userData.small && this._size() < cam.userData.small) ? this.all : 0) : Math.abs(e[2]) + Math.abs(e[6]) > 1e-6 ? (mi ? this.all : 0) : v ? this.n : 0; if (m.count) Pool.draws++; };
     m.onAfterRender = () => { m.count = this.all; };
     this.M = m.instanceMatrix.array; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.attrs = [[m.instanceMatrix, { start: 0, count: 0 }, 16]];
     if (vel) { const a = new THREE.InstancedBufferAttribute(new Float32Array(full * 3), 3); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aInstVel', a); this.V = a.array; this.attrs.push([a, { start: 0, count: 0 }, 3]); }
@@ -27,8 +27,10 @@ export class Pool {
     if (lateCap) { this.LM = new Float32Array(lateCap * 16); this.LV = vel ? new Float32Array(lateCap * 3) : null; this.LD = data ? new Float32Array(lateCap * 4) : null; }
     for (const [a, r] of this.attrs) { a.updateRanges = [r]; a.clearUpdateRanges = () => {}; }      // one range for good, only its length changes: refilling the list would allocate every frame
     scene.add(m); this.ms = null; if (sh && full > 8 && !geo.userData.pack) {       // the depth material reads position, uv, aMat and the matrix, nothing else
-      const g = new THREE.BufferGeometry(); for (const k of ['position', 'uv', 'aMat']) if (geo.attributes[k]) g.setAttribute(k, geo.attributes[k]); g.setIndex(geo.index); const s = this.ms = new THREE.InstancedMesh(g, material, full); s.name = name; s.frustumCulled = false; s.matrixAutoUpdate = false; s.visible = false; s.layers.set(1);
+      const g = new THREE.BufferGeometry(); for (const k of ['position', 'uv', 'aMat']) if (geo.attributes[k]) g.setAttribute(k, geo.attributes[k]); g.setIndex(geo.index); g.boundingBox = geo.boundingBox; g.boundingSphere = geo.boundingSphere; const s = this.ms = new THREE.InstancedMesh(g, material, full); s.name = name; s.frustumCulled = false; s.matrixAutoUpdate = false; s.visible = false; s.layers.set(1);
       const a = s.instanceMatrix; a.setUsage(THREE.DynamicDrawUsage); this.S = a.array; a.updateRanges = [this.sr = { start: 0, count: 0 }]; a.clearUpdateRanges = () => {}; this.ns = 0; s.onBeforeRender = (r, sc, cam) => { s.count = cam.userData.near ? this.ns : 0; if (s.count) Pool.draws++; }; s.onAfterRender = () => { s.count = this.ns; }; scene.add(s); } }
+  // radius of the model in metres, as big as the first instance of this frame
+  _size() { const g = this.mesh.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); return g.boundingSphere.radius * Math.abs(this.M[5]); }
   // set once per frame by whoever fills the pools: world z between which something may shade the near shadow maps
   static near = [1e9, -1e9];
   static draws = 0;                                    // draw calls of all pools since somebody set it to 0 (for tests)

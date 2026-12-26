@@ -15,8 +15,9 @@
 //   Crowns are wide: a sakura on the edge of the quay reaches 5 m over the water. Keep them out of the lanes (|x| < 5) below 9 m or scale them.
 // PEOPLE     people(group, { x0, x1, y, z0, z1, count, walk: 0..1, dress, seed, wave: 0..1, look, axis, dir })      a strip of quay with `count` people; walk = share of them that walks up and down
 //            people(group, { list: [[x, y, z, yaw?, { dress, pose, options: ['umbrella', ..], body, scale }], ..], dress, seed, wave })                         people at given places
-//   dress    'spring' 'summer' 'autumn' 'winter' 'neon' 'worker'      pose 'free' 'wave' 'hold' 'fold' 'stick' 'fan' 'yoke' 'punt' 'sit'      body 0 robe, 1 jacket and leggings, 2 long coat
-//   options  knot bun haori hat umbrella bundle yoke stick fan band child cape lantern pole scarf   (one hand holds one thing)
+//   dress    'spring' 'summer' 'autumn' 'winter' 'neon' 'worker' 'yukata' (festival, strong colours) 'odori' (dancers, all alike)      body 0 robe, 1 jacket and leggings, 2 long coat
+//   pose     free wave hold punt fold stick fan yoke sit (on the heels) point lean (on a railing) eat carry clap dance drum pull cheer talk shade hips work perch (on a bench or edge .45 high)      dance, drum, pull and clap keep the beat of the music
+//   options  knot (bow at the back: a woman) bun bob topknot haori hat band kerchief scarf cape apron umbrella bundle yoke stick fan lantern pole snack tray child rider (a child on the shoulders)   (one hand holds one thing)
 //   wave     this share lifts an arm when the runner comes near. Nobody is nearer than what you give: keep them .4 m from the edge.
 // BOATS      boats(group, { list: [[x, z, yaw?, kind?, { speed, crew: false, dress }], ..] })      or      boats(group, { x, z0, z1, count, speed, kinds, guests, seed })
 //   kind     'ferry' 7.4 m slim, man at the pole, guests | 'fishing' 6.6 m with nets, rod, lamp | 'goods' 8.4 m with straw awning | 'sail' 9.6 m, sail 5 m wide 7 m high | 'raft' 8.5 m of logs, two men

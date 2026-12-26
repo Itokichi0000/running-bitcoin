@@ -2,6 +2,8 @@
 // WHAT STANDS IN THE CLEARINGS of the gate forest, made by hand for these places (torii_plan.js): the steps under small gates, the shrine house, lanterns in the moss, a fallen trunk,
 // the great cedar with its rope, the brook with its bridge, the two tall lanterns at the edge of the forest. All in chunk space: z = -(S - s0).
 // ---------------------------------------------------------------------------
+import * as THREE from 'three';
+import { GeoBuilder, finishMesh } from '../gfx/geo.js';
 import { SURF, bar, sweep, rect, ring, hash, shade, hang } from './wa_core.js';
 import { stoneLantern, lantern } from './wa_parts.js';
 import { shrine } from './wa_props.js';
@@ -26,7 +28,7 @@ export function stairway(k, s0) {
         const m = 2 + (r() < .4 ? 1 : 0); for (let j = 0; j < m; j++) { const a = -W + 2 * W * j / m + .015, b = -W + 2 * W * (j + 1) / m - .015, e = r.range(-.035, .035); g.set(SURF.STONE_CUT, shade(q, .92 + .16 * r())); const y1 = y + sag + e, z1 = -t + .24 + e, z0 = -t - .30; g.quad([a, y1, z1 - .05], [b, y1, z1 - .05], [b, y1 + .01, z0], [a, y1 + .01, z0], { ao: [1, 1, .72, .72], uvo: [i * .7 + j, i] }); g.quad([a, y1 - .05, z1], [b, y1 - .05, z1], [b, y1, z1 - .05], [a, y1, z1 - .05]); g.quad([a, y1 - h - .1, z1], [b, y1 - h - .1, z1], [b, y1 - .05, z1], [a, y1 - .05, z1], { ao: [.5, .5, .95, .95], uvo: [i * .7 + j, i * .3] }); }
         if (!k.mid) for (const s of [-1, 1]) if (r() < .75) boulder(g, s * (W + r.range(.05, .3)), y - .05, -t, r.range(.2, .42), r.range(.12, .24), r.range(.2, .36), i * 3 + s, { n: 7, tint: '#b9bba8' }); }
     // the small gates, a hand between each and the next, paler the higher they stand
-    const m = 6; for (let i = 0; i < m; i++) { const t = flat + .3 + i * 2.8, y = pathY(t); k.push().translate(0, y, -t); smallGate(k, { W: 3.5 - .17 * i, H: 4.7 - .32 * i + .2 * hash(i, 2, 5), t: 1.45 - .08 * i, age: .05 + .5 * hash(i, 3, 5) * (i / m) + .1, seed: i + 5 }); k.pop(); }
+    const m = 4; for (let i = 0; i < m; i++) { const t = flat + .3 + i * 4.6, y = pathY(t); k.push().translate(0, y, -t); smallGate(k, { W: 3.7 - .10 * i, H: 5.0 - .12 * i + .2 * hash(i, 2, 5), t: 1.45 - .05 * i, age: .05 + .5 * hash(i, 3, 5) * (i / m) + .1, seed: i + 5 }); k.pop(); }
     // lanterns on both sides of the first step
     for (const s of [-1, 1]) { const x = s * (w + 1.15); stoneLantern(k, x, pathY(1.2) - .12, -1.4, { h: 2.15, em: 5 }); }
     for (const s of [-1, 1]) { const x = s * (w + 2.3), t = .9; fox(k, x, Math.max(pathY(t) - .05, ground(-1, PATH.u + PATH.du * t - PATH.dS * x, PATH.S + PATH.dS * t + PATH.du * x) + .02), -t, -s * .22, s < 0); }
@@ -77,7 +79,7 @@ export function greatCedar(k, s0) {
 // --- clearing II, right: the brook comes down over three ledges; an arched bridge of a few long stones leads the path over it ------------------------------------------------------
 export function brook(k, s0) {
   const g = k.g, r = makeRng(91), lv = k.lod; turn(k, s0, 1, BROOK, 0, () => { // local: -z upstream, x to the right
-    g.set(SURF.GLASS, '#5f7a6a', { ao: .9 }); const F = BROOK.falls; for (let i = 0; i < F.length; i++) { const a = F[i][0] + .2, b = i + 1 < F.length ? F[i + 1][0] : 18, y = F[i][2] - .06, w = BROOK.w * (1 - .12 * i); g.quad([-w, y, -a], [w, y, -a], [w * .9, y + (b > 15 ? 1.6 : 0), -b], [-w * .9, y + (b > 15 ? 1.6 : 0), -b]); }
+    const F = BROOK.falls; g.set(SURF.GLASS, '#5f7a6a', { ao: .9 }); if (lv) for (let i = 0; i < F.length; i++) { const a = F[i][0] + .2, b = i + 1 < F.length ? F[i + 1][0] : 18, y = F[i][2] - .06, w = BROOK.w * (1 - .12 * i); g.quad([-w, y, -a], [w, y, -a], [w * .9, y + (b > 15 ? 1.6 : 0), -b], [-w * .9, y + (b > 15 ? 1.6 : 0), -b]); }
     // ledges and boulders that hold the water in
     for (const [a, , y1] of F) for (let i = 0; i < 7; i++) { const x = -2.3 + i * .78, c = Math.abs(x) < BROOK.w * .72; boulder(g, x + r.range(-.12, .12), y1 - (c ? .48 : .10), -a - r.range(-.05, .35), r.range(.45, .7), c ? .42 : r.range(.5, .85), r.range(.4, .7), i * 7 + (a * 3 | 0), { n: lv ? 5 : k.mid ? 7 : 11, tint: c ? '#a5a99a' : '#c4c5b6' }); }
     if (!lv) for (let i = 0; i < 26; i++) { const t = r.range(.2, 13), s = r.sign(); boulder(g, s * r.range(1.25, 2.4), brookY(t) + r.range(.0, .25), -t, r.range(.25, .6), r.range(.2, .45), r.range(.25, .6), i + 40, { n: k.mid ? 5 : 8, tint: '#bfc1b0' }); }
@@ -87,6 +89,20 @@ export function brook(k, s0) {
     for (const s of [-1, 1]) boulder(g, s * 3.1, y - .55, -t, .9, .75, 1.2, 60 + s, { n: lv ? 5 : 10 });
   });
   if (!lv) for (const [u, S, h] of [[2.6, 755.4, 2.0], [7.3, 757.0, 1.8]]) stoneLantern(k, X(1, u), ground(1, u, S) - .1, -(S - s0), { h, em: 5 });
+}
+// The running water of the brook near by: one mesh that lies over the ledges, dark and clear in the pools, drawn out into threads where it runs faster, white where a fall has struck it.
+// uv: x across in metres, y uphill in metres; colour r = how white, g = how fast
+let BW = null;
+export function brookWater(ctx, s0) {
+  const mat = BW ||= ctx.mats.make({ name: 'brook-water', defines: { SURF_LITE: 1 }, uniforms: { uFoam: ctx.canal.uniforms.uFoam }, fragmentPars: `uniform sampler2D uFoam;
+      float bh(vec2 q, float t, float v){ float a = vnoise(vec2(q.x*2.3, q.y*(1.7-v)+t*(.8+1.6*v))), b = vnoise(vec2(q.x*5.7+a*1.6, q.y*(3.6-2.2*v)+t*(1.6+2.6*v))); return a*.62+b*.38; }`, surf: /* glsl */`
+      float t = uTime, v = vCol.g, px = length(vRel)*.0016, fade = 1.-smoothstep(.05,.22,px), e = .07; vec2 q = vUv; float h0 = bh(q,t,v), hx = bh(q+vec2(e,0.),t,v), hy = bh(q+vec2(0.,e),t,v); vec3 T = vec3(.75,0.,.66), B = vec3(.66,0.,-.75);      // across and along the bed
+      s.N = normalize(Ng+((h0-hx)*T+(h0-hy)*B*.8)*(1.1+1.3*v)*fade); vec4 f = textureLod(uFoam, vec2(q.x*.33, q.y*.16+t*(.10+.22*v)), 1.), f2 = textureLod(uFoam, vec2(q.x*.95+.3, q.y*.42+t*(.24+.5*v)), 0.);
+      float foam = smoothstep(.62,1.02, vCol.r*.95+(f.b-.45)*.55+(f2.a-.45)*.50+(h0-.5)*.35); float bed = vnoise(vec2(q.x*3.1,q.y*3.1)+7.);
+      s.albedo = mix(mix(vec3(.020,.026,.013),vec3(.070,.064,.036),bed*(1.-v*.5)), vec3(.74,.80,.78), foam); s.rough = mix(.07,.62,foam); s.f0 = .028; s.metal = 0.; s.trans = foam*.35; s.transCol = vec3(.7,.8,.75);` });
+  const g = new GeoBuilder(), F = BROOK.falls, o = new THREE.Vector3(X(1, BROOK.u), 0, -(BROOK.S - s0)), l = Math.hypot(BROOK.du, BROOK.dS), D = [BROOK.du / l, BROOK.dS / l], P = (x, y, t) => [o.x + D[0] * t + D[1] * x, y, o.z - D[1] * t + D[0] * x]; g.set(SURF.PLAIN, '#fff'); g._ao = 235;
+  for (let i = -1; i < F.length; i++) { const a = i < 0 ? -2.2 : F[i][0] + .06, b = i + 1 < F.length ? F[i + 1][0] + .3 : 18, y = i < 0 ? -.02 : F[i][2] - .06, n = Math.max(4, Math.round((b - a) * 2)), rows = []; for (let j = 0; j <= n; j++) { const t = a + (b - a) * j / n, lip = i < 0 ? 0 : Math.exp(-(t - a) * 2.2), hit = i + 1 < F.length ? Math.exp(-(b - .3 - t) * (i < 0 ? .9 : 1.5)) : .15, w = BROOK.w * (1 - .10 * Math.max(i, 0)) * (i < 0 ? 1.5 : 1.05), row = []; for (let q = 0; q <= 6; q++) { const x = (q / 6 * 2 - 1) * w, up = b > 15 ? Math.max(0, t - 11) * .3 : 0; g.rgb(Math.min(1, hit * 1.05 + lip * .30 + .10 * Math.abs(q - 3) / 3), .25 + .7 * lip + .2 * hit, 0); row.push(g.v(...P(x, y + up - lip * .10 + (hash(q, j, i + 5) - .5) * .05, t), 0, 1, 0, x, t)); } rows.push(row); } for (let j = 0; j < n; j++) for (let q = 0; q < 6; q++) g.tri(rows[j][q], rows[j][q + 1], rows[j + 1][q + 1]).tri(rows[j][q], rows[j + 1][q + 1], rows[j + 1][q]); }
+  return finishMesh(new THREE.Mesh(g.geometry(), mat), { cast: false, name: 'brook-water' });
 }
 // waterfalls of the brook: [x, y0, y1, z, w, yaw] in chunk space for canal.fall
 export const brookFalls = s0 => BROOK.falls.map(([a, y0, y1], i) => ({ x: X(1, BROOK.u + BROOK.du * (a - .12)), z: -(BROOK.S + BROOK.dS * (a - .12) - s0), y0: i ? y0 - .15 : -.05, y1: y1 + .02, w: 2.1 - .3 * i, yaw: Math.atan2(-BROOK.du, BROOK.dS) * 180 / PI, s0, out: .5, lip: .35, split: .45, body: .95, mist: 0, foam: i === 0, seed: i + 3 }));

@@ -19,7 +19,7 @@ import * as THREE from 'three';
 import { finishMesh } from '../gfx/geo.js';
 import { prepareBody } from './runner_load.js';
 import { runnerMaterial } from './runner_mat.js';
-import { Frames, B, BOX, qrot } from './runner_rig.js';
+import { Frames, B, BOXO, qrot } from './runner_rig.js';
 import { RunnerSkeleton } from './runner_skeleton.js';
 import { ContactShadow } from './runner_shadow.js';
 import { Scarf } from './runner_scarf.js';
@@ -43,7 +43,7 @@ export default async function build(ctx) {
     for (const [k, i] of SIDES) { put(A[2 + i], B['arm' + k], 0, 0, 0, .062); put(C[2 + i], B['fore' + k], 0, 0, 0, .052); A[3 + i].copy(C[2 + i]); put(C[3 + i], B['hand' + k], 0, -.10, 0, .034); put(A[6 + i], B['thigh' + k], 0, 0, 0, .078); put(C[6 + i], B['shin' + k], 0, 0, 0, .050); A[7 + i].copy(C[6 + i]); put(C[7 + i], B['foot' + k], 0, 0, 0, .036);
       put(contact.feet[i], B['foot' + k], 0, -.075, .045, .040); put(contact.feet[i + 1], B['toe' + k], 0, .008, -.035, .038); } };
   // where the box is (world): its light falls on everything around
-  const boxAt = () => { const V = u.uBox.value, q = fr.q, c = B.chest * 4, g = group.position; fr.toWorld(B.chest, BOX.c[0], BOX.c[1], BOX.c[2], v3); V[0].set(v3[0] + g.x, v3[1] + g.y, v3[2] + g.z); for (let i = 0; i < 3; i++) { qrot(v3, 0, q, c, i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0); V[i + 1].set(v3[0], v3[1], v3[2]); } };
+  const boxAt = () => { const V = u.uBox.value, q = fr.q, c = B.box * 4, g = group.position; fr.toWorld(B.box, BOXO[0], BOXO[1], BOXO[2], v3); V[0].set(v3[0] + g.x, v3[1] + g.y, v3[2] + g.z); for (let i = 0; i < 3; i++) { qrot(v3, 0, q, c, i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0); V[i + 1].set(v3[0], v3[1], v3[2]); } };
   // where the dragging toes and the front heel meet the roof while he slides (world), and on which side the toes are
   const touch = { hand: new THREE.Vector3(), heel: new THREE.Vector3(), side: 1 }, drag = (v, b, y, z) => { fr.toWorld(b, 0, y, z, v3); v.set(v3[0] + group.position.x, Math.max(v3[1] + group.position.y, u.uGround.value + .015), v3[2] + group.position.z); }, touchAt = () => { const right = anim.sside > 0; touch.side = anim.sside; drag(touch.hand, right ? B.footR : B.footL, -.04, -.18); drag(touch.heel, right ? B.footL : B.footR, -.10, .055); };
   // the light of the seams: a calm ember, brighter with every coin of a streak, a pulse with every footstep, a flare when a lap is done

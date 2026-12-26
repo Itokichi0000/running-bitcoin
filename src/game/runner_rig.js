@@ -17,7 +17,8 @@ export const FINGERS = [ // MCP in hand space (right hand; fingers point to -y, 
 ];
 export const THUMB = { p: [-.010, -.026, -.030], l: .080, r: .0100 };
 // the lacquer box in the frame of the chest: centre and half sizes. Everything that must keep clear of it (scarf, arms, light) reads it from here
-export const BOX = { c: [0, -.035, .224], h: [.180, .200, .120], lid: .130 };
+export const BOX = { c: [0, -.035, .224], h: [.180, .200, .120], lid: .130, pivot: [0, .128, .100] };      // pivot: where the straps hold it (chest frame). It rattles and swings about this point: bone 'box'
+export const BOXO = BOX.c.map((v, i) => v - BOX.pivot[i]);          // centre of the box in the frame of its own bone
 export const HAT = { y: .112, z: -.004, R: .262, H: .128 };          // rim plane above the head joint, radius, height
 export const SCARF = { N: 15, W: .112, SEG: [.104, .086] };          // two tails (right long, left short): bones along, width, spacing
 
@@ -33,7 +34,8 @@ for (const [s, k] of [['R', 1], ['L', -1]]) {
 }
 // turning parts: three meshing gears behind the windows of the box (one bone drives the pair left and right), the key at the lower back, the gear at the hip joints
 export const GEARS = [{ y: -.022, z: .014, r: .055, n: 22 }, { y: .050, z: -.036, r: .035, n: 14 }, { y: .038, z: .062, r: .025, n: 10 }];      // in the box frame
-GEARS.forEach((g, i) => bone('g' + i, 'chest', 0, BOX.c[1] + g.y, BOX.c[2] + g.z));
+bone('box', 'chest', ...BOX.pivot); bone('hat', 'head', 0, 0, 0);        // both hang loose: small rotations by springs, Animator.secondary()
+GEARS.forEach((g, i) => bone('g' + i, 'box', 0, BOXO[1] + g.y, BOXO[2] + g.z));
 bone('key', 'hips', 0, -.012, .128); bone('hipg', 'hips', 0, -.004, .002);
 export const NJ = R.length;                                        // animated joints
 // helpers: half-rotation joints that keep volume at bends, and a forearm twist

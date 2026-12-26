@@ -35,7 +35,7 @@ void hull(vec2 q, int lane, vec4 n, inout vec2 s, inout float v, inout float foa
   float w = .24+.05*b, r = (dx-1.52-b*.25+(n.b-.5)*.8)/w, A = exp(-b/24.)*sp*smoothstep(0.,1.5,b), e = exp(-r*r*.5);      // the two arms that run away from the bow
   float k = .13*A*r/w*e; s += vec2(-sg*k, k*.25); s += vec2(-sg,.35)*sin((dx-1.5-b*.25)*4.2)*.055*A*(1.-smoothstep(-.5,1.5,r))*exp(-max(-r,0.)*.25); foam += e*A*1.05*(1.-smoothstep(1.,15.,b));
   if (a > 0.) { float hw = 1.42*sqrt(saturate(b/2.8)), g = max(dx-hw,0.), hb = 17.6-mod(a,18.), d = exp(-g/(.13+.14*saturate(b*.05)))*smoothstep(0.,.7,b)*mix(smoothstep(hw-.55,hw-.05,dx), 1., smoothstep(3.,5.,b)), f = .42+.6*exp(-max(hb,0.)*.28)+.25*(n.a-.5);      // churned seam along the planks, strongest behind the shoulder of every hull. The bow is pointed (hw): who jumps over the gap looks down on the water beside it
-    foam += d*sp*f; v += .006*d*sp; lee *= mix(1.,.45,exp(-g*.55)); }
+    foam += d*sp*f; v += .006*d*sp; lee *= mix(1.,.66,exp(-g*.55)); }
   else { float t = -a, wd = 1.15+.11*t, m = (1.-smoothstep(wd*.4,wd,dx+(n.a-.5)*.7))*exp(-t*.085)*sp*smoothstep(0.,2.4,t+(n.b-.5)*1.6); foam += m*(.27+.70*exp(-t*.45)+.7*(n.b-.5)); v += m*.008; s += (n.ba-.5)*m*.30; lee *= 1.-.35*m; }      // the boiling, flattened trail. It fades in: the hull is drawn in under the roof there and hides nothing
 }
 vec2 mUV(vec3 p){ vec4 c = uMirVP*vec4(p,1.); return c.xy/max(c.w,.01)*.5+.5; }
@@ -44,7 +44,7 @@ vec3 tilt(vec2 m){ return normalize(vec3(-m.x,1.,-m.y)); }
 vec3 probeRefl(vec3 q, vec3 R, float rough, ZoneInfo zi){ R.y = max(R.y,.02); return envSpec(envParallax(q, normalize(R), zi), rough, zi); }
 // Without the mirror pass (low, lite, probes) the probe knows no single lamp: a row of dark houses with lit windows is worked out where the mirrored ray meets the bank (x = +-17), up to the usual height of the houses there
 vec3 shore(vec3 q, vec3 r, vec3 sky, ZoneInfo zi){
-  float sx = r.x < 0. ? -1. : 1., t = (sx*17.-q.x)/(abs(r.x) < 1e-3 ? sx*1e-3 : r.x), h = t*r.y, z = q.z+t*r.z, k = smoothstep(zi.occH+1.4,zi.occH-1.4,h)*(1.-smoothstep(120.,300.,t)); if (k <= 0. || zi.occH < 1. || zi.indoorW > 0.) return sky;
+  float sx = r.x < 0. ? -1. : 1., t = (sx*17.-q.x)/(abs(r.x) < 1e-3 ? sx*1e-3 : r.x), h = t*r.y, z = q.z+t*r.z, k = (1.-smoothstep(zi.occH-1.4,zi.occH+1.4,h))*(1.-smoothstep(120.,300.,t)); if (k <= 0. || zi.occH < 1. || zi.indoorW > 0.) return sky;
   float L = textureLod(uPlace, vec2(mod(-z,uLoop)/uLoop,.5), 0.).z; vec2 c = vec2(z/1.9,h/2.7), i = floor(c), f = c-i-.5; float on = hash12(i+sx*17.), g = mix(exp(-dot(f*f,vec2(11.,16.)))*step(.55,on)*step(0.,i.y), .10, smoothstep(40.,130.,t));
   return mix(sky, envDiff(vec3(-sx,.2,0.),zi)*.11+mix(vec3(1.,.50,.17),vec3(1.,.13,.04),step(.93,on)*step(t,130.))*L*g*2.1, k); }
 // light mirrored towards the viewer, already times Fresnel. m: slope of the visible ripples, va: variance of the others, F: mean reflectance, D: how far away the mirrored thing is
@@ -80,19 +80,19 @@ export const WATER_SURF = /* glsl */`
   vec2 sl = vec2(0.); float va = 0., foam = 0., lee = 1., ax = abs(wp.x);
   if (ax > 5.6) hull(wp, wp.x < 0. ? 0 : 4, n1, sl, va, foam, lee); hull(wp, wp.x < -1.85 ? 1 : wp.x < 1.85 ? 2 : 3, n1, sl, va, foam, lee); hull(wp, ax < 1.85 ? (wp.x < 0. ? 1 : 3) : ax < 5.6 ? 2 : wp.x < 0. ? 1 : 3, n1, sl, va, foam, lee);
   float ice = L1.x*(1.-smoothstep(-.10,.10, edge-1.9-3.2*(n1.b-.42)-1.6*(n0.a-.5))), gust = .45+1.1*n0.b*n0.b*2., ch = L0.x*gust*lee*(1.-.8*pt.g)*(1.-.96*ice)+pt.b*1.4;
-  { float t = uTime; ripple(p,gx,gy, .35, 1./37., vec2(.013,-.021)*t, .030*ch, sl, va); ripple(p,gx,gy, 1.52, 1./13.1, vec2(-.052,.043)*t, .046*ch, sl, va); ripple(p,gx,gy, -.93, 1./6.3, vec2(.094,.061)*t, .055*ch, sl, va);
-    ripple(p,gx,gy, 2.31, 1./2.3, vec2(-.13,-.15)*t, .052*ch*gust, sl, va);
+  { float t = uTime; ripple(p,gx,gy, .35, 1./37., vec2(.013,-.021)*t, .030*ch, sl, va); ripple(p,gx,gy, 1.52, 1./13.1, vec2(-.052,.043)*t, .046*ch, sl, va); ripple(p,gx,gy, -.93, 1./6.3, vec2(.094,.061)*t, .062*ch, sl, va);
+    ripple(p,gx,gy, 2.31, 1./2.3, vec2(-.13,-.15)*t, .064*ch*gust, sl, va);
   #if WATER_TAPS > 3
     ripple(p,gx,gy, -2.05, 1./9.2, vec2(.041,-.066)*t, .042*ch, sl, va);
   #endif
   }
   if (uHero.z > .01) { vec2 d = wp-uHero.xy; float b = d.y, x = abs(d.x), sg = d.x < 0. ? -1. : 1., w = .07+.05*max(b,0.), r = (x-.10-max(b,0.)*.26)/w, A = uHero.z*exp(-max(b,0.)*.32)*smoothstep(-.5,.1,b), e = exp(-r*r*.5);      // where he runs: a narrow V and torn foam
-    sl += vec2(-sg,.25)*(.05*r/w*e*A); foam += (e*1.1+.75*smoothstep(.34+.12*max(b,0.),.0,x))*A; }
+    sl += vec2(-sg,.25)*(.05*r/w*e*A); foam += (e*1.1+.75*(1.-smoothstep(.0,.34+.12*max(b,0.),x)))*A; }
   foam += pt.r+L1.y*(1.-smoothstep(.0,.42,edge+(n1.a-.45)*.45))*(.55+.5*n0.b);
   // foam: lace of bubbles, torn open where there is less of it
   vec2 fq = (p+vec2(0.,uTime*-1.1)+(n1.ba-.5)*1.7+(n0.ba-.5)*5.)*vec2(1.,.55); vec4 f1 = textureGrad(uFoam, fq*.40, ga*.40, gb*.22), f2 = textureGrad(uFoam, fq.yx*1.45+.2, ga.yx*1.45, gb.yx*.80);      // bent and drawn out by the stream
-  foam = saturate(foam);
-  float lace = f1.r*.42+f2.r*.26+f2.g*.22+f1.b*.35, fo = mix(smoothstep(1.03-foam*.92,1.29-foam*.92,lace+foam*foam*.22), foam*.42, smoothstep(.22,1.3,fp))*smoothstep(.03,.30,foam); vec3 foC = vec3(.66,.70,.70)*(.26+.50*f2.g+.42*f1.r+.16*f1.a);
+  foam = 1.-exp(-foam*1.15);      // many sources add up: however much there is, holes stay open and it never becomes a white sheet
+  float lace = f1.r*.42+f2.r*.26+f2.g*.22+f1.b*.35, fo = mix(smoothstep(1.03-foam*.92,1.29-foam*.92,lace+foam*foam*.22), foam*.42, smoothstep(.22,1.3,fp))*smoothstep(.03,.30,foam); vec3 foC = vec3(.62,.66,.66)*(.16+.46*f2.g+.44*f1.r+.20*f1.a)*(.55+.45*smoothstep(.0,.55,lace+foam-.75));
   vec3 N = tilt(sl), q = vec3(vWPos.x,0.,vWPos.z); float F, D; vec3 refl = waterMirror(q, I, dist, sl, va, gl_FragCoord.xy, zi, F, D);
   // below the surface
   vec3 T = refract(I, N, .75); T.y = min(T.y,-.25); float hb = mix(.75,2.7,smoothstep(0.,7.5,edge+(n0.a-.5)*2.)), tb = hb/-T.y, side = T.x*(wp.x < 0. ? -1. : 1.), tw = side > .01 ? max(edge,0.)/side : 99., tt = max(min(tb,tw),0.); vec3 pb = q+T*tt, tr = exp(-vec3(1.25,.70,.92)*tt*1.7/max(L0.y,.05)), body = L2.rgb; bool wall = tw < tb;

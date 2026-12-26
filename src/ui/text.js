@@ -13,6 +13,7 @@ export const W = {
   go: TOUCH ? t('タップで走り出す', 'Tap to run') : t('<kbd>スペース</kbd>かクリックで走り出す', 'Press <kbd>Space</kbd> or click to run'),
   swipe: t('指ではらう', 'Swipe'), lane: t('舟を移る', 'Change boat'), jump: t('跳ぶ', 'Jump'), slide: t('すべる', 'Slide'),
   over: t('ゼンマイ切れ', 'His spring ran down'), again: t('もう一度巻く', 'Wind him up again'), dist: t('走った距離', 'Distance'), coins: t('集めた小判', 'Coins collected'), best: t('これまでの最長', 'Longest run'), most: t('これまでの最多', 'Most coins'), piece: t('枚', ''),
+  keep: t('画像を保存', 'Save a picture'), send: t('画像を送る', 'Share a picture'),
   newBest: t('最長記録', 'Longest run so far'), newMost: t('最多記録', 'Most coins so far'), space: t('スペース', 'Space'),
   why: (price, had) => t(`ぶつかると小判を${num(price)}枚落とすところ、${had ? `手元には${num(had)}枚しかなかった` : '手元に一枚もなかった'}。`, `That hit cost ${num(price)} coins and you had ${had ? num(had) : 'none'}.`),
   paused: t('ひと休み', 'Taking a break'), resume: t('続きを走る', 'Run on'), restart: t('はじめから', 'Start again'), sound: t('音', 'Sound'), full: t('全画面', 'Full screen'), pause: t('一時停止', 'Pause'), on: t('入', 'on'), off: t('切', 'off'),

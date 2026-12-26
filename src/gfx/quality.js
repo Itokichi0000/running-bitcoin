@@ -6,8 +6,8 @@
 //   vol    : steps of the quarter-res sun-shaft march (0 = analytic haze only)
 //   blur   : motion blur taps          bloom : pyramid levels          density : multiplier for people / boats / leaves          canvas : pixels of the canvas, the final pass runs at that size
 export const TIERS = {
-  low:    { name: 'low',    tiles: false, scale: 0.62, maxPixels: 0.75e6, shadow: 1024, surf: 256, sign: 2048, sky: 2048, env: 64,  cube: 64,  ao: 0, ssr: 0,  mirror: 0,   vol: 0,  blur: 6,  bloom: 4, view: 520, density: 0.45, canvas: 1.5e6 },
-  medium: { name: 'medium', scale: 0.8,  maxPixels: 1.5e6,  shadow: 1536, surf: 512, sign: 4096, sky: 3072, env: 128, cube: 128, ao: 1, ssr: 16, mirror: .4, vol: 10, blur: 10,  bloom: 5, view: 660, density: 0.75, canvas: 2.5e6 },
+  low:    { name: 'low',    tiles: false, scale: 0.62, maxPixels: 0.75e6, shadow: 1024, surf: 256, sign: 2048, sky: 1600, env: 64,  cube: 64,  ao: 0, ssr: 0,  mirror: 0,   vol: 0,  blur: 6,  bloom: 4, view: 520, density: 0.45, canvas: 1.5e6 },
+  medium: { name: 'medium', scale: 0.87, maxPixels: 1.5e6,  shadow: 1536, surf: 512, sign: 4096, sky: 3072, env: 128, cube: 128, ao: 1, ssr: 16, mirror: .4, vol: 10, blur: 10,  bloom: 5, view: 660, density: 0.75, canvas: 2.5e6 },
   high:   { name: 'high',   scale: 1.0,  maxPixels: 2.3e6,  shadow: 2048, surf: 512, sign: 4096, sky: 3584, env: 128, cube: 128, ao: 2, ssr: 24, mirror: .45,  vol: 16, blur: 12, bloom: 6, view: 760, density: 1, canvas: 4e6 },
   ultra:  { name: 'ultra',  scale: 1.0,  maxPixels: 4.2e6,  shadow: 3072, surf: 1024,sign: 4096, sky: 4096, env: 128, cube: 256, ao: 3, ssr: 32, mirror: .5,  vol: 24, blur: 16, bloom: 6, view: 760, density: 1, canvas: 8.3e6 },
 };

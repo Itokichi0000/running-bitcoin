@@ -9,7 +9,7 @@ import { makeRng } from '../util.js';
 const { SURF, TAU, HP, PI, bar, beamX, beamZ, sweep, ring, rect, shade, hash } = WA;
 
 export const WALL = 21.4, EAVE = 13.4, RIDGE = 23.5, SLOPE = (RIDGE - EAVE) / WALL, roofY = x => RIDGE - SLOPE * Math.abs(x);
-export const OAK = '#a5886a', SMOKE = '#75604f', PALE = '#c9ab84', BLACK = '#2b2420';
+export const OAK = '#c9a47b', SMOKE = '#97795d', PALE = '#e6c79a', BLACK = '#2b2420';
 
 // --- writing ----------------------------------------------------------------------------------------------------------------------------------------
 const put = (c, t, x, y, px, font, col) => { c.fillStyle = col; c.font = `${px}px ${font}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, x, y); };
@@ -39,7 +39,7 @@ export function skylight(k, sg, [x0, x1, z0, z1], { h = 1.6, n = 3, m = 2 } = {}
 for (const [id, t, bg, ink] of [['anzen', '安全第一', '#a3241a', '#fbf3e4'], ['tsuchi', '一槌入魂', '#ece4d2', '#1a1512']]) registerSign('mill-nobori-' + id, 112, 448, (c, w, h) => { weave(c, w, h, bg); c.fillStyle = ink; c.fillRect(0, 10, w, 5); c.fillRect(0, h - 15, w, 5); c.font = '92px Fude'; c.textAlign = 'center'; c.textBaseline = 'middle'; [...t].forEach((q, j) => c.fillText(q, w / 2, 72 + j * 102)); });
 export function log(g, a, b, r, bow, seed, n = 9, seg = 9) { const f = t => { const q = Math.sin(t * PI), w = (hash(seed, 3, 1) - .5) * .5 * Math.sin(t * TAU); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t + q * bow + w * .5, a[2] + (b[2] - a[2]) * t + w * .6]; }; sweep(g, Array.from({ length: n + 1 }, (_, i) => f(i / n)), ring(r, seg), { smooth: true, caps: 'ab', scale: t => 1 + .16 * Math.sin(t * 9 + seed) * .5 + (hash(seed, t * 9 | 0, 2) - .5) * .06 }); return f; }
 
-export function frames(k, L, { holes = [], seed = 1, windows = true, clear = [] } = {}) {
+export function frames(k, L, { holes = [], seed = 1, windows = true, clear = [], day = 0 } = {}) {      // day: side (-1 | 1) whose back wall is one great window, see dayWall() in mill_sets.js
   const g = k.g, lod = k.lod, r = makeRng(seed * 77 + 5);
   // roof: boards, rafters, purlins, ridge
   for (const sg of [-1, 1]) { const H = holes.filter(h => h[0] === sg).map(h => h.slice(1)); g.set(SURF.WOOD_DARK, '#a08468'); slope(g, sg, L, H); for (const h of H) if (!lod) skylight(k, sg, h, { n: Math.round((h[3] - h[2]) / 1.6), m: Math.max(2, Math.round((h[1] - h[0]) / 1.6)) });
@@ -52,7 +52,7 @@ export function frames(k, L, { holes = [], seed = 1, windows = true, clear = [] 
     g.set(SURF.WOOD_BEAM, shade(OAK, .9 + .15 * r()));
     log(g, [-14.9, 12.35, -z], [14.9, 12.35, -z], .50, .9 + .5 * r(), s, lod ? 4 : 12, lod ? 5 : 10); g.set(SURF.WOOD_BEAM, OAK); beamX(g, -12, 12, 17.45, -z, .5, .42, { ends: 1 });
     bar(g, [0, 13.2, -z], [0, RIDGE - .5, -z], .44, .44, { ends: 0 }); for (const sg of [-1, 1]) { bar(g, [sg * 7.1, 12.9, -z], [sg * 7.1, roofY(7.1) - .4, -z], .40, .40, { ends: 0 }); if (!lod) { bar(g, [sg * .2, 14.4, -z], [sg * 4.2, 17.2, -z], .24, .28, { ends: 0 }); bar(g, [sg * 7.3, 14.2, -z], [sg * 10.6, 17.2, -z], .22, .26, { ends: 0 }); bar(g, [sg * 14.4, 9.4, -z], [sg * 11.0, 12.2, -z], .32, .36, { ends: 0 }); } } }
-  for (const side of ['L', 'R']) k.at(side, (side === 'L' ? -1 : 1) * 14.6, 0, 0, L, () => bank(k, L, side, seed, windows));
+  for (const side of ['L', 'R']) k.at(side, (side === 'L' ? -1 : 1) * 14.6, 0, 0, L, () => bank(k, L, side, seed, windows && day !== (side === 'L' ? -1 : 1)));
 }
 // one bank in the frame of a facade: x along the canal, z = 0 the main posts (|x| 14.6), +z towards the water
 function bank(k, L, side, seed, windows) {
@@ -110,6 +110,6 @@ export function furnace(k, R = 1.35) { const g = k.g, lod = k.lod, n = lod ? 10 
   g.set(SURF.IRON, '#fff'); if (!lod) for (const y of [.95, 1.75]) g.cyl([0, y, 0], [0, y + .1, 0], R * 1.04, R * 1.03, n, { caps: false }); const x = R * .98, m = lod ? 6 : 12, arc = (r, X) => Array.from({ length: m + 1 }, (_, i) => { const a = PI * i / m; return [X, .75 + Math.sin(a) * r * 1.25, -Math.cos(a) * r]; }); sweep(g, arc(.62, x + .05), rect(.2, .26), { up: [1, 0, 0] });
   g.set(SURF.PLAIN, '#ff8a30', { emit: 14, rough: .3 }); const A = arc(.54, x + .10); for (let i = 0; i < m; i++) g.tri(g.v(x + .1, .75, 0, 1, 0, 0, 0, 0), g.v(...A[i + 1], 1, 0, 0, 0, 0), g.v(...A[i], 1, 0, 0, 0, 0)); g.set(SURF.PLAIN, '#ff5a12', { emit: 4 }); g.quad([x, .52, .5], [x + 1.0, .52, .7], [x + 1.0, .52, -.7], [x, .52, -.5]); }
 // a finished block: black lacquer, gilt edges, its number on three sides
-export function block(k, x, y, z, s, n, { yaw = 0, hot = 0 } = {}) { const g = k.g, h = s / 2, uv = signUV('mill-block-' + n % 6); k.push().translate(x, y + h, z).rotateY(yaw); g.set(SURF.LACQUER, '#1a1412'); if (k.lod) { g.box(-h, -h, -h, h, h, h, { skip: '-y' }); g.set(SURF.IRON, '#fff'); g.box(-h - .01, h * .8, -h - .01, h + .01, h * .9, h + .01, { skip: '-y,+y' }); } else { g.bevelBox(-h, -h, -h, h, h, h, s * .035); g.set(SURF.IRON, '#fff'); const e = s * .05; for (const a of [-1, 1]) for (const b of [-1, 1]) { bar(g, [a * h, -h, b * h], [a * h, h, b * h], e, e, { ends: 0 }); bar(g, [-h, a * h, b * h], [h, a * h, b * h], e, e, { ends: 1 }); bar(g, [a * h, b * h, -h], [a * h, b * h, h], e, e, { ends: 1 }); }
+export function block(k, x, y, z, s, n, { yaw = 0, hot = 0 } = {}) { const g = k.g, h = s / 2, uv = signUV('mill-block-' + n % 6); k.push().translate(x, y + h, z).rotateY(yaw); g.set(SURF.LACQUER, '#1a1412'); if (k.lod) { g.box(-h, -h, -h, h, h, h, { skip: '-y' }); g.set(SURF.GOLD, '#ffcf74', { emit: hot ? 2.2 : .10 }); g.box(-h - .01, h * .8, -h - .01, h + .01, h * .93, h + .01, { skip: '-y,+y' }); } else { g.bevelBox(-h, -h, -h, h, h, h, s * .035); g.set(SURF.GOLD, hot ? '#ffb040' : '#ffcf74', { emit: hot ? 2.6 : .08, rough: .06 }); const e = s * .05; for (const a of [-1, 1]) for (const b of [-1, 1]) { bar(g, [a * h, -h, b * h], [a * h, h, b * h], e, e, { ends: 0 }); bar(g, [-h, a * h, b * h], [h, a * h, b * h], e, e, { ends: 1 }); bar(g, [a * h, b * h, -h], [a * h, b * h, h], e, e, { ends: 1 }); }
     g.set(SURF.SIGN, '#fff', { rough: -.25, emit: .12 }); for (const f of [0, 1, 3]) { g.push().rotateY(f * HP); const q = h * .92; g.quad([-q, -q, h + .012], [q, -q, h + .012], [q, q, h + .012], [-q, q, h + .012], { uv }); g.pop(); } } k.pop(); }
 export function blockStack(k, x, z, { nx = 2, nz = 5, ny = 4, s = .92, seed = 1, y = 1.6 } = {}) { for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const H = Math.max(1, Math.round(ny * (.45 + .6 * hash(i, j, seed)) - (nx > 1 && i ? .8 : 0))); for (let q = 0; q < H; q++) block(k, x + i * s * 1.06 + (hash(i * 3 + q, j, seed) - .5) * .08, y + q * s, z - j * s * 1.08, s * .985, (hash(i, j * 7 + q, seed + 3) * 97) | 0, { yaw: (hash(i + q, j, seed + 1) - .5) * .12 }); } }

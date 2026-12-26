@@ -21,6 +21,7 @@
 - 低いものは跳び越え、梁はすべってくぐり、舟の列が終わる前に隣へ移ります。水に落ちても少しのあいだは走れるので、跳んで屋根に戻ってください。
 - ぶつかると小判を落とします。落とす枚数は遠くへ行くほど増え、足りないときにぶつかるとゼンマイが切れておしまいです。
 - **稲妻太鼓**は小判を引きよせて足も速くなります（数秒間）。**鍵のお守り**は一度だけ身代わりになります。
+- 走り終えたら「画像を保存」で、最後の場面に走った距離と小判の枚数を入れた画像を残せます。どこにも送信しません。
 - 一周は 2,040 m。水門をくぐるたびに難易度調整があり、四周ごとに半減期の花火が上がります。
 
 *Jump what is low, slide under the beams, change boat before a chain ends. A hit costs coins, more the further he gets; when he cannot pay, the spring has run down. The thunder drum pulls coins in and makes him faster for a few seconds, the key charm takes one hit for him. One lap is 2,040 m and brings a difficulty adjustment; every fourth is a halving.*
@@ -69,7 +70,7 @@ The browser tests need Playwright with Chromium. They run on the software render
 | `node tests/level.test.mjs` | an autopilot runs many kilometres of generated canal and must never be hit |
 | `node tests/feel.test.mjs`, `balance.mjs` | jump, slide and change of boat; framing; poses; difficulty and coins |
 | `node tests/scale.test.mjs` | choice of the tier, picture sizes on HiDPI and 4K screens, resolution control at 30 to 144 Hz, down to 500 ms per frame (simulated) |
-| `node tests/play.mjs [html]` | plays the real page: title, run, the leap out of the halls, pause, spring run down, start again |
+| `node tests/play.mjs [html]` | plays the real page: title, run, the leap out of the halls, pause, spring run down, the picture to keep, start again |
 | `node tests/wrap.mjs [html]` | the end of the year (the ring closes), touch input |
 | `node tests/robust.mjs [html] [--part load,buttons]` | no WebGL 2, blocked storage, hidden tab, odd window sizes, buttons by keyboard, rest during the pause, graphics context lost while loading and during play |
 | `node tests/embed.mjs [html]` | `file://`, sandboxed frame with a strict content policy, no workers |

@@ -30,14 +30,14 @@ const NC = 13, NB = 11, NL = 2;                       // cumulus clusters x blob
 //   look            exposure, air and grade of this light. Everything it does not name keeps the default of pipeline.look
 export const PRESETS = {
   dawn: {
-    az: 26, el: 7, sun: [6.0, 3.55, 2.15], night: .30, lamp: .55, env: 1.12, disk: 7, diskR: .0092, stars: 0, amb: [.40, .30, .33],
+    az: 26, el: 7, sun: [7.6, 4.40, 2.55], night: .30, lamp: .55, env: 1.0, disk: 7, diskR: .0092, stars: 0, amb: [.40, .30, .33],
     zen: [.050, .098, .200], mid: [.190, .205, .310], horS: [1.42, .77, .50], horA: [.50, .345, .400], glow: [1, .56, .32], glowK: [8, .75, .16], veil: [.55, .42, .44, .35], skyK: [9, .06, 9, .80], nd: .95,
     cloudSun: [2.1, 1.02, .66], ambT: [.17, .17, .26], ambB: [.27, .19, .21], cirrusS: [1.70, .82, .56], cirrusA: [.52, .36, .42], cirrus: .55, haze: [.60, .44, .43], hazeS: [1.35, .82, .60], city: [0, 0, 0],
     layers: [{ base: 5.2, thick: .5, cover: .40, scale: 13, stretch: 3.4, ero: .5, den: .8, wind: 62, el: -1 }, { base: 1.5, thick: .22, cover: .36, scale: 7, stretch: 4.6, ero: .3, den: 1.6, wind: 84, el: 1 }],
-    look: { fog: .0016, fogH: 1 / 60, key: .245, mist: .0090, mistH: 1 / 4.5, fogSun: 1.35, phase: .035, shTint: [.92, .95, 1.13], hiTint: [1.035, .985, .985] },
+    look: { fog: .0016, fogH: 1 / 60, key: .215, toe: .0075, mist: .0058, mistH: 1 / 4.5, fogSun: 1.35, phase: .035, shTint: [.92, .95, 1.13], hiTint: [1.035, .985, .985] },
   },
   day: {
-    az: 34, el: 48, sun: [13.6, 12.7, 11.2], night: 0, lamp: .12, env: 1.2, disk: 9, diskR: .0085, stars: 0, amb: [.64, .74, .95],
+    az: 34, el: 48, sun: [15.0, 13.9, 12.2], night: 0, lamp: .12, env: 1.06, disk: 9, diskR: .0085, stars: 0, amb: [.64, .74, .95],
     zen: [.040, .125, .350], mid: [.105, .275, .610], horS: [.80, .98, 1.16], horA: [.62, .83, 1.08], glow: [1, .97, .92], glowK: [5, .30, .06], veil: [0, 0, 0, 0], skyK: [13, .10, 15, .62], nd: 1,
     cloudSun: [6.2, 5.95, 5.5], ambT: [.34, .49, .76], ambB: [.27, .345, .48], cirrusS: [2.2, 2.2, 2.25], cirrusA: [1.5, 1.6, 1.8], cirrus: .28, haze: [.72, .92, 1.16], hazeS: [.92, 1.08, 1.24], city: [0, 0, 0],
     clouds: [
@@ -53,7 +53,7 @@ export const PRESETS = {
     zen: [.028, .050, .145], mid: [.125, .095, .200], horS: [2.10, .66, .19], horA: [.40, .185, .235], glow: [1, .41, .115], glowK: [9, .85, .16], veil: [.62, .24, .13, .25], skyK: [7, .10, 8, .74], nd: .92,
     cloudSun: [4.3, 1.22, .34], ambT: [.10, .085, .19], ambB: [.20, .095, .150], cirrusS: [2.3, .66, .22], cirrusA: [.46, .18, .26], cirrus: .35, haze: [.55, .225, .225], hazeS: [1.70, .60, .22], city: [0, 0, 0],
     layers: [{ base: 3.4, thick: .65, cover: .60, scale: 10, stretch: 1.5, ero: 1.1, den: 1.5, wind: 58, el: -2, low: 1.9 }, { base: 1.7, thick: .55, cover: .34, scale: 6, stretch: 1.8, ero: .9, den: 2.4, wind: 70, el: 0, low: 1.6 }],
-    look: { fog: .0015, fogH: 1 / 90, fogSun: 1.35, phase: .040, shaftIn: 6.5, wb: .15, shTint: [.93, .93, 1.13], hiTint: [1.03, .995, .97], satur: 1.12 },
+    look: { fog: .0015, fogH: 1 / 90, fogSun: 1.35, phase: .040, shaftIn: 2.4, wb: .15, shTint: [.93, .93, 1.13], hiTint: [1.03, .995, .97], satur: 1.12 },
   },
   dusk: {
     az: 22, el: 26, moon: 1, sun: [.34, .46, .80], disc: { az: 26, el: 13.5 }, lit: { az: 30, el: 1.5 }, night: .80, lamp: 1, env: 1.1, disk: 3.2, diskR: .0125, stars: .35, amb: [.048, .064, .139],
@@ -67,7 +67,7 @@ export const PRESETS = {
     zen: [.0016, .0042, .0150], mid: [.0036, .0095, .0300], horS: [.030, .034, .062], horA: [.028, .028, .050], glow: [.5, .7, 1], glowK: [.07, .040, .010], veil: [0, 0, 0, 0], skyK: [10, .16, 12, .66], nd: 1,
     cloudSun: [.13, .165, .25], ambT: [.0045, .0075, .019], ambB: [.030, .020, .024], cirrusS: [.05, .06, .09], cirrusA: [.016, .022, .040], cirrus: .5, haze: [.034, .027, .036], hazeS: [.046, .042, .058], city: [.060, .032, .030],
     layers: [{ base: 3.2, thick: .5, cover: .47, scale: 15, stretch: 2.6, ero: 1.0, den: .75, wind: 66, low: 1.7 }],
-    look: { fog: .0017, fogH: 1 / 60, fogSun: 1, phase: .02, key: .125, local: .36, aeMax: 2.6, bloom: .065, shTint: [.90, .96, 1.13], hiTint: [1.01, 1, .985], satur: 1.16, toe: .0070 },
+    look: { fog: .0017, fogH: 1 / 60, fogSun: 1, phase: .02, key: .130, local: .36, aeMax: 2.6, bloom: .065, wb: .75, shTint: [.82, .97, 1.28], hiTint: [1.01, 1, .985], satur: 1.06, toe: .0085 },
   },
 };
 export const SKIES = Object.keys(PRESETS), SHARP = { day: 1, sunset: 1 };        // the soft skies need fewer pixels: stars and moon are not in the texture
@@ -215,7 +215,7 @@ const toDir = (v, az, el) => v.set(Math.sin(az * DEG) * Math.cos(el * DEG), Math
 const DOME = /* glsl */`
 layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2; in vec3 vD; uniform vec3 uDiscDir,uSunColor; uniform float uDisk, uMix, uStars, uTime; uniform vec4 uDiskP, uFront; uniform sampler2D uFrontA, uFrontB;      // uDiskP: brightness, radius, moon 0/1, strength
 // one star in some cells of a grid. Soft edges of more than a pixel: nothing that blinks when the camera shakes
-float stars(vec2 e){ float w=max(cos(e.y),.2); vec2 g=e*vec2(95.*w,95.), i=floor(g), f=fract(g); vec3 h=hash32(i+7.); float b=hash12(i+3.); if(b<.80) return 0.; float m=h.z*h.z*h.z, r=length(f-(.25+.5*h.xy)); return smoothstep(.13+.10*m,0.,r)*(.10+2.4*m*m)*(.8+.2*sin(uTime*(2.+4.*h.x)+b*90.)); }
+float stars(vec2 e){ float w=max(cos(e.y),.2); vec2 g=e*vec2(95.*w,95.), i=floor(g), f=fract(g); vec3 h=hash32(i+7.); float b=hash12(i+3.); if(b<.80) return 0.; float m=h.z*h.z*h.z, r=length(f-(.25+.5*h.xy)); return (1.-smoothstep(0.,.13+.10*m,r))*(.10+2.4*m*m)*(.8+.2*sin(uTime*(2.+4.*h.x)+b*90.)); }
 void main(){ vec3 d=normalize(vD); vec3 c=skyColor(d);
   vec2 e=vec2(atan(d.x,-d.z), asin(clamp(d.y,-1.,1.))); vec2 uv=vec2(e.x/uFront.x*.5+.5, (e.y-uFront.y)/(uFront.z-uFront.y));
   vec2 ed=min(uv,1.-uv); float k=smoothstep(0.,.03,min(ed.x,ed.y)); if(k>0.){ vec3 f=textureLod(uFrontA,uv,0.).rgb; if(uMix>0.) f=mix(f,textureLod(uFrontB,uv,0.).rgb,uMix); c=mix(c,f,k); }

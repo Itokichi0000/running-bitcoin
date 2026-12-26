@@ -9,7 +9,7 @@
 // ---------------------------------------------------------------------------
 import * as WA from './wa.js';
 import { glow } from './castle_light.js';
-import { grid, snowBed, icicles } from './castle_stone.js';
+import { grid, snowBed, snowBank, icicles } from './castle_stone.js';
 import { leafUV } from './life_leaf.js';
 const { SURF, TINT, bar, wall, post, hash, noise2, shade, makeRng, roof, hisashi, sweep, ring, HP, PI, TAU } = WA;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -72,3 +72,15 @@ export function stairs(k, { W = 9, H = 5.8, D = 2.8, seed = 1 } = {}) { const g 
 }
 // clipped hedge under snow
 export function hedge(k, x0, x1, y, z, { h = 1.2, d = .8 } = {}) { const g = k.g; g.set(SURF.MOSS, '#4a5a3a', { ao: .8 }).box(x0, y, z - d, x1, y + h, z, { skip: '-y,-z', aoY: [.4, 1] }); snowBed(k, x0 - .05, x1 + .05, z - d, z + .05, y + h - .05, { t: .34, over: .12, l: true, r: true, seed: x0 | 0 }); }
+
+// The side of a store house that looks at the camera, W wide in front, D deep, wall H high (frame of the facade): plain white plaster would be the emptiest thing in the picture. Two courses of small tiles that keep
+// the rain off the lime, with their snow; a window with open shutters and a lamp behind the paper; under a pent roof what the house needs in winter: wood, a ladder, a lantern, straw rope; rust below the iron hooks comes from age()
+export function storeSide(k, W, D, H, { seed = 1, black = false } = {}) {
+  const right = k.side === 'R'; k.push(); if (right) k.translate(W, 0, 0).rotateY(Math.PI / 2); else k.translate(0, 0, -D).rotateY(-Math.PI / 2); const g = k.g, X = q => right ? q : D - q, lod = k.lod;                                   // X(q): q metres from the front of the house
+  const row = (y, a, b) => { const l = Math.min(X(a), X(b)), r = Math.max(X(a), X(b)); g.set(SURF.TILE, '#59606b').quad([l, y - .10, .30], [r, y - .10, .30], [r, y + .10, .02], [l, y + .10, .02]); g.set(SURF.TILE, '#3f454e').box(l, y - .16, .02, r, y - .10, .31, { skip: '-z' }); if (lod) return; g.set(SURF.SNOW, '#eef1f6'); const n = Math.round((r - l) / .55); for (let i = 0; i < n; i++) { const h = .08 + .07 * WA.hash(i, seed, y * 10 | 0), u = l + (r - l) * i / n, v = l + (r - l) * (i + 1) / n; g.quad([u, y - .04 + h * .3, .33], [v, y - .04 + h * .3, .33], [v, y + .12 + h, .03], [u, y + .12 + h, .03]); g.quad([u, y - .12, .32], [v, y - .12, .32], [v, y - .04 + h * .3, .33], [u, y - .04 + h * .3, .33]); } };
+  row(H * .62, .1, D - .1); row(H * .84, .1, D - .1);
+  const wx = X(D * .60), wy = H * .66; g.set(SURF.SHOJI, '#6a5140', { emit: 4.5, seed: seed * 7 }).quad([wx - .5, wy, .03], [wx + .5, wy, .03], [wx + .5, wy + .8, .03], [wx - .5, wy + .8, .03], { uv: [0, 0, 1, 1] }); glow(k, wx, wy + .3, 1.0, 1.6, 4.2);
+  if (!lod) { WA.frame(k, wx - .52, wy - .02, wx + .52, wy + .82, .07, { wood: '#3d3029' }); for (const s of [-1, 1]) { g.set(SURF.PLASTER, black ? '#c9c2b6' : '#46484d').box(wx + s * .80 - .26, wy - .06, .04, wx + s * .80 + .26, wy + .88, .16, { skip: '-z' }); g.set(SURF.IRON, '#cfc6bd'); for (const q of [.12, .70]) g.box(wx + s * .80 - .28, wy + q, .15, wx + s * .80 + .28, wy + q + .05, .18, { skip: '-z' }); } }
+  // pent roof on two posts, things below it
+  const a = Math.min(X(.7), X(D * .72)), b = Math.max(X(.7), X(D * .72)), wood = '#7d6654'; WA.hisashi(k, { x0: a, x1: b, y: 2.95, out: 1.25, pitch: .42, wood, cover: 'san', brackets: 0, ends: 'ab', seed }); if (!lod) { for (const q of [a + .15, b - .15]) WA.post(g, q, 0, 2.5, 1.05, .12); WA.firewood(k, (a + b) / 2 + (b - a) * .18, 0, .34, { w: (b - a) * .52, h: 1.35, d: .5, seed }); WA.ladder(k, a + .5, 0, .75, { h: 2.6, lean: .24 }); WA.broom(k, a + .95, 0, .30, {}); WA.bucket(k, a + 1.3, 0, .55, {}); g.set(SURF.STRAW, '#c8ad72'); for (let i = 0; i < 3; i++) g.cyl([b - .5 - i * .42, 2.1, .12], [b - .5 - i * .42, 1.25, .16], .05, .22, 7); }
+  WA.lantern(k, (a + b) / 2, 2.35, .85, { kind: 'long', r: .19, col: '#ffcf90', em: 8 }); glow(k, (a + b) / 2, 1.9, 1.2, 5.5, 8.5); if (!lod) snowBank(k, [[0, 0, .25], [D * .3, .02, .55], [D * .7, .0, .5], [D, 0, .3]], { r: .55, h: .42, seed }); k.pop(); }

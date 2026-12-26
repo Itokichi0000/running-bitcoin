@@ -26,12 +26,15 @@
 //   OFFICE_WINDOW  : tint = frame. emit as SHOJI.   CURTAIN_WALL: uv in metres, tint = glass
 // ---------------------------------------------------------------------------
 export const SPECIAL_PARS = /* glsl */`
+#ifndef SURF_BIAS
+#define SURF_BIAS -.6      // the picture is put together from 16 jittered frames, so it can take a sharper mip than one frame alone
+#endif
 vec2 gUx, gUy; vec3 gPx, gPy; vec4 gMacro = vec4(.5);
 Surf surfInitX(){ gUx=dFdx(vUv); gUy=dFdy(vUv); gPx=dFdx(vRel); gPy=dFdy(vRel); return surfInit(); }
 
 void surfLibX(inout Surf s, int id, vec2 uvm, float bump){
   vec4 P = SURF_P[id], Q = SURF_Q[id]; vec3 uv = vec3(uvm*P.xy, float(id)); vec2 ux = dFdx(uvm), uy = dFdy(uvm);
-  vec4 a = texture(uSurfA, uv), n = texture(uSurfN, uv), m = texture(uSurfA, vec3(uvm*vec2(1./21.,1./16.), 32.)); gMacro = m;
+  vec4 a = texture(uSurfA, uv, SURF_BIAS), n = texture(uSurfN, uv, SURF_BIAS), m = texture(uSurfA, vec3(uvm*vec2(1./21.,1./16.), 32.)); gMacro = m;
   if (id == 12 || id == 17) {              // rampart, cliff: a wall of 300 m made of the same 8 m would show. A second cut of the same rock lies over the first, whichever stands out further wins: new stones with real joints between them
     vec2 gx = ux*P.xy, gy = uy*P.xy; vec3 u2 = vec3(uv.xy*vec2(-1.,1.)+vec2(.37,.53), uv.z); vec4 a2 = textureGrad(uSurfA, u2, gx*vec2(-1.,1.), gy*vec2(-1.,1.)), n2 = textureGrad(uSurfN, u2, gx*vec2(-1.,1.), gy*vec2(-1.,1.)); n2.x = 1.-n2.x;
     float w = smoothstep(.40,.60,vnoise(uvm*.17+3.7)), k = smoothstep(-.05,.05, a2.a-a.a+(w-.5)*1.5); a = mix(a,a2,k); n = mix(n,n2,k);
@@ -50,7 +53,8 @@ void sparkle(inout Surf s, vec2 p, float k){ float px = length(gPx)+length(gPy),
 
 // --- the season on things: snow (castle), moss (under the gates and cedars), rain-wet surfaces (neon), dark wet foot of everything that stands in the water ----------------
 // strength of the three at ring position S, soft and ragged borders. x snow, y moss, z wet
-vec3 placeAt(float S, float wob){ S += (wob-.5)*22.; return vec3(smoothstep(1486.,1514.,S)*(1.-smoothstep(1786.,1814.,S)), smoothstep(674.,694.,S)*(1.-smoothstep(790.,802.,S)), smoothstep(1794.,1820.,S)*(1.-smoothstep(2024.,2040.,S))); }
+// wet: soaked at night in the city, dew and a few puddles left by the night on what looks up in the morning (spring), spray in the gorge beside the falls
+vec3 placeAt(float S, float wob){ S += (wob-.5)*22.; return vec3(smoothstep(1486.,1514.,S)*(1.-smoothstep(1786.,1814.,S)), smoothstep(674.,694.,S)*(1.-smoothstep(790.,802.,S)), smoothstep(1794.,1820.,S)*(1.-.62*smoothstep(2024.,2040.,S))+(S < 1000. ? .38*(1.-smoothstep(318.,352.,S)) : 0.)); }
 void settle(inout Surf s, int id, vec3 Ng, vec4 gain, bool own){
   float S = mod(-vWPos.z, uLoop), y = vWPos.y; vec3 pl = placeAt(S, gMacro.r)*gain.xyz;
   float foot = gain.z*(1.-smoothstep(.10,.62+.35*gMacro.b,y))*step(-3.,y); if (S > 1052. && S < 1508. && abs(vWPos.x) > 7.8) foot = 0.;           // beside the aqueduct there is a gorge, not water
@@ -64,7 +68,7 @@ void settle(inout Surf s, int id, vec3 Ng, vec4 gain, bool own){
     if (pl.y > 0.) { float k = smoothstep(.30,.62,cv*pl.y+(gMacro.r-.60)*.8+(n1-.5)*.55+(n2-.5)*.25-.12)*.90;          // cushions, not a carpet
       float n3 = mix(.5, vnoise(p*41.), saturate(1.6-fps*30.)); vec3 mc = mix(vec3(.013,.018,.007), vec3(.052,.060,.022), saturate(n2*.45+n1*.25+n3*.30)); s.albedo = mix(s.albedo, mc, k*(.72+.28*n3)); s.metal *= 1.-k; s.rough = mix(s.rough,.95,k); s.coat *= 1.-k; } }
   float wet = max(foot, pl.z*open*(.35+.65*saturate(up*1.4-.2)));
-  if (wet > 0.) { float por = 1.-s.metal, pud = pl.z*smoothstep(.55,.95,up)*smoothstep(.42,.60,vnoise(p*.55)*.6+vnoise(p*1.9)*.4); s.albedo *= mix(1.,.52,wet*por*step(.18,s.rough)); s.rough = mix(s.rough, mix(.30,.10,pud), wet*saturate(1.6-1.2*float(id==27||id==16||id==6))*.92); s.N = normalize(mix(s.N, Ng, pud*.9)); s.f0 = mix(s.f0,.03,wet*por);
+  if (wet > 0.) { float por = 1.-s.metal, pud = saturate(pl.z*2.4)*smoothstep(.55,.95,up)*smoothstep(.73-.31*pl.z,.80-.24*pl.z,vnoise(p*.55)*.6+vnoise(p*1.9)*.4); wet = max(wet, pud*open); s.albedo *= mix(1.,.52,wet*por*step(.18,s.rough)); s.rough = mix(s.rough, mix(.30,.10,pud), wet*saturate(1.6-1.2*float(id==27||id==16||id==6))*.92); s.N = normalize(mix(s.N, Ng, pud*.9)); s.f0 = mix(s.f0,.03,wet*por);
     float alg = foot*(1.-smoothstep(.05,.34,y+(n2-.5)*.2)); s.albedo = mix(s.albedo, s.albedo*vec3(.45,.62,.30), alg*por); }
 }
 
@@ -89,7 +93,7 @@ vec3 dye(float k){ k = fract(k)*8.; return k<1. ? vec3(.032,.050,.092) : k<2. ? 
 // somebody in a kimono, metres: q.x across, q.y above the floor; h = height, sit = 1: kneels on the floor. returns coverage; c = shaded colour
 float person(vec2 q, vec3 r, float h, float sit, float w, out vec3 c){
   w = max(w,.014); float H = mix(h,h*.54,sit), sh = H-.27; q.x += .03*sin(q.y*2.4+r.y*6.)*(r.z-.3); float y = q.y, ax = abs(q.x);
-  float slv = smoothstep(sh-.12,sh-.42,y)*(1.-soft(sh-.66,sh-.64,y,w*.5)*0.)*step(sh-.64,y); float bw = mix(.205+.085*slv, .062, smoothstep(sh-.09,sh+.05,y)); if (y < sh-.64) bw = mix(.150,.190,saturate(y/max(sh-.64,.1))); bw = mix(bw, max(bw,.33*(1.-smoothstep(.10,.34,y))+.16), sit*step(y,sh-.2));
+  float slv = (1.-smoothstep(sh-.42,sh-.12,y))*(1.-soft(sh-.66,sh-.64,y,w*.5)*0.)*step(sh-.64,y); float bw = mix(.205+.085*slv, .062, smoothstep(sh-.09,sh+.05,y)); if (y < sh-.64) bw = mix(.150,.190,saturate(y/max(sh-.64,.1))); bw = mix(bw, max(bw,.33*(1.-smoothstep(.10,.34,y))+.16), sit*step(y,sh-.2));
   float bd = (1.-soft(bw-.010,bw+.010,ax,w))*cov(y,mix(.05,.0,sit),sh+.13,w); vec2 hq = (q-vec2(.05*(r.x-.5),H-.115))*vec2(1.14,.90); float hl = length(hq), hd = 1.-soft(.088,.102,hl,w), bun = 1.-soft(.040,.052,length(q-vec2(.05*(r.x-.5)+.06*(r.y-.5),H-.022)),w);
   vec3 a = dye(r.x*7.3+r.y), b = dye(r.y*5.1+.4); float ob = cov(y,sh-.50,sh-.33,w), u = q.x/max(bw,.03); float st = r.z<.45 ? covP(q.x,.07,.0,.022,w) : r.z<.7 ? covP(q.x+y,.10,.0,.03,w)*covP(q.x-y,.10,.0,.03,w) : 0.;
   c = mix(a, a*.4+b*.6, st*.6); c = mix(c, b, ob*step(ax,.17)); c = mix(c, vec3(.45,.41,.33), cov(ax-.36*(y-sh+.17),-.011,.013,w)*cov(y,sh-.17,sh+.07,w)*step(r.y,.55));                              // sash and collar
@@ -152,7 +156,7 @@ void shop(inout Surf s, Pane w, Inside n, vec3 Ng, float em){
     else { vec3 gc = ty==0. ? (k.x<.35 ? vec3(.44,.45,.44) : k.x<.6 ? vec3(.07,.13,.27) : k.x<.8 ? vec3(.18,.09,.04) : vec3(.18,.22,.15)) : ty==1. ? (k.x<.4 ? vec3(.09,.04,.02) : k.x<.75 ? vec3(.42,.38,.30) : vec3(.04,.075,.05)) : ty==2. ? dye(k.x*3.1+r*.17)*1.5 : ty==3. ? (k.x<.5 ? vec3(.40,.07,.03) : vec3(.44,.34,.20)) : (k.x<.4 ? vec3(.15,.10,.055) : k.x<.6 ? vec3(.36,.26,.15) : vec3(.40,.38,.30));
       if (ty==2.) { float rr = floor(yy/.09), ry = fract(yy/.09); gc = dye(hash12(vec2(i+sd,r*9.+rr)))*1.6; it = cov(xx,-P*.46,P*.46,fp)*step(rr,2.5)*step(.15,hash12(vec2(i-sd,r*5.+rr)))*mix(.8,sqrt(max(1.-sq(ry*2.-1.),0.)),lod); gc *= 1.-.5*covP(xx+P*.5,P,P*.46,P*.54,fp); }                       // rolls of cloth with a paper band
       else { float ht = sh*(.34+.44*k.y), wd = P*(ty==1. ? .33-.17*smoothstep(ht*.55,ht*.8,yy) : k.z<.5 ? .42*sqrt(max(1.-sq((yy-ht*.45)/(ht*.62)),0.))+.02 : .24+.16*yy/max(ht,.1)); it = (1.-soft(wd-.004,wd+.004,abs(xx),fp))*cov(yy,.02,ht,fp)*step(.14,fract(k.z*3.7)); gc *= .45+.95*sqrt(max(1.-sq((xx+.02)/max(wd,.01)),0.)); gc = mix(gc, gc*.35+vec3(.18,.13,.07), cov(yy,ht*.35,ht*.52,fp)*step(.6,fract(k.x*9.))); }     // jars, bowls, bottles, some with a label
-      vec3 back = wall*.30, sc = mix(back, gc, it); sc = mix(mix(back,gc*.6,.35), sc, lod); sc = mix(sc, vec3(.17,.095,.05), max(cov(yy,.0,.024,fp), covP(q.x,1.45,.0,.05,fp))); c = mix(c, sc*(.45+.7*smoothstep(sh*1.1,.0,yy)), step(q.y,1.95)*step(ty,3.5)*(ty==1. ? step(q.y,1.62) : 1.)); }
+      vec3 back = wall*.30, sc = mix(back, gc, it); sc = mix(mix(back,gc*.6,.35), sc, lod); sc = mix(sc, vec3(.17,.095,.05), max(cov(yy,.0,.024,fp), covP(q.x,1.45,.0,.05,fp))); c = mix(c, sc*(.45+.7*(1.-smoothstep(.0,sh*1.1,yy))), step(q.y,1.95)*step(ty,3.5)*(ty==1. ? step(q.y,1.62) : 1.)); }
     if (ty==1.) { float sx = floor(q.x/.15), sl = cov(mod(q.x,.15),.02,.13,fp)*cov(q.y,2.10-.14*hash11(sx),2.50,fp); c = mix(c, vec3(.55,.46,.30)*(1.-.70*step(.42,vnoise(vec2(q.x*62.,q.y*40.)))*step(abs(mod(q.x,.15)-.075),.028)*saturate(1.-fp*45.)), sl); }                                              // menu strips under the ceiling
     else { float sx = floor(q.x/1.9+B.y), xq = mod(q.x+B.y*1.9,1.9); vec3 kq = hash32(vec2(sx,sd)); float cl = cov(xq,.5,.5+.42,fp)*cov(q.y,1.45,2.35,fp)*step(kq.x,.5); c = mix(c, mix(vec3(.50,.45,.35), dye(kq.y), cov(xq,.55,.87,fp)*cov(q.y,1.62,2.18,fp)), cl); } }                                     // a cloth or a picture on the wall
   // light: two lamps under the ceiling, dark corners
