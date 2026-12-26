@@ -46,7 +46,7 @@ case ${1:-} in
     rm -rf build/test.xcresult build/pictures
     code=0
     xcodebuild "${PROJECT[@]}" -destination "$DESTINATION" -derivedDataPath "$DATA" -resultBundlePath build/test.xcresult \
-      -test-timeouts-enabled YES -maximum-test-execution-time-allowance 600 test || code=$?
+      -test-timeouts-enabled YES -maximum-test-execution-time-allowance 300 test || code=$?
     xcrun xcresulttool export attachments --path build/test.xcresult --output-path build/pictures
     exit "$code"
     ;;

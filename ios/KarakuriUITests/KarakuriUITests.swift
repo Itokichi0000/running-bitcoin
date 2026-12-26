@@ -13,7 +13,7 @@ final class KarakuriUITests: XCTestCase {
         let upright: CGVector
         let flat: CGVector
     }
-    private let start = Control(names: ["走り出す", "はじめる", "スタート", "Run", "Start", "Play"], upright: CGVector(dx: 0.5, dy: 0.92), flat: CGVector(dx: 0.12, dy: 0.55))
+    private let start = Control(names: ["走り出す", "タップで走り出す", "はじめる", "スタート", "Run", "Tap to run", "Start", "Play"], upright: CGVector(dx: 0.5, dy: 0.92), flat: CGVector(dx: 0.12, dy: 0.55))
     private let pause = Control(names: ["一時停止", "ポーズ", "Pause"], upright: CGVector(dx: 0.89, dy: 0.1), flat: CGVector(dx: 0.9, dy: 0.09))
     private let settings = Control(names: ["設定", "Settings"], upright: CGVector(dx: 0.77, dy: 0.1), flat: CGVector(dx: 0.84, dy: 0.09))
     private let home = Control(names: ["はじめの画面へ", "はじめの画面", "タイトルへ", "Title screen", "Back to the title", "Title"], upright: CGVector(dx: 0.4, dy: 0.46), flat: CGVector(dx: 0.76, dy: 0.72))
@@ -24,8 +24,8 @@ final class KarakuriUITests: XCTestCase {
 
     @MainActor private func playThrough(language: String, region: String, _ orientation: UIDeviceOrientation) {
         continueAfterFailure = true
-        executionTimeAllowance = 600            // the hard limit, counts with: xcodebuild -test-timeouts-enabled YES
-        deadline = Date().addingTimeInterval(480)       // the soft one: after that nothing is waited for any more
+        executionTimeAllowance = 300            // the hard limit, counts with: xcodebuild -test-timeouts-enabled YES
+        deadline = Date().addingTimeInterval(230)       // the soft one: after that nothing is waited for any more
         flat = orientation.isLandscape
         XCUIDevice.shared.orientation = orientation
 
@@ -33,8 +33,8 @@ final class KarakuriUITests: XCTestCase {
         app.launchArguments = ["-AppleLanguages", "(\(language))", "-AppleLocale", "\(language)_\(region)"]
         app.launch()
 
-        // The world is built first; on a simulator that takes a while.
-        let ready = find(start, within: 300)
+        // The world is built first: some 10 s on a simulator, 35 s at the very first start after the installation.
+        let ready = find(start, within: 90)
         keep("\(language)-1-title")
         XCTAssertNotNil(ready, "the start button did not appear")
         XCTAssertFalse(app.buttons["message.button"].exists, "the app shows its trouble message")
