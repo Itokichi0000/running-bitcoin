@@ -1,0 +1,441 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		1428A1908B4D80EE153D53A4E0138025 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = CE79A71242E6138C43A5E54412CCB834 /* PrivacyInfo.xcprivacy */; };
+		2C238F2E4486480880A460C6590FBA19 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 956BDDB8CCCFFBC62BDD56642C594C4B /* AppDelegate.swift */; };
+		4CCB452DCB2ACC5D308EEA0491EFCEE1 /* Bridge.js in Resources */ = {isa = PBXBuildFile; fileRef = 7FCFF337B63AE40C49DB2B9D4D872B0A /* Bridge.js */; };
+		586E55E351276C1EF03D4122D9FC4490 /* PageSchemeHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90AB4BAF9D41CA5A8641450AA8DF3127 /* PageSchemeHandler.swift */; };
+		5CA1EB8B5045964C67E8B186F1DA764C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 977624022622E9ED6A54286274453FB1 /* Assets.xcassets */; };
+		6B625996BDBEDC88418A1987AE564272 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E0D290518751650CA4CA5751A2ABE3E /* SceneDelegate.swift */; };
+		7986362CB5FEC4EDEAFD8CEC44211EF1 /* RecordStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9962B6A819F0A0C6F80E0C1CEED9DF9 /* RecordStore.swift */; };
+		7BE96C9840D227D6173E378D571FED4B /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 84C8DF28A56E6A2CFC81AC8FA073E77E /* Localizable.strings */; };
+		7D00C8BB36A22C6F813574EC56EB5594 /* CurtainView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 171011DFA1CB865AED6B56FE1306DC18 /* CurtainView.swift */; };
+		96A5DB3D6FBABF0D9E8375A18D864F6C /* GameViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC5DB6113C78D86C24982C5ED0835955 /* GameViewController.swift */; };
+		AB0983EFF450384BA5F2F5E1ED86339D /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 4A8B5DCADAAAF1F2627F9258CE8C923A /* InfoPlist.strings */; };
+		BA26C518E057EA3F0F5DBEF55346E2CE /* Keepsake.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ED270D2087E5BBA03A219F453162B7D /* Keepsake.swift */; };
+		C3BCED35AF2BBE97953D20CD438D3F33 /* Haptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDF62D86E6C56AB356D4F13356B9F6FC /* Haptics.swift */; };
+		F5D1CB3F64AD2B8411EDA68B3B952DFF /* KarakuriUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D3C5F8F86EBDE859452164910635B30 /* KarakuriUITests.swift */; };
+		F61D2E4A806FA39D82EA758578584C2E /* index.html in Resources */ = {isa = PBXBuildFile; fileRef = E62323883E9AEA5727A81198C1659852 /* index.html */; };
+		F8803945AF8EF1B6E8C81034AE26D377 /* Bridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1AA4E9F4F73D17FE4D3F4CE9ED1B36F /* Bridge.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		2460118C93611FCB1D242E8BE45B8449 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 70BD812C2BEC80B3E79B805449750C89 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 73D2A013DB1F65E69A5BA56E79908E4B;
+			remoteInfo = Karakuri;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		171011DFA1CB865AED6B56FE1306DC18 /* CurtainView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CurtainView.swift; sourceTree = "<group>"; };
+		2C26A7F26BC0CDF0E1F0250977100C7A /* ja */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		391521EEBD14208E5238A7D5B23C4D39 /* KarakuriUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = KarakuriUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		3ED270D2087E5BBA03A219F453162B7D /* Keepsake.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Keepsake.swift; sourceTree = "<group>"; };
+		4E0D290518751650CA4CA5751A2ABE3E /* SceneDelegate.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
+		5F7361E4AF06282BC3B91D627BB2C3D3 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		68EE6DF0566F27502450079616CEF49B /* ja */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/Localizable.strings; sourceTree = "<group>"; };
+		6E0A146253F42B95044FEE3BF0BF27A0 /* en */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		7FCFF337B63AE40C49DB2B9D4D872B0A /* Bridge.js */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.javascript; path = Bridge.js; sourceTree = "<group>"; };
+		83787BAC8BFF0F3656760A9F76A3208A /* en */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
+		90AB4BAF9D41CA5A8641450AA8DF3127 /* PageSchemeHandler.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PageSchemeHandler.swift; sourceTree = "<group>"; };
+		956BDDB8CCCFFBC62BDD56642C594C4B /* AppDelegate.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		977624022622E9ED6A54286274453FB1 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		9D3C5F8F86EBDE859452164910635B30 /* KarakuriUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KarakuriUITests.swift; sourceTree = "<group>"; };
+		A1AA4E9F4F73D17FE4D3F4CE9ED1B36F /* Bridge.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Bridge.swift; sourceTree = "<group>"; };
+		B9962B6A819F0A0C6F80E0C1CEED9DF9 /* RecordStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RecordStore.swift; sourceTree = "<group>"; };
+		BC5DB6113C78D86C24982C5ED0835955 /* GameViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = GameViewController.swift; sourceTree = "<group>"; };
+		BD8AE67A1F0919E272F9B381394B0C66 /* Karakuri.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Karakuri.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		BDF62D86E6C56AB356D4F13356B9F6FC /* Haptics.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Haptics.swift; sourceTree = "<group>"; };
+		CE79A71242E6138C43A5E54412CCB834 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		E62323883E9AEA5727A81198C1659852 /* index.html */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.html; name = index.html; path = ../index.html; sourceTree = SOURCE_ROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		182658BF5DB8FDA74651614A1EA96DD7 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ED53F0C8BAB3072E5694EA4B3412ED86 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		4125E274208C5AC1F2C16A254A8366D3 /* KarakuriUITests */ = {
+			isa = PBXGroup;
+			children = (
+				9D3C5F8F86EBDE859452164910635B30 /* KarakuriUITests.swift */,
+			);
+			name = KarakuriUITests;
+			path = KarakuriUITests;
+			sourceTree = "<group>";
+		};
+		DC3E623214BE2DF4D5740A9261571CE7 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				BD8AE67A1F0919E272F9B381394B0C66 /* Karakuri.app */,
+				391521EEBD14208E5238A7D5B23C4D39 /* KarakuriUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		E3A8B1B83809C58FE64FC5613DA2676C /* Karakuri */ = {
+			isa = PBXGroup;
+			children = (
+				956BDDB8CCCFFBC62BDD56642C594C4B /* AppDelegate.swift */,
+				4E0D290518751650CA4CA5751A2ABE3E /* SceneDelegate.swift */,
+				BC5DB6113C78D86C24982C5ED0835955 /* GameViewController.swift */,
+				90AB4BAF9D41CA5A8641450AA8DF3127 /* PageSchemeHandler.swift */,
+				A1AA4E9F4F73D17FE4D3F4CE9ED1B36F /* Bridge.swift */,
+				B9962B6A819F0A0C6F80E0C1CEED9DF9 /* RecordStore.swift */,
+				3ED270D2087E5BBA03A219F453162B7D /* Keepsake.swift */,
+				BDF62D86E6C56AB356D4F13356B9F6FC /* Haptics.swift */,
+				171011DFA1CB865AED6B56FE1306DC18 /* CurtainView.swift */,
+				5F7361E4AF06282BC3B91D627BB2C3D3 /* Info.plist */,
+				7FCFF337B63AE40C49DB2B9D4D872B0A /* Bridge.js */,
+				977624022622E9ED6A54286274453FB1 /* Assets.xcassets */,
+				CE79A71242E6138C43A5E54412CCB834 /* PrivacyInfo.xcprivacy */,
+				4A8B5DCADAAAF1F2627F9258CE8C923A /* InfoPlist.strings */,
+				84C8DF28A56E6A2CFC81AC8FA073E77E /* Localizable.strings */,
+			);
+			name = Karakuri;
+			path = Karakuri;
+			sourceTree = "<group>";
+		};
+		F7B6A7E6ABC9B2E0737492E2975EFF43 = {
+			isa = PBXGroup;
+			children = (
+				DC3E623214BE2DF4D5740A9261571CE7 /* Products */,
+				E3A8B1B83809C58FE64FC5613DA2676C /* Karakuri */,
+				E62323883E9AEA5727A81198C1659852 /* index.html */,
+				4125E274208C5AC1F2C16A254A8366D3 /* KarakuriUITests */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		73D2A013DB1F65E69A5BA56E79908E4B /* Karakuri */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 03A1291C3ED514EFE34E6AB57EFE3C41 /* Build configuration list for PBXNativeTarget "Karakuri" */;
+			buildPhases = (
+				B05ABC2FBDD5338D0E1CA06E5E48FF5A /* Sources */,
+				182658BF5DB8FDA74651614A1EA96DD7 /* Frameworks */,
+				69D6CFDD00A90EBDE1253ED439817671 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Karakuri;
+			productName = Karakuri;
+			productReference = BD8AE67A1F0919E272F9B381394B0C66 /* Karakuri.app */;
+			productType = "com.apple.product-type.application";
+		};
+		CF8689DC97B7A203E821A12FBA607957 /* KarakuriUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D663C0BB25784E5028BF5E121B53315E /* Build configuration list for PBXNativeTarget "KarakuriUITests" */;
+			buildPhases = (
+				C572804812AE0E4F1D156D9F91E3ECBC /* Sources */,
+				ED53F0C8BAB3072E5694EA4B3412ED86 /* Frameworks */,
+				27EEB195B7F6E1BF825C21A6427E61F5 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				55AE561BDAE1D8E82634C236B1F3B7A4 /* PBXTargetDependency */,
+			);
+			name = KarakuriUITests;
+			productName = KarakuriUITests;
+			productReference = 391521EEBD14208E5238A7D5B23C4D39 /* KarakuriUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		70BD812C2BEC80B3E79B805449750C89 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2710;
+				LastUpgradeCheck = 2710;
+				TargetAttributes = {
+					73D2A013DB1F65E69A5BA56E79908E4B = {
+						CreatedOnToolsVersion = 27.1;
+					};
+					CF8689DC97B7A203E821A12FBA607957 = {
+						CreatedOnToolsVersion = 27.1;
+						TestTargetID = 73D2A013DB1F65E69A5BA56E79908E4B;
+					};
+				};
+			};
+			buildConfigurationList = 5AED90F22004A73D43E65AB19B04AC5D /* Build configuration list for PBXProject "Karakuri" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				ja,
+				Base,
+			);
+			mainGroup = F7B6A7E6ABC9B2E0737492E2975EFF43;
+			productRefGroup = DC3E623214BE2DF4D5740A9261571CE7 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				73D2A013DB1F65E69A5BA56E79908E4B /* Karakuri */,
+				CF8689DC97B7A203E821A12FBA607957 /* KarakuriUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		27EEB195B7F6E1BF825C21A6427E61F5 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		69D6CFDD00A90EBDE1253ED439817671 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4CCB452DCB2ACC5D308EEA0491EFCEE1 /* Bridge.js in Resources */,
+				5CA1EB8B5045964C67E8B186F1DA764C /* Assets.xcassets in Resources */,
+				1428A1908B4D80EE153D53A4E0138025 /* PrivacyInfo.xcprivacy in Resources */,
+				AB0983EFF450384BA5F2F5E1ED86339D /* InfoPlist.strings in Resources */,
+				7BE96C9840D227D6173E378D571FED4B /* Localizable.strings in Resources */,
+				F61D2E4A806FA39D82EA758578584C2E /* index.html in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		B05ABC2FBDD5338D0E1CA06E5E48FF5A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2C238F2E4486480880A460C6590FBA19 /* AppDelegate.swift in Sources */,
+				6B625996BDBEDC88418A1987AE564272 /* SceneDelegate.swift in Sources */,
+				96A5DB3D6FBABF0D9E8375A18D864F6C /* GameViewController.swift in Sources */,
+				586E55E351276C1EF03D4122D9FC4490 /* PageSchemeHandler.swift in Sources */,
+				F8803945AF8EF1B6E8C81034AE26D377 /* Bridge.swift in Sources */,
+				7986362CB5FEC4EDEAFD8CEC44211EF1 /* RecordStore.swift in Sources */,
+				BA26C518E057EA3F0F5DBEF55346E2CE /* Keepsake.swift in Sources */,
+				C3BCED35AF2BBE97953D20CD438D3F33 /* Haptics.swift in Sources */,
+				7D00C8BB36A22C6F813574EC56EB5594 /* CurtainView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C572804812AE0E4F1D156D9F91E3ECBC /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F5D1CB3F64AD2B8411EDA68B3B952DFF /* KarakuriUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		55AE561BDAE1D8E82634C236B1F3B7A4 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = Karakuri;
+			target = 73D2A013DB1F65E69A5BA56E79908E4B /* Karakuri */;
+			targetProxy = 2460118C93611FCB1D242E8BE45B8449 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin PBXVariantGroup section */
+		4A8B5DCADAAAF1F2627F9258CE8C923A /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				2C26A7F26BC0CDF0E1F0250977100C7A /* ja */,
+				6E0A146253F42B95044FEE3BF0BF27A0 /* en */,
+			);
+			name = InfoPlist.strings;
+			sourceTree = "<group>";
+		};
+		84C8DF28A56E6A2CFC81AC8FA073E77E /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				68EE6DF0566F27502450079616CEF49B /* ja */,
+				83787BAC8BFF0F3656760A9F76A3208A /* en */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
+
+/* Begin XCBuildConfiguration section */
+		38DBD56606651CB48DF39DF629C441BA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = NO;
+				MARKETING_VERSION = 1.0.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		3DA67DD134DA59D76493CC043B6DF25B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Karakuri/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.karakuricourier.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+			};
+			name = Release;
+		};
+		436FEDE557CDEBBD9BA05D78053ECF43 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.karakuricourier.app.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TEST_TARGET_NAME = Karakuri;
+			};
+			name = Release;
+		};
+		83B792ED9F65C5AD9BBF8EE102033794 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Karakuri/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.karakuricourier.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+			};
+			name = Debug;
+		};
+		8C14B479AD45F7CA2DC86C672D9BDEE2 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.karakuricourier.app.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TEST_TARGET_NAME = Karakuri;
+			};
+			name = Debug;
+		};
+		9E108588FC868BAF5F972AD91974A8CC /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = NO;
+				MARKETING_VERSION = 1.0.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		03A1291C3ED514EFE34E6AB57EFE3C41 /* Build configuration list for PBXNativeTarget "Karakuri" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3DA67DD134DA59D76493CC043B6DF25B /* Release */,
+				83B792ED9F65C5AD9BBF8EE102033794 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5AED90F22004A73D43E65AB19B04AC5D /* Build configuration list for PBXProject "Karakuri" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				38DBD56606651CB48DF39DF629C441BA /* Debug */,
+				9E108588FC868BAF5F972AD91974A8CC /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D663C0BB25784E5028BF5E121B53315E /* Build configuration list for PBXNativeTarget "KarakuriUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				436FEDE557CDEBBD9BA05D78053ECF43 /* Release */,
+				8C14B479AD45F7CA2DC86C672D9BDEE2 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 70BD812C2BEC80B3E79B805449750C89 /* Project object */;
+}
