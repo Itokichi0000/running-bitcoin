@@ -27,7 +27,7 @@ const skin = (g, rows, flip) => { for (let j = 1; j < rows.length; j++) { const 
 
 // --- the band of arrow feathers (yabane): a red and white cloth from x0 to x1 at height y, w high, tied round what stands behind it. front(x) = how far that comes forward. The feathers point away from its middle: go round
 const FEATHER = .205;      // metres of one feather along the band
-export function sash(g, x0, x1, y, w, front, { wrap = .30, tip = .17, sag = .035, red = '#c4190d', emit = .30, tails = true } = {}) {
+export function sash(g, x0, x1, y, w, front, { wrap = .30, tip = .17, sag = .035, red = '#c4190d', emit = .55, tails = true } = {}) {
   const n = FINE.on ? 26 : 12, V = FINE.on ? [-1, -.5, 0, .5, 1] : [-1, 0, 1], k = .34 / FEATHER, cx = (x0 + x1) / 2, h = (x1 - x0) / 2, rows = V.map(() => []), P = [[-h - .012, -wrap]]; for (let i = 0; i <= n; i++) P.push([-h + 2 * h * i / n, 0]); P.push([h + .012, -wrap]); g.set(TS.CLOTH, red, { emit });
   // pulled tight at both ends, where it is gathered; there the folds start and run out towards the middle
   for (const [X, d] of P) { const q = Math.min(1, Math.abs(X) / h), e = smooth(.55, 1, q), s = d ? Math.sign(X) : 0, nar = 1 - .30 * smooth(.84, 1, q), z = front(clamp(cx + X, x0, x1)) + d, dy = -sag * (1 - q * q);
@@ -144,16 +144,17 @@ export const KINDS = ['stack', 'row', 'kasa'], GEO = {
   boxes: build(g => { boxes(g); sash(g, -1.40, 1.40, .84, .36, () => .425); for (const s of LR) lamp(g, s, 1.28, .70, .54); }),
   gate: build(gate), fence: build(fence), sledge: build(sledge),
 };
+// How many: the course lays up to 11 umbrellas and 12 lanes of rows into the 230 m that are looked at. One that does not fit is a wall nobody sees, so there is room to spare
 export const MOVE = {
-  'b-globe': [48, false, g => { lantern(g, 0, -.035, 0, .232, .56, '#ffc46a', { ink: 5, emit: 8, seg: FINE.on ? 16 : 10 }); g.set(SURF.FABRIC, '#1d3f78', { emit: .5 }); pole(g, [[0, -.60, 0], [0, -.67, 0]], [.012, .026], 5); g.set(SURF.ROPE, '#e8d6a0'); pole(g, [[0, .02, 0], [0, -.04, 0]], .010, 4); }],
+  'b-globe': [72, false, g => { lantern(g, 0, -.035, 0, .232, .56, '#ffc46a', { ink: 5, emit: 8, seg: FINE.on ? 16 : 10 }); g.set(SURF.FABRIC, '#1d3f78', { emit: .5 }); pole(g, [[0, -.60, 0], [0, -.67, 0]], [.012, .026], 5); g.set(SURF.ROPE, '#e8d6a0'); pole(g, [[0, .02, 0], [0, -.04, 0]], .010, 4); }],
   // what joins the lanes of a row over the water between two roofs
   'b-gate': [8, true, g => { g.set(SURF.WOOD_BEAM, '#7a5a48'); bar(g, -.42, 2.98, -.055, .42, 3.10, .055, 'x', '-x+x'); g.set(SURF.BAMBOO, '#d8c890'); pole(g, [[-.42, 1.955, .10], [.42, 1.955, .10]], .030, 7); valance(g, -PITCH, PITCH, 2, 3.02, 2.62, .085); }],
   'b-fence': [8, true, g => { LOGS.forEach(([y, z, r], i) => log(g, -.46, .46, y, z, r, i, false)); for (const x of [-.425, .425]) lash(g, x); apron(g, 0, .40); }],
   'b-log': [8, true, g => log(g, -.72, .72, 0, 0, .18, 1, true)],
   'b-hako': [8, true, g => hako(g, 0, -.30, 0, .92, .60, .70, '#17100e', 1)],
-  'b-strut': [4, false, g => { g.set(SURF.BAMBOO, '#d8c890'); pole(g, [[0, 0, 0], [0, 1, 0]], .026, 6); }],
-  'b-cog': [4, false, g => { const r = .150; g.set(SURF.BRASS, '#f0c878', { emit: .15 }); pole(g, ring(0, 0, 0, r, 18), .022, 5); for (let i = 0; i < 12; i++) { const a = i / 12 * PI2; g.push().translate(Math.cos(a) * (r + .03), Math.sin(a) * (r + .03), 0).rotateZ(a); bar(g, -.022, -.018, -.018, .022, .018, .018, 'x', '-x-z'); g.pop(); } for (let i = 0; i < 5; i++) { const a = i / 5 * PI2; pole(g, [[0, 0, 0], [Math.cos(a) * r, Math.sin(a) * r, 0]], .012, 4); } g.sphere(0, 0, .012, .036, 8, 5); }],
-  ...Object.fromEntries([['b-kasa0', '#1e6a44'], ['b-kasa1', '#d0641a'], ['b-kasa2', '#d89a1c'], ['b-kasa3', '#0f6a70']].map(([k, c]) => [k, [2, true, g => canopy(g, c)]])),
+  'b-strut': [20, false, g => { g.set(SURF.BAMBOO, '#d8c890'); pole(g, [[0, 0, 0], [0, 1, 0]], .026, 6); }],
+  'b-cog': [20, false, g => { const r = .150; g.set(SURF.BRASS, '#f0c878', { emit: .15 }); pole(g, ring(0, 0, 0, r, 18), .022, 5); for (let i = 0; i < 12; i++) { const a = i / 12 * PI2; g.push().translate(Math.cos(a) * (r + .03), Math.sin(a) * (r + .03), 0).rotateZ(a); bar(g, -.022, -.018, -.018, .022, .018, .018, 'x', '-x-z'); g.pop(); } for (let i = 0; i < 5; i++) { const a = i / 5 * PI2; pole(g, [[0, 0, 0], [Math.cos(a) * r, Math.sin(a) * r, 0]], .012, 4); } g.sphere(0, 0, .012, .036, 8, 5); }],
+  ...Object.fromEntries([['b-kasa0', '#1e6a44'], ['b-kasa1', '#d0641a'], ['b-kasa2', '#d89a1c'], ['b-kasa3', '#0f6a70']].map(([k, c]) => [k, [10, true, g => canopy(g, c)]])),
 };
 // which pile stands where: [ring S from which it counts, kinds]
 const PLACE = [[0, ['casks']], [360, ['casks', 'bales']], [680, ['casks']], [800, ['bales']], [940, ['bales', 'boxes']], [1060, ['bales', 'casks']], [1500, ['boxes', 'casks']], [1800, ['boxes', 'boxes', 'casks']]], at = (T, S) => { let q = T[0]; for (const p of T) if (S >= p[0]) q = p; return q[1]; };
@@ -188,7 +189,7 @@ export class Block {
   }
   // folded it leans on its sledge, its tip down before him; then the spring lifts the tip and throws the ribs open. half angle of the roof -> size across and along
   kasa(o, e, P, dt, t, tau, x, z) {
-    const ev = this.ev, fx = ev.fx, r = ev.rng, lamp = .65 + .35 * this.ctx.G.uLamp.value; if (tau > 9) return; if (!e.warned && tau < 1.9) { e.warned = true; if (tau > .4) ev.sfx('warn', x); } const u = KASA_T + SPRUNG - tau, f = spring(u), sh = u < 0 ? smooth(1.9, 1.4, tau) * (.4 + .6 * smooth(1.6, 1.3, tau)) : 0, j = sh * Math.sin(t * 63);
+    const ev = this.ev, fx = ev.fx, r = ev.rng, lamp = .65 + .35 * this.ctx.G.uLamp.value; if (-z - P.s > 175) return; if (!e.warned && tau < 1.9) { e.warned = true; if (tau > .4) ev.sfx('warn', x); } const u = KASA_T + SPRUNG - tau, f = spring(u), sh = u < 0 ? smooth(1.9, 1.4, tau) * (.4 + .6 * smooth(1.6, 1.3, tau)) : 0, j = sh * Math.sin(t * 63);
     if (u > 0 && !e.open) { e.open = true; if (tau > .1) { ev.sfx('kasa', x); for (let i = 0; i < 7; i++) ev.puff(x + r.range(-.9, .9), R + r.range(.05, .3), z + r.range(.2, .7), .6, r.range(-1, 2)); } }
     let h = SHUT + (OPEN - SHUT) * f + sh * (.05 + .03 * Math.sin(t * 41)), k = clamp(f, 0, 1.06), px = x, py = R + .42 + .86 * k + .012 * j, pz = z + .56 - .18 * k, tilt = -.46 + .58 * k + .02 * j, yaw = .03 * j, spin = -2.6 * k - .35 * t, vy = 0, vz = 0;
     // he ran into it: the wind turns it inside out and carries it off

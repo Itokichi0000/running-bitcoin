@@ -93,8 +93,8 @@ export class Events {
       for (const o of L.obstacles) if (o.s < P.s + 230) { if (o.ev) this.event(o, P, dt, t); else if (o.kind) this.kind(o, P, dt, t); } for (const b of L.boats) if (b.brk && b.obj) this.snap(b, P, dt, t); if (L.soft) for (const o of L.soft) if (o.kind === 'lamp' && o.s < P.s + 150) this.lamp(o, P, dt, t); }
     this.debris(dt); for (const b of this.all) b.end();
   }
-  // quick red light at both ends while it is still time to act
-  alarm(x, y, z, w, tau, t) { if (tau < .15 || tau > 1.9) return; const q = Math.max(0, Math.sin(t * 21)) * smooth(1.9, 1.7, tau); for (const s of LR) this.fx.put(0, x + s * w, y, z, .56, 0, 0, 0, 0, 5 * q, 1.15 * q, .35 * q, 0); }
+  // quick red light at both ends while it is still time to act. At 30 m / s that is 50 m away: the light grows with the distance, or it is lost among the lanterns of the boats
+  alarm(x, y, z, w, tau, t) { if (tau < .15 || tau > 1.9) return; const q = Math.max(0, Math.sin(t * 21)) * smooth(1.9, 1.7, tau), k = .56 * (1 + .016 * Math.max(0, -z - this.ctx.mods.game.player.s)); for (const s of LR) this.fx.put(0, x + s * w, y, z, k, 0, 0, 0, 0, 5 * q, 1.15 * q, .35 * q, 0); }
   // what comes with the steps of the difficulty (props_block.js, props_move.js)
   of(o) { return KB.includes(o.kind) ? this.block : this.mover; }
   kind(o, P, dt, t) { const e = o.e ||= { v: runSpeed(o.s) }, tau = (o.s - P.s) / e.v; if (tau > -1.6) this.of(o).step(o, e, P, dt, t, tau, o.x, -o.s); }

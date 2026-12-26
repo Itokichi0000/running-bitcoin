@@ -39,7 +39,7 @@ export const stepFrom = n => n <= STEPS.length ? STEPS[Math.max(1, n) - 1][0] : 
 export const known = (kind, d) => STEPS.some(q => q[1] === kind && d >= q[0]);
 // What the way asks of somebody who makes no mistake, by distance: [metres, shortest pause between two actions in seconds, actions a minute, lane changes a minute, obstacles a minute over all lanes].
 // level.js steers towards these numbers all the time: where a set piece or a quiet place has cost something, the next passage is a little denser. tests/ramp.test.mjs measures what comes out
-// It is steep on purpose: after one minute (about 1300 m) he is close to the full density, and from 2300 m on it hardly grows any more (one action in .38 s is the limit of what is fair); from there on it is the speed that grows.
+// It is steep on purpose: after one minute (about 1300 m) he is close to the full density, and from 2300 m on it hardly grows any more (two actions within .37 s are the limit of what is fair); from there on it is the speed that grows.
 // Below 1200 m what comes out stays up to a fifth behind these numbers: every new kind gets a moment for itself (level.js _debut), and every machine of the lap keeps solo() seconds free on both sides
 export const PACE = [[0, .95, 38, 12, 24], [170, .88, 46, 15, 38], [330, .76, 54, 19, 54], [500, .67, 61, 23, 70], [700, .58, 70, 29, 88], [920, .50, 80, 34, 108], [1200, .45, 90, 38, 128], [1500, .42, 95, 40, 136], [1850, .40, 98, 41, 141], [2250, .395, 101, 42, 145], [4000, .39, 103, 43, 148]];
 // Seconds without any other obstacle, on no lane, before and after a machine of the ring (level.js GATES, SWERVE): always about 25 m, 1.2 s in the first town, .95 s from 1000 m on
