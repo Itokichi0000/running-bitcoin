@@ -3,15 +3,17 @@
 //   MIX    gain of every stem (missing = silent, its loop does not even run). DRY = drums that the side chain does not touch. PAN = place on the stage of the stems with one channel
 //          One lap takes 80 s at first, 55 s later: spring lasts 10 bars, festival 9, gates 3, mill 4, storehouse 3, gorge 12, castle 8, neon street 6; later about a third less
 //   FORM   the score of the arrangement: one digit per bar since he came in, 0 silent .. 8 full .. 9 a little more. After the last digit it goes on from bar LOOP_FROM (8). Two or three versions, one after the other from lap to lap and from run to run: every time somebody else leads.
-//          Stems without a line always sound. Rule: somebody asks, somebody answers, and before every new section the drums stop for a breath
+//          Stems without a line always sound. In the breaks of the later steps the smallest drum goes on alone (kizami), and semari keeps out of the way of the shamisen and of the E flat in bar 6 of the hook. Rule: somebody asks, somebody answers, and before every new section the drums stop for a breath
 //   FILL   bars whose second half gets a run of drums (played live by audio.js, never twice the same) into the next section. CALL: bars on whose last beat the men shout
 //   SPACE  vol: loudness of the music here. A lap is a landscape: gates, storehouse and snow are quiet, the gorge is the summit   lp: low-pass of the whole music   send: music into the hall   duck: depth of the side chain   hall: effects into the hall   echo: [seconds, comes back, how loud, low-pass] of the effects   muffle: low-pass of the effects
 //          key: scale of the coins and lanterns (KEY in music.js)
 //          fresh: the music starts at bar 0 when he comes in (on the next beat), otherwise it goes on   beds: loops of sfx.js (air grows with his speed)   now and then: [sound, first after s, then every a..b s, gain]
+//   GROW   what the steps of the difficulty add (tuning.js STEPS): stem: [step at which it falls in, its gain at step FULL]. It comes in at half of that and grows from step to step; a stem that sounds anyway is only lifted to it. Two players wait for this: kizami (the smallest drum, never rests) and semari (the open string that drives).
+//          CALMER: so much quieter the whole band has become at step FULL, so that a fuller band is not a louder one (tests/audio.mjs holds it below +1 LU). ON_TIME: drums that a place holds back at first come in up to four bars earlier. RESTLESS: from this step on a run of drums leads out of every fourth bar, not only of every eighth
 //   BOLT   what the thunder drum adds while it lasts      YEARS  every finished lap brings one more player: added from lap 1, 2, 3
 // ---------------------------------------------------------------------------
-export const DRY = new Set(['don', 'tetsuke', 'kumi', 'denko', 'yuki']);
-export const PAN = { shaA: .28, shaB: .28, usu: .22, shaH: .26, hana: -.2, fueM: -.24, fueH: -.16 };
+export const DRY = new Set(['don', 'tetsuke', 'kizami', 'kumi', 'denko', 'yuki']);
+export const PAN = { kizami: .34, semari: -.3, shaA: .28, shaB: .28, usu: .22, shaH: .26, hana: -.2, fueM: -.24, fueH: -.16 };
 export const MIX = {
   title:   { sabi: .95, shoA: .42, tokei: .16 },
   spring:  { don: .62, tetsuke: .62, tokei: .34, subA: .40, haru: 1.25, shaA: 1.0, hana: .95, shoA: .16 },
@@ -24,23 +26,37 @@ export const MIX = {
   neon:    { denko: .85, kumi: .5, tetsuke: .55, subH: .44, kasumi: .42, denshi: .95, shaH: .95, fueH: .9, hayashi: .3, tokei: .2 },
   over:    { sabi: .9, shoA: .3 },
 };
+export const FULL = 8, RESTLESS = 5, ON_TIME = new Set(['don', 'tetsuke', 'kumi', 'hayashi', 'subA', 'subB']);
+export const GROW = {
+  spring:  { tokei: [2, .6], tetsuke: [2, .8], kizami: [3, .72], semari: [4, .64], kumi: [5, .42] },
+  matsuri: { tokei: [2, .45], tetsuke: [2, .8], kizami: [3, .8], kumi: [4, .5], semari: [5, .6] },
+  torii:   { tokei: [2, .6], tetsuke: [3, .4], kizami: [4, .36] },
+  mill:    { tokei: [2, .6], tetsuke: [3, .5], kizami: [4, .5], don: [6, .4] },
+  vault:   { tokei: [2, .5], yuki: [2, .4], semari: [4, .3], kizami: [6, .24] },
+  gorge:   { tokei: [2, .45], tetsuke: [2, .95], kizami: [3, .9], hayashi: [4, .5], semari: [5, .62] },
+  castle:  { tokei: [2, .55], tetsuke: [2, .5], don: [3, .42], kizami: [4, .46], semari: [6, .4] },
+  neon:    { tokei: [2, .45], tetsuke: [2, .8], kizami: [3, .8], hayashi: [3, .5], don: [4, .45], semari: [5, .56] },
+};
+export const CALMER = { spring: .1, matsuri: .06, torii: .02, mill: .08, vault: .08, gorge: .05, castle: .08, neon: .06 };
 export const LOOP_FROM = 8;
 export const FORM = {
   spring: [
-    { don: '6688888088888880', tetsuke: '0066888088888880', subA: '0088888088888880', haru: '8888888844884488', shaA: '0000335088008866', hana: '0000000000006688', kumi: '0000888088888880' },      // the koto tells the morning, the shamisen answers from bar 8 on, two bars each
-    { don: '6688888088888880', tetsuke: '6688888088888880', subA: '0088888088888880', haru: '0033888888884488', shaA: '8888330033448866', hana: '0000000000000000', kumi: '0088888088888880' },
-    { don: '6688888088888880', tetsuke: '0088888088888880', subA: '0088888088888880', haru: '4444444488888844', shaA: '0000444400004444', hana: '8888888800008888', kumi: '0000888088888880' } ],      // or the bamboo flute sings, and the koto only carries it
+    { don: '6688888088888880', tetsuke: '0066888088888880', subA: '0088888088888880', haru: '8888888844884488', shaA: '0000335088008866', hana: '0000000000006688', kumi: '0000888088888880', kizami: '4668888488888884', semari: '6688443033883330' },      // the koto tells the morning, the shamisen answers from bar 8 on, two bars each
+    { don: '6688888088888880', tetsuke: '6688888088888880', subA: '0088888088888880', haru: '0033888888884488', shaA: '8888330033448866', hana: '0000000000000000', kumi: '0088888088888880', kizami: '4668888488888884', semari: '3333558055553340' },
+    { don: '6688888088888880', tetsuke: '0088888088888880', subA: '0088888088888880', haru: '4444444488888844', shaA: '0000444400004444', hana: '8888888800008888', kumi: '0000888088888880', kizami: '4668888488888884', semari: '6688444088884440' } ],      // or the bamboo flute sings, and the koto only carries it
   matsuri: [
-    { don: '8888888088888880', tetsuke: '0088888088888880', subB: '0088888088888880', fueM: '8888888800008888', shaB: '0000555099995550', kumi: '0088888088888880' },      // drums and flute, then all, then the shamisen alone over the drums
-    { don: '8888888088888880', tetsuke: '8888888088888880', subB: '0888888088888880', fueM: '0000888888880088', shaB: '9999555055559990', kumi: '8888888088888880' } ],
-  mill: [{ usu: '0888888008888880', shoA: '8888888888888888' }, { usu: '8888888088888880' }],
+    { don: '8888888088888880', tetsuke: '0088888088888880', subB: '0088888088888880', fueM: '8888888800008888', shaB: '0000555099995550', kumi: '0088888088888880', kizami: '6888888488888884', semari: '6688444022224440' },      // drums and flute, then all, then the shamisen alone over the drums
+    { don: '8888888088888880', tetsuke: '8888888088888880', subB: '0888888088888880', fueM: '0000888888880088', shaB: '9999555055559990', kumi: '8888888088888880', kizami: '6888888488888884', semari: '2222444044442220' } ],
+  torii: [{ kizami: '4466888886668888' }],
+  vault: [{ kizami: '0048888888888888', semari: '0468888888888888' }],
+  mill: [{ usu: '0888888008888880', shoA: '8888888888888888', kizami: '4668888468888884' }, { usu: '8888888088888880', kizami: '4668888468888884' }],
   gorge: [
-    { don: '8888880088888800', kumi: '8888880088888800', tetsuke: '8888880388888803', subH: '8888880088888800', kasumi: '5566883388886633', nagare: '0066889966668899', shaH: '8888880088888800', fueH: '8888889988888899', hayashi: '8888880088888800' },      // the tune; in bars 6 and 7 every drum stops and the flute stands alone over the depth with the running koto; then all of them, and the tune an octave higher
-    { don: '8888880088888800', kumi: '8888880088888800', tetsuke: '8888880388888803', subH: '8888880088888800', kasumi: '6666883388886633', nagare: '6688889988889988', shaH: '9999990088888800', fueH: '3333339999999999', hayashi: '8888880088888800' } ],
-  castle: [{ yuki: '0088888888888888', shoA: '4488888888888888', tetsuke: '0000888800008888', don: '0000888800008888' }, { yuki: '8888888888888888', tetsuke: '0088888800888888', don: '0088888800888888' }],
+    { don: '8888880088888800', kumi: '8888880088888800', tetsuke: '8888880388888803', subH: '8888880088888800', kasumi: '5566883388886633', nagare: '0066889966668899', shaH: '8888880088888800', fueH: '8888889988888899', hayashi: '8888880088888800', kizami: '8888883388888833', semari: '4444440044444400' },      // the tune; in bars 6 and 7 every drum stops and the flute stands alone over the depth with the running koto; then all of them, and the tune an octave higher
+    { don: '8888880088888800', kumi: '8888880088888800', tetsuke: '8888880388888803', subH: '8888880088888800', kasumi: '6666883388886633', nagare: '6688889988889988', shaH: '9999990088888800', fueH: '3333339999999999', hayashi: '8888880088888800', kizami: '8888883388888833', semari: '4444440044444400' } ],
+  castle: [{ yuki: '0088888888888888', shoA: '4488888888888888', tetsuke: '0000888800008888', don: '0000888800008888', kizami: '0044666644446666', semari: '0044444444444444' }, { yuki: '8888888888888888', tetsuke: '0088888800888888', don: '0088888800888888', kizami: '0066664444666666', semari: '0044444444444444' }],
   neon: [
-    { denko: '8880888088808880', subH: '8880888888808888', tetsuke: '0000888088888880', kumi: '0000888088888880', shaH: '0000888844448888', denshi: '8889888899998888', hayashi: '0000888088888880' },      // machines first, the old players fall in at bar 4
-    { denko: '8880888088808880', subH: '8880888888808888', tetsuke: '8880888088888880', kumi: '0000888088888880', shaH: '8888888844448888', fueH: '0004888888888888', denshi: '4469888899998888', hayashi: '8880888088888880' } ],
+    { denko: '8880888088808880', subH: '8880888888808888', tetsuke: '0000888088888880', kumi: '0000888088888880', shaH: '0000888844448888', denshi: '8889888899998888', hayashi: '0000888088888880', kizami: '6664888488848884', semari: '6660330355503300' },      // machines first, the old players fall in at bar 4
+    { denko: '8880888088808880', subH: '8880888888808888', tetsuke: '8880888088888880', kumi: '0000888088888880', shaH: '8888888844448888', fueH: '0004888888888888', denshi: '4469888899998888', hayashi: '8880888088888880', kizami: '6664888488848884', semari: '6660330355503300' } ],
 };
 export const FILL = { spring: [7, 15], matsuri: [7, 15], gorge: [7, 15], neon: [3, 7, 11, 15], mill: [7, 15] }, CALL = { gorge: [7], neon: [3] };
 export const SPACE = {
@@ -60,5 +76,7 @@ export const BOLT = { tetsuke: 1.5, tokei: 1.6, hayashi: 1.15 }, BOLT_ADD = { te
 export const YEARS = { spring: [{ kumi: .34 }], matsuri: [{ kumi: .3 }], castle: [{ tetsuke: .34 }, { don: .3 }], gorge: [{ hayashi: .34 }] };
 // the next place is heard before it is seen: its drums far away, dull and in the hall, louder from S a to b. In time with the music that still plays: [stem, a, b, gain]
 export const FAR = { spring: ['hayashi', 225, 360, .75], torii: ['suisha', 730, 800, .7], castle: ['denko', 1700, 1800, .6] };
-// level of stem k in bar b (since he came in) of lap y
-export const formOf = (z, k, b, y = 0) => { const F = FORM[z]; if (!F || b < 0) return 1; const s = F[y % F.length][k]; if (!s) return 1; const n = b < s.length ? b : LOOP_FROM + (b - LOOP_FROM) % (s.length - LOOP_FROM); return s.charCodeAt(n) - 48 === 9 ? 1.18 : (s.charCodeAt(n) - 48) / 8; };
+// gain of stem k in place z at step n of the difficulty, before the score
+export const gainOf = (z, k, n = 1) => { const v = MIX[z]?.[k] ?? 0, G = GROW[z]?.[k], c = 1 - (CALMER[z] ?? 0) * Math.min(1, (n - 1) / (FULL - 1)); if (!G || n < G[0]) return v * c; const x = Math.min(1, (n - G[0]) / (FULL - G[0])); return (v ? v + Math.max(0, G[1] - v) * (.2 + .8 * x) : G[1] * (.5 + .5 * x)) * c; };
+// level of stem k in bar b (since he came in) of lap y, at step n of the difficulty
+export const formOf = (z, k, b, y = 0, n = 1) => { const F = FORM[z]; if (!F || b < 0) return 1; const s = F[y % F.length][k]; if (!s) return 1; if (n > 2 && ON_TIME.has(k)) { const i = s.search(/[1-9]/); if (b < i && b + Math.min(4, n - 2) >= i) b = i; } const j = b < s.length ? b : LOOP_FROM + (b - LOOP_FROM) % (s.length - LOOP_FROM); return s.charCodeAt(j) - 48 === 9 ? 1.18 : (s.charCodeAt(j) - 48) / 8; };

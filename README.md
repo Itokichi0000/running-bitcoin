@@ -22,13 +22,33 @@
 
 - 低いものは跳び越え、梁はすべってくぐり、高くて下も通れないものは隣の舟へよけて、舟の列が終わる前に隣へ移ります。水に落ちても少しのあいだは走れるので、跳んで屋根に戻ってください。
 - ぶつかると小判を落とします。落とす枚数は遠くへ行くほど増え、足りないときにぶつかるとゼンマイが切れておしまいです。
+- 進むほど難しくなります。**難易度**は一から始まり、走った距離で上がります。いまの難易度は左上の札に出ていて、上がるたびに、次から何が出てくるかが画面の上に出ます（下の表）。
 - 途中には動くしかけがあります。揺れる米俵、落ちてくる杵、閉まる鉄格子、切れる鎖、橋から落ちる雪、舟の上を泳ぐ紙の龍。どれも動きだすのは来る二秒前で、灯りと音が先に知らせます。初めて出会うときは、操作の案内が出て時間が少しゆっくりになります。
 - 休める場所では、高いところの小判や提灯に跳んで触れられます。提灯は一つにつき小判二枚です。
 - **稲妻太鼓**は小判を引きよせて足も速くなります（数秒間）。**鍵のお守り**は一度だけ身代わりになります。
 - 走り終えたら「画像を保存」で、最後の場面に走った距離と小判の枚数を入れた画像を残せます。どこにも送信しません。
-- 一周は 2,040 m。水門をくぐるたびに難易度調整があり、四周ごとに半減期の花火が上がります。
+- 運河は一周 2,040 m。水門をくぐると次の年の春になり、四周ごとに半減期の花火が上がります。舟も流れているので、一周するあいだに屋根の上を走る距離は 1,300 m あまりです。
 
-*Jump what is low, slide under the beams, change boat before a chain ends or when something shuts the way completely. Six machines and creatures along the lap move into his way: swinging rice bales, a stamp of the mill, an iron grille, a chain that breaks, snow from a bridge, a paper dragon. Each announces itself about two seconds ahead with a light and a sound, and is explained the first time. Lanterns over the roofs may be touched in the jump for two coins each. A hit costs coins, more the further he gets; when he cannot pay, the spring has run down. The thunder drum pulls coins in and makes him faster for a few seconds, the key charm takes one hit for him. One lap is 2,040 m and brings a difficulty adjustment; every fourth is a halving.*
+*Jump what is low, slide under the beams, change boat before a chain ends or when something shuts the way completely. Six machines and creatures along the lap move into his way: swinging rice bales, a stamp of the mill, an iron grille, a chain that breaks, snow from a bridge, a paper dragon. Each announces itself about two seconds ahead with a light and a sound, and is explained the first time. Lanterns over the roofs may be touched in the jump for two coins each. A hit costs coins, more the further he gets; when he cannot pay, the spring has run down. The thunder drum pulls coins in and makes him faster for a few seconds, the key charm takes one hit for him. The canal is 2,040 m round. Behind the water gate the next year begins; every fourth is a halving. The boats drift too, so one lap is a little more than 1,300 m of running.*
+
+### 難易度 / The steps of the difficulty
+
+走った距離で上がります。数字は `src/game/tuning.js` の `STEPS` です。結果の画面には、その回にたどり着いた難易度が出ます。
+
+*The difficulty rises with the distance he has run (`STEPS` in `src/game/tuning.js`). A tag at the top left shows it, a slip of paper announces each step, and the sheet at the end says how far you got. From step to step he also runs faster and the things on the roofs follow each other more closely.*
+
+| 難易度 / Level | 距離 / From | 新しく出てくるもの / What is new | どうする / What to do |
+|---|---|---|---|
+| 一 1 | 0 m | 低い荷、梁、舟の切れ目、動くしかけ六つ / low cargo, beams, gaps, the six machines | 跳ぶ、すべる、隣の舟へ / jump, slide, change boat |
+| 二 2 | 350 m | 高い積み荷 / a tall stack | 左右によける / go around |
+| 三 3 | 700 m | 転がってくる樽 / a barrel that rolls towards him | 跳びこえる / jump over it |
+| 四 4 | 1,100 m | 横一列（屋根のある舟すべてに並ぶ） / a row across every boat that has a roof there | 低ければ跳ぶ、高ければすべる / low: jump, high: slide |
+| 五 5 | 1,550 m | 大独楽（隣の舟から移ってくる） / a spinning top that glides over from the next boat | 左右によける / go around |
+| 六 6 | 2,050 m | からかさ（来る一秒ほど前に開く） / a folded paper umbrella that springs open about a second before he arrives | 左右によける / go around |
+| 七〜十 7 to 10 | 2,600 · 3,200 · 3,900 · 4,700 m | なし。間がつまっていく / nothing new, less and less time | |
+| 十一〜 11 and on | 900 m ごと / every 900 m | | |
+
+赤と白の矢羽もようは「左右によけろ」のしるしです。 *Red and white arrow feathers mean: go around.*
 
 ## The lap
 

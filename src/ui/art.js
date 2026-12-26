@@ -50,8 +50,8 @@ function paperOn(x, n) {
 }
 
 // the end of a run as a picture to keep: the last view, the title slip of the book, the distance on black lacquer. gl = the canvas of the game (it has to be read in the frame it was drawn in),
-// dist and coins = finished strings, unit = of the coins, mark = letters of the seal (record) or the season, sub = the name in the reader's language or ''
-export function keepsake(gl, { dist, coins, unit, mark, sub }) {
+// dist and coins = finished strings, unit = of the coins, level = the difficulty he reached, in words, mark = letters of the seal (record) or the season, sub = the name in the reader's language or ''
+export function keepsake(gl, { dist, coins, unit, level, mark, sub }) {
   const tall = gl.height > gl.width, W = tall ? 1080 : 1600, H = tall ? 1350 : 900, [c, x] = cv(W, H), k = Math.max(W / gl.width, H / gl.height), u = Math.min(W, H) / 100; x.imageSmoothingQuality = 'high';
   x.drawImage(gl, (W - gl.width * k) / 2, (H - gl.height * k) * (tall ? .62 : .5), gl.width * k, gl.height * k);
   const g = x.createLinearGradient(0, H * .62, 0, H); g.addColorStop(0, 'rgba(14,8,6,0)'); g.addColorStop(1, 'rgba(14,8,6,.62)'); x.fillStyle = g; x.fillRect(0, H * .62, W, H * .38);
@@ -61,7 +61,8 @@ export function keepsake(gl, { dist, coins, unit, mark, sub }) {
     x.fillStyle = INK; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `400 ${f}px Fude, "Hiragino Mincho ProN", "Yu Mincho", serif`; [...'からくり飛脚'].forEach((q, i) => x.fillText(q, X + w * .5, Y + u * 8.2 + i * f * 1.045)); const s = seal(mark, Math.round(u * 8.5), 8); x.save(); x.translate(X - u * .5, Y + h - u * 1.5); x.rotate(-.07); x.drawImage(s, -s.width / 2, -s.height / 2); x.restore(); }
   // the distance and the coins
   x.textAlign = 'left'; x.textBaseline = 'alphabetic'; const L = u * 6, B = H - u * 7; soft(u * 1.6, u * .3, .8); x.fillStyle = '#f6eddb'; x.font = `800 ${u * 13}px Mincho, "Hiragino Mincho ProN", serif`; x.fillText(dist, L, B - u * 7.4); let a = x.measureText(dist).width; x.font = `500 ${u * 4.4}px Gothic, sans-serif`; x.fillText('m', L + a + u * 1.4, B - u * 7.4);
-  const o = koban(Math.round(u * 5.4)); x.drawImage(o, L, B - u * 4.4); x.font = `900 ${u * 4.4}px Gothic, sans-serif`; x.fillText(coins, L + o.width + u * 1.4, B - u * .2); a = x.measureText(coins).width; x.font = `500 ${u * 2.7}px Gothic, sans-serif`; if (unit) x.fillText(unit, L + o.width + u * 2 + a, B - u * .2); if (sub) { x.textAlign = 'right'; x.font = `800 ${u * 3.4}px Mincho, Georgia, serif`; x.fillText(sub, W - u * 6, B - u * .2); } flat(); return c;
+  const o = koban(Math.round(u * 5.4)); x.drawImage(o, L, B - u * 4.4); x.font = `900 ${u * 4.4}px Gothic, sans-serif`; x.fillText(coins, L + o.width + u * 1.4, B - u * .2); a = x.measureText(coins).width; x.font = `500 ${u * 2.7}px Gothic, sans-serif`; if (unit) { x.fillText(unit, L + o.width + u * 2 + a, B - u * .2); a += u * .6 + x.measureText(unit).width; }
+  if (level) { const X = L + o.width + u * 4.2 + a; x.fillStyle = 'rgba(246,237,219,.55)'; x.fillRect(X, B - u * 3.7, u * .16, u * 4); x.fillStyle = '#f6eddb'; x.font = `900 ${u * 3.4}px Gothic, sans-serif`; x.fillText(level, X + u * 2.6, B - u * .2); } if (sub) { x.textAlign = 'right'; x.font = `800 ${u * 3.4}px Mincho, Georgia, serif`; x.fillText(sub, W - u * 6, B - u * .2); } flat(); return c;
 }
 
 // line icons (viewBox 24, stroke = current colour): thunder drum, charm with a key, wind-up key, sound, full screen
@@ -75,4 +76,13 @@ export const ICON = {
   pic: I('<path d="M12 3.5v11.200M7.600 10.400 12 14.800l4.400-4.400M4 16.500V20h16v-3.500"/>', 2),
   look: I('<path d="M4 7.500h8.500M18.500 7.500H20M4 16.500h1.500M11.500 16.500H20"/><circle cx="15.500" cy="7.500" r="2.600"/><circle cx="8.500" cy="16.500" r="2.600"/>', 1.9),
   pause: I('<path d="M8.6 5v14M15.4 5v14"/>', 2.6),
+};
+// what comes with the steps of the difficulty (text.js NEW), in a few strokes: barrels piled up, a barrel on its way, a bar over three roofs, a spinning top, an umbrella that opens
+const TUB = (x, y) => `<path d="M${x} ${y}h7l.9 1.700v4.200l-.9 1.700h-7l-.9-1.700v-4.200Z"/><path d="M${x + 1.9} ${y}v7.600M${x + 5.1} ${y}v7.600" stroke-width="1.100"/>`;
+export const THING = {
+  stack: I(TUB(8.5, 3.800) + TUB(3.900, 13) + TUB(13.100, 13), 1.6),
+  roll: I('<circle cx="14" cy="12.500" r="7.600"/><circle cx="14" cy="12.500" r="5"/><path d="M14 7.500v10M9 12.500h10M2 21.600h20M1.600 8.500H4M1 12.500h2.600M1.600 16.500H4" stroke-width="1.300"/>'),
+  row: I('<path d="M1.500 6.500h21M1.500 10.500h21"/><path d="M3.800 4v16.500M9.300 4v16.500M14.700 4v16.500M20.200 4v16.500" stroke-width="1.300"/>', 2),
+  top: I('<path d="M12 2.200v4.600M2.500 10.200c0-4.500 19-4.500 19 0 0 3.600-7.200 5-9.500 11.200C9.700 15.200 2.500 13.800 2.500 10.200Z"/><path d="M2.700 10.600c1.700 3.200 16.900 3.200 18.600 0" stroke-width="1.300"/>'),
+  kasa: I('<path d="M12 2.200v2.600M1.800 14C3 8.200 7.400 4.800 12 4.800S21 8.200 22.200 14c-2-1.300-3.900-1.300-5.100 0-1.500-1.300-3.600-1.300-5.100 0-1.500-1.300-3.600-1.300-5.100 0-1.200-1.300-3.100-1.300-5.100 0Z"/><path d="M12 4.800 6.900 14M12 4.800V22M12 4.800 17.100 14" stroke-width="1.300"/>'),
 };

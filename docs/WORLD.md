@@ -34,6 +34,19 @@ Obstacles, readable at 60 m in every light, always with a small warm light of th
 * **slide under** (`lintel`): a low cross-beam on two posts, with a row of lit paper lanterns / a rope curtain of many thin straw cords (縄のれん, the curtain of a tavern) / a short shop curtain / a lacquered crossbar with gilt ends. Free height 1.2 m, solid from 1.2 to 1.95, posts up to 3.2.
 * **jump over** (`cargo`): rice bales / sake barrels / money chests / a big drum, tied under dark tarpaulin with vermilion cloths and a signal lantern at both outer ends, so that one sees it on both sides of him. 0.72 m high.
 * **six events**, one per place, built on the same two moves and announced by clappers and light 1.5 s ahead (`src/game/props_ev.js`): a load swinging on a crane rope (festival), the great hammer that falls on the beat (mill), a grille that slides down in one lane (vault), a chain that breaks (aqueduct), a snow slab from a gate roof (castle), a paper dragon that dips over the roofs (alley of the last night).
+* **the steps of the difficulty** (難易度, `STEPS` in `src/game/tuning.js`): they come by the distance on the roofs, not by the lap. Step 1 is everything above. Each of the next five brings a thing of its own, after that only the time between them gets shorter: steps 7 to 10 at 2600, 3200, 3900 and 4700 m, then one every 900 m without end.
+
+| step | from | what comes | the rules see | he has to |
+|---|---|---|---|---|
+| 2 | 350 m | **高い積み荷** `stack`: goods piled up high on one roof | wall | change boat |
+| 3 | 700 m | **転がる樽** `roll`: a barrel, or two drums on one axle, rolls towards him along his roof and meets him at a fixed place | cargo | jump |
+| 4 | 1100 m | **横一列** `row`: the same thing on every boat that has a roof there; no way round | cargo or lintel | jump if it is low, slide if it is high |
+| 5 | 1550 m | **大独楽** `top`: a spinning top as tall as he is, glides over from the next boat and is in his lane 0.95 s before he arrives | wall | change boat; the roof it came from is free |
+| 6 | 2050 m | **からかさ** `kasa`: a paper umbrella, folded on the roof, springs open 1.05 s before he arrives | wall | change boat |
+
+  One language of signs for all of them: a pattern of **red and white arrow feathers (矢羽) = go round**, on every wall and on nothing that can be jumped or slid under; what goes over all lanes wears indigo cloth.
+  On the screen: a black lacquer tag under the season shows the step (難易度三, "Level 3"); a new number is struck into it like a stamp, and a slip of paper in the sky says what comes and what to do. One slip at a time, never on the roofs ahead of him.
+
 Pickups: **稲妻太鼓** (a small thunder drum with crackling arcs: magnet and speed) · **鍵のお守り** (a brocade charm with a key: takes one hit; shows as a thin golden hemp-leaf lattice around him).
 
 ## The coin: 小判
@@ -50,7 +63,7 @@ An oval gold koban, about 0.62 x 0.40 x 0.05 m in the world, hammered horizontal
 | 1060–1500 | **gorge** 紅葉の水路橋 | 秋, sunset | He leaps out into the open: the canal crosses a gorge on a wooden aqueduct, vermilion railings with bronze caps, water spilling over the edge. Forty metres below a river, on both sides cliffs with burning red and gold maples, waterfalls in the low sun, rope bridges, a lonely tea house, cranes in the air. Straight ahead a single great snow-capped volcano. The postcard of the game. |
 | 1500–1800 | **castle** 雪の城下 | 冬, blue hour | The moat of a castle: mighty walls of fitted boulders on both sides (10–14 m, with their beautiful curve), white watchtowers and long white walls with loopholes on top, pines wrapped for the winter, everything under thick snow, falling snow, warm light in hundreds of paper windows, the great keep on the axis, tier over tier, glowing. |
 | 1800–2040 | **neon** 電光横丁 | 年越し, night | New Year's Eve in the city of tomorrow, built by the same craftsmen: neon signs in brush letters, stacked wooden terraces and steel, giant LED screens with ink paintings that move, holographic koi between the buildings, drones carrying lanterns, wet reflections everywhere, fireworks over the water gate at the end. The gate (水門) is the lap line: behind it, spring again. |
-Every fourth lap is the **半減期** (halving): bells, the fireworks double. Every lap the difficulty adjustment makes it a little harder.
+Every fourth lap is the **半減期** (halving): bells, the fireworks double. A lap is a year; the steps of the difficulty come by distance, see above.
 
 ## Words
 Japanese first. The game speaks Japanese to Japanese browsers and plain English to all others; the things in the world (signs, boards, banners) are always Japanese, with Latin letters only where a real Japanese street would have them (₿, 24時間, BTC, OPEN).

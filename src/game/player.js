@@ -1,7 +1,10 @@
 // Runner physics — pure logic (no rendering), fixed small steps. Emits events: jump, land, slide, lane, bump, edge, hit (price, front), shield, dead (front, price), coin, pickup, near (type, coins), pass, smash (obstacle), touch (lantern, step in the row)
-// obstacles: 'lintel' slide under it, 'cargo' jump over it, 'wall' (the grille) closes the lane: only another lane helps
-import { T, runSpeed, rollSpeed, hitCost } from './tuning.js';
+// obstacles: 'lintel' slide under it, 'cargo' jump over it, 'wall' (the grille, a stack of barrels, a spinning top, an umbrella) closes the lane: only another lane helps. What kind of thing it is (o.kind, tuning.js STEPS) makes no difference here
+import { T, runSpeed, rollSpeed, hitCost, laneTime } from './tuning.js';
 import { LANES } from '../config.js';
+
+// how much faster lightning makes him: less and less, because the further he gets, the closer the pauses between two obstacles are cut to his own speed
+const boost = s => 1.02 + .20 * Math.exp(-Math.max(0, s - 300) / 900);
 
 export class Player {
   constructor(level, emit = () => {}) { this.level = level; this.emit = emit; this.reset(); }
@@ -26,7 +29,7 @@ export class Player {
   // a hair's breadth is worth something
   _near(type) { this.coins += T.NEAR; this.taken += T.NEAR; this.emit('near', type, T.NEAR); }
   step(dt) {
-    const L = this.level; this.stT += dt; const target = runSpeed(this.s) * (this.bolt > 0 ? 1.22 : 1); const way = this.launch = Math.min(1, this.launch + dt / T.LAUNCH); this.roll = rollSpeed(this.s) * way * way * (3 - 2 * way); if (!this.dead && L.city) this.roll += Math.max(-3, Math.min(3, (L.city(this.s) - this.S) * .6));      // the boats hurry or dawdle a little, so that the set pieces meet their place on the canal
+    const L = this.level; this.stT += dt; const target = runSpeed(this.s) * (this.bolt > 0 ? boost(this.s) : 1); const way = this.launch = Math.min(1, this.launch + dt / T.LAUNCH); this.roll = rollSpeed(this.s) * way * way * (3 - 2 * way); if (!this.dead && L.city) this.roll += Math.max(-3, Math.min(3, (L.city(this.s) - this.S) * .6));      // the boats hurry or dawdle a little, so that the set pieces meet their place on the canal
     if (this.dead) { this.speed = Math.max(0, this.speed - 34 * dt); } else { this.slow = Math.max(0, this.slow - dt); this.speed += (target * (this.slow > 0 ? .55 : 1) - this.speed) * Math.min(1, dt * (this.slow > 0 ? 16 : 5)); }
     const ps = this.s, py = this.y; this.s += this.speed * dt; this.rolled += this.roll * dt; this.S += (this.speed + this.roll) * dt; this.inv = Math.max(0, this.inv - dt); this.bolt = Math.max(0, this.bolt - dt); this.coyote -= dt; this.laneAge += dt; this.buf -= dt; if (this.slideT > 0) { this.slideT -= dt; if (this.slideT <= 0 && this.state === 'slide') this.set('run'); }
     this.rise *= Math.exp(-dt * 15);      // the drawn figure follows a scramble over the edge a little later
@@ -34,7 +37,7 @@ export class Player {
     // held at the front of a boat until his feet are (nearly) level with the roof, or he moves out of its way
     if (this.wall) { if (this.vy > 0 && this.y < T.ROOF - T.CLIMB && this.laneAt(this.x) === this.wall.lane) { const over = this.s - (this.wall.s - .45); if (over > 0) { this.s -= over; this.S -= over; } } else this.wall = null; }
     // lateral
-    if (this.laneT < 1) { this.laneT = Math.min(1, this.laneT + dt / T.LANE_T); const k = this.laneT, e = k * k * (3 - 2 * k) * .4 + (1 - (1 - k) ** 2.4) * .6; const px = this.x; this.x = this.x0 + (LANES[this.lane] - this.x0) * e; if (this.laneT >= 1) this.side = 0;
+    if (this.laneT < 1) { this.laneT = Math.min(1, this.laneT + dt / laneTime(this.speed)); const k = this.laneT, e = k * k * (3 - 2 * k) * .4 + (1 - (1 - k) ** 2.4) * .6; const px = this.x; this.x = this.x0 + (LANES[this.lane] - this.x0) * e; if (this.laneT >= 1) this.side = 0;
       const a = this.laneAt(px), b = this.laneAt(this.x); if (a !== b && this.y < T.ROOF - T.SNAP) { const t = L.roofAt(b, this.s, .1); if (t) { this.lane = a; this.x0 = this.x = px; this.laneT = 0; this.side = -this.side; this.emit('bump', b - a); if (!this.dead) this.slow = .2; } } }
     // vertical
     const ln = this.laneAt(this.x), roof = L.roofAt(ln, this.s); let ground = T.BED;

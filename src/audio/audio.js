@@ -1,10 +1,10 @@
 // ---------------------------------------------------------------------------
-// Sound of the game: Web Audio at run time. The sounds themselves are worked out in one or two workers while the world is built (worker.js: music.js + sfx.js, 116 sounds, about 5 s of one core, 68 MB of buffers).
+// Sound of the game: Web Audio at run time. The sounds themselves are worked out in one or two workers while the world is built (worker.js: music.js + sfx.js, 126 sounds, about 5 s of one core, 71 MB of buffers).
 // Nobody has to wait for them: his steps, the coins, the clockwork and the big drum come first, the music starts with these, and every other part falls in on the beat as soon as it is ready.
 //
 // ctx.mods.audio
 //   unlock()  from a touch or key     state('title'|'play'|'over')     pause(on)     toggleMute() -> muted     context, ready, debug()
-//   update(dt, { S, zone, speed, playing, dead, bolt, beside })  every frame: arrangement by place and bar, beds, the riser before the gorge, boats, birds, bells, fireworks
+//   update(dt, { S, zone, speed, playing, dead, bolt, step, beside })  every frame: arrangement by place, bar and step of the difficulty (GROW in mixer.js), beds, the riser before the gorge, boats, birds, bells, fireworks
 //   coin(combo)       koban: climbs the scale of the place, two octaves in eleven coins
 //   sfx(name, a, b)   nothing is ever missing: unknown names are silent
 //       jump(high)  land(0..1)  slide()  lane(-1|1)  step(onWater, -1 left | 1 right)  bump()  near(type)  pass(type)  hit(n)  shield()  dead()  pickup('bolt'|'shield')      him. A step sounds after the roof he is on: boards, straw mats, copper, lacquer, snow
@@ -17,7 +17,11 @@
 //       swing(pan)     bales on a crane begin their way: rope, the weight in the air (loudest after 1.1 s), rope         hammer(pan)    the stamp of the mill strikes: call it on the blow
 //       grille(pan)    an iron grille runs down on its ratchet and is shut .62 s later                                  chain(pan)     the chain between two hulls snaps, the gangway is in the water .56 s later (without pan: a chain that only takes the strain)
 //       snowfall(pan)  a slab slides off the beams and lies .8 s later                                                  dragon(pan)    the paper dragon dives, its head goes by after 1.05 s, always towards the middle
-//       burst(kind)    a load bursts: 0 straw | 1 barrels | 2 chests                                                    touch(step)    a lantern is touched: bronze bowl, step 0, 1, 2 .. climbs the scale of the place
+//       burst(kind)    a load bursts: 0 straw | 1 barrels | 2 chests | 3 paper and bamboo (umbrella) | 4 the top falls over | 5 a whole wall of barrels      touch(step)    a lantern is touched: bronze bowl, step 0, 1, 2 .. climbs the scale of the place
+//     what comes with the steps of the difficulty (tuning.js STEPS; props_move.js, props_block.js):
+//       'step up'(n)   the difficulty rises to n: three strokes up the scale of the place, plectrum and small drums, the fourth with the fire bell and the big drum, 1.1 s. It starts on the next eighth of the music, ends higher from step to step (up to 5), and from 6 on a roll leads into it. A warning pushes it back
+//       roll(pan, s)   the wedge is knocked out and a barrel rolls towards him: call it when it begins to move. s = seconds until they meet; without it audio looks for the barrel in the level (o.kind 'roll', the one that is just at the start of its run) and follows its true distance, and if there is none it takes 2.2 s. Ends by itself after the meeting, or with burst(1)
+//       koma(pan)      a man-high top hums, leans over and glides across: call it when it leaves its place, loudest .5 s later                  kasa(pan)      a paper umbrella springs open: call it when the catch lets go, the blow comes after .13 s      'kasa hit'(pan)  he runs into it (the same sound as burst(3), with its place)
 //   gates             { s0, s1, step } the row of gates in the forest: he hears each of them go by over his head (set it to where they stand)
 //   beat              beats since the first bar of the music that sounds now (160 a minute, 4 to the bar), or -1: lets hammers, lanterns, neon signs and dancers move in time
 //
@@ -27,16 +31,17 @@
 // ---------------------------------------------------------------------------
 import { BAR, BEAT, BARS, KEY, RISE, ladder } from './music.js';
 import { WIND, BEDS } from './sfx.js';
-import { MIX, SPACE, DRY, PAN, START, BOLT, BOLT_ADD, YEARS, FILL, CALL, FAR, formOf } from './mixer.js';
+import { SPACE, DRY, PAN, START, BOLT, BOLT_ADD, YEARS, FILL, CALL, FAR, RESTLESS, formOf, gainOf } from './mixer.js';
 import { INDOOR, ZONES, HULL_PITCH } from '../config.js';
+import { runSpeed, ROLL_K } from '../game/tuning.js';
 import WORKER from 'worker:./worker.js';
 
 const HUSH = .42, MUSIC = .8, OUT = .53;                                      // MUSIC: the music stays under the effects, OUT: about -16 LUFS for a run (both checked by tests/mix.mjs)
 const SEASON = Object.fromEntries(ZONES.map(o => [o.id, o.season]));
 const LADDER = Object.fromEntries(Object.keys(KEY).map(k => [k, ladder(k)])), NEED = ['duck', 'tokei', 'don'], ROOF = ['wood', 'mat', 'copper', 'urushi', 'wood', 'wood'], PITCHK = [1, 1, 1, 1, .9, 1.08];
 export default function build(ctx) {
-  const AC = window.AudioContext || window.webkitAudioContext; if (!AC || ctx.manual) return {};
-  let ac = null, muted = false, paused = false, state = 'title', zone = 'spring', N = null, t0 = 0, musicOn = false, tension = 0, riser = null, now = 0, ready = false, years = 0, bolt = false, low = false, place = '', season = '', cutoff = 20000, entry = 0, bar0 = -1, runs = -1, first = false;
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC || (ctx.manual && !ctx.params?.has('sound'))) return {};      // frame by frame there is no sound, unless tools/promo.mjs brings a context that is stopped at every picture
+  let ac = null, muted = false, paused = false, state = 'title', zone = 'spring', N = null, t0 = 0, musicOn = false, tension = 0, riser = null, now = 0, ready = false, years = 0, bolt = false, low = false, place = '', season = '', cutoff = 20000, entry = 0, bar0 = -1, runs = -1, first = false, hard = 1;      // hard: step of the difficulty
   const raw = new Map(), B = {}, on = new Map(), due = new Map();        // B: finished sounds   on: stem -> { s, g } that sounds now   due: single sounds of the place -> time
   try { muted = localStorage.getItem('hikyaku-mute') === '1'; } catch {} setTimeout(() => ctx.mods.ui?.mute?.(muted), 0);
 
@@ -68,20 +73,20 @@ export default function build(ctx) {
     const out = G(muted ? 0 : OUT, hp), master = G(1, out), conv = ac.createConvolver(); conv.normalize = false; const wet = G(.85, master); conv.connect(wet);
     const side = G(1, master), music = G(MUSIC, side), lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = .6; lp.frequency.value = 20000; lp.connect(music); const send = G(0, conv); lp.connect(send); const duck = G(1, lp), depth = G(0, duck.gain);
     // effects: a low-pass (snow swallows everything), the hall, and the echo of the place: rock walls far away in the gorge, plaster or neon walls close by
-    const muf = ac.createBiquadFilter(); muf.type = 'lowpass'; muf.Q.value = .5; muf.frequency.value = 20000; muf.connect(master); const far = G(0), wall = ac.createBiquadFilter(); wall.type = 'lowpass'; wall.Q.value = .5; wall.frequency.value = 500; far.connect(wall); wall.connect(music); wall.connect(G(.25, conv)); const sfx = G(1, muf), hall = G(.03, conv); muf.connect(hall);
+    const muf = ac.createBiquadFilter(); muf.type = 'lowpass'; muf.Q.value = .5; muf.frequency.value = 20000; muf.connect(master); const far = G(0), wall = ac.createBiquadFilter(); wall.type = 'lowpass'; wall.Q.value = .5; wall.frequency.value = 500; far.connect(wall); wall.connect(music); wall.connect(G(.25, conv)); const sfx = G(1, muf), fan = G(1, G(.8, sfx)), hall = G(.03, conv); muf.connect(hall);
     const echo = G(0), late = ac.createDelay(1), dark = ac.createBiquadFilter(), back = G(0, late), away = G(1, master); dark.type = 'lowpass'; dark.frequency.value = 2000; muf.connect(echo); echo.connect(late); late.connect(dark); dark.connect(back); if (ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = .45; dark.connect(p); p.connect(away); } else dark.connect(away); const amb = {}; for (const a of BEDS) amb[a] = G(0, master);
-    N = { top, lim, out, master, conv, wet, side, music, lp, send, duck, depth, sfx, muf, far, wall, hall, echo, late, dark, back, amb };
+    N = { top, lim, out, master, conv, wet, side, music, lp, send, duck, depth, sfx, fan, muf, far, wall, hall, echo, late, dark, back, amb };
   }
   const to = (p, v, tc = .08, at = ac.currentTime) => { p.cancelScheduledValues(at); p.setTargetAtTime(v, at, tc); };
   // the music steps back behind something he must hear
-  const under = (v, hold, tc = .015) => { const p = N.side.gain, t = ac.currentTime; p.cancelScheduledValues(t); p.setTargetAtTime(v, t, tc); p.setTargetAtTime(1, t + hold, .16); };
+  const under = (v, hold, tc = .015, p = N.side.gain) => { const t = ac.currentTime; p.cancelScheduledValues(t); p.setTargetAtTime(v, t, tc); p.setTargetAtTime(1, t + hold, .16); };
   const loopSrc = (b, out, when, off = 0) => { const s = ac.createBufferSource(); s.buffer = b; s.loop = true; s.connect(out); s.start(Math.max(0, when), ((off % b.duration) + b.duration) % b.duration); return s; };
 
   // --- music transport ----------------------------------------------------------------------------------------------------------
-  const levelOf = (z, k) => { let v = MIX[z]?.[k] ?? 0; const y = YEARS[z]; if (y && state === 'play') for (let i = 0; i < Math.min(years, y.length); i++) v = Math.max(v, y[i][k] ?? 0); v *= SPACE[z]?.vol ?? 1; if (bolt && z !== 'vault') v = Math.max(v * (BOLT[k] ?? 1), BOLT_ADD[k] ?? 0); if (low && !DRY.has(k) && k !== 'tokei') v *= .62; return v; };
+  const levelOf = (z, k) => { let v = gainOf(z, k, state === 'play' ? hard : 1); const y = YEARS[z]; if (y && state === 'play') for (let i = 0; i < Math.min(years, y.length); i++) v = Math.max(v, y[i][k] ?? 0); v *= SPACE[z]?.vol ?? 1; if (bolt && z !== 'vault') v = Math.max(v * (BOLT[k] ?? 1), BOLT_ADD[k] ?? 0); if (low && !DRY.has(k) && k !== 'tokei') v *= .62; return v; };
   const nextBeat = () => { const t = ac.currentTime + .02; return Math.max(t0, t0 + Math.ceil((t - t0) / BEAT) * BEAT); };
   const drop1 = (v, when, tc) => { v.g.gain.cancelScheduledValues(when); v.g.gain.setTargetAtTime(0, when, tc); try { v.s.stop(when + tc * 7); } catch {} v.s.onended = () => v.g.disconnect(); };
-  const level = (z, k, b) => levelOf(z, k) * formOf(z, k, b - entry, years + runs);
+  const level = (z, k, b) => levelOf(z, k) * formOf(z, k, b - entry, years + runs, state === 'play' ? hard : 1);
   // brings the stems to the levels of place z at time `when`. bar: start again from there
   function arrange(z, when, tc = .05, bar = -1) {
     const p = SPACE[z]; if (bar >= 0) { t0 = when - bar * BAR; entry = bar0 = bar; for (const [k, v] of on) drop1(v, when, .012); on.clear(); if (N.pump) try { N.pump.stop(when); } catch {} N.pump = loopSrc(B.duck, N.depth, when); } const b = Math.floor((when - t0) / BAR + .01);
@@ -91,7 +96,7 @@ export default function build(ctx) {
   // the next bar of the arrangement, set a moment before its first beat. b: bar on the clock
   function score(b) {
     const t = Math.max(ac.currentTime, t0 + b * BAR - .006), z = place, n = b - entry; bar0 = b; for (const [k, o] of on) { const v = level(z, k, b) * o.w, was = level(z, k, b - 1) * o.w; if (v !== was) to(o.g.gain, v, v > was ? .003 : .018, t); }
-    if (state !== 'play' || low) return; const f = n < 8 ? n : 8 + (n - 8) % 8; if (FILL[z]?.includes(f)) fill(t0 + b * BAR); if (CALL[z]?.includes(f)) play('iyo', { gain: .3, when: t0 + b * BAR + BEAT * 2.4, pan: .2, out: N.lp });
+    if (state !== 'play' || low) return; const f = n < 8 ? n : 8 + (n - 8) % 8; if (FILL[z]?.includes(f) || hard >= RESTLESS && FILL[z]?.includes(f + 4)) fill(t0 + b * BAR); if (CALL[z]?.includes(f)) play('iyo', { gain: .3, when: t0 + b * BAR + BEAT * 2.4, pan: .2, out: N.lp });
   }
   // what comes towards him: the drums of the next place
   let dist = null, near = 0; function horizon(S) { const F = FAR[place], x = F ? Math.max(0, Math.min(1, (S - F[1]) / (F[2] - F[1]))) : 0; if (dist && (!x || dist.k !== F[0])) { try { dist.s.stop(ac.currentTime + .05); } catch {} dist = null; near = 0; to(N.far.gain, 0, .01); }
@@ -109,8 +114,8 @@ export default function build(ctx) {
   function climb(eta) { tension = 1; const off = Math.max(0, RISE + HUSH - eta); if (!B.riser) return; const r = ac.createBufferSource(); r.buffer = B.riser; r.connect(G(.6, N.music)); r.start(0, off); riser = r; }
 
   // --- one-shots ------------------------------------------------------------------------------------------------------------------
-  function play(n, { gain = 1, rate = 1, pan = 0, when = 0, out = N?.sfx, panTo } = {}) { if (!ac || !B[n] || ac.state !== 'running') return null; const s = ac.createBufferSource(); s.buffer = B[n]; s.playbackRate.value = rate; const g = G(gain, out); const t = when || ac.currentTime; if ((pan || panTo !== undefined) && ac.createStereoPanner) { const p = ac.createStereoPanner(), C = x => Math.max(-1, Math.min(1, x)); p.pan.value = C(pan); if (panTo !== undefined) p.pan.linearRampToValueAtTime(C(panTo), t + B[n].duration); s.connect(p); p.connect(g); } else s.connect(g); s.start(t); s.onended = () => g.disconnect(); return s; }
-  const rv = (a = .06) => 1 + (Math.random() * 2 - 1) * a, side = (a = .5) => (Math.random() * 2 - 1) * a, last = {}, soon = (k, s) => { if (now - (last[k] ?? -9) < s) return true; last[k] = now; return false; };
+  function play(n, { gain = 1, rate = 1, pan = 0, when = 0, out = N?.sfx, panTo } = {}) { if (!ac || !B[n] || ac.state !== 'running') return null; const s = ac.createBufferSource(); s.buffer = B[n]; s.playbackRate.value = rate; const wide = pan || panTo !== undefined, g = G(wide && !ac.createStereoPanner ? gain * .72 : gain, out);      /* a panner takes 3 dB off in the middle: without one the gain does it */ const t = when || ac.currentTime; if (wide && ac.createStereoPanner) { const p = ac.createStereoPanner(), C = x => Math.max(-1, Math.min(1, x)); p.pan.value = C(pan); if (panTo !== undefined) p.pan.linearRampToValueAtTime(C(panTo), t + B[n].duration); s.connect(p); p.connect(g); } else s.connect(g); s.start(t); s.onended = () => g.disconnect(); return s; }
+  const rv = (a = .06) => 1 + (Math.random() * 2 - 1) * a, side = (a = .5) => (Math.random() * 2 - 1) * a, last = {}, aside = (v, hold, tc) => { if (now - (last.warn ?? -9) > .6) under(v, hold, tc); }, soon = (k, s) => { if (now - (last[k] ?? -9) < s) return true; last[k] = now; return false; };
   const gates = { s0: 684, s1: 796, step: 4 }; let gate = 0, other = 0, lastCoin = 0, sliding = null, fast = .5, plank = '', squeak = 0, shine = 0, stampAt = 0, breeze = -1, joya = 0; try { joya = +localStorage.getItem('hikyaku-joya') || 0; } catch {}
   // the hull under his feet: kind of its roof (0..5, see boats.js), its number in the chain; null in the air over open water or while the game is not there
   const foot = { kind: 0, id: '' }; function hull() { const g = ctx.mods.game, P = g?.player, t = P && g.level?.roofAt?.(P.laneAt(P.x), P.s), b = t?.obj?.userData?.boat; if (!b) return null; const i = Math.max(0, Math.floor((P.s - t.s0) / HULL_PITCH)); foot.kind = b.kinds[i] || 0; foot.id = t.id * 64 + i; return foot; }
@@ -118,6 +123,14 @@ export default function build(ctx) {
   const timber = (g, k) => { if (!soon('groan', .5)) play('groan' + (Math.random() < .5 ? 0 : 1), { gain: g, rate: rv(.14) * k, pan: side(.3) }); };
   // a machine stands to the side of him or in his own lane: there it is a little louder. Always through the panner, which takes 3 dB off a sound of one channel in the middle
   const machine = (n, gain, x, wide, panTo, rate = 1) => play(n, { gain: gain * (1.2 - .2 * Math.min(1, Math.abs(x))), rate, pan: x * wide || .001, panTo });
+  // nextBarrel: the one that has just come to the start of its run.
+  // A barrel on its way: a loop that he hears from the first turn on, louder and brighter the closer it is (once per frame from update()), lower in pitch as soon as it is behind him. Several may be on their way at once
+  const barrels = new Set(), heard = new WeakSet(), nextBarrel = () => { const g = ctx.mods.game, P = g?.player; let q = null, best = 1e9; if (P && g.level?.obstacles) for (const o of g.level.obstacles) if (o.kind === 'roll' && o.s > P.s && !heard.has(o)) { const d = Math.abs((o.s - P.s) * ROLL_K - (o.run ?? 0)); if (d < best) { best = d; q = o; } } if (q) heard.add(q); return q; };
+  const lost = (r, tc = .03) => { barrels.delete(r); const t = ac.currentTime; r.g.gain.cancelScheduledValues(t); r.g.gain.setTargetAtTime(0, t, tc); try { r.s.stop(t + tc * 7); } catch {} r.s.onended = () => r.out.disconnect(); };
+  function follow(r, tc = .05) { const t = ac.currentTime, P = ctx.mods.game?.player, tau = r.o && P ? (r.o.s - P.s) / runSpeed(r.o.s) : r.end - t; if (tau < -.6 || t > r.end + 3) { lost(r); return; }
+    const near = tau > 0 ? 1 / (1 + 1.6 * tau) : Math.exp(tau * 8), x = r.o && P ? (r.o.x - P.x) / 6 : r.x * Math.min(1, Math.abs(tau) + .2); r.g.gain.setTargetAtTime(1.25 * near, t, tc); r.f.frequency.setTargetAtTime(1000 + 7000 * near * near, t, tc); r.s.playbackRate.setTargetAtTime(tau > 0 ? 1.04 : .86, t, .04); r.p?.pan.setTargetAtTime(Math.max(-.8, Math.min(.8, x)), t, tc); }
+  // two strokes for every note of the scale: the string, and the same an octave lower
+  const string2 = (semi, gain, when) => { play('bachi', { gain, rate: 2 ** (semi / 12), when, pan: .12, out: N.fan }); play('bachi', { gain: gain * .6, rate: 2 ** (semi / 12 - 1), when, pan: -.12, out: N.fan }); };
   const FX = {
     jump: a => { if (sliding) { const { s, t } = sliding; try { s.stop(Math.max(ac.currentTime + .03, t)); } catch {} sliding = null; } play('jump', { gain: a ? .95 : .8, rate: a ? .84 : rv() }); if (a) play('splash0', { gain: .5, rate: .8 }); },
     land: k => { k = k || 0; if (wet) { play('splash1', { gain: .5 + .4 * k, rate: .78 }); return; } play('land', { gain: .42 + .48 * k, rate: rv() }); if (k > .55) timber(.16 + .3 * k, .92); if (place === 'castle') play('snow0', { gain: .5, rate: .8 }); },
@@ -131,8 +144,17 @@ export default function build(ctx) {
     shell: (pan = 0, big = 0, delay = .22) => { if (!soon('shell', .13) && ac) play('shell' + (Math.random() < .4 ? 1 : 0), { gain: (.26 + .2 * big) * rv(.3), rate: rv(.22) * (big ? .85 : 1), pan, when: ac.currentTime + delay }); }, hyu: (pan = 0) => play('hyu', { gain: .16, rate: rv(.1), pan }),
     groan: () => timber(.4, 1), chain: x => x === undefined ? play('chain', { gain: .3, rate: rv(.1), pan: side() }) : machine('snap', .8, x, .8),
     // machines: a little to the side where they stand, never quite in one ear
-    warn: (x = 0) => { if (soon('warn', .5)) return; machine('warn', .95, x, .7); under(.4, .62); }, swing: (x = 0) => machine('swing', .62, x, .8, x * .2), hammer: (x = 0) => machine('hammer', .62, x, .7, undefined, rv(.02)), grille: (x = 0) => machine('grille', .52, x, .8),
-    snowfall: (x = 0) => machine('snowfall', .64, x, .8), dragon: (x = 0) => machine('dragon', .72, x, 1, -x * .6), burst: (k = 0) => play('burst' + Math.max(0, Math.min(2, k | 0)), { gain: .62, rate: rv(.05) }),
+    warn: (x = 0) => { if (soon('warn', .5)) return; machine('warn', .95, x, .7); under(.4, .62); under(.22, .62, .015, N.fan.gain); }, swing: (x = 0) => machine('swing', .62, x, .8, x * .2), hammer: (x = 0) => machine('hammer', .62, x, .7, undefined, rv(.02)), grille: (x = 0) => machine('grille', .52, x, .8),
+    snowfall: (x = 0) => machine('snowfall', .64, x, .8), dragon: (x = 0) => machine('dragon', .72, x, 1, -x * .6), burst: (k = 0) => { k = Math.max(0, Math.min(5, k | 0)); if (k === 1) for (const r of [...barrels]) if (!r.o || Math.abs(r.o.s - (ctx.mods.game?.player?.s ?? r.o.s)) < 6) lost(r, .015); if (k < 5) { play('burst' + k, { gain: [.62, .6, .62, .66, .6][k], rate: rv(.05) }); return; }      /* a wall: the first row gives way, the rows above it come down after it */ const t = ac.currentTime; play('burst1', { gain: .52, rate: .84 * rv(.04) }); play('burst1', { gain: .3, rate: 1.12 * rv(.04), when: t + .13, pan: -.4 }); play('burst1', { gain: .22, rate: .95 * rv(.04), when: t + .27, pan: .45 }); },
+    'kasa hit': (x = 0) => machine('burst3', .75, x, .7),
+    roll: (x = 0, s) => { if (soon('roll', .1)) return; machine('kusabi', .8, x, .8); aside(.62, .4); if (!B.taru || !musicOn) return; const o = s > 0 ? null : nextBarrel(), t = ac.currentTime, p = ac.createStereoPanner ? ac.createStereoPanner() : null, out = G(p ? 1 : .72, N.sfx), g = G(0, p || out), f = ac.createBiquadFilter(); p?.connect(out); if (p) p.pan.value = Math.max(-.8, Math.min(.8, x)); f.type = 'lowpass'; f.Q.value = .5; f.frequency.value = 1200; f.connect(g);
+      const r = { o, x, out, p, g, f, s: loopSrc(B.taru, f, t + .1, Math.random() * 1.6), end: t + (s > 0 ? Math.min(6, s) : o ? 6 : 2.2) }; barrels.add(r); follow(r, .06); },
+    koma: (x = 0) => soon('koma', .1) || machine('koma', .7, x, .9, x * .15, rv(.03)), kasa: (x = 0) => { if (soon('kasa', .1)) return; machine('kasa', .9, x, .8, undefined, rv(.03)); aside(.7, .3); },
+    // the last note is always D or A (third and fifth step of every scale here), a fifth or a fourth higher from step to step. From step 6 on a roll leads into it. In the silence before the leap it waits for the first beat behind it
+    'step up': (n = 2) => { if (!ac || soon('step', .8)) return; const L = LADDER[SPACE[place || 'spring'].key], e = [3, 5, 8, 10][Math.max(0, Math.min(3, (n | 0) - 2))], t = ac.currentTime + (tension > 1 ? .9 : .012), q = BEAT / 2, w = musicOn && t > t0 ? t0 + Math.ceil((t - t0) / q) * q : t, S = BEAT / 4, D = N.fan, roll = n > 5 ? 2 : 0;
+      for (let i = 0; i < roll * 2; i++) play('si', { gain: .3 + .07 * i, rate: .94 + .03 * i, pan: -.25, when: w + i * S / 2, out: D });
+      for (let i = 0; i < 3; i++) { const a = w + (i + roll) * S; play(['nl', 'nm', 'nh'][i], { gain: .34 + .07 * i, pan: .3 * (i - 1), when: a, out: D }); play('si', { gain: .34, pan: -.25, when: a, out: D }); if (i) play('si', { gain: .2, pan: -.25, when: a + S / 2, out: D }); string2(L[e - 3 + i], .52 + .06 * i, a); }
+      const a = w + (3 + roll) * S; string2(L[e], .8, a); play('hansho', { gain: .30, rate: 2 ** (L[e] / 12), pan: .1, when: a, out: D }); play('od', { gain: .46, when: a, out: D }); play('nh', { gain: .4, pan: .3, when: a, out: D }); if (roll) play('hansho', { gain: .14, rate: 2 ** (L[e] / 12), pan: -.2, when: a + S * 2, out: D }); aside(.72, w - ac.currentTime + (3 + roll) * S + .1, .05); },
     touch: (n = 0) => { const L = LADDER[SPACE[place || 'spring'].key]; play('touch', { gain: .5, rate: 2 ** (L[Math.max(0, n | 0) % L.length] / 12), pan: side(.3) }); },
     // the bell of New Year's Eve is struck 108 times. Every stroke that is heard counts, also over many evenings; after the last one all the bells of the town answer
     joya: () => { joya = joya % 108 + 1; try { localStorage.setItem('hikyaku-joya', joya); } catch {} play('toll', { gain: .5, rate: .94, pan: -.35 }); if (joya === 108) play('bells', { gain: .3, when: ac.currentTime + 1.5 }); }, furin: () => play('furin' + (Math.random() < .5 ? 0 : 1), { gain: .24, pan: side(.8) }), crow: () => play('karasu', { gain: .3, pan: side(.7) }), warbler: () => play('uguisu', { gain: .34, pan: side(.7) }), toll: () => play('toll', { gain: .5 }),
@@ -157,8 +179,8 @@ export default function build(ctx) {
     debug: () => ({ state: ac?.state, zone, place, tension, musicOn, buffers: Object.keys(B).length, bar: ac ? (ac.currentTime - t0) / BAR : 0, stems: [...on.keys()], master: N?.master, lim: N?.lim, nodes: N }),
     coin(c) { if (!ac || ac.currentTime - lastCoin < .04) return; lastCoin = ac.currentTime; const L = LADDER[SPACE[place || 'spring'].key], k = Math.max(0, (c | 0) - 1), semi = k < L.length ? L[k] : L[L.length - 1 - [0, 2, 3, 1][k % 4]]; play(semi > 0 ? 'coin2' : 'coin', { gain: .34 - .006 * semi, rate: 2 ** ((semi > 0 ? semi - 12 : semi) / 12), pan: side(.2) }); },
     sfx(n, a, b) { if (ac) FX[n]?.(a, b); },
-    state(s) { const prev = state; state = s; since = performance.now(); if (dist && ac) { try { dist.s.stop(); } catch {} dist = null; near = 0; } if (!ac || !musicOn) { if (s === 'play') runs++; return; } const t = ac.currentTime;
-      if (s === 'play') { calm(); years = 0; runs++; first = true; bolt = low = false; season = ''; to(N.amb.sparks.gain, 0, .05); for (const [, v] of on) drop1(v, t, .06); on.clear(); FX.wind(); enter(zone, () => arrange(zone, t + WIND, .02, 0)); }      // two beats of ratchet, then the first bar
+    state(s) { const prev = state; state = s; since = performance.now(); for (const r of [...barrels]) lost(r, .12); if (dist && ac) { try { dist.s.stop(); } catch {} dist = null; near = 0; } if (!ac || !musicOn) { if (s === 'play') runs++; return; } const t = ac.currentTime;
+      if (s === 'play') { calm(); years = 0; runs++; first = true; bolt = low = false; season = ''; hard = 1; to(N.amb.sparks.gain, 0, .05); for (const [, v] of on) drop1(v, t, .06); on.clear(); FX.wind(); enter(zone, () => arrange(zone, t + WIND, .02, 0)); }      // two beats of ratchet, then the first bar
       else if (s === 'over') { calm(); low = false; for (const [, { s }] of on) { s.playbackRate.cancelScheduledValues(t); s.playbackRate.setValueAtTime(1, t); s.playbackRate.linearRampToValueAtTime(.02, t + 1.15); } to(N.lp.frequency, 260, .5); beds('over', .8); setTimeout(() => { if (state === 'over' && ac) enter('over', () => arrange('over', ac.currentTime + .02, .5, 0)); }, 1900); }      // the band runs down with him
       else if (prev !== s) { calm(); enter(s, () => arrange(s, t + .05, .3, 0)); } },
     pause(v) { paused = v; if (ac) v ? ac.suspend() : ac.resume(); },
@@ -166,10 +188,12 @@ export default function build(ctx) {
     update(dt, s) {
       now += dt; const z = s.zone || zone; if (!ac || !musicOn || paused) { zone = z; return; } const t = ac.currentTime, P = SPACE[place] || SPACE.title;
       if (s.playing) horizon(s.S); const next = Math.floor((t + .14 - t0) / BAR); if (next > bar0) score(next);
-      fast = s.playing ? Math.min(1, s.speed / 40) : .2; const w = (P.beds.air ?? 0) * fast * fast * .62; if (Math.abs(w - breeze) > .004) to(N.amb.air.gain, breeze = w, .2); passing(s.beside);
+      fast = s.playing ? Math.min(1, s.speed / 40) : .2; const w = (P.beds.air ?? 0) * fast * fast * .62; if (Math.abs(w - breeze) > .004) to(N.amb.air.gain, breeze = w, .2); passing(s.beside); for (const r of [...barrels]) follow(r);
       if (z !== zone) { const prev = first ? '' : zone; zone = z;      /* the first frame of a run may lie somewhere else than the last one of the run before: that is no lap and no leap */ if (s.playing) { if (z === 'gorge' && prev === 'vault') drop(); else { calm(); if (z === 'spring' && prev === 'neon') years++; const p = SPACE[z], w = nextBeat(); enter(z, () => arrange(z, w, p.fresh ? .02 : .05, p.fresh ? START[z] ?? 0 : -1)); if (z === 'torii') { play('iki', { gain: .5, when: w, pan: -.1, out: N.music }); play('od', { gain: .6, when: w, out: N.music }); play('od', { gain: .28, rate: 1.02, when: w + .72, out: N.music }); } else if (z === 'castle') { play('ki', { gain: .3, when: w }); play('kaze', { gain: .5, when: w + 4 * BAR, pan: .25, out: N.music }); } else if (p.fresh && z !== 'vault' && z !== 'mill') play('ki', { gain: .42, when: w }); } } }
       if (!s.playing) { life(s); return; } first = false;
       if (!!s.bolt !== bolt) { bolt = !!s.bolt; if (tension < 1) arrange(place, t + .02, .06); if (bolt && B.sparks && !N.amb.sparks.src) N.amb.sparks.src = loopSrc(B.sparks, N.amb.sparks, t); to(N.amb.sparks.gain, bolt ? .3 : 0, .1); }
+      // a step more: the players who come with it fall in on the next bar line
+      const n = Math.max(1, s.step | 0); if (n !== hard && tension < 2) { hard = n; arrange(place, Math.max(t0, t0 + Math.ceil((t + .03 - t0) / BAR) * BAR), .05); }
       if (z === 'vault') { const eta = (INDOOR.S1 - s.S) / Math.max(4, s.speed); if (tension < 1 && eta < RISE + HUSH) climb(eta); if (tension === 1 && eta < HUSH) { tension = 2; hush(); } }
       const q = SEASON[z]; if (q !== season) { if (season) stampAt = now + .2; season = q; } if (stampAt && now > stampAt) { stampAt = 0; FX.stamp(); }
       // the boats under him: his weight on the gangplank between two hulls, timber and chains when they feel like it

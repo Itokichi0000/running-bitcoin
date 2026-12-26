@@ -24,7 +24,14 @@ export const W = {
   // the choice of the picture (quality.js): low mobile medium high ultra; a phone has fewer of them
   look: t('画質', 'Picture'), auto: t('自動', 'Auto'), tier: TOUCH ? { low: t('軽い', 'Light'), mobile: t('標準', 'Standard'), medium: t('高', 'High'), high: t('最高', 'Best'), ultra: t('最高', 'Best') } : { low: t('軽い', 'Light'), mobile: t('軽い', 'Light'), medium: t('標準', 'Standard'), high: t('高', 'High'), ultra: t('最高', 'Best') },
   switch: t('読み込み直して切りかえる', 'Reload and switch'), close: t('とじる', 'Close'), wait: t('読み込んでいます', 'Loading'),
-  km: v => t(`${kanji(v)}メートル`, `${num(v)} m`),
+  // the steps of the difficulty (game/tuning.js STEPS): on the tag under the season, in the announcement, on the sheet at the end
+  level: t('難易度', 'Level'), levelN: v => t(`難易度${kanji(v)}`, `Level ${v}`), top: t('自己最高', 'highest yet'), faster: t('さらに速くなる', 'Faster still'),
+};
+// What comes with a step of the difficulty: its name, the keys, what to do. He reads it while he runs: a name and a verb, no more
+export const NEW = {
+  stack: [t('高い積み荷', 'Tall stack'), '←→', t('左右によける', 'Too high to jump')], roll: [t('転がる樽', 'Rolling barrel'), '↑', t('跳びこえる', 'Jump over it')],
+  row: [t('横一列', 'All in a row'), '↑↓', t('跳ぶか、すべる', 'Jump or slide')], top: [t('大独楽', 'Spinning top'), '←→', t('左右によける', 'Get out of its way')],
+  kasa: [t('からかさ', 'Paper umbrella'), '←→', t('開く前によける', 'Dodge before it opens')],
 };
 // Shown one after the other while the world is built, after W.who
 export const TIPS = [
@@ -41,13 +48,16 @@ export const TIPS = [
   t('稲妻太鼓を取ると、小判が寄ってくる。', 'The thunder drum pulls the coins towards you.'),
   t('鍵のお守りは、一度だけ身代わりになる。', 'A key charm takes one hit for you.'),
   t('舟の名前は、どれも「丸」で終わる。', 'The names of the boats all end in 丸, “maru”. Many real Japanese ships do the same.'),
+  t('進むほど難しくなる。いまの難易度は、左上の黒い札に出ている。', 'The further he runs, the harder it gets. The black tag at the top left shows the level.'),
+  t('赤と白の矢羽もようは、左右によけろというしるし。', 'A band of red and white arrows means: go around it.'),
+  t('大独楽は隣の舟から移ってくる。来たほうの屋根は、もう空いている。', 'The spinning top glides over from the next boat. The roof it came from is free by then.'),
   t('水に落ちても、しばらくは水の上を走れる。跳べば屋根に戻れる。', 'If he falls, he can run on the water for a while. Jump to get back on a roof.'),
 ];
-// key cap, and what to do. The first run teaches them one by one (game.js COACH)
-export const HINT = TOUCH ? { jump: ['↑', t('上にスワイプ　荷物を跳びこえる', 'Swipe up to jump over the cargo')], gap: ['↑', t('上にスワイプ　次の舟へ跳ぶ', 'Swipe up to jump to the next boat')], slide: ['↓', t('下にスワイプ　梁の下をすべる', 'Swipe down to slide under the beam')], left: ['←', t('左にスワイプ　左の舟へ', 'Swipe left to change boat')], right: ['→', t('右にスワイプ　右の舟へ', 'Swipe right to change boat')], aside: ['↔', t('横にスワイプ　隣の舟へ', 'Swipe sideways to change boat')] }
-  : { jump: ['↑', t('荷物を跳びこえる', 'Jump over the cargo')], gap: ['↑', t('次の舟へ跳ぶ', 'Jump to the next boat')], slide: ['↓', t('梁の下をすべる', 'Slide under the beam')], left: ['←', t('左の舟へ', 'Go to the left boat')], right: ['→', t('右の舟へ', 'Go to the right boat')], aside: ['↔', t('隣の舟へ', 'Change to another boat')] };
-// n laps are finished: [large, small]. A lap is a year, every one a little harder; every fourth is the halving (config.js, docs/WORLD.md)
-export const lap = n => [t(`${kanji(n + 1)}年目の春`, `Year ${n + 1}`), n % 4 ? t('難易度調整　舟が少し速くなる', 'Difficulty adjustment. The boats run a little faster.') : t('半減期　花火は二倍', 'The halving. Twice the fireworks.')];
+// key cap, and what to do. The first run teaches them one by one (game.js COACH), and every new thing on the way once (ACT): so the words name no cargo and no beam, they fit bales, barrels, snow, a dragon
+export const HINT = TOUCH ? { jump: ['↑', t('上にスワイプ　跳びこえる', 'Swipe up to jump over it')], gap: ['↑', t('上にスワイプ　次の舟へ跳ぶ', 'Swipe up to jump to the next boat')], slide: ['↓', t('下にスワイプ　すべってくぐる', 'Swipe down to slide under it')], left: ['←', t('左にスワイプ　左の舟へ', 'Swipe left to change boat')], right: ['→', t('右にスワイプ　右の舟へ', 'Swipe right to change boat')], aside: ['↔', t('横にスワイプ　隣の舟へ', 'Swipe sideways to change boat')] }
+  : { jump: ['↑', t('跳びこえる', 'Jump over it')], gap: ['↑', t('次の舟へ跳ぶ', 'Jump to the next boat')], slide: ['↓', t('すべってくぐる', 'Slide under it')], left: ['←', t('左の舟へ', 'Go to the left boat')], right: ['→', t('右の舟へ', 'Go to the right boat')], aside: ['↔', t('隣の舟へ', 'Change to another boat')] };
+// n laps are finished: [large, small]. A lap is a year, every fourth is the halving (config.js, docs/WORLD.md). The steps of the difficulty come by distance and are announced by themselves, see NEW
+export const lap = n => [t(`${kanji(n + 1)}年目の春`, `Year ${n + 1}`), n % 4 ? t('水門をくぐった', 'Through the water gate') : t('半減期　花火は二倍', 'The halving. Twice the fireworks.')];
 // messages for the cases where the game cannot go on
 export const TROUBLE = {
   nogl: [t('この環境では表示できません', 'This browser cannot show the game'), t('WebGL 2 が必要です。最新の Chrome、Edge、Safari、Firefox で、ハードウェアアクセラレーションを有効にして開いてください。', 'It needs WebGL 2. Please use a current Chrome, Edge, Safari or Firefox with hardware acceleration switched on.'), ''],
