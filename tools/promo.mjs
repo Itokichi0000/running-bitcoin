@@ -3,7 +3,7 @@
 //   node tools/promo.mjs --html index.html --out film.mp4 [--as wide|tall] [--q ultra] [--fps 60] [--scale 1] [--lang ja-JP] [--only 3,4] [--sheet 24] [--chrome path]
 // Every picture is drawn for itself (RB.step), so the film is smooth on any machine. The clock of the page, its CSS animations and its sound (an OfflineAudioContext that is stopped at every picture)
 // are moved on by the same 1/60 s: nothing can drift. Cuts lie on the bars of the music, which plays on through them as it does in the game when a new place begins.
-// --js file: no film either: runs the function in this file in the page (frames by RB.step) and prints what it returns
+// --js file: no film either: runs the function in this file in the page (frames by RB.step) and prints what it returns; --query "q=high|q=high&ao=0" one page after the other, those with `live` run by themselves
 // --speed: no film, but how fast the game really runs here (30 s on autopilot, tier chosen by the game itself or --q)
 import { spawn, spawnSync } from 'node:child_process'; import { mkdtempSync, rmSync, writeFileSync, existsSync, readFileSync, mkdirSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join, resolve, dirname } from 'node:path'; import { pathToFileURL } from 'node:url';
 const A = {}; const av = process.argv.slice(2); for (let i = 0; i < av.length; i++) if (av[i].startsWith('--')) { const k = av[i].slice(2); A[k] = av[i + 1] === undefined || av[i + 1].startsWith('--') ? true : av[++i]; }
@@ -56,13 +56,14 @@ const shim = (SEC, RATE, lang) => {
   F.piece = (a, b) => { let s = ''; const y = F.pcm.subarray(a, b); for (let i = 0; i < y.length; i += 32768) s += String.fromCharCode(...y.subarray(i, i + 32768)); return btoa(s); };
 };
 if (!A.speed && !A.js) await send('Page.addScriptToEvaluateOnNewDocument', { source: `(${shim})(${SEC}, ${RATE}, ${JSON.stringify(A.lang || 'ja-JP')});` });
-const url = pathToFileURL(resolve(A.html || 'index.html')).href + (A.speed ? `?warm=1${A.q ? '&q=' + A.q : ''}` : `?manual&sound&q=${A.q || 'ultra'}`); const t00 = Date.now(); await send('Page.navigate', { url });
-for (;;) { await new Promise(r => setTimeout(r, 300)); const s = await js(() => [window.RB?.bootMs || 0, window.__fatal || '']).catch(() => [0, '']); if (s[1]) throw new Error(s[1]); if (s[0]) { console.log(`ready after ${((Date.now() - t00) / 1000).toFixed(1)} s`); break; } if (Date.now() - t00 > 9e5) throw new Error('the game does not start'); }
+const open = async query => { const t00 = Date.now(); await send('Page.navigate', { url: 'about:blank' }); await send('Page.navigate', { url: pathToFileURL(resolve(A.html || 'index.html')).href + '?' + query });
+  for (;;) { await new Promise(r => setTimeout(r, 300)); const s = await js(() => [window.RB?.bootMs || 0, window.__fatal || '']).catch(() => [0, '']); if (s[1]) throw new Error(s[1]); if (s[0]) return ((Date.now() - t00) / 1000).toFixed(1); if (Date.now() - t00 > 9e5) throw new Error('the game does not start'); } };
+if (A.js) { const f = readFileSync(A.js, 'utf8').trim(); for (const q of String(A.query || 'manual&q=high').split('|')) { const s = await open(q); console.log(`${q} (ready after ${s} s) ${JSON.stringify(await js(f, q))}`); } quit(0); await new Promise(() => {}); }
+console.log(`ready after ${await open(A.speed ? `warm=1${A.q ? '&q=' + A.q : ''}` : `manual&sound&q=${A.q || 'ultra'}`)} s`);
 console.log(await js(() => { const g = document.getElementById('gl').getContext('webgl2'), x = g.getExtension('WEBGL_debug_renderer_info'), P = RB.ctx.pipeline; return `${x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : '?'} | tier ${RB.ctx.quality.name} | drawn ${P.w}x${P.h}, canvas ${g.canvas.width}x${g.canvas.height}`; }));
 
 if (A.speed) {
   const r = await js(async sec => { RB.seek(20, 0); const d = [], tiers = []; let last = performance.now(); const t0 = last; await new Promise(end => { const f = now => { d.push(now - last); last = now; if (now - t0 < sec * 1000) requestAnimationFrame(f); else end(); }; requestAnimationFrame(f); }); d.shift(); const s = [...d].sort((a, b) => a - b), q = p => s[Math.floor(p * (s.length - 1))], P = RB.ctx.pipeline; return { fps: +(d.length / (d.reduce((a, b) => a + b, 0) / 1000)).toFixed(1), median: q(.5), p99: q(.99), worst: q(1), over25ms: d.filter(x => x > 25).length, frames: d.length, tier: RB.ctx.quality.name, drawn: `${P.w}x${P.h}`, S: Math.round(-RB.ctx.camera.position.z) }; }, +(A.speed === true ? 30 : A.speed)); console.log(JSON.stringify(r)); quit(0);
-} else if (A.js) { console.log(JSON.stringify(await js(readFileSync(A.js, 'utf8').trim()), null, 1)); quit(0);
 } else {
   mkdirSync(dirname(out), { recursive: true }); const N = Math.round(SEC * FPS), dt = 1 / FPS;
   // sounds are made by workers of their own; and the words on the picture
