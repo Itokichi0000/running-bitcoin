@@ -14,7 +14,7 @@
 // Coordinates: s = metres along the boat frame, S = metres along the ring of the canal, lane 0..2.
 // ---------------------------------------------------------------------------
 import { clamp, makeRng, mod, smooth } from '../util.js';
-import { T, runSpeed, rollSpeed, laneTime, pace, STEPS, known } from './tuning.js';
+import { T, runSpeed, rollSpeed, laneTime, pace, solo, STEPS, known } from './tuning.js';
 import { Ways, TAU } from './bot.js';
 import { LANES, HULL_PITCH, BOAT, LOOP, ZONES } from '../config.js';
 
@@ -37,12 +37,12 @@ const STYLE = {
 // Events: one machine of its own per zone, each built on the known verbs and hit boxes. What moves is only how the obstacle gets into its place (props_ev.js): the moment is a function of his distance, so luck never decides.
 //   [S, hit box, event]: 505 rice bales on a crane swing over from the neighbouring lane, slide | 848 the stamp of the mill falls on the beat and stays down, jump | 1609 snow slides off the bridge of the castle, jump | 1893 a paper dragon dives over the roofs, slide
 //   SWERVE 990: an iron grille comes down in his lane of the storehouse, the roof beside it is laid for him   BREAK 1262: the chain between two hulls snaps, the gap opens before his eyes
-// Nothing else asks for anything within a breath around them (SOLO seconds), on no lane.
+// Nothing else asks for anything within a breath around them (tuning.js solo()), on no lane.
 export const GATES = [[505, 'lintel', 'swing'], [628, 'lintel'], [848, 'cargo', 'hammer'], [1407, 'lintel'], [1547, 'lintel'], [1609, 'cargo', 'snow'], [1791, 'lintel'], [1893, 'lintel', 'dragon']], SWERVE = [990], BREAK = 1262;
 export const HOPS = [1061, BREAK, 2036], CALM = [[684, 742], [1064, 1236, 2], [1806, 1872], [1918, 1962]], EMPTY = [[1338, 1398], [634, 690, 1]];
-const EVS = [...GATES.filter(x => x[2]).map(x => x[0]), ...SWERVE], SOLO = 1.5;
+const EVS = [...GATES.filter(x => x[2]).map(x => x[0]), ...SWERVE];
 const HOP = 5.8, GAP = v => Math.min(5, Math.max(4, v * .22)), ARC = v => Math.min(3.5, Math.max(3, v * .175));   // gap of a set-piece hop; distance of the coins in a line: far enough apart to read as single coins; the same in the arc of a jump
-const LOWC = .58, LEAD = 12;
+const LOWC = .58, LEAD = 12, PAIR = .75;      // PAIR: how often a wall in the middle closes one side as well, late in the run
 // --- the grammar of the dance. Every action has a place p (where the key goes down) and a kind: J jump (H: only for coins), S slide, L change of lane, O nothing. All times in seconds
 const UP = T.JUMP_V / T.GRAV, DUCK = .30, AIR = .83, WAIT = 1.2;      // key to the top of the jump; key to the crossbar; from jump to jump or slide to slide; quiet before and after the debut of a new kind
 const reach = P => .33 + (P - .40) * .60;                  // the wall he dodges stands this far behind the place where he changes lanes
@@ -51,6 +51,8 @@ const need = (a, b, P, wall) => a === 'O' ? 0 : a === 'L' ? (b === 'L' ? Math.ma
 const ramp = s => { const t = Math.min(1, Math.max(0, (s - 250) / 2600)); return t * t * (3 - 2 * t); };      // 0 the first town, 1 from the end of the third kilometre on: how much of the canal belongs to the boats
 const ease = k => k * k * (3 - 2 * k) * .4 + (1 - (1 - k) ** 2.4) * .6;      // how he moves over (player.js)
 const FULL = 130, eye = new Ways();
+// never more of one kind than this in any VIEW metres of the canal, on all lanes together (row: whole rows): what moves is drawn from instance lists of a fixed length (props_block.js, props_move.js), and a wall that is not drawn would be a trap
+export const CROWD = { stack: 12, roll: 5, row: 4, top: 8, kasa: 8 }, VIEW = 290;
 
 export class Level {
   constructor(seed = 1, S0 = 0, o) { this.reset(seed, S0, o); }
@@ -61,7 +63,7 @@ export class Level {
     this.seed = seed; this.rng = makeRng(seed); this.boats = []; this.obstacles = []; this.coins = []; this.pickups = []; this.soft = []; this.path = []; this.gone = []; this.turns = []; this.last = -1; this.uid = 0; this.S0 = S0; this.end = [0, 0, 0]; this.nextPickup = 430 + at; this.lastN = 0; this.xtra = false; this.still = false;
     // the golden path as it is being laid: lane and from = where he is now and since when, act = his last action, after = no action before this place, left = actions until the next breath, beat = how much longer than the shortest pause the pauses are now, owe / oweL = actions and lane changes that are behind the plan (PACE)
     this.lane = 1; this.from = 0; this.act = { p: 0, k: 'O' }; this.acts = []; this.after = 0; this.left = 2; this.beat = 1.3; this.owe = this.oweL = 0; this.zig = true;
-    this.off = new Set(); this.sure = at + 60; this.hush = 0; this.done = 0; this.odd = 0; this.rows = 0; this.met = {}; this.quiet = []; this.rich = []; this.lastCoin = 0; for (const [d, k] of STEPS) if (k && d < at) this.met[k] = d;      // done: up to here the other lanes are finished. met: where he has met a kind of obstacle for the first time
+    this.off = new Set(); this.sure = at + 60; this.hush = 0; this.done = 0; this.odd = 0; this.rows = 0; this.met = {}; this.quiet = []; this.rich = []; this.clear = 0; this.hold = [-1, 0]; this.lastCoin = 0; for (const [d, k] of STEPS) if (k && d < at) this.met[k] = d;      // done: up to here the other lanes are finished. met: where he has met a kind of obstacle for the first time
     if (gallery) { this._gallery(gallery, at); return; }
     if (open) this._opening(); else { this._boat(1, at - 34, 6, 0); this._boat(0, at + 8, 2); if (STYLE[this.zoneAt(at + 110)].lane === 2) this._boat(2, at + 20, 8); else this._boat(2, at + 34, 2); this.g = 1; this.enter = at + 42; this._row(LANES[1], at + 6, at + 45, 15.2); this.act.p = at + 30; this.after = this.done = this.lastCoin = at + 45; }      // first coins, then the first obstacle: one mistake can be paid for
   }
@@ -144,7 +146,7 @@ export class Level {
     let o = null, best = 1e9; for (const c of this._options(E, v, X)) { const p = this._score(c, E, v, X, st); if (p < best) { best = p; o = c; } } this.lastN = o.n; let out, sw0, sw1;
     if (o.kind === 'hop') { // same lane, jumpable gap
       const t = this._boat(g, E + o.gap, o.n); if (o.set) for (const [q] of this._in([BREAK], E - 6, E + o.gap + 6)) t.brk = { e: E, gap: o.gap }; out = { p: E + o.gap / 2 - v * UP, k: 'J' }; this.enter = t.s0;
-    } else { if (o.fresh) this._boat(o.l, o.s0, o.n); sw0 = Math.max(o.s0 + 1.5, E - ov, a + 2); sw1 = E - 1.5; this.g = o.l; const p = Math.min(sw0 + v * .35, (sw0 + sw1) / 2); out = { p: p + Math.max(0, sw1 - v * .4 - p) * ramp(E), k: 'L', min: Math.min(p, sw0 + v * .15) }; this.enter = out.p; }      // switch window sw0 .. sw1. Later on he dances until close to the end of the old boat, and changes on the beat
+    } else { if (o.fresh) this._boat(o.l, o.s0, o.n); sw0 = Math.max(o.s0 + 1.5, E - ov, a + 2); sw1 = E - 1.5; this.g = o.l; const p = Math.min(sw0 + v * .35, (sw0 + sw1) / 2); out = { p: p + Math.max(0, sw1 - v * .4 - p) * ramp(E), k: 'L', min: Math.min(p, sw0 + v * .15) }; const d = this._due(p); if (d && d !== 'roll' && d !== 'row') out.p = Math.max(out.min, Math.min(out.p, E - 4 - v * (reach(pace(E, 1)) + .12))); this.enter = out.p; }      // switch window sw0 .. sw1. Later on he dances until close to the end of the old boat, and changes on the beat; but where he is to meet a new wall it needs its place before the end of the boat
     // the boats beside the new roof come first: what happens on the old one has to know them
     this._reserve(); const e = this.end[this.g], nx = this.hop(e + 3, e + 260), cap = nx ? e - this.overlap(e) - 23 : 1e9, c = this.calm(this.enter - 20, e - 30)[0], k = ramp(e); let on = !nx && r.chance(k * .85);
     for (const l of r.chance(.5) ? [0, 1, 2] : [2, 1, 0]) if (l !== this.g) { const far = on && Math.abs(l - this.g) === 1; if (far) on = false; this._fill(l, far ? e + v * r.range(1.9, 3.4) : e - 46 - r.range(0, 30), cap, c); }      // sometimes the boat beside him goes on where his own ends: then he may change to it
@@ -158,8 +160,10 @@ export class Level {
   // Roofs that have to be there before the others are laid: beside a grille (onto that one he has to change), and where he meets a new kind of obstacle for the first time
   _reserve() {
     const g = this.g, e = this.end[g], side = g === 1 ? (this.rng.chance(.5) ? [0, 2] : [2, 0]) : [1];
-    for (const [s] of this.swerves(this.enter, e)) { const v = runSpeed(s), a = s - v * 1.75, b = s + v * 1.1; if (a < this.enter + v * .1 || b > e - v * .38 || this.turns.some(t => t.s === s)) continue; for (const l of side) if (this._roof(l, a, b)) { this.turns.push({ s, l, g }); this._drop(l, a - v * .4, b + v * .4); break; } }
-    const v = runSpeed(this.enter), k = this._due(e - v * 3.2); if (k) { const [x, y] = this._room(this.enter + v * .3, e - v * .5, k); for (const l of side) { const t = this.roofAt(l, x); if (t && t.s1 > Math.min(y, x + v * 3)) break; const a = Math.max(x, this.done + 4, this.end[l] + 3.4), b = Math.min(y, a + v * 6); if (b > a + v * 2.4 && this._roof(l, a, b)) break; } }
+    const v = runSpeed(this.enter), k = this._due(e - v * 3.2), room = k ? this._room(this.enter + v * .3, e - v * .5, k) : null, news = () => { const [x, y] = room; for (const l of side) { const t = this.roofAt(l, x); if (t && t.s1 > Math.min(y, x + v * 3)) break; const a = Math.max(x, this.done + 4, this.end[l] + 3.4), b = Math.min(y, a + v * 6); if (b > a + v * 2.4 && this._roof(l, a, b)) break; } }; let told = !room;
+    // one after the other as they come along the canal: behind a roof that lies there already nothing can be laid any more
+    for (const [s] of this.swerves(this.enter, e)) { const v = runSpeed(s), a = s - v * 1.75, b = s + v * 1.1; if (!told && room[0] < a) { told = true; news(); } if (a < this.enter + v * .1 || b > e - v * .38 || this.turns.some(t => t.s === s)) continue; for (const l of side) if (this._roof(l, a, b)) { this.turns.push({ s, l, g }); this._drop(l, a - v * .4, b + v * .4); break; } }
+    if (!told) news();
   }
   // the longest stretch between a and b without any set piece, where the kind k may be shown for the first time
   _room(a, b, k) {
@@ -186,12 +190,15 @@ export class Level {
   _drop(l, a, b) { let k = 0; for (const o of this.obstacles) if (o.lane !== l || o.s <= a || o.s >= b || o.gold || o.row) this.obstacles[k++] = o; else if (o.obj) this.gone.push(o); this.obstacles.length = k; k = 0; for (const c of this.coins) if (!c.extra || Math.abs(c.x - LANES[l]) > 1.2 || c.s <= a || c.s >= b) this.coins[k++] = c; this.coins.length = k; }
   // Is there a free roof beside the wall w: from the shortest pause of this step before it until .45 s behind it?
   _beside(w, V, R) { const a = w.s - R * V - .4, b = w.s + .45 * V + .4; out: for (const l of [w.lane - 1, w.lane + 1]) { if (l < 0 || l > 2) continue; const t = this.roofAt(l, w.s); if (!t || t.s0 > a || t.s1 < b) continue; for (const q of this.obstacles) if (q.lane === l && q.s > a && q.s < b) continue out; return true; } return false; }
+  // would one more of this kind at s be too many (CROWD)?
+  _full(kind, s) { const at = [s]; for (const q of this.obstacles) if (q.kind === kind && (!q.row || q.lead) && Math.abs(q.s - s) < VIEW) at.push(q.s); if (at.length <= CROWD[kind]) return false; return at.some(a => a <= s && at.filter(b => b >= a && b < a + VIEW).length > CROWD[kind]); }
   // the rules of the kinds (tuning.js STEPS) for o and for everything near it
   _rules(o) {
-    const V = runSpeed(o.s), R = pace(o.s, 1), sudden = q => q.kind === 'kasa' || q.kind === 'top'; if (!this.roofAt(o.lane, o.s, -1)) return false; if (o.type === 'wall' && !this._beside(o, V, R)) return false; if (o.from !== undefined && !this.roofAt(o.from, o.s, -3.2)) return false; if (o.run && !(this.roofAt(o.lane, o.s, 0)?.s1 > o.s + o.run)) return false;
-    for (const q of this.obstacles) { const d = q.s - o.s, m = Math.abs(d); if (q === o || m > 2.2 * V || (o.row && q.row === o.row)) continue; if (q.ev && m < V * SOLO) return false;
+    const V = runSpeed(o.s), R = pace(o.s, 1), sudden = q => q.kind === 'kasa' || q.kind === 'top'; if (!this.roofAt(o.lane, o.s, -1)) return false; if (o.type === 'wall' && !o.pair && !this._beside(o, V, R)) return false; if (o.from !== undefined && !this.roofAt(o.from, o.s, -3.2)) return false; if (o.run && !(this.roofAt(o.lane, o.s, 0)?.s1 > o.s + o.run)) return false;
+    for (const q of this.obstacles) { const d = q.s - o.s, m = Math.abs(d); if (q === o || m > 2.2 * V || (o.row && q.row === o.row)) continue; if (o.pair ? o.pair === q.id : q.pair === o.id) continue;
+      if ((o.run && q.from === o.lane && d > -3.6 && d < o.run + 3.6) || (q.run && o.from === q.lane && d < 3.6 && -d < q.run + 3.6)) return false; if (q.ev && m < V * solo(o.s)) return false;      // a top waits where a barrel would come rolling
       if (q.lane === o.lane) { if (m < (o.gold && q.gold ? .3 : .52) * V || (m < .52 * V && sudden(d > 0 ? o : q)) || (d > 0 ? o.run && d < o.run + 1 : q.run && -d < q.run + 1)) return false; }
-      else if (m < 3.6 && (o.from === q.lane || q.from === o.lane)) return false; else if (q.type === 'wall' && m < 1.3 * V && !this._beside(q, V, R)) return false; }
+      else if (m < 3.6 && (o.from === q.lane || q.from === o.lane)) return false; else if (q.type === 'wall' && !q.pair && m < 1.3 * V && !this._beside(q, V, R)) return false; }
     return true;
   }
   _fair(s) { const V = runSpeed(s); return !eye.look(this, s - 2.3 * V, s + 2.1 * V, V).trap(this, V); }
@@ -213,20 +220,20 @@ export class Level {
   _due(s) { for (const [d, k] of STEPS) if (k && d <= s && this.met[k] === undefined) return k; return null; }
   // Everything that happens between the place a, where he comes onto the roof of lane g, and out, the action with which he leaves it at its end E: set pieces, quiet places and events first, dances between them
   _dance(g, a, E, out) {
-    const v = runSpeed(a), fix = [], P = pace(a, 1);
+    const v = runSpeed(a), fix = [], P = pace(a, 1), SOLO = solo(a);
     for (const q of this.gates(a, E + v * 1.4)) if (!(q.s > E && (!q.ev || q.ev === 'snow')) && q.s !== this.last) fix.push({ p: Math.min(q.s, ((!q.ev && this.event(q.s, q.s + v * 2.2)) || 1e9) - v * (SOLO + .05)) - v * (q.t === 'cargo' ? UP : DUCK), k: q.t === 'cargo' ? 'J' : 'S', pad: q.ev ? SOLO : 0, q });
     for (const t of this.turns) if (t.g === g && t.s > a && t.s < E) fix.push({ p: t.s - v * 1.4, k: 'L', pad: .85, t }); for (const c of this.calm(a, E)) fix.push({ p: Math.max(a, c[0] - v * .3), k: 'O', pad: .45, c }); for (const [s] of this._in(EMPTY, a - 60, E, x => x[0])) fix.push({ p: Math.max(a, s), k: 'O', pad: .4, till: s + 40 - 16 * ramp(a) });
     for (const f of fix) f.p = Math.min(f.p, out.p - v * (f.q?.ev ? Math.max(.75, need(f.k, out.k, P)) : f.k === 'O' ? 0 : need(f.k, out.k, P))); fix.sort((p, q) => p.p - q.p); for (let i = 0; i < fix.length; i++) { const f = fix[i]; if (f.k === 'O') f.then = fix.slice(i + 1).find(x => x.k !== 'O') ?? out; this._weave(g, f); this._set(g, f, out, v, P); } this._weave(g, out); if (this.lane !== g) this._go(g, Math.min(this.act.p + v * P, out.p - v * .2));
   }
   // a fixed point of the canal, moved a little if he is not ready for it there
   _set(g, f, out, v, P) {
-    v = runSpeed(f.p); let before = Math.max(this.after, this.act.p + v * Math.max(f.pad, need(this.act.k, f.k, P, this.act.wall)));
+    v = runSpeed(f.p); const SOLO = solo(f.p); let before = Math.max(this.after, this.act.p + v * Math.max(f.pad, need(this.act.k, f.k, P, this.act.wall)));
     if (f.q) { const { s, t, ev } = f.q, off = v * (f.k === 'J' ? UP : DUCK); if (ev) for (const o of this.obstacles) if (o.gold) before = Math.max(before, o.s + v * (SOLO + .04) - off); const next = ev ? 0 : this.event(s, s + v * 2.2), hi = Math.min(out.p - v * Math.max(ev ? .75 : 0, need(f.k, out.k, P)), next ? next - v * (SOLO + .03) - off : 1e9), p = Math.min(hi, Math.max(before, f.p - (ev === 'swing' || ev === 'dragon' ? 12 : ev ? 0 : next ? 9 : 6))); if (p < before || Math.abs(p + off - s) > (ev && ev !== 'snow' ? 34 : 9)) return; if (ev) { this.last = s; for (let l = 0; l < 3; l++) this._drop(l, p + off - v * SOLO, p + off + v * SOLO); }
       this._did(p, f.k, { set: true }); this._obst(g, p + off, t, ev, { gold: true }); if (ev) { this.left = Math.max(this.left, this._long(ramp(p))); this.after = p + off + v * (SOLO - DUCK + .02); this.quiet.push([p + off - v * (SOLO + .04), p + off + v * (SOLO + .04)]); } else if (!this._fair(p + off)) for (let l = 0; l < 3; l++) this._drop(l, p - v, p + v * 1.5); }
     // the grille: over to the roof beside it and back again
     else if (f.t) { const { s, l } = f.t; if (f.p < before - v * .1) this._drop(l, s - v * 2.4, s); this._obst(g, s, 'wall', 'grille', { gold: true }); for (let k = 0; k < 3; k++) this._drop(k, s - v * 1.9, s + v * SOLO); this._go(l, f.p, { wall: true, sw: [s - v * 1.7, s - v * .7] }); this._go(g, s + v * .62, { sw: [s + v * .45, s + v * .9] }); this.left = Math.max(this.left, this._long(ramp(s))); this.after = s + v * (SOLO - DUCK + .02); this.quiet.push([s - v * 1.9, s + v * SOLO]); }
-    // calm: a ribbon of coins that swings from roof to roof, or a line that leads into the picture. What the ribbon asks for counts like the rest
-    else if (f.c) { const [c0, c1, open] = f.c, p = Math.max(before, c0 + v * (c1 - c0 < v * 4 ? .15 : .9)), q = Math.min(out.p - v * P, c1); this.rich.push([Math.max(this.act.p, c0 - v * .2), Math.min(out.p, c1)]); if (q > p) this._ribbon(g, p, q, v, open); this.after = Math.max(this.after, c1 - v * DUCK + 1); this.left = Math.max(this.left, this._long(ramp(c0))); }
+    // calm: a ribbon of coins that swings from roof to roof, or a line that leads into the picture. What the ribbon asks for counts like the rest. It goes on over the next roof if the place is longer than this one (hold: which place it was, and what he had to wait for before it)
+    else if (f.c) { const [c0, c1, open] = f.c; if (this.hold[0] !== c0) this.hold = [c0, this.after]; before = Math.max(this.hold[1], this.act.p + v * Math.max(f.pad, need(this.act.k, f.k, P, this.act.wall))); const p = Math.max(before, c0 + v * (c1 - c0 < v * 4 ? .15 : .9)), q = Math.min(out.p - v * P, c1); this.rich.push([Math.max(this.act.p, c0 - v * .2), Math.min(out.p, c1)]); if (q > p) this._ribbon(g, p, q, v, open); this.after = Math.max(this.after, c1 - v * DUCK + 1); this.left = Math.max(this.left, this._long(ramp(c0))); }
     else this.after = Math.max(this.after, f.till - v * UP);
   }
   // Swings over to a neighbouring roof and back; lays the roofs it needs (never on the lane `open`). Where there is none the koban hang high instead
@@ -254,35 +261,36 @@ export class Level {
   }
   // a wall of kind `kind` on lane c, he goes to lane n; a top comes from there
   _wall(c, n, s, kind, more) { return [this._make(c, s, 'wall', kind, { gold: true, ...(kind === 'top' && { from: n }), ...more })]; }
-  // one of the walls he knows already, or none
-  _block(c, n, s, k) { const r = this.rng, V = runSpeed(s), have = ['stack', 'kasa', 'top'].filter(q => this.met[q] !== undefined && s > this.met[q] + V * 1.5); if (have.length && r.chance(.6 + .4 * k)) for (let i = 0; i < 2; i++) if (this._try(this._wall(c, n, s, r.pick(have)))) return true; return false; }
+  // one of the walls he knows already, or none. From the seventh step on (STEPS) a stack often closes the lane on the other side, too (pair: the wall it belongs to): then only one way is right, and he has to read which. Never beside an umbrella: there he would learn it too late
+  _block(c, n, s, k) { const r = this.rng, V = runSpeed(s), have = ['stack', 'kasa', 'top'].filter(q => this.met[q] !== undefined && s > this.met[q] + V * 1.5 && !this._full(q, s)); if (have.length && r.chance(.6 + .4 * k)) for (let i = 0; i < 2; i++) { const w = this._wall(c, n, s, r.pick(have)), m = 2 - n; if (c === 1 && w[0].kind !== 'kasa' && this.roofAt(m, s, -5) && !this._full('stack', s) && r.chance(PAIR * smooth(2500, 6000, s)) && this._try([w[0], this._make(m, s, 'wall', 'stack', { pair: w[0].id })])) return true; if (this._try(w)) return true; } return false; }
   // the obstacles `list` are the first of their kind: they get the place for themselves, for WAIT seconds before and after (and `more`)
   _new(kind, list, s, more) { const V = runSpeed(s); for (let i = 0; i < 3; i++) this._drop(i, s - V * WAIT, s + V * WAIT); if (!list || !this._try(list)) return false; this.met[kind] = s; this.hush = s + V * (WAIT - UP); this.quiet.push([s - V * WAIT, s + V * (WAIT + more)]); return true; }
   // tries one action x = { a: kind, n: lane after it, t: seconds after the last one }
   _act(x, g, f, k, V, P) {
     const r = this.rng, p = this.act.p + x.t * V, c = this.lane, gold = true, met = this.met; if (this.left % 4 === 0) { this.beat = Math.max(1, r.range(1.02, 1.42) - .05 * this.owe); this.zig = r.chance(.6); }
     if (x.a === 'L') { const wall = this._block(c, x.n, p + reach(P) * V, k); if (!wall && met.stack !== undefined && k > .5) return false; this._drop(x.n, p - V * .1, p + V * .6); this._go(x.n, p, { wall }); return true; }
-    const s = p + (x.a === 'J' ? UP : DUCK) * V, type = x.a === 'J' ? 'cargo' : 'lintel'; if (met.row !== undefined && s > met.row + V * 1.5 && r.chance(.13)) { const l = this._line(s, type, { gold }); if (l && this._try(l)) { for (let i = 0; i < 3; i++) this.end[i] = Math.max(this.end[i], s + 4); this._did(p, x.a); return true; } }
+    const s = p + (x.a === 'J' ? UP : DUCK) * V, type = x.a === 'J' ? 'cargo' : 'lintel'; if (met.row !== undefined && s > met.row + V * 1.5 && r.chance(.13) && !this._full('row', s)) { const l = this._line(s, type, { gold }); if (l && this._try(l)) { for (let i = 0; i < 3; i++) this.end[i] = Math.max(this.end[i], s + 4); this._did(p, x.a); return true; } }
     // a rolling barrel needs free roof behind it, so it comes as the last of a passage: he sees it coming towards him all the time
-    if (x.a === 'J' && met.roll !== undefined && s > met.roll + V * 1.5 && this.left <= 2 && c === g && r.chance(.75)) { const run = Math.min(V * 1.6, (this.roofAt(c, s)?.s1 ?? 0) - s - 1); if (run > V * .9 && s + run + 1 - V * DUCK < f.p && this._try([this._make(c, s, type, 'roll', { gold, run })])) { this._did(p, x.a); this.left = 0; this.after = Math.max(this.after, s + run + 1 - V * DUCK); return true; } }
+    if (x.a === 'J' && met.roll !== undefined && s > met.roll + V * 1.5 && this.left <= 2 && c === g && r.chance(.75) && !this._full('roll', s)) { const run = Math.min(V * 1.6, (this.roofAt(c, s)?.s1 ?? 0) - s - 1); if (run > V * .9 && s + run + 1 - V * DUCK < f.p && this._try([this._make(c, s, type, 'roll', { gold, run })])) { this._did(p, x.a); this.left = 0; this.clear = s + run + 2; this.after = Math.max(this.after, s + run + 1 - V * DUCK); return true; } }
     if (!this._try([this._make(c, s, type, undefined, { gold })])) return false; this._did(p, x.a); return true;
   }
   // how many actions until the next breath
   _long(k) { return this.rng.int(3, 5) + Math.round(5 * k + clamp(this.owe, -1, 7) * (.4 + .6 * k)); }
   // a breath: coins, something soft for the hands, now and then thunder drum or charm. The further he is behind the plan the shorter it gets
   _breathe(g, f, k) {
-    const r = this.rng, q = this.act, V = runSpeed(q.p), P = pace(q.p, 1), B = clamp(r.range(1.5, 2.5) + (1 - k) * .3 - .16 * this.owe, 1.5, 2.8), t = Math.max(B * .5, need(q.k, 'H', P, q.wall)), p = Math.max(this.after - V * .5, this.hush, q.p + t * V), s = p + V * UP; this.left = this._long(k); this.after = Math.max(this.after, Math.min(q.p + B * V, f.k === 'O' ? 1e9 : f.p));
-    if (s > this.nextPickup && s < f.p) { this.pickups.push({ id: this.uid++, type: r.chance(.6) ? 'bolt' : 'shield', lane: g, x: LANES[g], y: T.ROOF + 1.05, s, taken: false }); this.nextPickup = s + r.range(620, 900) * runSpeed(s) / 18; return; }
+    const r = this.rng, q = this.act, V = runSpeed(q.p), P = pace(q.p, 1); if (f.c && k > .15 && f.p - q.p < V * 3) { this.left = 3; return; }      // a quiet place is a breath itself: he dances right up to it
+    const B = clamp(r.range(1.5, 2.5) + (1 - k) * .3 - .16 * this.owe, 1.5, 2.8), t = Math.max(B * .5, need(q.k, 'H', P, q.wall)), p = Math.max(this.after - V * .5, this.hush, q.p + t * V), s = Math.max(p + V * UP, this.clear); this.left = this._long(k); this.after = Math.max(this.after, Math.min(q.p + B * V, f.k === 'O' ? 1e9 : f.p));
+    if (s > this.nextPickup && s < f.p - V * .1) { this.after = Math.max(this.after, s + V * .1); this.pickups.push({ id: this.uid++, type: r.chance(.6) ? 'bolt' : 'shield', lane: g, x: LANES[g], y: T.ROOF + 1.05, s, taken: false }); this.nextPickup = s + r.range(620, 900) * runSpeed(s) / 18; return; }
     if (B > 1.5 && r.chance(.75) && [f, f.then].every(z => !z || z.p - p > V * Math.max(z.pad || 0, need('H', z.k, P)))) { const S = mod(this.city(p), LOOP); this._hang(g, p, S < 640 || S > 1806); this.after = Math.max(this.after, p + V * AIR); }
   }
   // The first time: alone, on the way he takes, at a place without a set piece. Nothing else is asked for WAIT seconds before and after it, on no lane
   _debut(kind, g, f) {
-    const r = this.rng, q = this.act, P = pace(q.p, 1), V = runSpeed(q.p), aside = kind !== 'roll' && kind !== 'row', a = aside ? 'L' : kind === 'row' && r.chance(.5) ? 'S' : 'J', first = Math.max(q.p + V * WAIT, this.after, STEPS.find(x => x[1] === kind)[0] + 1), last = f.p - V * (aside ? WAIT + .1 + Math.max(need('L', f.k, P), f.pad || 0) : Math.max(WAIT, f.pad || 0)), gold = true, debut = true;
+    const r = this.rng, q = this.act, P = pace(q.p, 1), V = runSpeed(q.p), aside = kind !== 'roll' && kind !== 'row', a = aside ? 'L' : kind === 'row' && r.chance(.5) ? 'S' : 'J', first = Math.max(q.p + V * (WAIT + (q.wall && !aside ? reach(P) - DUCK : 0)), this.after, STEPS.find(x => x[1] === kind)[0] + 1), last = f.p - V * (aside ? WAIT + .1 + Math.max(need('L', f.k, P), f.pad || 0) : Math.max(WAIT, f.pad || 0)), gold = true, debut = true;
     for (let p = first; p <= Math.min(last, first + V * 2); p += V * .25) {
       const back = p + V * (WAIT + .1), s = p + V * (aside ? reach(P) + .1 : a === 'J' ? UP : DUCK); let l = null, n = g;
       if (kind === 'roll') l = [this._make(g, s, 'cargo', kind, { gold, debut, run: V * 1.5 })]; else if (kind === 'row') l = this._line(s, a === 'J' ? 'cargo' : 'lintel', { gold, debut }); else for (const m of r.chance(.5) ? [g - 1, g + 1] : [g + 1, g - 1]) if (m >= 0 && m < 3 && !l) { const t = this.roofAt(m, s); if (t && t.s0 < p - V * .4 && t.s1 > back + V * .4) { n = m; l = this._wall(g, m, s, kind, { debut }); } }
       if (!l || !this._new(kind, l, s, aside ? .5 : 0)) continue; if (kind === 'row') for (let i = 0; i < 3; i++) this.end[i] = Math.max(this.end[i], s + 4);
-      if (aside) { this._go(n, p, { wall: true }); this._go(g, back); this.after = back + V * .6; } else { this._did(p, a); this.after = Math.max(p + V * WAIT, kind === 'roll' ? s + V * 1.5 + 1 - V * DUCK : 0); } return true;
+      if (aside) { this._go(n, p, { wall: true }); this._go(g, back); this.after = back + V * .6; } else { this._did(p, a); if (kind === 'roll') this.clear = s + V * 1.5 + 2; this.after = Math.max(p + V * WAIT, kind === 'roll' ? s + V * 1.5 + 1 - V * DUCK : 0); } return true;
     }
     return false;
   }
@@ -292,12 +300,12 @@ export class Level {
   _golden(l, s, V, P) { const m = (Math.max(.12, P - reach(P)) + .12) * V, hit = (a, b, free) => s > Math.min(a - m, free ?? 1e9) && s < b + V * .4; for (const p of this.path) if (p.lane === l && hit(p.a, p.b, p.free)) return true; return this.lane === l && hit(this.from, 1e9, this.free); }
   // Fills the lanes beside the golden path with obstacles up to B, until there are as many as the plan wants. Each one is put there, looked at and taken away again if somebody could get caught
   _crowd(B) {
-    const A = this.done; if (B < A + 4) return; const r = this.rng, V = runSpeed(B), P = pace(B, 1), met = this.met; this.done = B; for (let l = 0; l < 3; l++) this.end[l] = Math.max(this.end[l], B); let have = 0; for (const o of this.obstacles) if (o.s >= A && o.s < B) have++;
+    const A = this.done; if (B < A + 4) return; const r = this.rng, V = runSpeed(B), P = pace(B, 1), met = this.met, SOLO = solo(A); this.done = B; for (let l = 0; l < 3; l++) this.end[l] = Math.max(this.end[l], B); let have = 0; for (const o of this.obstacles) if (o.s >= A && o.s < B) have++;
     this.odd = clamp(this.odd + pace(B, 4) * STYLE[this.zoneAt((A + B) / 2)].more * (B - A) / V / 60 - have, -4, 24); const shut = this.calm(A - V, B + V).map(c => [c[0] - 4, c[1]]); for (const [s, x] of this._in(EMPTY, A - 60, B, x => x[0])) if (x[2]) shut.push([s, s + 40]); for (const s of [this.event(A - 2 * V, B + 2 * V)]) if (s) shut.push([s - V * SOLO, s + V * SOLO]);
     while (this.quiet.length && this.quiet[0][1] < A - V) this.quiet.shift(); const still = s => shut.some(c => s > c[0] && s < c[1]) || this.quiet.some(c => s > c[0] && s < c[1]);
     for (let n = Math.ceil(this.odd) * 6; n > 0 && this.odd >= 1; n--) { const s = r.range(A, B), l = r.int(0, 2), t = this.roofAt(l, s, -5); if (!t || s < t.s0 + V * .35 || still(s) || this._golden(l, s, V, P)) continue;
-      const w = [['lintel', .34], ['cargo', .28]]; for (const [k, q] of [['stack', .16], ['roll', .10], ['top', .10], ['kasa', .13]]) if (met[k] !== undefined && s > met[k] + V * 1.5) w.push([k, q]); let u = r() * w.reduce((x, y) => x + y[1], 0), i = 0; while (i < w.length - 1 && (u -= w[i][1]) > 0) i++; const k = w[i][0]; let o;
-      if (k === 'lintel' || k === 'cargo') o = this._make(l, s, k); else if (k === 'roll') { const run = Math.min(V * 1.5, t.s1 - s - 1); if (run < V * .8) continue; o = this._make(l, s, 'cargo', k, { run }); } else if (k === 'top') { const from = l === 1 ? (r.chance(.5) ? 0 : 2) : 1; o = this._make(l, s, 'wall', k, { from }); } else o = this._make(l, s, 'wall', k);
+      const w = [['lintel', .34], ['cargo', .28]]; for (const [k, q] of [['stack', .16], ['roll', .10], ['top', .10], ['kasa', .13]]) if (met[k] !== undefined && s > met[k] + V * 1.5 && !this._full(k, s)) w.push([k, q]); let u = r() * w.reduce((x, y) => x + y[1], 0), i = 0; while (i < w.length - 1 && (u -= w[i][1]) > 0) i++; const k = w[i][0]; let o;
+      if (k === 'lintel' || k === 'cargo') o = this._make(l, s, k); else if (k === 'roll') { const run = Math.min(V * 1.5, t.s1 - s - 1); if (run < V * .8 || this.pickups.some(p => p.lane === l && p.s > s - 2 && p.s < s + run + 2)) continue; o = this._make(l, s, 'cargo', k, { run }); } else if (k === 'top') { const from = l === 1 ? (r.chance(.5) ? 0 : 2) : 1; o = this._make(l, s, 'wall', k, { from }); } else o = this._make(l, s, 'wall', k);
       if (this._try([o])) this.odd--; }
     if (r.chance(.6)) for (let i = 0; i < 4; i++) { const l = r.int(0, 2), s = r.range(A, B - V), t = this.roofAt(l, s, -5); if (!t || t.s1 < s + V * .8 || this._golden(l, s, V, P) || this._golden(l, s + V * .8, V, P) || this.obstacles.some(o => o.lane === l && o.s > s - 6 && o.s < s + V + 4)) continue; this.xtra = true; this._wave(LANES[l], s, 5, V, .4); this.xtra = false; break; }      // a few coins on a roof next to the path: worth a detour
     this._sure(B - V * 1.6);
@@ -305,19 +313,19 @@ export class Level {
 
   // Up to b every boat and every obstacle has its place now. Ask once more, because a boat that came later may have shut a way that was open: then something is taken away again, if possible nothing of the golden path
   _sure(b) {
-    const a = this.sure, all = this.obstacles, V = runSpeed(b); if (b < a + 4) return; this.sure = b;
+    const a = this.sure, all = this.obstacles; if (b < a + 4) return; this.sure = b;
     // twice, half a slice apart, so that a way that only just exists does not count
-    const shut = (o, list) => { this.obstacles = list; const t = [0, .5].some(k => { eye.look(this, o.s - (1.3 + k * TAU) * V, o.s + 2.1 * V, V); const i = eye.slot(o.s - Ways.REACT * V); return [0, 1, 2].some(l => eye.way(l, i) === 0); }); this.obstacles = all; return t; };
+    const shut = (o, list) => { const V = runSpeed(o.s); this.obstacles = list; const t = [0, .5].some(k => { eye.look(this, o.s - (1.3 + k * TAU) * V, o.s + 2.1 * V, V); const i = eye.slot(o.s - Ways.REACT * V); return [0, 1, 2].some(l => eye.way(l, i) === 0); }); this.obstacles = all; return t; };
     for (const o of all.filter(o => o.s > a && o.s <= b)) for (let n = 0; n < 6 && all.includes(o) && shut(o, all); n++) {
-      const near = all.filter(q => !q.ev && q.s > o.s - 1.15 * V && q.s < o.s + 1.6 * V).sort((p, q) => (p.gold ? 1e3 : 0) + Math.abs(p.s - o.s) - (q.gold ? 1e3 : 0) - Math.abs(q.s - o.s)), less = x => all.filter(z => z !== x && (!x.row || z.row !== x.row)), x = near.find(q => !shut(o, less(q))) ?? near[0]; if (!x) break;
+      const V = runSpeed(o.s), near = all.filter(q => !q.ev && q.s > o.s - 1.15 * V && q.s < o.s + 1.6 * V).sort((p, q) => (p.gold ? 1e3 : 0) + Math.abs(p.s - o.s) - (q.gold ? 1e3 : 0) - Math.abs(q.s - o.s)), less = x => all.filter(z => z !== x && (!x.row || z.row !== x.row)), x = near.find(q => !shut(o, less(q))) ?? near[0]; if (!x) break;
       let k = 0; for (const z of all) if (z !== x && (!x.row || z.row !== x.row)) all[k++] = z; else if (z.obj) this.gone.push(z); all.length = k; }
   }
 
   // Lines of coins lie low (LOWC above the roof, the camera looks down on them and sees gaps) and swing a little, or they pile up to one golden pole over his hat. They end LEAD metres before an obstacle: the end of the line announces it
   // --- coin figures. `n` counts beats of .165 s: a figure stretches with the speed, the coins in it keep their distance (GAP)
-  // The coins of the golden path lie exactly on the way he takes with all its jumps and changes of lane (_at), so they show it: an arc over what he has to jump, three behind a crossbar, some across the water where he changes boats, lines where he has time
+  // The coins of the golden path lie exactly on the way he takes with all its jumps and changes of lane (_at), so they show it: an arc over what he has to jump, three behind a crossbar, some across the water where he changes boats, lines where he has time. If he changes lanes in the middle of a jump the arc goes over with him: a coin must never lure anybody into the wall he is dodging
   _trail() {
-    const A = this.acts, r = this.rng; for (let i = 0; i + 1 < A.length; i++) { const a = A[i], n = A[i + 1], V = a.V, G = GAP(V), lead = Math.max(V * .3, LEAD - 4 * ramp(a.p)), rich = s => this.rich.some(c => s > c[0] && s < c[1]), lay = s => { if (s > this.lastCoin + 2.7) { const q = this._at(A, i, s); this._coin(q[0], q[1], s); this.lastCoin = s; } }; let e = a.p;
+    const A = this.acts, r = this.rng; for (let i = 0; i + 1 < A.length; i++) { const a = A[i], n = A[i + 1], V = a.V, G = GAP(V), lead = Math.max(V * .3, LEAD - 4 * ramp(a.p)), rich = s => this.rich.some(c => s > c[0] && s < c[1]), lay = s => { if (s > this.lastCoin + 2.7) { const q = this._at(A, s > n.p && n.k === 'L' ? i + 1 : i, s); this._coin(q[0], q[1], s); this.lastCoin = s; } }; let e = a.p;
       const top = a.p + V * UP, more = a.set || a.hop || rich(a.p) || (a.k === 'L' && !a.wall) || a.k === 'H' || r.chance(.86); if (a.k === 'J' || a.k === 'H') { e = top + ARC(V) * 2; if (more) for (let j = a.lamp ? -1 : -2; j <= (a.lamp ? 1 : 2); j += a.lamp ? 2 : 1) { const s = top + j * ARC(V); if (s < n.p + (n.k === 'S' ? 0 : V * .3)) lay(s); } }
       else if (a.k === 'S') { e = a.p + V * DUCK + G * 2.3; if (more) for (let j = 0; j < 3; j++) { const s = a.p + V * DUCK + (j + .25) * G; if (s < n.p + V * .1) lay(s); } } else if (a.k === 'L') { e = a.p + V * .3; if (more) for (const j of [.02, .14, .30]) lay(a.p + V * j); }
       const b = n.p - (n.k === 'O' || rich(n.p) ? 2 : n.k === 'L' ? V * .1 : lead - V * UP), len = b - e, m = Math.floor(len / G); if (m >= 2 && (rich(e) || r.chance(.8))) { const w = m > 4 ? .55 : 0, c = rich(e) ? m : Math.min(m, r.int(5, 9)); for (let j = 1; j <= c; j++) { const s = e + j * G; if (s > this.lastCoin + 2.7) { this._coin(a.x1 + w * Math.sin(j / c * Math.PI * 2), T.ROOF + LOWC, s); this.lastCoin = s; } } } }

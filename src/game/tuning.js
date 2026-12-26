@@ -24,7 +24,7 @@ export const hitCost = (d, front) => Math.round((T.LOSS0 + T.LOSS_M * d * d / (d
 // --- the steps of the difficulty ------------------------------------------------------------------------------------------------------------------
 // He starts on step 1. Each entry: [metres from which the step counts, the new obstacle that comes with it]. After the last one a new step follows every STEP_MORE metres, without end.
 // The kinds (o.kind of an obstacle; o.type stays what the rules know: 'wall' only another lane helps, 'cargo' jump, 'lintel' slide):
-//   stack  wall     barrels piled up high on the roof, they never move
+//   stack  wall     barrels piled up high on the roof, they never move. From about 3000 m on a second one more and more often closes the other side of a wall in the middle (o.pair = id of that wall): then only one way is right
 //   roll   cargo    a barrel that rolls towards him along his own roof. The rules see it where they meet (o.s); drawn it is (o.s - P.s) * ROLL_K further ahead, at most o.run metres (free roof behind o.s, laid by level.js)
 //   row    lintel or cargo on every lane that has a roof there, all at the same o.s: no way round. o.row = number of the row, o.lanes = its lanes, o.lead = true on one of them
 //   top    wall     a spinning top as high as he is: it stands on the roof of lane o.from, glides over and is in his lane TOP_T seconds before he arrives. The way is free where it came from
@@ -38,6 +38,8 @@ export const stepFrom = n => n <= STEPS.length ? STEPS[Math.max(1, n) - 1][0] : 
 export const known = (kind, d) => STEPS.some(q => q[1] === kind && d >= q[0]);
 // What the way asks of somebody who makes no mistake, by distance: [metres, shortest pause between two actions in seconds, actions a minute, lane changes a minute, obstacles a minute over all lanes].
 // level.js steers towards these numbers all the time: where a set piece or a quiet place has cost something, the next passage is a little denser. tests/ramp.test.mjs measures what comes out
-// What comes out is less than the plan late in the run: about 86 actions a minute from 5600 m on instead of 95, 120 obstacles instead of 140. The five machines of a lap each keep SOLO seconds (level.js) free on both sides, and that share of a lap grows with his speed
+// What comes out late in the run is about 93 actions a minute instead of 95 and 130 obstacles instead of 140: every machine of the lap keeps solo() seconds free on both sides. From 6500 m on the density stays the same (one action in .38 s is the limit of what is fair); only the speed still grows a little
 export const PACE = [[0, 1, 33, 10, 16], [350, 1, 40, 11, 24], [700, 1, 44, 13, 34], [1000, .88, 48, 16, 45], [2000, .65, 62, 24, 75], [3000, .57, 74, 30, 102], [4000, .50, 82, 34, 122], [5000, .46, 88, 38, 135], [6000, .425, 91, 39, 135], [8000, .40, 95, 40, 140]];
+// Seconds without any other obstacle, on no lane, before and after a machine of the ring (level.js GATES, SWERVE): always about 30 m. That is 1.5 s in the first lap, when he meets them for the first time, 1.2 s at 3000 m and 1 s from 6500 m on, when he has known them for a long time
+export const solo = d => Math.min(1.5, Math.max(1, 30 / runSpeed(d)));
 export const pace = (d, k) => { let i = 1; while (i < PACE.length - 1 && d > PACE[i][0]) i++; const a = PACE[i - 1], b = PACE[i], t = Math.min(1, Math.max(0, (d - a[0]) / (b[0] - a[0]))); return a[k] + (b[k] - a[k]) * t; };
