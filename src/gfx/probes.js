@@ -59,6 +59,7 @@ export class Probes {
   }
   // The light of the moment has another strength than the one in which a zone was captured (daylight.js, ref = PRESETS[..].amb of the moment): every probe is scaled by the quotient. Indoors the lamps rule, and as long as a hall has not been captured (tests with ?noprobe) its probe is a faint copy of the sky
   relight(ref) {
+    const o = this.lit ||= [0, 0, 0, -1]; let same = o[3] === this.got.size; for (let c = 0; c < 3; c++) if (Math.abs(ref[c] - o[c]) > .006 * o[c]) same = false; if (same) return; for (let c = 0; c < 3; c++) o[c] = ref[c]; o[3] = this.got.size;      // 64 KB for the card: not for less than half a percent of light
     const T = this.tint, W = this.W, d = this.lut.image.data, got = this.got; for (let k = 0; k < PROBES.length; k++) { const A = PRESETS[PROBES[k].sky].amb; for (let c = 0; c < 3; c++) T[k * 3 + c] = PROBES[k].indoor ? (got.has(k) ? 1 : .06) : Math.min(4, ref[c] / A[c]); }
     for (let i = 0; i < W; i++) { const a = d[i * 4] * 3, b = d[i * 4 + 1] * 3, p = (2 * W + i) * 4, q = (3 * W + i) * 4; for (let c = 0; c < 3; c++) { d[p + c] = T[a + c]; d[q + c] = T[b + c]; } } this.lut.needsUpdate = true;
   }

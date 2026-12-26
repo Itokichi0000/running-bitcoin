@@ -148,14 +148,17 @@ uniform sampler2D tDk, tDkV, tDkD; uniform mat4 uDkVP, uDkIVP; uniform vec4 uDk;
 #ifndef DECK_TAPS
 #define DECK_TAPS 4
 #endif
+const float BEND = 6.;
 vec2 pUV(mat4 m, vec3 p){ vec4 c = m*vec4(p,1.); return c.xy/max(c.w,.01)*.5+.5; }
 float pDist(sampler2D z, mat4 m, vec2 uv, vec3 q, vec3 R){ uv = clamp(uv,.001,.999); float d = textureLod(z,uv,0.).r; if (d >= 1.) return 400.; vec4 p = m*vec4(uv*2.-1.,d*2.-1.,1.); return clamp(dot(p.xyz/p.w-q,R),.02,400.); }
 // P: (on, height of the plane, focal length in pixels of the picture). rgb radiance, a how much of it the picture knows. D: how far away the mirrored thing is, mv: how it moves
+// The tilt of the boards moves the image of a thing by at most what it moves something BEND metres away, the rest of it only makes far things softer: a full bend put a lantern 30 m ahead a metre aside in every board, oil on water instead of polish.
+// The distances are read with a little shake (js), or the outline of a lantern in the image follows the texels of the small picture in stairs
 vec4 planar(sampler2D C, sampler2D Z, mat4 M, mat4 IM, vec4 P, vec3 q, vec3 I, float dist, vec3 N, float a, float n1, float n2, out float D, out vec2 uv){
-  vec3 R = vec3(I.x,-I.y,I.z); D = pDist(Z,IM,pUV(M,q),q,R); R = reflect(I,N); R.y = max(R.y,.008); R = normalize(R); D = pDist(Z,IM,pUV(M,q+R*D),q,R); D = pDist(Z,IM,pUV(M,q+R*D),q,R); uv = pUV(M,q+R*D);
-  vec3 T = normalize(vec3(I.x,0.,I.z)+vec3(0.,0.,-1e-4)), B = vec3(-T.z,0.,T.x), c = vec3(0.); float w = 0., k = 0., sp = 2.*a*P.z*D/(D+dist), lod = clamp(log2(1.+max(sp*1.5*max(-I.y,.05), sp*2.6/float(DECK_TAPS))),0.,6.);
+  vec2 ts = 1./vec2(textureSize(C,0)), js = (vec2(n1,n2)-.5)*1.6*ts; vec3 R = vec3(I.x,-I.y,I.z); D = pDist(Z,IM,pUV(M,q)+js,q,R); vec2 nt = N.xz; float bk = min(1.,BEND/D); N = normalize(vec3(nt.x*bk,N.y,nt.y*bk)); R = reflect(I,N); R.y = max(R.y,.008); R = normalize(R); D = pDist(Z,IM,pUV(M,q+R*D)+js,q,R); uv = pUV(M,q+R*D); a = max(a, min(length(nt)*(1.-bk)*.55,.05));
+  vec3 T = normalize(vec3(I.x,0.,I.z)+vec3(0.,0.,-1e-4)), B = vec3(-T.z,0.,T.x), c = vec3(0.); float w = 0., k = 0., sp = 2.*a*P.z*D/(D+dist), lod = clamp(log2(1.+max(sp*1.5*max(-I.y,.05), sp*2.6/float(DECK_TAPS))),0.,6.), jl = exp2(lod);      // jl: shakes each read by one texel of its mip level, the average is a smooth picture instead of a raster of blocks
   for (int i=0;i<DECK_TAPS;i++) { float t = (float(i)+n1)/float(DECK_TAPS), x = 2.*t-1., m = a*x*(.62+.95*x*x*x*x)*1.5, l = fract(n2+float(i)*.618)-.5; vec3 h = normalize(N+T*m+B*(l*a*1.6)); float g = dot(-I,h); if (g <= 0.) continue;
-    vec3 r = reflect(I,h); r.y = max(abs(r.y),.008); vec2 u = pUV(M,q+r*D), e = smoothstep(vec2(-.10),vec2(.0),min(u,1.-u)); float f = (1.-.55*x*x)*g; vec3 s = textureLod(C,clamp(u,.002,.998),lod).rgb; s /= 1.+max(luma(s)-6.,0.)*.12; c += s*f; w += f; k += f*e.x*e.y; }
+    vec3 r = reflect(I,h); r.y = max(abs(r.y),.008); vec2 u = pUV(M,q+r*D)+(vec2(fract(n2+float(i)*.7549),fract(n1+float(i)*.5698))-.5)*jl*ts, e = smoothstep(vec2(-.10),vec2(.0),min(u,1.-u)); float f = (1.-.55*x*x)*g; vec3 s = textureLod(C,clamp(u,.002,.998),lod).rgb; s /= 1.+max(luma(s)-6.,0.)*.12; c += s*f; w += f; k += f*e.x*e.y; }
   if (w <= 0.) return vec4(0.); c /= w; float tr; vec3 h = air(q,R,D,D > 390.,tr); if (D > 390.) c = mix(c,vec3(luma(c)),.38)*mix(1.,.70,smoothstep(.30,.75,R.y)); else c = c*tr+h; return vec4(c, k/w); }      // lacquer and wet wood take some of the blue away and stay deep black straight below; towards the front the mirror opens
 #endif
 void main(){
@@ -203,7 +206,7 @@ void main(){
     oM = vec4(0.);
 #endif
     return; }
-  float z = linZ(d); vec4 m1 = vec4(0.), m2 = vec4(0.), cu = vec4(0.); float w = 0., wc = 0.; vec4 h1 = vec4(0.); float wd = 0.; vec4 n4 = texelFetch(tN,min(p*RS,sz-1),0); float cl = step(.95,texelFetch(tR,p,0).a)*(1.-smoothstep(.12,.34,n4.z)), sd = mix(.6,.16,cl);      // cl: polished, and the picture of a mirror knew the answer: hardly any noise, so hardly any blur
+  float z = linZ(d); vec4 m1 = vec4(0.), m2 = vec4(0.), cu = vec4(0.); float w = 0., wc = 0.; vec4 h1 = vec4(0.); float wd = 0.; vec4 n4 = texelFetch(tN,min(p*RS,sz-1),0); float cl = step(.95,texelFetch(tR,p,0).a)*(1.-smoothstep(.12,.34,n4.z)), sd = mix(.6,.34,cl);      // cl: polished, and the picture of a mirror knew the answer: little noise, so little blur
   for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ ivec2 q = clamp(p+ivec2(i,j),ivec2(0),hs); vec4 s = texelFetch(tR,q,0); float zq = linZ(texelFetch(tD,min(q*RS,sz-1),0).r), k = max(1.-abs(zq-z)/(z*.06),.0);
     s.rgb /= 1.+luma(s.rgb); float g = k*(i==0?1.:sd)*(j==0?1.:sd); m1 += s*k; m2 += s*s*k; w += k; cu += s*g; wc += g; h1 += texelFetch(tR1,q,0)*(k*s.a); wd += k*s.a; }
   w = max(w,1e-3); wc = max(wc,1e-3); m1 /= w; cu /= wc; vec4 sg = sqrt(max(m2/w-m1*m1,0.)); h1 = wd > 1e-3 ? h1/wd : vec4(0.);
@@ -212,7 +215,7 @@ void main(){
 #ifdef RF_MV
   oM = vec4(hu,cl,0.);
 #endif
-  float bl = mix(.1,.30,cl); vec4 h = textureLod(tH,hu,0.); h.rgb /= 1.+luma(h.rgb);
+  float bl = mix(.1,.20,cl); vec4 h = textureLod(tH,hu,0.); h.rgb /= 1.+luma(h.rgb);
   if (uReset > .5 || any(lessThan(hu,vec2(0.))) || any(greaterThan(hu,vec2(1.)))) { h = cu; }
   if (uReset > .5) { vec4 b = vec4(0.); float bw = 0.; for(int j=-3;j<=3;j++)for(int i=-3;i<=3;i++){ ivec2 q = clamp(p+ivec2(i,j)*2,ivec2(0),hs); vec4 s = texelFetch(tR,q,0); s.rgb /= 1.+luma(s.rgb); float k = max(1.-abs(linZ(texelFetch(tD,min(q*RS,sz-1),0).r)-z)/(z*.06),0.); b += s*k; bw += k; } if (bw > .5) h = cu = b/bw; m1 = h; sg = vec4(0.); }   // first frame after a cut: wide blur instead of raw noise
   h = clamp(h, m1-sg*1.1-.002, m1+sg*1.1+.002); vec4 r = mix(h, cu, bl); r.rgb = max(r.rgb,0.)/max(1.-luma(r.rgb),.02); o = r; }`;
@@ -257,7 +260,7 @@ void main(){
   vec3 wp = worldPos(vUv,d), I = wp-uCam; float dist = length(I); I /= dist; vec3 col = c.rgb; float z = sky ? 4000. : linZ(d), mir = 0.;
 #if defined(USE_AO) || defined(USE_RF)
   if (!sky) {
-    vec4 n4 = texelFetch(tN,p,0); ivec2 hs = (sz+1)/2-1, b = p/2; vec2 f = vec2(p-b*2)*.5; float ao = 0., w = 0.; vec4 rf = vec4(0.); vec3 gi = vec3(0.);
+    vec4 n4 = texelFetch(tN,p,0); ivec2 hs = (sz+1)/2-1, b = p/2; vec2 f = vec2(p-b*2)*.5; float ao = 0., w = 0.; vec4 rf = vec4(0.); vec3 gi = vec3(0.); float wr = 0.;
     for (int i=0;i<4;i++){ ivec2 o = ivec2(i&1,i>>1), q = min(b+o,hs); float g = (o.x==1?f.x:1.-f.x)*(o.y==1?f.y:1.-f.y); if (g <= 0.) continue;
       float zq = linZ(texelFetch(tD,min(q*2,sz-1),0).r); g *= max(1.-abs(zq-z)/(z*.05+.05),.0)+.001; w += g;
   #ifdef USE_AO
@@ -267,15 +270,17 @@ void main(){
       gi += texelFetch(tGI,q,0).rgb*g;
   #endif
   #if defined(USE_RF) && !defined(RF_FULL)
-      rf += texelFetch(tRf,q,0)*g;
+      vec3 dn = abs(texelFetch(tN,min(q*2,sz-1),0).xyz-n4.xyz); g *= max(1.-dot(dn,vec3(5.,5.,4.)),.004); rf += texelFetch(tRf,q,0)*g; wr += g;      // the picture in lacquer must not run over a gold seam or a chain: only from pixels of the same slope and polish
   #endif
     }
     vec3 A = c.rgb*c.a, dA = vec3(0.), Ad = A;
   #ifdef CONTACT
     if (n4.w > .004 && c.a < .9) { float cs = contact(wp, octDec(n4.xy), z); c.rgb *= 1.-(1.-cs)*(1.-c.a)*.85; }      // (water stores no reflectance: its light is a mirror image and stays)
   #endif
-  #ifdef RF_FULL
-    rf = texelFetch(tRf,p,0)*w;      // high and ultra: one reflection for every pixel
+  #ifndef RF_FULL
+    rf *= w/max(wr,1e-7);
+  #else
+    rf = texelFetch(tRf,p,0)*w;      // ultra: one reflection for every pixel
   #endif
   #ifdef USE_RF
     rf /= w; if (rf.a > .002 && n4.w > .01) {
@@ -304,8 +309,10 @@ void main(){
   vec3 mv = sky ? vec3(0.) : texelFetch(tV,p,0).xyz; vec4 pc = uPrevVP*vec4(wp-mv,1.), nc = uVPn*vec4(wp,1.);
   o1 = vec4(nc.xy/nc.w*.5-pc.xy/pc.w*.5, z, sky ? 4000. : texelFetch(tV,p,0).w < 0. ? -pc.w : pc.w);      // w: linear depth of the same point one frame ago, negative on the hero
 #ifdef RF_MV
+  // (tRfM is drawn at 1/RS: its place belongs to the first pixel of the block. Without the difference every second row and column was wrong by a whole pixel, a raster in every soft light on a deck)
   // a polished roof shows a picture that does not rush past with its boards: where most of the light of a pixel is that picture, it reports the motion of the mirrored thing (tRfM: where that stood in the last frame)
-  if (!sky && o1.w > 0. && mir > 0.) { vec4 m = texelFetch(tRfM,p/RS,0); float k = m.z*smoothstep(.45,.75,mir/max(luma(col),1e-4)); if (all(greaterThan(m.xy,vec2(0.))) && all(lessThan(m.xy,vec2(1.)))) { o1.xy = mix(o1.xy, nc.xy/nc.w*.5+.5-m.xy, k); o1.w = mix(o1.w, z, k); } }
+  if (!sky && o1.w > 0. && mir > 0.) { vec4 m = texelFetch(tRfM,p/RS,0); float lm = luma(col); for (int i=0;i<4;i++) lm = max(lm, 1.4*T*luma(texelFetch(tC,clamp(p+ivec2(i<2?i*6-3:0,i<2?0:i*6-15),ivec2(0),sz-1),0).rgb));      // measured against the brightest of its surroundings: what lies ON the deck (a leaf, a gold seam) moves with the deck, and pixels must not hop from one motion to the other: each hop costs them their past, and a seam breaks up into dashes
+    float k = m.z*smoothstep(.45,.75,mir/max(lm,1e-4)); if (all(greaterThan(m.xy,vec2(0.))) && all(lessThan(m.xy,vec2(1.)))) { o1.xy = mix(o1.xy, nc.xy/nc.w*.5+.5-vec2(p-min(p/RS*RS,sz-1))/vec2(sz)-m.xy, k); o1.w = mix(o1.w, z, k); } }
 #endif
 }`;
 
@@ -332,12 +339,10 @@ void main(){
   const float up = 0.;
 #endif
       // p: the drawn pixel whose sample lies nearest to this output pixel, d0: from here to that sample
-  vec3 cs = vec3(0.), cm = vec3(0.), sf = vec3(0.), m1 = vec3(0.), m2 = vec3(0.), lo = vec3(1e9), hi = vec3(-1e9); float zm = 1e9, zx = 0., ws = 0., wm = 0., wf = 0.; ivec2 bq = p, fq = p; vec3 gx = vec3(0.), gy = vec3(0.); vec2 dm = vec2(0.); float z0 = texelFetch(tVel,p,0).z;
-  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ ivec2 q = clamp(p+ivec2(i,j),ivec2(0),mx); vec3 s = Y(texelFetch(tC,q,0).rgb); m1 += s; m2 += s*s; lo = min(lo,s); hi = max(hi,s);
-#ifdef FEW
-    if (((i+j)&1) == 0)      // the small tiers look for the nearest surface only in the corners and in the middle
-#endif
-    { float z = texelFetch(tVel,q,0).z; if (z < zm) { zm = z; bq = q; } if (z > zx) { zx = z; fq = q; } }
+  vec3 cs = vec3(0.), cm = vec3(0.), sf = vec3(0.), m1 = vec3(0.), m2 = vec3(0.), lo = vec3(1e9), hi = vec3(-1e9); float zm = 1e9, zx = 0., ws = 0., wm = 0., wf = 0.; ivec2 bq = p, fq = p; vec3 gx = vec3(0.), gy = vec3(0.); vec2 dm = vec2(0.); float z0 = 0., ca = 1.;
+  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ ivec2 q = clamp(p+ivec2(i,j),ivec2(0),mx); vec4 s_ = texelFetch(tC,q,0); vec3 s = Y(s_.rgb); m1 += s; m2 += s*s; lo = min(lo,s); hi = max(hi,s);
+    // the nearest surface among ALL nine: whatever the sums and the limits below know must decide about the motion as well. A neighbour that is missed here leaves dots along every outline
+    { float z = texelFetch(tVel,q,0).z; if (i == 0 && j == 0) { z0 = z; ca = s_.a; } if (z < zm) { zm = z; bq = q; } if (z > zx) { zx = z; fq = q; } }
     vec2 dj = vec2(i,j)+d0; float g = dot(dj,dj), c = exp(-2.4*g*f2)+1e-6, a = exp(-2.4*g), b = exp(-.85*g);
 #ifdef UP
     a = mix(a, qk(dj,.9), up); b = mix(b, qk(dj,.5), up); gx += s*float(i); gy += s*float(j); dm += dj*c;
@@ -349,38 +354,44 @@ void main(){
   cs = clamp(cs-(gx*dm.x+gy*dm.y)*up/(6.*(ws+.14*up)), lo, hi);
 #endif
   float cf = mix(1., saturate(ws*.82), up);
-  vec4 v4 = texelFetch(tVel,bq,0); vec2 v = v4.xy, hu = vUv-v; if (uReset > .5 || any(lessThan(hu,vec2(0.))) || any(greaterThan(hu,vec2(1.)))) { o = vec4(iY(sf),z0); o2 = vec4(v,zm,v4.w<0.?-1.:1.); return; }
+  // (on one and the same surface every pixel follows its own motion: a gold seam moves with the deck, the image that shines beside it does not)
+  vec4 v4 = texelFetch(tVel,bq,0); if (v4.w >= 0. && zm > z0*.97) v4 = texelFetch(tVel,p,0); vec2 v = v4.xy, hu = vUv-v; if (uReset > .5 || any(lessThan(hu,vec2(0.))) || any(greaterThan(hu,vec2(1.)))) { o = vec4(iY(sf),z0); o2 = vec4(v,zm,v4.w<0.?-1.:1.); return; }
   m1 /= 9.; vec3 sg = sqrt(max(m2/9.-m1*m1,0.)); float sp = length(v*uRes);
   // fire escapes, rails and tubes thinner than a pixel are missed by the jitter in some frames and would be clamped away: where a depth edge kept flickering (in_), the history gets more room.
   // Only against a wall within ~200 m: over sky and haze a passing cable feeds the same memory and leaves dark contours behind. The memory also ends when something nearer has just left the pixel (h2.x)
-  vec4 h4 = textureLod(tH2,hu,0.); vec2 h2 = h4.zw; float pw = max(abs(h2.y)-1.,0.), yg = floor(pw*.5+.001), in_ = (pw-2.*yg)*smoothstep(.6,.85,h2.x/zm), ext = min(in_*1.6,.22)*(1.-smoothstep(3.,14.,sp))*(1.-smoothstep(160.,260.,zx))*(v4.w<0.?0.:1.);
+  vec2 px_; vec4 h4 = textureLod(tH2,hu,0.); vec2 h2 = h4.zw; float pw = max(abs(h2.y)-1.,0.), yg = floor(pw*.5+.001), in_ = (pw-2.*yg)*smoothstep(.6,.85,h2.x/zm), ext = min(in_*1.6,.22)*(1.-smoothstep(3.,14.,sp))*(1.-smoothstep(160.,260.,zx))*(v4.w<0.?0.:1.);
   vec3 e = sg*mix(1.6+.5*up,1.+.25*up,saturate(sp*.2))+vec3(.0015); lo = max(lo-.0015, m1-e)-ext*vec3(1.,.4,.4); hi = min(hi+.0015, m1+e)+ext*vec3(1.,.4,.4); vec3 mid = (lo+hi)*.5, ex = max((hi-lo)*.5,vec3(1e-4));
   float thin = v4.w<0. ? 0. : smoothstep(.02,.08,(zx-zm)/zm)*smoothstep(1.,5.,sp);
   if (uReset > .15 && thin > .01) { vec3 l2 = lo, h2_ = hi; for(int i=0;i<4;i++){ vec3 s = Y(texelFetch(tC,clamp(p+ivec2(i<2?-2:2,(i&1)==0?-2:2),ivec2(0),mx),0).rgb), r = Y(texelFetch(tC,clamp(p+(i<2?ivec2(i==0?-2:2,0):ivec2(0,i==2?-2:2)),ivec2(0),mx),0).rgb); l2 = min(l2,min(s,r)); h2_ = max(h2_,max(s,r)); } lo = mix(lo,l2,.7*thin); hi = mix(hi,h2_,.7*thin); mid = (lo+hi)*.5; ex = max((hi-lo)*.5,vec3(1e-4)); }
   // clip towards the mean. Details narrower than a drawn pixel are missed in most frames: while the picture hardly moves they are only drawn half of the way towards what this frame has seen
-  vec3 h = Y(hist(hu)), q = (h-mid)/ex; float k = max(max(abs(q.x),abs(q.y)),abs(q.z)); if (k > 1.) h = mid+(h-mid)*mix(1./k, 1., .55*up*(1.-smoothstep(.3,2.5,sp))*(v4.w<0.?0.:1.));
+  // The hero is tagged, with him there is no guessing by depth. His texels under the wide filter would make black and white grains beside him, so there the past is put together from the four nearest texels without his;
+  // only where all four were his has he really just uncovered something. (Throwing the past away all round him left a rim of raw single samples along his outline, for ever)
+  bool past = true; vec3 hr; px_ = 1.5/uHr; if (v4.w >= 0. && min(min(h2.y, min(textureLod(tH2,hu+px_*vec2(-1,-1),0.).w,textureLod(tH2,hu+px_*vec2(1,-1),0.).w)), min(textureLod(tH2,hu+px_*vec2(-1,1),0.).w,textureLod(tH2,hu+px_*vec2(1,1),0.).w)) < 0.) {
+    vec2 hp = hu*uHr-.5, hf = fract(hp); ivec2 hb = ivec2(floor(hp)), hm = ivec2(uHr)-1; vec4 s4 = vec4(0.);
+    for (int i=0;i<4;i++){ ivec2 oo = ivec2(i&1,i>>1), qh = clamp(hb+oo,ivec2(0),hm); s4 += vec4(Y(texelFetch(tH,qh,0).rgb),1.)*(oo.x==1?hf.x:1.-hf.x)*(oo.y==1?hf.y:1.-hf.y)*step(0.,texelFetch(tH2,qh,0).w); }
+    past = s4.a > .1; hr = past ? s4.rgb/s4.a : m1; } else hr = Y(hist(hu));
+  vec3 h = hr, q = (h-mid)/ex; float k = max(max(abs(q.x),abs(q.y)),abs(q.z)); if (k > 1.) h = mid+(h-mid)*mix(1./k, 1., .55*up*(1.-smoothstep(.3,2.5,sp))*(v4.w<0.?0.:1.));
   vec2 px = .75/uRes+.75/uHr; float zh = max(max(textureLod(tH,hu+px*vec2(-1,-1),0.).a,textureLod(tH,hu+px*vec2(1,-1),0.).a), max(textureLod(tH,hu+px*vec2(-1,1),0.).a,textureLod(tH,hu+px*vec2(1,1),0.).a));
   // luminance feedback: a sample that disagrees with the history on a slow pixel is most likely a wire or a mullion the jitter hit or missed, so it counts less, not more
   float df = abs(cs.x-h.x)/max(max(cs.x,h.x),.1), bl = mix(mix(.085, .045, df*df), .17, saturate(sp*.03))*(1.+.7*up); float off = saturate((k-1.)*.12)*saturate(sp*.15); bl = mix(bl, .30, off);
   float yo = max(uAge, yg > .5 ? 1./(9.-yg) : 0.); bl = max(bl, yo); float de = smoothstep(.02,.08,(zx-zm)/zm), par = 1.-smoothstep(.12,.5,length((v-texelFetch(tVel,fq,0).xy)*uRes));   // par: edge and background move together
-  float cv = saturate(1.-texelFetch(tC,p,0).a), u = max(max(smoothstep(.09,.3,yo), smoothstep(0.,.2,cv)), max(smoothstep(1.5,4.,k)*smoothstep(1.,4.,sp), v4.w<0. ? .4 : 0.)); 
+  float cv = saturate(1.-ca), u = max(max(smoothstep(.09,.3,yo), smoothstep(0.,.2,cv)), max(smoothstep(1.5,4.,k)*smoothstep(1.,4.,sp), v4.w<0. ? .15 : 0.));
 #ifdef UP
   u = max(u, .4*smoothstep(4.,30.,sp)); u = max(u, up*(1.-smoothstep(.03,.12,sg.x/(m1.x+.03))));
 #endif
   vec3 cc = mix(cs, cm, u); cf = mix(cf, 1., u);      // where there is no detail (3x3 samples hardly differ, as in every even gradient; measured over all nine, one sample against the mean switched from pixel to pixel at random) the plain interpolation is exact, and every pixel follows at the same pace: the glow of a lamp in front of moving water showed the raster of the samples
   if (uReset > .05) { cc = mix(cc, sf, .8*thin); bl = mix(bl, min(bl,.11), thin); }
   bl = max(bl, .85*cv);      // petals, snow, spray (world/weather.js, canal_*): their blending leaves 1 - coverage in alpha. They have no motion vectors, so what they cover is taken from the present
-  if (v4.w < 0.) bl = max(bl, mix(.2,.11,de));          // the hero's cloth moves in ways the motion vectors do not know: short history and a crisp print inside, longer history on the outline
+  if (v4.w < 0.) bl = max(bl, mix(.13,.07,de));          // the shading of the hero's cloth changes while he runs (folds, light): a rather short history inside, a long one on the outline: that one needs all the samples it can get
   bl *= cf;
   float rj = smoothstep(.12,.25,1.-zh/max(abs(v4.w),.1));
   // what was here a frame ago moved quite differently: a coin that flies over the deck close above it leaves no copies of itself there, although the depth hardly differs. uDtR: this frame's time over the last one's, 0 if they cannot be compared
-  if (uDtR > 0. && v4.w >= 0.) rj = max(rj, smoothstep(5.,14.,length((h4.xy*uDtR-v)*uRes)-.35*sp));
-  // the hero is tagged, with him there is no guessing by depth: one of the 16 texels under the bicubic filter was him and this pixel is not, so its past is his sleeve (the overshoot of the filter made black and white grains of it)
-  px = 1.5/uHr; if (v4.w >= 0. && min(min(h2.y, min(textureLod(tH2,hu+px*vec2(-1,-1),0.).w,textureLod(tH2,hu+px*vec2(1,-1),0.).w)), min(textureLod(tH2,hu+px*vec2(-1,1),0.).w,textureLod(tH2,hu+px*vec2(1,1),0.).w)) < 0.) rj = 1.;
+  if (uDtR > 0. && v4.w >= 0. && h2.y >= 0.) rj = max(rj, smoothstep(5.,14.,length((h4.xy*uDtR-v)*uRes)-.35*sp));
+  if (!past) rj = 1.;
   bl = mix(bl, 1., rj);
-  if (rj > .01) { cc = mix(cc, cm, rj); vec3 s5 = vec3(0.); float w5 = 0.;      // no past at all: the first estimate is a 5x5 average of the same surface. One raw sample would be a grain of salt on every facade behind his outline
-    for(int j=-2;j<=2;j++)for(int i=-2;i<=2;i++){ ivec2 q = clamp(p+ivec2(i,j),ivec2(0),mx); vec2 vz = texelFetch(tVel,q,0).zw, dj = vec2(i,j)+d0; float g = exp(-.30*dot(dj,dj))*(vz.y < 0. && v4.w >= 0. ? 0. : 1.)*(vz.x < z0*.8 ? .02 : 1.); s5 += Y(texelFetch(tC,q,0).rgb)*g; w5 += g; } if (w5 > .3) cc = mix(cc, s5/w5, rj); }
-  cc = mix(cc, sf, max(.12*yg*(1.-rj), .85*smoothstep(.06,.3,uAge)));
+  if (rj > .01) { cc = mix(cc, cm, rj); vec3 s5 = vec3(0.); float w5 = 0.;      // no past at all: the first estimate is a small soft average of the same surface, as wide as a drawn pixel. One raw sample would be a grain of salt on every facade behind his outline, a wide one drags a halo of smeared deck along
+    for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ ivec2 q = clamp(p+ivec2(i,j),ivec2(0),mx); vec2 vz = texelFetch(tVel,q,0).zw, dj = vec2(i,j)+d0; float g = exp(-1.1*dot(dj,dj))*(vz.y < 0. && v4.w >= 0. ? 0. : 1.)*(vz.x < z0*.8 ? .02 : 1.); s5 += Y(texelFetch(tC,q,0).rgb)*g; w5 += g; } if (w5 > .3) cc = mix(cc, s5/w5, rj); }
+  cc = mix(cc, sf, max(.05*yg*(1.-rj), .85*smoothstep(.06,.3,uAge)));
   o = vec4(iY(mix(h,cc,bl)),z0); o2 = vec4(v, zm, (v4.w<0.?-1.:1.)*(1.+min(mix(in_, abs(cm.x-h.x)*de*par, .12)*(1.-rj),.95)+2.*(rj > .4 ? 7. : max(yg-1.,0.)))); }`;
 export const COPY = /* glsl */`uniform sampler2D tC, tH2; layout(location=0) out vec4 o; layout(location=1) out vec4 o2; void main(){ o = textureLod(tC,vUv,0.); o2 = textureLod(tH2,vUv,0.); }`;
 
@@ -408,12 +419,12 @@ void main(){
   vec2 vn = vc; float ln = lc;
 #endif
   float yg = floor((abs(v4.w)-1.)*.5+.001)/7.;      // just uncovered (see TAA): not to be sharpened
-  if (ln < .6) { o = vec4(c0,yg*.6); return; }
+  if (ln < .6) { o = vec4(c0,yg*.35); return; }
   vec2 wc = lc > .6 ? vc : vn; float w = 1./(1.+lc*(float(MB_TAPS)/60.+.35)), lo = 1./(1.+luma(c0)*.25); vec3 s = c0*w*lo; float W = w*lo;
   for (int i=0;i<MB_TAPS;i++){ float t = mix(-1.,1.,(float(i)+.5+(n-.5)*.95)/float(MB_TAPS)); bool own = (i&1)==1; vec2 dv = (own?wc:vn)*t, uv = clamp(vUv+dv*px,px*.5,1.-px*.5); float D = length(dv);
     vec4 q = textureLod(tVel,uv,0.); float lq = len1(length(q.xy*K)*(q.w<0.?HEROBLUR:1.)), sc = .04*min(v4.z,q.z)+.05; float fr = saturate(1.-(q.z-v4.z)/sc), ba = saturate(1.-(v4.z-q.z)/sc);   // q in front / behind
     float g = fr*cone(D,lq)+ba*cone(D,lc)+cyl(D,min(lq,lc))*2.; vec3 cq = textureLod(tC,uv,0.).rgb; g *= 1./(1.+luma(cq)*.25); s += cq*g; W += g; }
-  o = vec4(s/W, max(yg*.6, (1.-smoothstep(.15,.55,w*lo/W))*smoothstep(3.,9.,max(lc,ln)))); }`;                      // alpha: how much of the pixel is streak; the grade softens the dither there instead of sharpening it
+  o = vec4(s/W, max(yg*.35, (1.-smoothstep(.15,.55,w*lo/W))*smoothstep(3.,9.,max(lc,ln)))); }`;                      // alpha: how much of the pixel is streak; the grade softens the dither there instead of sharpening it
 
 // --- bloom pyramid -----------------------------------------------------------------------------------------------------
 export const DOWN = GLSL_COMMON + /* glsl */`uniform sampler2D tC; uniform float uFirst; out vec4 o;
@@ -479,7 +490,8 @@ void main(){
   c *= uTint*vec3(exp2(-max(ae.z-.40,0.)*uWB),1.,exp2(-min(ae.w+.52,0.)*uWB));
   // grade: shade and highlights get the colours of this light (look.s*, look.h*) in scene-linear, then a photographic sigmoid x^n/(x^n+K) per channel (mid grey .18 stays put, long shoulder: highlights go cream before they clip)
   // light and lamps are coloured, shade is where nothing of them arrives: below mid grey a colour gives way to its own grey, so that black wood is black and not dark red, and materials can be told apart in warm light. What has a strong colour of its own (his scarf, lacquer, the night sky) keeps it
-  float l = luma(c); { float st = 1.-min(c.r,min(c.g,c.b))/max(max(c.r,max(c.g,c.b)),1e-5); c = mix(vec3(l), c, mix(mix(uShS, 1., smoothstep(.82,.97,st)), 1., smoothstep(.015,.17,l))); } c *= mix(uShT, uHiT, smoothstep(-.85,1.15,log2(l*5.5556+1e-4)*.3125));
+  // The blue of the shade belongs to what is grey there. Lamp light that is only dim keeps its hue (wa): with the tint of the night on it, gold in black water turned to olive
+  float l = luma(c), wa = .85*smoothstep(.2,.6,(c.r-c.b)/max(c.r,1e-5)); { float st = 1.-min(c.r,min(c.g,c.b))/max(max(c.r,max(c.g,c.b)),1e-5); c = mix(vec3(l), c, mix(mix(uShS, 1., smoothstep(.45,.85,st)), 1., smoothstep(.012,.10,l))); } c *= mix(mix(uShT, vec3(dot(uShT,vec3(.3,.6,.1))), wa), uHiT, smoothstep(-.85,1.15,log2(l*5.5556+1e-4)*.3125));
   // What is brighter than any paper (the disc of the sun, a flame) burns out to pure white. A curve per channel alone turns bright orange into yellow and bright blue into cyan: a good part of the curve is applied to the strongest channel and keeps the hue
   { c = max(c,0.); float m = max(max(c.r,c.g),max(c.b,1e-5)), t = pow(m,CN); vec3 h = c*(t/(t+CK)/m), k = pow(c, vec3(CN)); c = mix(k/(k+CK), h, .30); c = mix(c, vec3(1.), smoothstep(3.,16.,m)*.9); c *= 1.+.055*c*c; }      // the last bit: without it nothing but the sun ever arrived at white, and every glint on lacquer and water stayed a dull cream
   c = c*c/(c+uToe); l = luma(c); c = mix(vec3(l), c, uSat); c = pow(saturate(c), vec3(1./2.2));

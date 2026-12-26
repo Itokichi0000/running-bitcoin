@@ -34,7 +34,7 @@ export default async function build(ctx) {
   const beam = (x, S, y, w, a, h = 17) => A.push({ kind: 1, x: x + .374 * h, y: y + .743 * h, S: S + .555 * h, w, h, a });
   for (const [x, S, y, w, a] of [[-17, 711, 1, 3.4, 1.0], [-20, 716, 4, 3.0, .9], [-14.5, 718, .5, 2.2, .8], [-8, 713, -.5, 2.6, .55], [5, 712, -.5, 2.4, .5], [-15.5, 754, 1, 3.0, .9], [-24, 768, 3, 3.2, .9], [-13.5, 766, .5, 2.2, .7], [-7, 759, -.5, 2.4, .5], [3, 763, -.5, 2.8, .45], [-16, 791, 1, 3.4, .7], [-9, 790, -.5, 2.2, .5],
     [15.5, 694, .6, 2.4, .8], [19, 703, 1.5, 3.0, .9], [16, 716, .6, 2.6, .9], [21, 731, 2, 3.2, .8], [16.5, 742, .8, 2.4, .8], [18.5, 757, 1.2, 3.0, .9], [23, 764, 2.4, 3.0, .8], [16, 777, .6, 2.6, .8]]) beam(x, S, y, w, a);
-  for (let S = 690; S < 788; S += 6.4) { const k = roofAt(S); beam(r.range(-17, 3), S, -.5, r.range(1.4, 2.6), .6 * k); }
+  for (let S = 690; S < 788; S += 6.4) { const k = roofAt(S); beam(r.range(-17, 3), S, -.5, r.range(2.6, 4.2), .46 * k); }      // wide and weak: narrow cards look like strips of tape
   // fireflies: over the water between the posts and in the ferns, most of them in the dark row
   for (let i = 0; i < 150; i++) { const S = r.range(690, 788), k = roofAt(S), d = r.sign(), u = r() < .55 ? -r.range(.6, 5) : r.range(.2, 7); if (r() > .06 + .9 * k) continue; A.push({ kind: 2, x: d * (EDGE + u), y: (u > 0 ? ground(d, u, S) : 0) + r.range(.35, 3.0), S, w: .1, h: .1, a: .5 + .5 * r(), r: r() }); }
   forestAir(ctx, A);

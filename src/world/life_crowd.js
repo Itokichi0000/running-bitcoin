@@ -30,12 +30,12 @@ export async function people(core) {
   // soft contact shadow under feet, paws and bushes: multiplies whatever is below it
   const blob = core.blob = core.pool(ctx.fxScene, new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, name: 'contact',
     vertexShader: `out vec2 q; out float k; void main(){ q = position.xz*2.; vec4 v = modelViewMatrix*instanceMatrix*vec4(position,1.); k = exp(-length(v.xyz)*.013); gl_Position = projectionMatrix*v; }`,
-    fragmentShader: `in vec2 q; in float k; out vec4 o; void main(){ float d = length(q); o = vec4(.012,.011,.014, (1.-smoothstep(.1,1.,d))*.62*k); }` }), 340, { name: 'life-contact' }); blob.mesh.renderOrder = -10;
+    fragmentShader: `in vec2 q; in float k; out vec4 o; void main(){ float d = length(q); o = vec4(.012,.011,.014, ((1.-smoothstep(.1,1.,d))*.62+(1.-smoothstep(.0,.55,d))*.26)*k); }` }), 340, { name: 'life-contact' }); blob.mesh.renderOrder = -10;
 
   // one person: k body, w options, d dress, sx sy scale, ps pw poses standing and walking, step phase per metre
   function person(r, dress, o = {}) {
     const T = WHO[dress] || WHO.spring; let sum = 0, e = T[0]; for (const q of T) sum += q[0]; let t = r() * sum; for (const q of T) if ((t -= q[0]) <= 0) { e = q; break; } let w = e[2]; for (const [n, p] of e[3]) if (r() < p && !clash(w, n)) w |= 1 << OPT[n];
-    const X = e[8] || {}, h = r.range(e[6], e[7]) / 1.64, m = { k: e[1], w, d: DRESS.indexOf(WHO[dress] ? dress : 'spring'), sy: h, sx: h * r.range(.96, 1.10) * (X.kid ? 1.10 : X.slim || 1), seed: r() * .98 + .01, ps: POSE[e[4][r() * e[4].length | 0]], pw: POSE[e[5]], ph: r() * 6.283, f: (e[1] ? 4.7 : 6.2) / h, v: (e[1] ? r.range(1.1, 1.5) : r.range(.8, 1.15)) * (X.slow ? .6 : X.kid ? 1.1 : 1), sp: 0, wave: 0, yaw: 0, dy: 0 };
+    const X = e[8] || {}, h = r.range(e[6], e[7]) * r.range(.95, 1.06) / 1.64, m = { k: e[1], w, d: DRESS.indexOf(WHO[dress] ? dress : 'spring'), sy: h, sx: h * r.range(.92, 1.15) * (X.kid ? 1.10 : X.slim || 1), seed: r() * .98 + .01, ps: POSE[e[4][r() * e[4].length | 0]], pw: POSE[e[5]], ph: r() * 6.283, f: (e[1] ? 4.7 : 6.2) / h, v: (e[1] ? r.range(1.1, 1.5) : r.range(.8, 1.15)) * (X.slow ? .6 : X.kid ? 1.1 : 1), sp: 0, wave: 0, yaw: 0, dy: 0 };
     return Object.assign(hands(m), o);
   }
   // what one holds decides what the arms do

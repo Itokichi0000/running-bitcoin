@@ -12,7 +12,7 @@ import { SURF, TINT, PI, HP, TAU, makeRng, shade, bar, round, wall, mould, sweep
 import { roof, skirt, karahafu } from './wa_roof.js';
 import { signUV } from './signs.js';
 import * as P from './wa_parts.js';
-import { rampart, icicles } from './castle_stone.js';
+import { rampart, icicles, fireBasket } from './castle_stone.js';
 import { glow, halo } from './castle_light.js';
 
 const WHITE = '#f4efe6', EAVE = '#d8d0c2';
@@ -63,7 +63,7 @@ export function keepGroup(k) {
   // Everything above the stones is modelled at 1 / Q of its size and scaled up: tiles, snow and icicles of a tower that is fifty metres high and never nearer than thirty may be bolder than on a house
   const g = k.g, BH = 17, Q = 1.36, V = 1.13, W = 22, D = 19; k.push().translate(-W * Q / 2 - .7, 0, D * Q / 2 + .7); rampart(k, { W: W * Q + 1.4, D: D * Q + 1.4, H: BH, faces: 'fr', y0: -.5, batter: .36, seed: 41, size: 1.45 }); k.translate(.7, BH + .1, -.7).scale(Q, Q * V, Q);      // V: a little taller than built, he sees it from below
   // fires on the stone platform throw their light up the white walls
-  for (const [x, z] of [[3.5, 1.7], [18.5, 1.7], [W + 1.8, -4], [W + 1.8, -15]]) { glow(k, x, .2, z, 13, 10, '#ff9f4e'); if (!k.lod) halo(k, x, .3, z, 2.4, '#ff9a48'); }
+  for (const [x, z] of [[3.5, 1.7], [18.5, 1.7], [W + 1.8, -4], [W + 1.8, -15]]) { fireBasket(k, x, .05, z, { I: 11, R: 11, h: .75, size: 1.25 }); }
   let y = 0; const few = { win: 3.5, ww: .82, hh: .8, skip: .2, lit: .10, light: .7, holes: 1 }; storey(k, W, D, y, 3.5, { boards: .60, seed: 11, ...few }); y = 3.5; let up = skirt(k, { faces: seenFaces(k), W, D, y, eave: 1.5, inset: .8, lift: .4, pitch: .5, wood: EAVE, seed: 2, double: true }); const ice = (a, b, Y, e, len) => round(k, a, b, (L, f) => { if (f !== 'back') icicles(k, -e * .8, L + e * .8, Y - e * .52, e + .02, { len, n: 2 }); });
   round(k, W, D, (L, f, s) => { if (s === 'r') for (const q of [.27, .73]) gable(k, { x: L * q, y: y - .3, z: .45, w: 5, d: 2.8, seed: 5 + q * 10 | 0 }); }); ice(W, D, y, 1.5, .7);
   { const w = W - 1.6, d = D - 1.6; k.push().translate(.8, 0, -.8); y = up - .12; storey(k, w, d, y, 3.2, { boards: .56, seed: 23, ...few }); y += 3.2;

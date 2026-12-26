@@ -23,14 +23,17 @@ export const SPILLS = [{ side: 1, S0: 1122, S1: 1140 }, { side: -1, S0: 1186, S1
 const SURF_FALL = /* glsl */`
   // vUv: metres across, metres fallen (negative on the lip). vCol: tint. vMat.w free, vSeed random. aMat rough channel = split, emissive channel = body, ao = thinning towards the bottom
   float split = vMat.z/255., bodyK = vMat.y/255., v = vUv.y, fall = max(v,0.), tau = sqrt(2.*fall/9.8)+min(v,0.)*.55, u = vUv.x+vSeed*37., te = tau-uTime; float px = max(length(vec2(dFdx(vUv.x),dFdy(vUv.x))),.0005), py = max(length(vec2(dFdx(tau),dFdy(tau))),.0005);
-  float deep = smoothstep(2.5,14.,fall), sway = (textureLod(uFoam, vec2(u*.07,te*.21), 1.).b-.5)*(.10+.05*min(fall,12.)), wide = u+sway;
-  // strands: where the lip lets more water through one hangs, thin at the top, wider and softer the deeper it falls, until they are one torn veil. They stand still; what falls are the threads in them, finer and finer, and clouds of drops
-  float st = textureLod(uFoam, vec2(wide*.115,.41+vSeed), 0.).b*.46+textureLod(uFoam, vec2(wide*.43,.77+vSeed), 0.).a*.34+textureLod(uFoam, vec2(wide*1.37,.13+vSeed), 1.).b*.20, hw = mix(.06,.22,deep), stream = smoothstep(.54-hw,.54+hw,st+(1.-split)*.12+.05*deep);
+  float deep = smoothstep(2.5,14.,fall), sway = (textureLod(uFoam, vec2(u*.07,te*.21), 1.).b-.5)*(.10+.05*min(fall,12.));
+  // tongues: where the lip lets more water through one hangs. They wander as they fall (bent by a slow noise in the time of the fall), so they run together, part again and leave the rock bare between them, wider and softer the deeper it falls, until they are one torn veil. Rulers standing side by side were a bead curtain.
+  // What falls are the threads in them, finer and finer, and clouds of drops
+  float slow = uTime*.045, go = min(tau*1.3,1.), wide = u+sway+((textureLod(uFoam, vec2(u*.045+vSeed,tau*.16-slow), 0.).b-.5)*3.4+(textureLod(uFoam, vec2(u*.19+.3,tau*.40-slow*2.), 0.).a-.5)*1.5)*go;
+  float st = textureLod(uFoam, vec2(wide*.115,.41+vSeed+tau*.12-slow*.7), 0.).b*.50+textureLod(uFoam, vec2(wide*.43,.77+vSeed+tau*.27-slow*1.6), 0.).a*.34+textureLod(uFoam, vec2(wide*1.37,.13+vSeed+tau*.45-slow*3.), 1.).b*.16, hw = mix(.07,.20,deep), stream = smoothstep(.54-hw,.54+hw,(st-.5)*1.45+.5+(1.-split)*.12+.05*deep);
+  float low = fall > .05 ? (1.-vFall.z)*fall/max(vFall.z,.003) : 9., crash = 1.-smoothstep(.15,1.3,low), lipF = smoothstep(-.35,.05,v)*(1.-smoothstep(.1,1.0,v));      // low: metres left to the ledge it falls on. It breaks white where it goes over the edge and where it lands
   float a = textureGrad(uFoam, vec2(wide*.52,te*.26), vec2(px*.52,0.), vec2(0.,py*.26)).b, b = textureGrad(uFoam, vec2(wide*1.35+.3,te*.52), vec2(px*1.35,0.), vec2(0.,py*.52)).a, c = textureGrad(uFoam, vec2(wide*3.6+.7,te*1.05), vec2(px*3.6,0.), vec2(0.,py*1.05)).b, d = textureGrad(uFoam, vec2(wide*.23+.1,te*1.15), vec2(px*.23,0.), vec2(0.,py*1.15)).b;
   float th = a*.38+b*.32+c*.30, white = smoothstep(-.4,1.6,v), thr = smoothstep(.34,.68,th), puffs = smoothstep(.30,.70,d*.55+a*.45);
-  float dens = saturate(stream*(.06+1.02*thr)*mix(1.,.30+.95*puffs,.35+.65*deep)+.14*deep*puffs*thr+.03);                                    // 0..1: how much water one looks through
+  float dens = saturate(stream*(.06+1.02*thr)*mix(1.,.30+.95*puffs,.35+.65*deep)+.14*deep*puffs*thr+.03+(crash*.55+lipF*.30)*smoothstep(.30,.62,b*.55+c*.45)*(.35+.65*stream));                                    // 0..1: how much water one looks through
   float ed = min(vFall.x,1.-vFall.x)*vFall.y, soft = min(.45+.11*fall,.46*vFall.y), edge = smoothstep(.02,1.,ed/soft+(b-.5)*1.4+(d-.5)*1.2+(st-.5)*1.6);      // the rim frays out into drops, wider the deeper it has fallen
-  float al = saturate(dens*(.70+1.05*bodyK))*edge*(1.-.60*smoothstep(.66,1.,vFall.z)*deep); al = mix(edge*(.45+.4*thr), al, white);
+  float al = saturate(dens*(.70+1.05*bodyK))*edge*(1.-.60*smoothstep(.66,1.,vFall.z)*deep)*smoothstep(-.30,.35,low+(a-.5)*1.5+(st-.5)*2.2-.05); al = mix(edge*(.45+.4*thr), al, white);
   float dn = ign(gl_FragCoord.xy+mod(uFrame,16.)*5.588238); if (al < dn*.96+.02) discard;
   vec3 up = vec3(0.,1.,0.); s.N = normalize(Ng+vec3((b-.5)*1.3,(c-.45)*.7+.12,(a-.5)*.8)*.8); if (dot(s.N,V) < 0.) s.N = normalize(s.N-V*dot(s.N,V)*1.1);
   // white because the light wanders about between the drops: sun and sky come out on every side, shadows that fall on it have no edge. Brightness follows the amount of water, so the threads stand out in the shade as well

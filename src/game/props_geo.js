@@ -42,8 +42,16 @@ function frame(g, wood, tint, trim, trimTint, paper, ink) {
 }
 const lowBeam = (g, id, tint, y0, y1, d) => { g.set(id, tint); beam(g, -1.37, y0, -d, 1.37, y1, d, 'x', .010); };
 // four panels of a shop curtain, .72 m long, slit between them, from y down. part of the atlas = uv
+// Heavy hemp: every panel falls from its three loops in folds of its own, shallow at the rod and deep at the hem. Seen from the front the writing stays where it is, only light and shade run over it (ao: valleys, under the rod, the sewn hem)
 function noren(g, uv, col, dark, y, emit) {
-  for (let p = 0; p < 4; p++) { const x0 = -1.30 + p * .652, x1 = x0 + .636, m = 6; let pr = null; for (let j = 0; j <= 2; j++) { const v = j / 2, row = []; for (let i = 0; i <= m; i++) { const u = i / m, wv = Math.sin(u * 5.2 + p * 2.1) * .035 * v + .02 * v, nx = -Math.cos(u * 5.2 + p * 2.1) * .30 * v; for (const s of [1, -1]) { g.set(TS.INK, col, { seed: 8, emit }); row.push(g.v(x0 + (x1 - x0) * u, y - v * .72, .034 + wv + s * .002, nx * s, .05, s, uv[0] + (uv[2] - uv[0]) * (p + u) / 4, uv[3] - (uv[3] - uv[1]) * v, 1)); } } if (pr) for (let i = 0; i < m; i++) { const a = i * 2, b = a + 2; g.tri(row[a], row[b], pr[b]).tri(row[a], pr[b], pr[a]); g.tri(row[b + 1], row[a + 1], pr[a + 1]).tri(row[b + 1], pr[a + 1], pr[b + 1]); } pr = row; }
+  const V = FINE.on ? [0, .08, .28, .58, .925, .945, 1] : [0, .1, .5, 1], m = FINE.on ? 14 : 6, H = .72;
+  for (let p = 0; p < 4; p++) {
+    const x0 = -1.30 + p * .652, x1 = x0 + .636, w = x1 - x0, nf = [3.1, 2.6, 3.5, 2.9][p], ph = [.6, 2.9, 4.4, 1.7][p], sk = [.9, -.7, .5, -1.1][p], A = (FINE.on ? .034 : .024) * [1, 1.18, .88, 1.08][p]; let pr = null;
+    V.forEach((v, j) => { const row = [], k = .16 + .84 * Math.pow(v, .8); for (let i = 0; i <= m; i++) {
+      const u = i / m, a = u * nf * PI2 + ph + sk * Math.sin(u * 3 + p) + .5 * v * Math.sin(u * 5 + ph), da = nf * PI2 + sk * 3 * Math.cos(u * 3 + p) + .5 * v * 5 * Math.cos(u * 5 + ph), z = A * k * (Math.cos(a) + .22 * Math.cos(2 * a + 1)), dz = -A * k * (Math.sin(a) + .44 * Math.sin(2 * a + 1)) * da / w, l = Math.hypot(dz, 1);
+      const ao = (.52 + .48 * (.5 + .5 * Math.cos(a)) * (.6 + .4 * v) + .19 * (1 - v)) * (j === 0 ? .45 : j === 1 ? .70 : 1) * (FINE.on && j === 4 ? .55 : 1);
+      for (const s of [1, -1]) { g.set(TS.INK, col, { seed: 8, emit }); row.push(g.v(x0 + w * u, y - v * H + .006 * Math.sin(u * 4 + ph) * v, .034 + .02 * v + z + s * .002, -dz / l * s, .05, s / l, uv[0] + (uv[2] - uv[0]) * (p + u) / 4, uv[3] - (uv[3] - uv[1]) * v, Math.min(1, ao))); } }
+      if (pr) for (let i = 0; i < m; i++) { const a = i * 2, b = a + 2; g.tri(row[a], row[b], pr[b]).tri(row[a], pr[b], pr[a]); g.tri(row[b + 1], row[a + 1], pr[a + 1]).tri(row[b + 1], pr[a + 1], pr[b + 1]); } pr = row; });
     g.set(SURF.FABRIC, dark); for (const x of [x0 + .10, (x0 + x1) / 2, x1 - .10]) bar(g, x - .035, y - .03, .0, x + .035, y + .035, .062, 'x'); }
 }
 export function lintel(k) {
@@ -60,7 +68,7 @@ export function lintel(k) {
   else { // shop curtains with a warning: 頭上注意 (mind your head) on indigo, くぐれ (duck through) on persimmon; in the city white cloth and a thin tube of light along the hem, so that it stands before a street full of signs
     const n = k === 5; { frame(g, n ? SURF.LACQUER : SURF.WOOD_BEAM, n ? '#120f12' : k === 2 ? '#e0a878' : '#c89870', SURF.IRON, '#7a746e', n ? '#e6f4ff' : '#fff0d2', k === 4 ? 7 : 1); g.set(SURF.BAMBOO, '#d8c890'); pole(g, [[-1.40, 1.93, .03], [1.40, 1.93, .03]], .026, 8, true); lowBeam(g, SURF.WOOD_BEAM, n ? '#2a2226' : '#d8a070', 1.20, 1.225, .012);
       if (n) { g.set(SURF.LIGHT, '#5ad2ff', { emit: 7 }); pole(g, [[-1.345, 1.205, .035], [1.345, 1.205, .035]], .014, 6); for (const s of [-1, 1]) pole(g, [[s * 1.345, .30, .088], [s * 1.345, 3.08, .088]], .010, 5); } }
-    hang(); noren(g, signUV(k === 2 ? 'pr-noren' : n ? 'pr-noren3' : 'pr-noren2'), k === 2 ? '#22406e' : n ? '#1c2c5a' : '#c24a1a', k === 2 ? '#1a3258' : n ? '#e8ecf4' : '#a03c14', y, n ? 1.5 : .9); }
+    hang(); noren(g, signUV(k === 2 ? 'pr-noren' : n ? 'pr-noren3' : 'pr-noren2'), k === 2 ? '#22406e' : n ? '#1c2c5a' : '#c24a1a', k === 2 ? '#1a3258' : n ? '#e8ecf4' : '#a03c14', y, n ? 1.3 : .35); }
   const o = g.geometry(); o.userData.hang = at; return o;
 }
 

@@ -85,11 +85,11 @@ export function beams(ctx, list, name = 'beams') {
         if (vR > 1.5) w = a+vec3(position.x,0.,position.y)*iA.w;
         else if (vR > .5) { vec3 e = a-cameraPosition, f = normalize(e), r = normalize(cross(f,vec3(0.,1.,0.))), u = cross(r,f); w = a+(r*position.x+u*position.y)*iA.w; w -= f*min(iA.w*.4,length(e)*.3); }
         else { vec3 t = normalize(b-a), m = mix(a,b,position.y*.5+.5), s = normalize(cross(t, m-cameraPosition)); w = m+s*position.x*mix(iA.w,iB.w,position.y*.5+.5); }
-        float far = length(w.xz-cameraPosition.xz); vC = iC.rgb*(1.-smoothstep(190.,260.,far))*smoothstep(2.,vR > .5 ? 9. : 16.,far); if (iC.w > .5 && vR < 1.5) { float q = fract(uBeat.x*.5+fract(iC.w)); vC *= .35+1.3*exp(-q*5.); } vW = w;
+        float far = length(w.xz-cameraPosition.xz), ax = vR > .5 ? 0. : abs(dot(normalize(b-a),normalize(mix(a,b,position.y*.5+.5)-cameraPosition+1e-4))); vC = iC.rgb*(1.-smoothstep(.82,.97,ax))*(1.-smoothstep(190.,260.,far))*smoothstep(2.,vR > .5 ? 9. : 16.,far); if (iC.w > .5 && vR < 1.5) { float q = fract(uBeat.x*.5+fract(iC.w)); vC *= .35+1.3*exp(-q*5.); } vW = w;
         gl_Position = d < -30. ? vec4(0.,0.,2.,1.) : projectionMatrix*viewMatrix*vec4(w,1.); }`,
     fragmentShader: GLSL_COMMON + /* glsl */`uniform float uTime, uGain; uniform vec2 uBeat; in vec2 vP; in vec3 vC, vW; flat in float vR, vT; out vec4 o;
       void main(){ float k; if (vR > 1.5) { float r = length(vP), q = fract(uBeat.x*vT)/vT*.62, f = 1.-saturate(q); k = r > 1. ? 0. : (exp(-sq((r-q)*13.))+.5*exp(-sq((r-q*.72)*17.)))*f*f*(1.-r)*smoothstep(.30,.72,vnoise(vW.xz*vec2(2.1,3.3)+uTime*.7)*.6+vnoise(vW.xz*vec2(6.,9.)-uTime)*.4); }
-        else if (vR > .5) { float r = length(vP); k = sq(saturate(1.-r)); k *= k*.75+.25; } else { float e = 1.-vP.x*vP.x, y = vP.y*.5+.5; k = e*e*smoothstep(0.,.10,y)*(1.-smoothstep(.45,.98,y));      // b, the foot of the beam, melts away
+        else if (vR > .5) { float r = length(vP); k = sq(saturate(1.-r)); k *= k*.75+.25; } else { float e = 1.-vP.x*vP.x, y = vP.y*.5+.5; k = e*e*smoothstep(0.,.16,y)*(1.-smoothstep(.45,.98,y));      // b, the foot of the beam, melts away. A shaft that points at the eye is only a smear with an end: it fades (ax)
           float du = vnoise(vec2(vP.x*2.7+uTime*.05, vW.y*.35-uTime*.09+vW.z*.2)); k *= .72+.56*du*vnoise(vec2(vP.x*9., vW.y*.13+uTime*.03+3.)); }
         vec3 c = vC*k*uGain; if (c.r+c.g+c.b < .0006) discard; o = vec4(c, k*.06); }` });
   const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.matrixAutoUpdate = false; me.name = 'hall-' + name; me.renderOrder = 3; ctx.fxScene.add(me); return me;

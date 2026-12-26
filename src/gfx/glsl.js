@@ -88,7 +88,7 @@ export const GLSL_SHADOW = /* glsl */`
 uniform highp sampler2DShadow uShadowMap;
 uniform mat4 uShadowM[4];
 uniform vec4 uShadowTexel;
-uniform float uShadowOn, uFrame; uniform vec2 uShadowQ;      // uShadowQ: taps (0 = 8), 1 = the edge of a shadow widens with the distance to what throws it
+uniform float uShadowOn, uFrame; uniform vec2 uShadowQ;      // uShadowQ: taps (0 = 8), 1 = the edge of a shadow widens with the distance to what throws it. In the two mirrors: 5 and 0 (pipeline.js)
 float shadowTap(vec3 q, int c){
   vec2 o = vec2(float(c&1), float(c>>1))*.5;
   return textureLod(uShadowMap, vec3(q.xy*.5+o, q.z), 0.);
@@ -113,14 +113,16 @@ float sunShadow(vec3 wp, vec3 Ng, vec2 fragCoord){
   float rw = max(max(c==0 ? .03 : c==1 ? .055 : c==2 ? .11 : .25, texel*1.15), gPen);       // penumbra radius in metres
   // Quays and water: most edges there come from eaves, trees and ramparts 30 to 150 m away, and the disk of the low sun blurs those over a metre and more. Is something at least 30 m nearer to the sun
   // cutting through a wide kernel? Then use that kernel. Shadows of boats and people stay as they are
-  if (uShadowQ.y > .5) {      // contact hardening. The map can only be asked "is something nearer to the sun than this?", so it is asked for things at least 1.2, 4, 12 .. m away, each time as far round the ray as the disc of a hazy sun is wide there
+  // The flecks of sun in the wood and the halls have a soft edge of their own (gPen, sunHere). The search below found a crown at 12 m in one pixel and one at 95 m in the next: narrow and wide edges side by side, salt and pepper on every deck
+  float wd = gPen < .25 && wp.y > 2.2 && dot(Ng,Ng) < 2. ? 1.-smoothstep(.08,.155,gPen) : 1.;
+  if (uShadowQ.y > .5 && wd > 0.) {      // contact hardening. The map can only be asked "is something nearer to the sun than this?", so it is asked for things at least 1.2, 4, 12 .. m away, each time as far round the ray as the disc of a hazy sun is wide there
     const float DS[5] = float[5](1.2,4.,12.,36.,95.); float D = 0.; vec3 g = (uShadowM[c]*vec4(wp+Ng*(texel*1.5+.02),1.)).xyz;
     for (int i=0;i<5;i++) { float a = n*6.2831853+float(i)*2.4, r = DS[i]*.011*(.35+.65*fract(n*7.13+float(i)*.618))/max(texel,1e-4)/half_; if (shadowTap(vec3(g.xy+vec2(cos(a),sin(a))*r, g.z-DS[i]/1100.), c) < .5) D = DS[i]; }
-    rw = max(max(c == 0 ? .014 : rw*.7, texel*1.1), max(min(D*.0125,.85), gPen)); }
+    rw = max(max(c == 0 ? .014 : rw*.7, texel*1.1), max(min(D*.0125,.85)*wd, gPen)); }
   else if (c > 0 && wp.y < 2.2) { vec3 g = (uShadowM[c]*vec4(wp+Ng*.8, 1.)).xyz; g.z -= .0273; float R = .8/texel/half_, f = 0.; for (int i=0;i<4;i++){ float a = n*6.2831853+float(i)*1.5708; f += shadowTap(vec3(g.xy+vec2(cos(a),sin(a))*R*(i>1?.5:1.), g.z), c); } if (f > .05 && f < 3.95) rw = .8; }
   q = (uShadowM[c]*vec4(wp + Ng*(rw+texel*1.7), 1.)).xyz;                         // offset that clears a plane for any light angle: the radius of the kernel and the diagonal of the 2x2 filter. With less, rings of false shadow stand round the sun's glint on every flat roof
   float ang = n*6.2831853, rad = rw/max(texel,1e-4)/half_, s = 0.;
-  int nt = uShadowQ.x > 8. ? int(uShadowQ.x) : 8; for (int i=0;i<16;i++){ if (i >= nt) break; float r = sqrt((float(i)+.5)/float(nt))*rad, a = ang + float(i)*2.39996; s += shadowTap(vec3(q.xy+vec2(cos(a),sin(a))*r, q.z), c); }
+  int nt = uShadowQ.x > 0. ? int(uShadowQ.x) : 8; for (int i=0;i<16;i++){ if (i >= nt) break; float r = sqrt((float(i)+.5)/float(nt))*rad, a = ang + float(i)*2.39996; s += shadowTap(vec3(q.xy+vec2(cos(a),sin(a))*r, q.z), c); }
   return mix(1., s/float(nt), fade);
 }
 `;

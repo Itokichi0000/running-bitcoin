@@ -199,6 +199,13 @@ export function treeMaterial(ctx) {
       vec3 off = windAt(uTime, p, o0, fx, aMat.w, leaf); vVel += mat3(M)*(off-windAt(uTime-uDt, p, o0, fx, aMat.w, leaf));
       p += off;`,
     fragmentPars: `flat in float vPuff;
+      // light and dark of flowers and leaves that are smaller than a pixel: spots that stay 2 to 5 pixels wide at every distance, because two octaves fade into each other. They sit on the twig (p: cells of the atlas, w: pixel in cells), not on the screen
+      float grain(vec2 p, float w){ float l = log2(max(w*1.8,.08)), i = floor(l), k = exp2(-i);
+        #if LEAF_TAPS > 1
+        return mix(vnoise(p*k+i*17.3), vnoise(p*k*.5+(i+1.)*17.3), l-i); }
+        #else
+        return vnoise(p*k+i*17.3); }
+        #endif
       // height of the bark (0 in a furrow .. 1 on a plate), fine grain. p: metres round and along the limb
       vec2 barkH(vec2 p){ vec2 w = p+(vec2(vnoise(p*vec2(7.,3.)),vnoise(p*vec2(6.,4.)+9.))-.5)*.07; float a = abs(vnoise(w*vec2(34.,6.5))*2.-1.), b = abs(vnoise(w*vec2(19.,27.)+5.)*2.-1.), c = vnoise(p*vec2(120.,60.)); return vec2(smoothstep(.02,.42,a)*(.62+.38*smoothstep(.0,.30,b))*(.80+.20*c), c); }`, surf: SURF_TREE });
 }
@@ -206,7 +213,7 @@ const SURF_TREE = /* glsl */`
       int id = int(vMat.x+.5); float snow = vInst.x;
       if (id == 44) {
         int kind = int(vMat.y+.5); bool conifer = kind == 5; if (conifer) kind = 3; vec2 uv = vUv+vec2(vInst.w > .5 ? floor(vInst.w-.5)*.125 : 0., 0.), ts = vec2(textureSize(uLeafTex,0)); vec4 t = texture(uLeafTex, uv, SURF_BIAS-.3);       // tufts and bushes: the instance picks the cell
-        vec3 n0 = normalize(vN); float card = fract(vMat.w*.0754), px = length(gPx)+length(gPy), leafy = 0.; float cap = kind == 4 ? 0. : snow*smoothstep(.30,.66,n0.y*.62+(card-.5)*.85+(vnoise(vWPos.xz*2.7)-.5)*.55+(luma(t.rgb)-.10)*.8+.02);
+        vec3 n0 = normalize(vN); float card = fract(vMat.w*.0754), px = length(gPx)+length(gPy), leafy = 0., gr = .5; float cap = kind == 4 ? 0. : snow*smoothstep(.30,.66,n0.y*.62+(card-.5)*.85+(vnoise(vWPos.xz*2.7)-.5)*.55+(luma(t.rgb)-.10)*.8+.02);
         // fp: texels under a pixel, elem: how many pixels a single blossom or leaf of this cell covers. Where one can see it, its outline is cut sharp, one pixel wide in every mip level; where it is smaller than
         // a pixel the edge of a spray is a matter of chance, new in every frame: the temporal filter turns it into the soft edge of a cloud of small things
         float fp = max(max(length(gUx*ts),length(gUy*ts)),.05), elem = (kind == 0 ? (vPuff > .5 ? 12. : 38.) : kind == 2 ? (vPuff > .5 ? 14. : 20.) : 9.)*ts.x/2048./fp, crisp = smoothstep(.7,2.6,elem);
@@ -215,8 +222,14 @@ const SURF_TREE = /* glsl */`
           vec2 cs = vec2(8.,4.), q = vUv*cs, c0 = floor(q), f0 = q-c0; float k = 1.9; vec2 f1 = .15+.70*abs(fract(f0*k*.5+vec2(card,fract(card*7.3)))*2.-1.), gx = gUx*.45*k, gy = gUy*.45*k, r0 = f0*2.-1.; vec4 u = textureGrad(uLeafTex, (c0+f1)/cs, gx, gy), b = textureLod(uLeafTex, (c0+clamp(f0,.07,.93))/cs, log2(ts.x)-6.);
           float lb = max(sqrt(luma(b.rgb)),.02), l1 = sqrt(luma(t.rgb)), l2 = sqrt(luma(u.rgb)), far = smoothstep(.03,.16,px), ang = atan(r0.y+1e-4,r0.x), rim = length(r0)*(1.+.13*sin(ang*3.+card*40.)+.09*sin(ang*7.+card*90.));      // the blurred cell is the mean, no leaf counts for more than its difference from it
           float nk = smoothstep(1.6,4.,elem), a0 = saturate((t.a-.41)*max(1.7,1./fp)+.41);      // near the camera the cell itself is sharp enough
-          leafy = (l2-lb)/lb; if (kind != 4) { t.rgb = mix(t.rgb, u.rgb, .62*(1.-nk)); t.a = saturate(.5+(b.a*(1.-smoothstep(.50,1.04,rim))*1.25-.62+leafy*1.1+(l1-lb)/lb*.55)*mix(2.6,1.2,far)+(u.a-.9)*.9); t.a = mix(t.a, a0, nk); soft = mix(.35,1.,far); } }
-        else t.a = saturate((t.a-.41)*mix(1.,max(1.7,1./fp),crisp)+.41);
+          leafy = (l2-lb)/lb; if (kind != 4) { t.rgb = mix(t.rgb, u.rgb, .62*(1.-nk)); t.a = saturate(.5+(b.a*(1.-smoothstep(.50,1.04,rim))*1.25-.62+leafy*1.1+(l1-lb)/lb*.55)*mix(2.6,1.2,far)+(u.a-.9)*.9); t.a = mix(t.a, a0, nk); soft = mix(.35,1.,far);
+            #if LEAF_TAPS > 1
+            gr = mix(smoothstep(.20,.80,grain(vUv*vec2(8.,4.)+card*vec2(31.,17.), fp*8./ts.x)), .5, nk); t.a = saturate(t.a+(gr-.5)*.45*(1.-nk));      // needles and leaves from afar: fine spots instead of brush strokes
+            #endif
+            } }
+        else { t.a = saturate((t.a-.41)*mix(1.,max(1.7,1./fp),crisp)+.41);
+          // blossom: where the atlas has melted into one pale tone the flowers come back as fine spots: light ones that stand in front, holes with sky and dark wood between them, most of them at the rim of a spray
+          if (kind == 0 || kind == 2) { float fine = 1.-smoothstep(2.2,6.,elem); gr = mix(.5, smoothstep(.20,.80,grain(vUv*vec2(8.,4.)+card*vec2(31.,17.), fp*8./ts.x)), fine); t.a = saturate(t.a+(gr-.52)*(kind == 0 ? .70 : .70)); soft = mix(1.,.42,fine); } }
         float thr = mix(mix(.41, .06+.70*dn, soft), .16, cap); if (t.a < thr) discard;
         #if LEAF_TAPS > 1
         // relief: the same picture a little further towards the sun. What stands in front there shades this leaf, where there is nothing its edge catches the light
@@ -224,36 +237,45 @@ const SURF_TREE = /* glsl */`
         #endif
         // (a cluster deep in a conifer that looks away from the eye would mirror the sky like snow: it is turned back)
         // against the sun the rim of a bent cluster would shine like wet paint (Fresnel); real crowns shade themselves there and let the light through instead: the normal turns to the eye
-        if (kind != 4) n0 = normalize(n0+V*.95*smoothstep(.15,.85,dot(-V,uSunDir))); if (conifer) n0 = normalize(n0+V*max(.45-dot(n0,V),0.)*1.2); s.N = s.Ng = n0; float ao = vCol.a*mix(1.,mix(.72,1.08,smoothstep(-.35,.30,leafy)),kind == 0 || kind == 2 ? 0. : vPuff); vec3 c = t.rgb*vCol.rgb; float cl = luma(c);
+        if (kind != 4 || vInst.w < .5) n0 = normalize(n0+V*.95*smoothstep(.15,.85,dot(-V,uSunDir))); if (conifer) n0 = normalize(n0+V*max(.45-dot(n0,V),0.)*1.2); s.N = s.Ng = n0; float ao = vCol.a*mix(1.,mix(.72,1.08,smoothstep(-.35,.30,leafy)),kind == 0 || kind == 2 ? 0. : vPuff); vec3 c = t.rgb*vCol.rgb; float cl = luma(c);
         s.rough = .62; s.f0 = .025; s.specOcc = .4;
+        // a spray is a cloud of petals and not a sheet: light goes round and through it, so no card of it stands dark beside a bright one. The normal leans to the sun, what is left of the contrast belongs to the single flowers
+        if (kind == 0) s.N = normalize(n0+uSunDir*.70+V*.12);
+        // the shadow of a cluster is that of a flat card and the cluster turns to the eye: it would lie across its own middle with a bright rim round it, like folded paper. So a leaf asks for the shadow well in front of its own spray (Ng is only the offset here), with a soft edge
+        if (kind != 4) { gPen = .16; s.Ng = uSunDir*(kind == 0 ? 4.5 : 3.); }
         if (kind == 0) { // petals: thin and nearly white, every tree with its own breath of pink; the shade between them turns to a cool rose because light goes through many of them
-          c = mix(c, vec3(cl), .38)*mix(vec3(1.02,1.045,1.055), vec3(1.05,.975,1.02), vInst.z); float pk = 1.-smoothstep(.35,.95,ao);
+          c = mix(c, vec3(cl), .38)*mix(vec3(1.04,1.00,1.045), vec3(1.05,.95,1.01), vInst.z); float pk = 1.-smoothstep(.35,.95,ao);
           // the hills behind the town are a wood of wild cherries, every clump a tree of its own: white, pink, copper where the young leaves come with the flowers, fresh green in between, and wide soft shade from tree to tree
-          float wild = smoothstep(38.,46.,abs(vWPos.x)); if (wild > 0.) { float w1 = fract(card*17.3), w2 = vnoise(vWPos.xz*.055+3.), w3 = vnoise(vec2(vWPos.x+vWPos.z*.8,vWPos.y*1.7)*.42); vec3 tn = w1 < .18 ? vec3(.40,.50,.28) : w1 < .30 ? vec3(.58,.50,.44) : w1 < .62 ? vec3(.90,.91,.97) : vec3(.97,1.01,1.03); c *= mix(vec3(1.), tn*(.40+.42*w2+.36*w3), wild); } s.albedo = min(mix(c, c*vec3(.98,.90,.95), .55*pk)*(.90+.12*card)*mix(.56,1.10,smoothstep(.22,.86,ao)), vec3(.94)); s.trans = .6; s.transCol = c*vec3(1.,.93,.92)*.9; s.rough = .62; s.specOcc = .25;
+          float wild = smoothstep(38.,46.,abs(vWPos.x)); if (wild > 0.) { float w1 = fract(card*17.3), w2 = vnoise(vWPos.xz*.055+3.), w3 = vnoise(vec2(vWPos.x+vWPos.z*.8,vWPos.y*1.7)*.42); vec3 tn = w1 < .18 ? vec3(.40,.50,.28) : w1 < .30 ? vec3(.58,.50,.44) : w1 < .62 ? vec3(.90,.91,.97) : vec3(.97,1.01,1.03); c *= mix(vec3(1.), tn*(.40+.42*w2+.36*w3), wild); } s.albedo = min(mix(c*mix(vec3(1.,.90,.965),vec3(1.),wild), c*vec3(1.,.78,.92), .75*pk)*(.90+.10*card)*mix(.72,1.03,smoothstep(.22,.86,ao))*(.70+.58*gr), vec3(.94)); s.trans = .6; s.transCol = mix(c*vec3(1.,.70,.80), c*vec3(1.02,.94,.93), saturate(gr*.6+ao*.6))*.9; s.rough = .62; s.specOcc = .25;
         } else if (kind == 2) { // maple: the whole tree has one colour, every spray its own shade of it, the outer sprays turn first, and in every spray some leaves are ahead of the others (green channel of the atlas)
-          float turn = saturate(1.-t.g/max(t.r,1e-3)); cl = t.r*vCol.r; float q = clamp(vInst.y+(card-.5)*mix(.26,.34,vPuff)+(ao-.75)*mix(.22,.42,vPuff)+vPuff*.10*n0.y+.62*turn-.07, 0., 1.); vec3 a = q < .25 ? mix(vec3(.10,.20,.028), vec3(.37,.295,.045), q*4.) : q < .5 ? mix(vec3(.37,.295,.045), vec3(.47,.185,.026), q*4.-1.) : q < .75 ? mix(vec3(.47,.185,.026), vec3(.44,.052,.016), q*4.-2.) : mix(vec3(.44,.052,.016), vec3(.30,.014,.018), q*4.-3.);
+          float turn = saturate(1.-t.g/max(t.r,1e-3)); cl = t.r*vCol.r; float q = clamp(vInst.y+.09-.52*card*card*card+(ao-.75)*mix(.22,.42,vPuff)+vPuff*.10*n0.y+.62*turn-.07, 0., 1.); vec3 a = q < .25 ? mix(vec3(.10,.17,.030), vec3(.35,.275,.052), q*4.) : q < .5 ? mix(vec3(.35,.275,.052), vec3(.44,.185,.036), q*4.-1.) : q < .75 ? mix(vec3(.44,.185,.036), vec3(.38,.082,.034), q*4.-2.) : mix(vec3(.38,.082,.034), vec3(.25,.042,.034), q*4.-3.);      // even the reddest leaf keeps some green and blue, a pure red has no light and dark any more. A quarter of the sprays are far behind the others
+          a = mix(a, vec3(luma(a))*vec3(1.06,.98,.98), .30*smoothstep(45.,190.,length(vRel)));
           float v = mix(.36,1.06,saturate(cl*1.35));
           #if LEAF_TAPS > 1
           // where single leaves are smaller than a pixel the mean of the cell is one flat colour: the light and dark of tiers and sprays (a metre, a hand) comes back from the place in the world
-          float nf = 1.-smoothstep(1.,3.2,elem); if (nf > 0.) { float a1 = vnoise(vec2(vWPos.x+vWPos.z*.7,vWPos.y*1.9)*1.15+card*3.), a2 = vnoise(vec2(vWPos.x-vWPos.z*.6,vWPos.y*1.5)*4.7+card*17.); v *= mix(1., clamp(.30+.85*a1+.62*(a2-.25),.25,1.35), nf*.85); }
+          float nf = 1.-smoothstep(1.,3.2,elem); if (nf > 0.) { float a1 = vnoise(vec2(vWPos.x+vWPos.z*.7,vWPos.y*1.9)*1.15+card*3.), a2 = gr; v *= mix(1., clamp(.26+.85*a1+.66*(a2-.25),.22,1.40), nf*.90); }
           #endif
-          s.albedo = a*v*mix(.30,1.02,smoothstep(.36,.92,ao)); s.trans = .42; s.transCol = pow(a, vec3(.92))*v*vec3(1.08,.96,.80)*mix(.45,1.,smoothstep(.36,.9,ao)); s.rough = .50;
+          s.albedo = a*v*mix(.16,1.04,smoothstep(.40,.94,ao)); s.trans = .36; s.transCol = pow(a, vec3(.92))*v*vec3(1.08,.96,.80)*mix(.30,1.,smoothstep(.40,.94,ao)); s.rough = .56;
         } else if (conifer) { // a wood of cedars and pines from afar: a dark mass, hardly any tone inside, never yellow. Against the sun only the needles at the very edge catch fire
           s.albedo = mix(vec3(.026,.042,.030), vec3(.052,.074,.040), saturate(cl*3.2-.05))*vCol.rgb.r*(.82+.34*card)*mix(.30,1.,smoothstep(.22,.85,ao)); s.trans = .05; s.transCol = vec3(.10,.09,.03); s.rough = .92; s.f0 = .012; s.specOcc = .06*smoothstep(.3,.8,ao);
-          float back = saturate(dot(-V,uSunDir)); s.emissive = uSunColor*vec3(.26,.20,.08)*(1.-smoothstep(.0,.30,t.a-thr))*smoothstep(.62,.95,ao)*back*back*back*back*.16;
-        } else if (kind == 3) { c = mix(vec3(cl), c, .74)*vec3(.88,.98,.90); s.albedo = c*(.72+.5*card)*mix(.40,1.,smoothstep(.3,.9,ao)); s.trans = .14; s.transCol = c*vec3(1.1,1.05,.5); s.rough = .8; s.specOcc = .30;
-        } else { c = mix(vec3(cl), c, .80)*mix(1.,.66,smoothstep(.0,.06,c.g-max(c.r*.98,c.b))); s.albedo = c*(.78+.4*card)*mix(.55,1.,smoothstep(.36,.9,ao)); s.trans = kind == 4 ? .55 : .25; s.transCol = c*vec3(1.05,1.,.50); s.rough = kind == 4 ? .72 : .82; s.specOcc = .25;
+          float back = saturate(dot(-V,uSunDir)); s.emissive = uSunColor*vec3(.26,.20,.08)*(1.-smoothstep(.0,.30,t.a-thr))*smoothstep(.62,.95,ao)*(1.-smoothstep(.15,.70,abs(dot(normalize(vN),V))))*(.55+.80*gr)*back*back*back*back*.34;      // (only where the crown turns away from the eye: on every spray it would make the whole hill one khaki board)
+        } else if (kind == 3) { // the lit sprays of a wood stand close to the shaded ones and lean to blue, not to yellow; further than a street's width away none of them mirrors the sky (grey-white patches like mould)
+          float fw = smoothstep(16.,48.,length(vRel)); c = mix(vec3(cl)*vec3(.80,1.,.62), c, mix(.74,.30,fw))*vec3(.88,.98,.90); c *= mix(1., .62+.022/(cl+.030), fw); s.albedo = c*(.72+.5*card)*mix(.34,1.,smoothstep(.3,.9,ao)); s.trans = .14; s.transCol = c*vec3(1.0,1.05,.55); s.rough = mix(.8,.92,fw); s.f0 *= 1.-.6*fw; s.specOcc = mix(.30,.03,fw); s.N = normalize(s.N+V*max(.40-dot(s.N,V),0.)*1.2*fw);
+        } else { c = mix(vec3(cl), c, kind == 4 && vInst.w < .5 ? .52 : .80)*mix(1.,.66,smoothstep(.0,.06,c.g-max(c.r*.98,c.b))); s.albedo = c*(.78+.4*card)*mix(.55,1.,smoothstep(.36,.9,ao)); s.trans = kind == 4 ? .55 : .25; s.transCol = c*(kind == 4 ? vec3(.74,.80,.60) : vec3(1.05,1.,.50)); s.rough = kind == 4 ? .72 : .82; s.specOcc = .25;
           if (kind == 4 && vInst.w > .5) { s.albedo *= .80; s.trans = .16; s.rough = .85; } }      // clumps on the ground: seen against the light they would glow like flowers
+        // a wood is not a wall: tops stand in the light, feet in the dark, and between the first row and the ones behind it hangs air, so every row further back is paler and bluer
+        float hz = 0.; if (kind == 3) { float dl = length(vRel), fr = smoothstep(16.,48.,dl), b2 = saturate(dot(-V,uSunDir)); hz = fr*(1.-.95*b2)*(.05+.34*smoothstep(24.,60.,abs(vWPos.x)+3.*sin(vWPos.z*.11))+.10*smoothstep(60.,220.,dl)+.12*(1.-smoothstep(3.,15.,vWPos.y)));
+          s.albedo *= mix(1., mix(1.,1.95,smoothstep(5.,27.,vWPos.y))*(1.-hz)*(.60+.84*gr), fr); }
         // Light through the crown. The shadow map only knows that the far side of the crown is in the sun, so the sun is looked up beyond the crown and dimmed by the depth of leaves in between (baked ao)
-        float mu = saturate(dot(-V,uSunDir)*.5+.5); if (kind != 3) { vec3 fp = vWPos+uSunDir*6.; 
+        float mu = saturate(dot(-V,uSunDir)*.5+.5); if (kind != 3) { vec3 fp = vWPos+uSunDir*6.;
+          float th = mix(kind == 0 ? .46 : .25,1.,smoothstep(.36,.95,ao)); if (kind == 2) th *= smoothstep(-.75,.45,dot(normalize(vN),uSunDir));      // (it leaves the crown on the side of the sun, the other side stays dark)
           #if LEAF_TAPS > 1
           float sl = (shadow1(fp+vec3(0.,1.5*card,0.))+shadow1(fp-vec3(1.1*(card-.5),1.6-1.1*card,0.)))*.5;
           #else
-          float sl = shadow1(fp+vec3(0.,1.5*card,0.));
+          float sl = th > (kind == 0 ? .50 : .34) ? shadow1(fp+vec3(0.,1.5*card,0.)) : .5;
           #endif
-          float th = mix(kind == 0 ? .08 : .25,1.,smoothstep(.36,.95,ao));
-          s.emissive = s.transCol*uSunColor*mix(.28,1.,sl)*th*(.026+.070*mu*mu*mu)*(kind == 0 ? 1.9 : kind == 2 ? .62 : vInst.w > .5 ? .30 : 1.); }
-        ZoneInfo zi = zoneAt(vWPos.z); s.emissive += s.transCol*s.trans*envDiff(normalize(vec3(-V.x,.55,-V.z)), zi)*(kind == 0 ? .52 : .34)*(.25+.75*ao);       // sky light shining through the leaves
+          s.emissive = s.transCol*uSunColor*mix(kind == 0 ? .40 : .28,1.,sl)*th*(.026+.070*mu*mu*mu)*(kind == 0 ? 1.9 : kind == 2 ? .62 : vInst.w > .5 ? .30 : kind == 4 ? .20+.62*card : 1.); }
+        ZoneInfo zi = zoneAt(vWPos.z); vec3 sk = envDiff(hz > 0. ? vec3(0.,1.,0.) : normalize(vec3(-V.x,.55,-V.z)), zi); s.emissive += sk*(s.transCol*s.trans*(kind == 0 ? .34+.32*ao : .085+.255*ao)+vec3(.150,.190,.182)*hz);       // sky light shining through the leaves; the air between the rows of a wood
         if (cap > 0.) { float k = smoothstep(.25,.6,cap); s.albedo = mix(s.albedo, vec3(.80,.84,.90)*(.86+.14*t.r), k); s.trans *= 1.-k; s.emissive *= 1.-k; s.rough = mix(s.rough,.85,k); }
       } else { surfLib(s, id, vUv, 1.); s.albedo *= vCol.rgb; s.rough = clamp(s.rough, .5, 1.);
         #if LEAF_TAPS > 1

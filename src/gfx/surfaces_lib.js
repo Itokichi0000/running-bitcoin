@@ -8,7 +8,7 @@ struct Mat { vec3 c, u; float h, r, ao, t; };                  // colour, bare c
 // noise atlas. NA: r cloud(3) g cloud(5) b mottle(22) a grain | NB: r,g cell borders (5,13) b streaks along v (48)  a brushing along v (250)
 vec4 na(vec2 uv, float k, float o){ return textureLod(tNA, uv*k+o*vec2(.371,.617), log2(k)); }
 vec4 nb(vec2 uv, float k, float o){ return textureLod(tNB, uv*k+o*vec2(.371,.617), log2(k)); }
-float ss(float a, float b, float x){ return smoothstep(a,b,x); }
+float ss(float a, float b, float x){ x=clamp((x-a)/(b-a),0.,1.); return x*x*(3.-2.*x); }      // written out: many calls below run from a high edge to a low one, and for that smoothstep promises nothing
 float insw(float d, float w, float p){ p*=.75; return smoothstep(w-p, w+p, d); }    // 0 below w, 1 above, one texel (p metres) wide
 float ins(float d, float w){ return insw(d,w,max(uSc.x,uSc.y)/uSize); }
 float insu(float d, float w){ return insw(d,w,uSc.x/uSize); }

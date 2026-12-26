@@ -46,6 +46,7 @@ vec3 indoorLight(vec3 p, vec3 n, vec3 r, float rough, out vec3 spec){
     float ax = abs(p.x); Ev += vec3(1.,.66,.26)*mix(1.45,.85,gloom)*smoothstep(16.,17.5,ax)*(1.-smoothstep(11.,12.2,p.y))*(.55+.45*sin(S*.9+p.y*1.7+step(0.,p.x)*2.));      // lamps in the cells, gold gives it back
     Ev += vec3(.30,.72,1.)*2.6*exp(-length(vec3(p.x-13.6,p.y-3.2,max(abs(S-964.6)-2.4,0.)))*.42)*step(0.,p.x) + vec3(1.,.58,.17)*saturate(.62-.55*n.x+.18*n.y)*(2.3*exp(-length(vec3(p.x+16.2,(p.y-5.)*.5,max(abs(S-990.)-8.,0.)))*.28)+.62*exp(-length(vec2(max(p.x+15.,0.)*.55,max(abs(S-990.)-7.,0.)))*.13));      // the ice with the light inside, the wall of gold
     float zb = S-(S < 985. ? 975. : 995.); hallLamp(vec3((S < 985. ? clamp(p.x,-5.,5.) : 0.)-p.x, 13.2-p.y, zb), n, r, a, 3., vec3(1.,.60,.23)*(S < 985. ? 20. : 40.)*sq(saturate(1.-abs(zb)*(S < 985. ? .1 : .045))), Ev, sv);      // the lamps of the bridge; the block on its chains
-    float g = gateOpen()*exp(-max(1060.-S,0.)*.030); Ev += vec3(1.,.36,.10)*1.1*g*saturate(.25-.8*n.z); E += Ev*cold; spec += sv*cold; }
+    float g = gateOpen()*exp(-max(1060.-S,0.)*.030); Ev += vec3(1.,.36,.10)*1.1*g*saturate(.25-.8*n.z)+vec3(1.,.52,.25)*1.5*g*g*saturate(.12+.75*n.z-.35*n.y)*exp(-max(p.y-3.,0.)*.055);      // ... and what the lit roofs and the water throw back on everything that faces him: the leaves of the gate would be black boards without it
+    E += Ev*cold; spec += sv*cold; }
   return E; }
 `;

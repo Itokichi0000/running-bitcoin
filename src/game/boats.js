@@ -43,7 +43,9 @@ export default function build(ctx) {
       const l = d < LOD0 ? 0 : d < LOD1 ? 1 : 2, b = bB[k][l]; turn ? b.addTurned(x, y, cz, LEN, vx, vy, vz, a, fl + sw, seed, num) : b.add(x, y, cz, vx, vy, vz, a, fl + sw, seed, num);
       if (i < cars - 1 && d < 300) bLink[d < LOD0 + 6 ? 0 : 1].add(x, y, cz, vx, vy, vz, a, fl & ~RIDE, seed, num);
       if (d < 60) { const h = t.things[i]; if (h < 5) { const c = bThing[h]; seed > .5 ? c.addTurned(x, y, cz, LEN, vx, vy, vz, a, (RIDE | TURN) + sw, seed, num) : c.add(x, y, cz, vx, vy, vz, a, RIDE + sw, seed, num); } }
-      if (!i && d > 1 && d < 460) { const far = 1 + d * .009; for (let s = -1; s < 2; s += 2) lamp(x + s * 1.14, y + 3.23, cz + .02, COL[k], .60 * far); }
+      if (!i && d > 1 && d < 460) {      // the glow sits in the middle of the lantern (boats_hull.js, ends()) and rides with the hull (the same sums as DEFORM in boats_mat.js), or it stands beside it like a sticker
+        const far = 1 + d * .009, T = G.uTime.value, sg = turn ? -1 : 1, oz = turn ? cz - LEN : cz, zc = oz - sg * 8.6, q1 = T * 1.05 + zc * .115 + x * .7, q2 = T * 1.71 + zc * .19 + x, A = sw * 2, hv = .034 * Math.sin(q1) + .010 * Math.sin(q2), sl = .115 * .034 * Math.cos(q1) + .19 * .010 * Math.cos(q2), rl = (.0135 * Math.sin(T * .83 + zc * .21 + x) + .0055 * Math.sin(T * 1.57 + zc * .37 + x * 3)) * A, lz = turn ? -LEN + .16 : -.16;
+        for (let s = -1; s < 2; s += 2) lamp(x + s * 1.14 - 3.23 * rl * sg, y + 3.23 + s * 1.14 * rl * sg + (hv + (lz + 8.6) * sg * sl) * A, cz - .16, COL[k], .60 * far); }
     }
   }
 

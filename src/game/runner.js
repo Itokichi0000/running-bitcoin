@@ -52,7 +52,7 @@ export default async function build(ctx) {
     const life = anim.life, idle = st.state === 'idle' || st.state === 'dead', combo = ctx.mods.game?.player?.combo || 0, k = want ?? sat(combo / 24), goal = (st.k ?? (idle ? anim.spring * .45 : .20 + 1.10 * k)) ; level += (goal - level) * (st.frozen ? 1 : Math.min(1, dt * (goal > level ? 6 : 1.6))); flare *= Math.exp(-dt * 2.6);
     const ph = idle ? (anim.clock * .45) % 1 : (anim.phase * 2 + .04) % 1; u.uGlow.value.set(level * life, (idle ? .22 : .30 + .75 * k) * life, ph, flare + anim.click * .10); u.uEyes.value = Math.pow(life, .7); u.uFill.value = .95 + 2.4 * (1 - life);      // out: the picture goes dark around him, a last soft light stays on him
    
-    const n = ctx.G.uNight.value, e = (u.uGlow.value.x * .8 + u.uGlow.value.y * (.25 + .35 * Math.exp(-ph * 5)) + flare * 3) * (.03 + .115 * n); light.set(e, e * .46, e * .12);
+    const n = ctx.G.uNight.value, e = (u.uGlow.value.x * .8 + u.uGlow.value.y * (.25 + .35 * Math.exp(-ph * 5)) + flare * 3) * (.03 + .115 * n) + .035 * n * life; light.set(e, e * .46, e * .12);
   };
   // the boat gives way under him: a damped swing of half a second when he comes down (3 cm), a smaller one when he is thrown back. He sinks with the roof, his feet stay on it; the game itself knows nothing of it
   let sink = 0, sinkV = 0, was = ''; const float_ = (dt, st) => {

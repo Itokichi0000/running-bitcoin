@@ -15,7 +15,7 @@ const REACH = [90, 130, 250, 370];                             // chunks of a zo
 const RANGE = 1100;                                            // depth range along the light
 // A material that is shown by plain, instanced and skinned meshes in turn makes three.js look its program up at every change (about 3 KB of garbage each): one depth material per kind, and each kind kept together
 const kind = o => o.isInstancedMesh ? (o.instanceColor ? 2 : 1) : o.isSkinnedMesh ? 3 : 0, BY_KIND = (a, b) => kind(a.object) - kind(b.object) || a.id - b.id, BACK = (a, b) => kind(b.object) - kind(a.object) || a.id - b.id;      // every second map in the opposite order: it begins with the kind the last one ended with
-const swap = [], hid = [], casts = o => { let y = false; o.traverse(m => { if (m.isMesh && m.layers.mask & 2) y = true; }); return y; };
+const swap = [], hid = [], away = o => { o.visible = false; hid[hid.n++] = o; }, casts = o => { let y = false; o.traverse(m => { if (m.isMesh && m.layers.mask & 2) y = true; }); return y; };
 const _p = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _c = new THREE.Vector3(), _m = new THREE.Matrix4(), _b = new THREE.Matrix4();
 
 export class Shadows {
@@ -34,7 +34,7 @@ export class Shadows {
   render(scene, camera, force = false, centered = false, only = -1) {
     const { renderer, size } = this, L = G.uSunDir.value, f = this.frame++, camZ = camera.position.z;
     _r.set(0, 1, 0).cross(L).normalize(); _u.copy(L).cross(_r).normalize();
-    this.rb = renderer.renderBufferDirect; renderer.renderBufferDirect = this.draw;
+    this.rb = renderer.renderBufferDirect; renderer.renderBufferDirect = this.draw; swap.n = hid.n = 0;
     const om = scene.overrideMaterial, bg = scene.background, ac = renderer.autoClear; scene.overrideMaterial = this.mat; scene.background = null; renderer.autoClear = false;
     const list = (this.world ||= scene.getObjectByName('world'))?.userData.chunks;
     for (let c = 0; c < 4; c++) {
@@ -48,10 +48,10 @@ export class Shadows {
       cam.left = cam.bottom = -w / 2; cam.right = cam.top = w / 2; cam.near = 0; cam.far = RANGE; cam.updateProjectionMatrix();
       cam.position.copy(_c); cam.matrix.makeBasis(_r, _u, L).setPosition(_c); cam.matrixWorld.copy(cam.matrix); cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
       // chunks of the building kit choose what throws the shadow here (wa.js): what stands between `from` and `to` metres of world z can hit this slab, `lean` = metres that a shadow gets longer per metre of height, `mid` = how far the middle version is worth its triangles. From every other chunk that starts more than 40 m ahead (and in the farthest map from all of them) the cheap version throws the shadow, if that one casts at all
-      if (list) { const lean = -L.z / Math.max(L.y, .05); for (const k of list) { if (!k.on) continue; const o = k.object, f = o.userData.cast; if (!centered && camZ - k.z > REACH[c]) { if (o.visible) { o.visible = false; hid.push(o); } if (k.lod?.visible) { k.lod.visible = false; hid.push(k.lod); } continue; } if (f) f(camZ + zN, camZ + zF, lean, c < 2 ? camZ - 26 : 1e9); else if (k.lod && o.visible && (c > 2 || camZ - k.z > 40) && (k.lodCasts ??= casts(k.lod))) { o.visible = false; k.lod.visible = true; swap.push(k); } } }
-      if (c === 3 && !centered) { const b = this.frameObj ||= scene.getObjectByName('boatFrame'); if (b?.visible) { b.visible = false; hid.push(b); } }      // beams, cargo and pickups beyond 150 m
+      if (list) { const lean = -L.z / Math.max(L.y, .05); for (let i = 0; i < list.length; i++) { const k = list[i]; if (!k.on) continue; const o = k.object, f = o.userData.cast; if (!centered && camZ - k.z > REACH[c]) { if (o.visible) away(o); if (k.lod?.visible) away(k.lod); continue; } if (f) f(camZ + zN, camZ + zF, lean, c < 2 ? camZ - 26 : 1e9); else if (k.lod && o.visible && (c > 2 || camZ - k.z > 40) && (k.lodCasts ??= casts(k.lod))) { o.visible = false; k.lod.visible = true; swap[swap.n++] = k; } } }
+      if (c === 3 && !centered) { const b = this.frameObj ||= scene.getObjectByName('boatFrame'); if (b?.visible) away(b); }      // beams, cargo and pickups beyond 150 m
       const ox = (c & 1) * size, oy = (c >> 1) * size; this.rt.viewport.set(ox, oy, size, size); this.rt.scissor.set(ox, oy, size, size);
-      renderer.setRenderTarget(this.rt); renderer.clear(true, true, false); renderer.setOpaqueSort(this.turn++ & 1 ? BACK : BY_KIND); renderer.render(scene, cam); for (const k of swap) { k.object.visible = true; k.lod.visible = false; } swap.length = 0; for (const o of hid) o.visible = true; hid.length = 0;
+      renderer.setRenderTarget(this.rt); renderer.clear(true, true, false); renderer.setOpaqueSort(this.turn++ & 1 ? BACK : BY_KIND); renderer.render(scene, cam); for (let i = 0; i < swap.n; i++) { swap[i].object.visible = true; swap[i].lod.visible = false; } for (let i = 0; i < hid.n; i++) hid[i].visible = true; swap.n = hid.n = 0;
       // the acne-free offset along the normal is done in the shader (sunShadow); only a tiny depth bias here
       _b.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5 - (.006 + texel * .5) / RANGE, 0, 0, 0, 1);
       this.M[c].copy(_b).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse); this.texel.setComponent(c, texel);

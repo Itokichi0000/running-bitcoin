@@ -9,7 +9,7 @@ const ROCK = /* glsl */`
   float S = mod(-vWPos.z,uLoop), fp = max(length(gPx),length(gPy)); vec3 P = vec3(vWPos.x,vWPos.y,vWPos.z);
   float big = vnoise(P.xz*.045+P.y*.02), n1 = vnoise(vec2(P.x*.31+P.y*.4,P.z*.31)), n2 = vnoise(vec2(P.x*1.7+P.y*1.3,P.z*1.7)), cave = smoothstep(.40,.95,vCol.a);
   // the facets of the mesh stay edges, like broken rock
-  vec3 Nf = cross(gPx,gPy); float nfl = length(Nf); if (nfl > 1e-12) { Nf /= nfl; if (dot(Nf,Ng) < 0.) Nf = -Nf; } else Nf = Ng; vec3 N0 = normalize(mix(Ng,Nf,.80*smoothstep(.10,.45,dot(Nf,Ng))));
+  vec3 Nf = cross(gPx,gPy); float nfl = length(Nf); if (nfl > 1e-12) { Nf /= nfl; if (dot(Nf,Ng) < 0.) Nf = -Nf; } else Nf = Ng; vec3 N0 = normalize(mix(Ng,Nf,.46*smoothstep(.10,.45,dot(Nf,Ng))));
   // every facet is mapped straight on, along the canal or across it: no stretching, and the seams fall on edges of the rock. q in metres, qx qy its step per pixel, T B its directions in the world
   bool sd = abs(Nf.x) > abs(Nf.z); vec2 q = vec2(sd ? P.z : P.x, P.y), qx = vec2(sd ? gPx.z : gPx.x, gPx.y), qy = vec2(sd ? gPy.z : gPy.x, gPy.y); vec3 T = sd ? vec3(0.,0.,1.) : vec3(1.,0.,0.), B = vec3(0.,1.,0.); q.x += sd ? 311. : 0.;
   // the cliff of the library in two sizes (8 m and 2.6 m, the small one turned by 18 degrees: turned by 90 the two weave a plaid), grit close by
@@ -19,10 +19,12 @@ const ROCK = /* glsl */`
   vec2 wp = vec2(vnoise(q*.42), vnoise(q*.42+17.))*1.5+(a2.ga-.5)*.34; float dip = q.y+q.x*.055, v1 = (1.-smoothstep(.3,1.5,fp)), v2 = (1.-smoothstep(.06,.34,fp));
   vec4 s1 = shards(mat2(.36,-.15,.13,.25)*vec2(q.x,dip)+wp*.42), s2 = v2 > 0. ? shards(mat2(1.02,.58,-.50,.70)*vec2(q.x,dip)+wp*1.0) : vec4(0.,0.,1.,.5); // most joints are closed: only here and there one gapes, the rest is a change of plane (a net of equal dark lines looks like a paved wall)
   float g1 = smoothstep(.42,.66,vnoise(q*vec2(.31,.23)+60.)), g2 = smoothstep(.50,.72,vnoise(q*.8+33.)), ck = mix(1., mix(1.,smoothstep(.0,.05+fp*.10,s1.z),.12+.78*g1), v1)*mix(1., mix(1.,smoothstep(.0,.08,s2.z),.45*g2), v2);
-  vec2 tn = t1*2.4+t2*1.9+t3*1.1*v2+s1.xy*1.15*v1+s2.xy*.70*v2; s.N = normalize(N0+T*tn.x+B*tn.y);
+  // where the sun only grazes the wall a rough normal switches it on and off like torn paper: there the relief is calmer, and the edge of the light is as wide as that of a real sun with a bright sky round it
+  float gz = dot(N0,uSunDir), calm = mix(.42,1.,smoothstep(.10,.55,abs(gz-.08)));
+  vec2 tn = (t1*2.4+t2*1.9+t3*1.1*v2+s1.xy*1.15*v1+s2.xy*.70*v2)*calm; s.N = normalize(N0+T*tn.x+B*tn.y); s.N = normalize(s.N+uSunDir*.16*smoothstep(-.35,.15,gz)); gPen = .28;
   // beds: warm sandstone, grey tuff, thin dark bands, all dipping the same way; every block weathers in its own way
   float bed = dip*.30+1.5*vnoise(vec2(q.x*.05,dip*.10)), b1 = vnoise(vec2(bed,1.)), b2 = vnoise(vec2(bed*4.6+(a2.a-.5)*.5,7.)), band = smoothstep(.64,.74,b2)*(1.-smoothstep(.3,1.4,fp)); float lr = luma(toLin(a1.rgb)), hf = a1.a*.5+a2.a*.5;
-  vec3 rk = mix(vec3(.235,.190,.145), vec3(.150,.150,.158), smoothstep(.35,.62,b1+.2*(big-.5))); rk *= (.40+4.2*lr)*(.42+1.1*hf)*mix(1.,.74,band*smoothstep(.45,.70,vnoise(q*vec2(.045,.11)+23.)))*mix(1.,.70+.60*s1.w,.8*v1)*mix(1.,.82+.36*s2.w,v2)*(.80+.40*a3.g)*mix(.66,1.30,smoothstep(.30,.70,vnoise(q*vec2(.085,.050)+11.)*.7+vnoise(q*vec2(.24,.13)+51.)*.3));      // whole faces that fell later are paler, old ones dark
+  vec3 rk = mix(vec3(.235,.190,.145), vec3(.150,.150,.158), smoothstep(.35,.62,b1+.2*(big-.5))); rk *= (.40+4.2*lr)*(.42+1.1*hf)*mix(1.,.74,band*smoothstep(.45,.70,vnoise(q*vec2(.045,.11)+23.)))*mix(1.,.70+.60*s1.w,.8*v1)*mix(1.,.82+.36*s2.w,v2)*mix(1.,.50+1.0*a3.g,.45+.55*v2)*mix(.66,1.30,smoothstep(.30,.70,vnoise(q*vec2(.085,.050)+11.)*.7+vnoise(q*vec2(.24,.13)+51.)*.3));      // whole faces that fell later are paler, old ones dark
   rk = mix(rk, rk*vec3(1.35,.86,.58), .55*smoothstep(.60,.80,vnoise(q*vec2(.23,.31)+40.)));                                                               // rust where iron comes out
   // water runs down in dark tongues from ledges and cracks, and shines
   float run = vnoise(vec2(q.x*.95+.8*vnoise(q*vec2(.5,.16)),q.y*.045+3.)), wet = max(vK.y*(.55+.45*n1), smoothstep(.60,.74,run*.8+.26*vnoise(vec2(q.x*4.1,q.y*.12)))*smoothstep(.2,.6,vnoise(q*.055+70.))*(1.-smoothstep(.55,.8,N0.y)));
@@ -30,8 +32,8 @@ const ROCK = /* glsl */`
   // lichen in pale coins and grey veils on dry stone, moss in the cracks and on every little step
   float li = smoothstep(.60,.70,vnoise(q*2.3+9.)*.5+vnoise(q*7.9)*.32+big*.22)*(1.-wet)*(1.-smoothstep(.1,.6,fp)); rk = mix(rk, vec3(.27,.275,.20)*(.55+.9*a3.g), li*.6);
   float ms = smoothstep(.52,.80,s.N.y*.55+(1.-ck)*.35+wet*.16+(n1-.5)*.75+(a2.a-.5)*.30+.10); rk = mix(rk, mix(vec3(.030,.040,.012),vec3(.105,.115,.030),a3.g)*(.6+.8*n2), ms*.85); s.rough = mix(s.rough,.95,ms*.8);
-  rk *= mix(.82,1.34,smoothstep(-.10,.55,s.N.y))*mix(.16,1.,ck); s.ao *= mix(.62,1.18,smoothstep(-.45,.55,N0.y+.35*s.N.y));      // edges that look up are washed pale and see the sky, what hangs over is dark
-  s.ao *= mix(.35,1.,ck)*mix(.55,1.12,smoothstep(.25,.75,hf));
+  rk *= mix(.84,1.20,smoothstep(-.10,.55,s.N.y))*mix(.42,1.,ck); s.ao *= mix(.62,1.18,smoothstep(-.45,.55,N0.y+.35*s.N.y));      // edges that look up are washed pale and see the sky, what hangs over is dark
+  s.ao *= mix(.55,1.,ck)*mix(.62,1.12,smoothstep(.25,.75,hf));
   // what lies on the ledges: moss, dry grass, a carpet of fallen leaves. Towards the castle the first snow lies over it, a flake here, a patch there
   float snowy = smoothstep(1436.,1496.,S+(big-.5)*34.+(n1-.5)*20.);
   float up = Ng.y*.40+N0.y*.60, on = smoothstep(.50,.62,up+(vK.x-.5)*.34+(n1-.5)*.30+(n2-.5)*.18+(a2.a-.5)*.20);
@@ -45,7 +47,7 @@ const ROCK = /* glsl */`
     float r = sqrt(best), hc = hash12(bi+3.), hue = hash12(bi+17.)*.55+vnoise(bi*.13)*.75; vec3 leaf = hue < .42 ? vec3(.030,.050,.020) : hue < .58 ? vec3(.36,.24,.035) : hue < .85 ? mix(vec3(.46,.15,.020),vec3(.40,.050,.014),(hue-.58)*3.7) : vec3(.27,.018,.014); leaf = mix(leaf, vec3(.62,.66,.72), snowy*.55);
     float cl = vnoise(P.xz*1.6+P.y*.7); vec3 dn = normalize(vec3(-bo.x*1.15,.62,-bo.y*1.15)+(vec3(n2,cl,n1)-.5)*.8); s.N = normalize(mix(s.N, normalize(dn+Ng*.35), wd)); rk = mix(rk, leaf*(.55+.7*hc)*mix(1.,.30,smoothstep(.30,.72,r))*(.55+.9*cl), wd); s.ao = mix(s.ao, vCol.a*mix(1.,.35,smoothstep(.25,.75,r)), wd); s.rough = mix(s.rough,.9,wd); s.trans = .35*wd; s.transCol = leaf*1.5; }
   // the sunlit walls on the other side and the bright canal throw a warm light back into the shade: it comes from the left and from below, and tells one face from the next
-  if (S > 1058.) { float bo = saturate(dot(s.N, vec3(-.90,.05,.05))*.75+.12)*.080+saturate(.35-s.N.y)*.030*(1.-smoothstep(14.,70.,abs(P.x))); s.emissive += rk*uSunColor*vec3(1.05,.80,.62)*bo*s.ao*cave; }
+  if (S > 1058.) { float bo = saturate(dot(s.N, vec3(-.90,.05,.05))*.80+.10)*.110+saturate(dot(s.N, vec3(.88,.25,.10)))*.042+saturate(.35-s.N.y)*.040*(1.-smoothstep(14.,70.,abs(P.x))); s.emissive += rk*uSunColor*vec3(1.08,.76,.58)*bo*s.ao*cave; rk *= mix(vec3(1.),vec3(.84,.60,.41),smoothstep(.0,.35,gz)*(1.-wet)*(1.-snowy)); }      // (sandstone in the last light is orange and not cream)
   s.albedo = min(rk, vec3(.9)); s.specOcc = mix(.45,1.,wet)*cave; settle(s, on > .5 ? 15 : 17, N0, vec4(1.,0.,0.,0.), false);
 `;
 const RIVER = /* glsl */`
@@ -71,8 +73,8 @@ export function haze(ctx, list) {
       void main(){ float d = mod(iP.z+cameraPosition.z+60.,uLoop)-60., r = iK.w*6.28; vec3 c = vec3(iP.x+sin(uTime*.021+r)*7., iP.y+sin(uTime*.033+r*2.)*1.5, cameraPosition.z-d+cos(uTime*.017+r)*6.), e = c-cameraPosition; float dist = length(e.xz), a = iK.y*smoothstep(18.,70.,dist)*(1.-smoothstep(430.,640.,dist)); vK = vec3(a,iK.z,iK.w); vP = position.xy; vS = vec2(iP.w,iK.x);
         if (a < .004 || d < 0.) { gl_Position = vec4(0.,0.,2.,1.); vW = c; return; } vec2 h = normalize(e.xz+vec2(1e-3,-1e-3)); vW = c+vec3(-h.y,0.,h.x)*position.x*iP.w+vec3(0.,1.,0.)*position.y*iK.x; gl_Position = projectionMatrix*viewMatrix*vec4(vW,1.); }`,
     fragmentShader: GLSL_COMMON + GLSL_ENV + `uniform vec3 uSunDir, uSunColor;` + GLSL_AIR + /* glsl */`uniform sampler2D uFoam; uniform float uTime; in vec2 vP, vS; in vec3 vW; flat in vec3 vK; out vec4 o;
-      void main(){ vec2 q = vP*vS*vec2(.0045,.011)+vK.z*13.7; vec4 a = textureLod(uFoam, q+vec2(uTime*.0011,0.), 0.), b = textureLod(uFoam, q*2.7-vec2(uTime*.0022,uTime*.0008)+.37, 0.); float n = a.b*.6+b.a*.4, r = length(vP), al = (1.-smoothstep(.05,1.,r+(n-.5)*.55))*smoothstep(.15,.75,n+.2)*vK.x; if (al < .003) discard;
-        vec3 I = normalize(vW-cameraPosition); float mu = dot(I,uSunDir), T; ZoneInfo z = zoneAt(vW.z); vec3 c = (envDiff(vec3(0.,1.,0.),z)*.55+envDiff(normalize(vec3(-I.x,.25,-I.z)),z)*.4)*vec3(.93,.98,1.12)+mix(uSunColor,vec3(luma(uSunColor))*vec3(1.05,.98,1.01),.48)*(phase(mu)*.75+.045)*vK.y*(.7+.6*b.b);      // mist is made of drops: it is paler than the sun that lights it, or it looks like dust
+      void main(){ vec2 q = vP*vS*vec2(.0045,.011)+vK.z*13.7; vec4 a = textureLod(uFoam, q+vec2(uTime*.0011,0.), 0.), b = textureLod(uFoam, q*2.7-vec2(uTime*.0022,uTime*.0008)+.37, 0.); float n = a.b*.6+b.a*.4, r = length(vP), al = (1.-smoothstep(.05,1.,r+(n-.5)*.55))*smoothstep(.25,.85,n+.12)*vK.x*.75; if (al < .003) discard;
+        vec3 I = normalize(vW-cameraPosition); float mu = dot(I,uSunDir), T; ZoneInfo z = zoneAt(vW.z); vec3 c = (envDiff(vec3(0.,1.,0.),z)*.55+envDiff(normalize(vec3(-I.x,.25,-I.z)),z)*.4)*vec3(.93,.98,1.12)+mix(uSunColor,vec3(luma(uSunColor))*vec3(1.05,.98,1.01),.48)*(min(phase(mu),.30)*.75+.045)*vK.y*(.7+.6*b.b)*.30;      // mist is made of drops: it is paler than the sun that lights it, or it looks like dust
         vec3 h = air(cameraPosition,I,length(vW-cameraPosition),false,T); o = vec4((c*T+h)*al, al); }` });
   const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.matrixAutoUpdate = false; me.name = 'gorge-haze'; me.renderOrder = 1; ctx.fxScene.add(me); return me;
 }

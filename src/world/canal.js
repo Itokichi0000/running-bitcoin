@@ -63,11 +63,11 @@ export default function build(ctx) {
 
   // --- boats: which hull lies next to every piece of the canal ---------------------------------------------------------------
   const Z = u.uHullZ.value; let cols = 0;
-  function row(lane, zs, zb, v) { const j0 = Math.max(0, Math.floor((Z.x - zs - 46) / 2)), j1 = Math.min(HN - 1, Math.floor((Z.x - zb) / 2)); for (let j = j0; j <= j1; j++) { const o = (lane * HN + j) * 4; if (hd[o + 2] === 0 || zb > hd[o + 1]) { hd[o] = zs; hd[o + 1] = zb; hd[o + 2] = v; cols++; } } }      // 46 m of wake behind the stern
+  function row(lane, zs, zb, v) { const on = v < 0, j0 = Math.max(0, Math.floor((Z.x - (on ? zb : zs + 46)) / 2)), j1 = Math.min(HN - 1, Math.floor((Z.x - (on ? zs - 46 : zb)) / 2)); for (let j = j0; j <= j1; j++) { const o = (lane * HN + j) * 4; if (hd[o + 2] === 0 || (on ? zb < hd[o + 1] : zb > hd[o + 1])) { hd[o] = zs; hd[o + 1] = zb; hd[o + 2] = v; cols++; } } }      // zs: stern, zb: bow, v < 0: it comes towards us, its bow is the near end. 46 m of wake behind the stern
   function boats(dt) {
     hd.fill(0); cols = 0; Z.x = Math.ceil(camera.position.z / 2) * 2 + 20; const g = ctx.mods.game, f = ctx.boatFrame.position.z, v = dt > 0 ? clamp(-ctx.boatVel.z / dt, 0, 16) : 8; if (v > .1 && dt > 0) speed = v;
     const L = g?.level?.boats; if (L) for (const t of L) row(t.lane + 1, f - t.s0, f - t.s1, speed);
-    const O = ctx.mods.boats?.outer; if (O) for (const o of O) { const lane = o.x < 0 ? 0 : 4; for (const t of o.boats || []) if (t.d < 480 && t.cars) { const z = camera.position.z - t.d; row(lane, z, z - (t.cars * HULL_PITCH - BOAT.HULL_GAP), clamp(Math.abs(t.v) || 8, 2, 14)); } }
+    const O = ctx.mods.boats?.outer; if (O) for (const o of O) { const lane = o.x < 0 ? 0 : 4; for (const t of o.boats || []) if (t.d < 480 && t.cars) { const z = camera.position.z - t.d, e = z - (t.cars * HULL_PITCH - BOAT.HULL_GAP), v = clamp(Math.abs(t.v) || .6, .6, 14); if (o.dir < 0) row(lane, e, z, -v); else row(lane, z, e, v); } }      // moored ones only stir the stream a little
     hull.needsUpdate = true;
   }
   let speed = 8, wet = 0; const prev = u.uCam0.value, last = new THREE.Vector3(NaN, 0, 0);

@@ -16,6 +16,7 @@ import { Pipeline } from './gfx/pipeline.js';
 import { buildSignAtlas, paintSigns, bitcoinB } from './world/signs.js';
 import { loadFonts } from './world/fonts.js';
 import { World } from './world/index.js';
+import { diet } from './world/pool.js';
 import { MODULES } from './modules.js';
 import { message } from './ui/ui.js';
 import { cost as placeCost, memory, report } from './gfx/cost.js';
@@ -99,7 +100,7 @@ async function boot() {
   const shadows = ctx.shadows = new Shadows(renderer, quality.shadow); const pipeline = ctx.pipeline = new Pipeline(renderer, quality); const daylight = ctx.daylight = new Daylight(ctx); daylight.update(20);
   const wm = mods.filter(m => m.phase !== 'ui'); const passes = o => Object.values(o).filter(m => m?.isMaterial); warm.submit(passes(pipeline));
   for (const m of wm) await stage(m.id, async () => { ctx.mods[m.id] = await m.build(ctx); warm.submit([...scene.children, ...fxScene.children]); });
-  const probes = ctx.probes = new Probes(renderer, { size: quality.env, cube: quality.cube, samples: manual ? 24 : 40 }); warm.submit([probes.mat]); warm.submit(scene, shadows.mat, o => o.layers.isEnabled(1));
+  diet(scene, fxScene, pipeline.mirFx); const probes = ctx.probes = new Probes(renderer, { size: quality.env, cube: quality.cube, samples: manual ? 24 : 40 }); warm.submit([probes.mat]); warm.submit(scene, shadows.mat, o => o.layers.isEnabled(1));
   await stage('textures', async part => { const T = warm.textures(ctx); for (let i = 0; i < T.length; i++) { renderer.initTexture(T[i]); await warm.fence(); part(i + 1, T.length); } }, true);
   await stage('shaders', part => warm.ready(part), true);
   // bounce 0: the open sky of its own light in every probe, then capture the real scene, zone by zone, each one in the light it will have (daylight.js)

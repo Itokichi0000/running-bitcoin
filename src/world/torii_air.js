@@ -16,7 +16,7 @@ import { EDGE } from './torii_plan.js';
 export function forestAir(ctx, items) {
   const { G, fxScene } = ctx, g = QUAD(), n = items.length, P = new Float32Array(n * 4), K = new Float32Array(n * 4); items.forEach((e, i) => { P.set([e.x, e.y, e.S, e.w], i * 4); K.set([e.h, e.a, e.kind, e.r ?? (i * .618) % 1], i * 4); });
   g.setAttribute('iP', new THREE.InstancedBufferAttribute(P, 4)); g.setAttribute('iK', new THREE.InstancedBufferAttribute(K, 4)); g.instanceCount = n;
-  const m = new THREE.ShaderMaterial({ name: 'torii-air', glslVersion: THREE.GLSL3, ...BLEND, uniforms: { ...ctx.pipeline.airUniforms, uTime: G.uTime, uNight: G.uNight, uFoam: ctx.canal?.uniforms.uFoam ?? { value: null }, uShadowMap: G.uShadowMap, uShadowM: G.uShadowM, uShadowTexel: G.uShadowTexel, uShadowOn: G.uShadowOn, uPxl: { value: .0011 } },
+  const m = new THREE.ShaderMaterial({ name: 'torii-air', glslVersion: THREE.GLSL3, defines: ctx.quality.lean ? { LEAN: 1 } : {}, ...BLEND, uniforms: { ...ctx.pipeline.airUniforms, uTime: G.uTime, uNight: G.uNight, uFoam: ctx.canal?.uniforms.uFoam ?? { value: null }, uShadowMap: G.uShadowMap, uShadowM: G.uShadowM, uShadowTexel: G.uShadowTexel, uShadowOn: G.uShadowOn, uFrame: G.uFrame, uPxl: { value: .0011 } },
     vertexShader: GLSL_COMMON + /* glsl */`in vec4 iP, iK; uniform float uTime, uLoop, uPxl; uniform vec3 uSunDir; out vec2 vP; out vec3 vW; flat out vec4 vK;
       void main(){ float d = mod(iP.z+cameraPosition.z+60., uLoop)-60., r = iK.w*6.2831853; vec3 c = vec3(iP.xy, cameraPosition.z-d), e; float kind = iK.z, a = iK.y; vP = position.xy; vK = vec4(a,kind,iK.w,1.); vW = c; gl_Position = vec4(0.,0.,2.,1.);
         if (d < -6. || d > 230.) return;
@@ -28,11 +28,20 @@ export function forestAir(ctx, items) {
         if (vK.x < .003) return; gl_Position = projectionMatrix*viewMatrix*vec4(vW,1.); }`,
     fragmentShader: GLSL_COMMON + GLSL_ENV + GLSL_SHADOW + `uniform vec3 uSunDir, uSunColor;` + GLSL_AIR + /* glsl */`uniform sampler2D uFoam; uniform float uTime, uNight; in vec2 vP; in vec3 vW; flat in vec4 vK; out vec4 o;
       void main(){ float k = vK.y, t = uTime;
-        if (k > 1.5) { float r2 = dot(vP,vP); if (r2 > 1.) discard; float c = exp(-r2*26.)*3.4+pow(1.-r2,3.)*.20; o = vec4(vec3(.72,1.,.16)*c*vK.x*2.4, 0.); return; }
-        vec3 I = normalize(vW-cameraPosition); float T, dist = length(vW-cameraPosition), sh = 1.; if (uShadowOn > .5) { sh = shadow1(vW); if (k > .5) { vec3 R = cross(uSunDir,I); R *= .55/max(length(R),.05); sh = sh*.4+.3*(shadow1(vW+R)+shadow1(vW-R)); } } ZoneInfo z = zoneAt(vW.z); vec2 q = vW.xz*.021+vec2(vW.y*.055,vK.z*7.); float n = textureLod(uFoam, q+vec2(t*.006,-t*.004), 0.).b*.6+textureLod(uFoam, q*2.7+vec2(-t*.011,vW.y*.03), 0.).a*.4;
+        if (k > 1.5) { float r2 = dot(vP,vP); if (r2 > 1.) discard; o = vec4((vec3(1.,1.,.52)*exp(-r2*58.)*4.6+vec3(.66,1.,.16)*(exp(-r2*9.)*.42+pow(1.-r2,3.)*.07))*vK.x*2.4, 0.); return; }      // a white-hot point in a green glow, not a green disc
+        if (k > .5) { float e0 = max(1.-vP.x*vP.x,0.); if (e0*e0*e0*smoothstep(-1.,-.55,vP.y)*(1.-smoothstep(.25,1.,vP.y)) < .008) discard; }      // the outer third of a beam's card shows nothing: out before the shadow is asked
+        vec3 I = normalize(vW-cameraPosition); float T, dist = length(vW-cameraPosition), sh = 1.; if (uShadowOn > .5) { sh = shadow1(vW); if (k > .5) { float dn = fract(52.9829189*fract(dot(gl_FragCoord.xy+5.588238*mod(uFrame,32.), vec2(.06711056,.00583715)))); vec3 R = cross(uSunDir,I); R /= max(length(R),.05); vec3 R1 = R*(.45+.35*dn), R2 = R*(1.15+.6*dn);
+            #ifdef LEAN
+            sh = sh*.34+.33*(shadow1(vW+R2)+shadow1(vW-R1)); } }
+            #else
+            sh = sh*.24+.22*(shadow1(vW+R1)+shadow1(vW-R1))+.16*(shadow1(vW+R2)+shadow1(vW-R2)); } }
+            #endif
+             // air scatters and the sun is wide: the edges of a beam are soft, every pixel asks another place beside it
+        ZoneInfo z = zoneAt(vW.z); vec2 q = vW.xz*.021+vec2(vW.y*.055,vK.z*7.); float n = textureLod(uFoam, q+vec2(t*.006,-t*.004), 0.).b*.6+textureLod(uFoam, q*2.7+vec2(-t*.011,vW.y*.03), 0.).a*.4;
         if (k < .5) { float r = length(vP*vec2(1.,mix(1.05,1.3,step(vP.y,0.)))), al = sq(1.-smoothstep(.0,1.,r+(n-.5)*.6))*smoothstep(.12,.62,n+.10)*vK.x*smoothstep(-.05,.6,vW.y);
           if (al < .003) discard; vec3 L = envDiff(vec3(0.,1.,0.),z)*vec3(.50,.60,.54)+envDiff(normalize(vec3(-I.x,.2,-I.z)),z)*vec3(.30,.36,.32); L = L*vec3(.62,.70,.50)+uSunColor*sh*smoothstep(1.,4.5,vW.y)*(phase(dot(I,uSunDir))*.30+.010); vec3 h = air(cameraPosition,I,dist,false,T); o = vec4((L*T+h)*al, al); return; }
-        float w = vP.x*2.2+vK.z*23., e = max(1.-vP.x*vP.x,0.), rays = vnoise(vec2(w,t*.05+vK.z*9.))*.65+vnoise(vec2(w*2.9,t*.08))*.35, ends = smoothstep(-1.,-.55,vP.y)*(1.-smoothstep(.25,1.,vP.y)), al = vK.x*.17*e*e*mix(.30,1.,smoothstep(.15,.85,rays))*ends*sh*(.45+.9*smoothstep(.2,.8,n))*smoothstep(.1,3.4,vW.y); if (al < .001) discard;
+        float w = vP.x*2.2+vK.z*23., e = max(1.-vP.x*vP.x,0.), rays = vnoise(vec2(w*.55,t*.05+vK.z*9.))*.78+vnoise(vec2(w*1.25+vP.y*.7,t*.08))*.22, ends = smoothstep(-1.,-.55,vP.y)*(1.-smoothstep(.25,1.,vP.y)), al = vK.x*.17*e*e*e*mix(.40,1.,smoothstep(.05,.95,rays))*ends*(.24+.70*sh)*mix(.30,1.45,smoothstep(.22,.72,n))*smoothstep(.1,3.4,vW.y);      // no strips with edges: one soft body that the drifting mist breaks up along its length
+         if (al < .001) discard;
         o = vec4(uSunColor*vec3(1.,.97,.84)*al*(.055+phase(dot(I,uSunDir))*.42), al*.25); }` });
   const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.matrixAutoUpdate = false; me.name = 'torii-air'; me.renderOrder = 2; fxScene.add(me); return { mesh: me, uniforms: m.uniforms };
 }
@@ -45,9 +54,10 @@ export function depth(ctx, S0, S1, edge, o0) {
       vec3 I = -V, Tn = normalize(vec3(Ng.z,0.,-Ng.x)); float slant = dot(I,Tn)/max(dot(I,-Ng),.12), px = length(vRel)*.0016; ZoneInfo zi = zoneAt(vWPos.z); vec3 E = (envDiff(vec3(0.,1.,0.),zi)*.55+envDiff(Ng,zi)*.45)*vec3(.76,.74,.41)*vCol.rgb;
       float y = vWPos.y, seen = 1.; vec3 c = vec3(0.); if (vCol.a < .1) E *= 1.7;      // (the probe stands inside the wood, out there it is lighter)
       if (vCol.a < .1) {      // seen from the festival: no trunks but crowns, conifers behind conifers in three depths, each paler and bluer. Where no tree stands the sky stays free
-        for (int i=0;i<6;i++) { float fi = floor(float(i)*.5), od = float(i)-2.*fi, w = 8.-fi, x = (vUv.x+slant*(2.+9.*fi))/w+fi*7.7+od*.5; vec3 h = hash32(vec2(floor(x), float(i)+11.)); float u = (fract(x)-.5-(h.y-.5)*.24)*w, top = 21.+13.*h.x+3.5*fi, t = max(top-y,0.), tier = fract(y*.62+h.z*5.);
-          float r = min(.12+.20*t, w*.36)*(.70+.42*tier), n = vnoise(vec2(u*1.7+h.x*40.,y*1.9))*.6+vnoise(vec2(u*4.3,y*4.6+h.z*30.))*.4, a = (1.-smoothstep(-px-.10,px+.10,abs(u)-r+(n-.5)*1.5))*step(y,top); float hz = saturate(.22+.24*fi+.30*(1.-smoothstep(3.,16.,y)));
-          c += seen*a*mix(E*vec3(.052,.080,.036)*(.35+1.1*n)*(1.15-.6*tier)*(.7+.6*h.z), E*vec3(.17,.23,.235), hz); seen *= 1.-a; }
+        for (int i=0;i<6;i++) { float fi = floor(float(i)*.5), od = float(i)-2.*fi, w = 8.-fi, x = (vUv.x+slant*(2.+9.*fi))/w+fi*7.7+od*.5; vec3 h = hash32(vec2(floor(x), float(i)+11.)); bool rnd = h.z > .60; float u = (fract(x)-.5-(h.y-.5)*.34)*w, top = (rnd ? 15.5+7.5*h.x : 15.5+20.*h.x*h.x+4.*h.y)+3.*fi, t = max(top-y,0.), tier = rnd ? .55 : fract(y*(.50+.22*h.y)+h.z*5.);      // no two alike: old giants, young ones, and round broad-leaved crowns between them
+          float r = rnd ? w*.47*sqrt(max(1.-sq(max(5.5-t,0.)/5.5),0.)) : min(.12+(.15+.09*h.y)*t, w*(.28+.14*h.x))*(.70+.42*tier), n = vnoise(vec2(u*1.7+h.x*40.,y*1.9))*.6+vnoise(vec2(u*4.3,y*4.6+h.z*30.))*.4, a = (1.-smoothstep(-px-.10,px+.10,abs(u)-r+(n-.5)*1.5))*step(y,top); float hz = saturate(.10+.27*fi+(.30+.12*fi)*(1.-smoothstep(4.,19.,y)));
+          c += seen*a*mix(E*(rnd ? vec3(.066,.088,.026) : vec3(.046,.068,.034))*(.25+1.25*n)*(1.15-.6*tier)*(.65+.7*fract(h.z*7.))+E*vec3(.115,.125,.030)*smoothstep(.25,1.,u/max(r,.1))*n*(1.-.6*tier), E*vec3(.185,.225,.215), hz);      // the sun stands behind on the right: it touches that side of each crown
+          seen *= 1.-a; }
         if (seen > .5) discard; s.albedo = vec3(0.); s.emissive = c/max(1.-seen,.5); s.rough = 1.; s.f0 = 0.; s.ao = 1.; }
       else {
       if (vCol.a < .75 && y > 22.+12.*vCol.a+9.*vnoise(vec2(vUv.x*.16,3.))+4.*vnoise(vec2(vUv.x*.7,9.))+1.6*vnoise(vec2(vUv.x*2.6,y*.9)) - 14.*smoothstep(26.,40.,vUv.x)) discard; float mist = .30+.70*vnoise(vec2(vUv.x*.045,y*.09))*(1.-smoothstep(8.,30.,y));

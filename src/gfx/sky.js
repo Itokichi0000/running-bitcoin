@@ -218,14 +218,14 @@ const NAMES = { uZen: 'zen', uMid: 'mid', uHorS: 'horS', uHorA: 'horA', uGlow: '
 const toDir = (v, az, el) => v.set(Math.sin(az * DEG) * Math.cos(el * DEG), Math.sin(el * DEG), -Math.cos(az * DEG) * Math.cos(el * DEG));
 const DOME = /* glsl */`
 layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2; in vec3 vD; uniform vec3 uDiscDir,uSunColor; uniform float uDisk, uMix, uStars, uTime; uniform vec4 uDiskP, uFront; uniform vec2 uHalo; uniform sampler2D uFrontA, uFrontB;      // uDiskP: brightness, radius, moon 0/1, strength
-// stars in two grids: a dust of faint ones and few bright ones, each in the colour of its heat (blue-white to amber). Round and never smaller than a pixel (e.g. px radians): nothing blinks when the camera shakes
-vec3 star1(vec2 e, float n, float dens, float px, float gain, float o){ float iy=floor(e.y*n), w=max(cos((iy+.5)/n),.2); vec2 g=vec2(e.x*n*w,e.y*n), i=vec2(floor(g.x),iy), f=g-i; vec3 h=hash32(i+o); float b=hash12(i+o+3.), k=hash12(i+o+19.); if(b<dens) return vec3(0.); float m=pow(h.z,14.), z=.00026+.00085*m, R=max(z,px*.62)*n, r=length(f-(.22+.56*h.xy)), q=sq(z*n/R);
-  vec3 col=mix(mix(vec3(1.,.70,.45),vec3(1.,.95,.88),smoothstep(0.,.35,k)),vec3(.70,.82,1.),smoothstep(.45,1.,k)); float tw=1.-.28*m*(.5+.5*sin(uTime*(2.+4.*h.x)+b*90.)); return col*gain*(q*(.018+.17*pow(h.z,6.)+9.*m)*tw*exp(-r*r/(R*R)*1.6)+.035*m*exp(-r*r/(R*R)*.10)); }
-vec3 stars(vec2 e, float px){ return star1(e,150.,.60,px,.9,7.)+star1(e,62.,.80,px,2.2,71.); }
-void main(){ vec3 d=normalize(vD); vec3 c=skyColor(d);
+// stars in two grids: a dust of faint ones and few bright ones, each in the colour of its heat (blue-white to amber). Round, about a pixel wide (e.g. px radians) and never smaller, or they blink when the camera shakes; wider ones read as snow. A few clear ones, the rest hardly visible
+vec3 star1(vec2 e, float n, float dens, float px, float gain, float o){ float iy=floor(e.y*n), w=max(cos((iy+.5)/n),.2); vec2 g=vec2(e.x*n*w,e.y*n), i=vec2(floor(g.x),iy), f=g-i; vec3 h=hash32(i+o); float b=hash12(i+o+3.), k=hash12(i+o+19.); if(b<dens) return vec3(0.); float m=pow(h.z,26.), z=.00024+.00070*m, R=max(z,px*.44)*n, r=length(f-(.22+.56*h.xy)), q=sq(z*n/R);
+  vec3 col=mix(mix(vec3(1.,.70,.45),vec3(1.,.95,.88),smoothstep(0.,.35,k)),vec3(.70,.82,1.),smoothstep(.45,1.,k)); float tw=1.-.28*m*(.5+.5*sin(uTime*(2.+4.*h.x)+b*90.)); return col*gain*(q*(.012+.10*pow(h.z,9.)+8.*m)*tw*exp(-r*r/(R*R)*1.6)+.018*m*m*exp(-r*r/(R*R)*.10)); }
+vec3 stars(vec2 e, float px){ return star1(e,150.,.80,px,.9,7.)+star1(e,62.,.90,px,2.2,71.); }
+void main(){ vec3 d=normalize(vD); vec3 c=skyColor(d); float clear=luma(c);
   vec2 e=vec2(atan(d.x,-d.z), asin(clamp(d.y,-1.,1.))); float spx=length(vec2(dFdx(e.y),dFdy(e.y))); vec2 uv=vec2(e.x/uFront.x*.5+.5, (e.y-uFront.y)/(uFront.z-uFront.y));
   vec2 ed=min(uv,1.-uv); float k=smoothstep(0.,.03,min(ed.x,ed.y)); if(k>0.){ vec3 f=textureLod(uFrontA,uv,0.).rgb; if(uMix>0.) f=mix(f,textureLod(uFrontB,uv,0.).rgb,smoothstep(0.,1.,uMix*1.9-.9*saturate(e.y*1.9))); c=mix(c,f,k); }      // two skies: the new clouds rise from the horizon while the old ones are still there above, two half visible pictures would only be grey
-  if(uStars*uDisk>0.) { float dark=saturate(1.-luma(c)*14.); c+=stars(e,clamp(spx,.0002,.004))*uStars*.30*dark*smoothstep(.02,.30,d.y); }      // clouds and the glow of the towns outshine them
+  if(uStars*uDisk>0.) { float l=luma(c), dark=saturate(1.-l*14.)*(1.-smoothstep(.10,.42,abs(l-clear)/max(clear,1e-4))); if(dark>0.) c+=stars(e,clamp(spx,.0002,.004))*uStars*.30*dark*smoothstep(.07,.42,d.y); }      // clouds, also dark ones (what differs from the clear sky is a cloud), and the glow of the towns outshine them
   float ca=dot(d,uDiscDir), a=acos(clamp(ca,-1.,1.)), r=uDiskP.y;
   if(uDiskP.z<.5) c+=uSunColor*uDisk*step(-.02,d.y)*(uDiskP.x*(1.-smoothstep(r*.6,r*1.15,a))+uHalo.x*exp(-a*46.)+uHalo.y*exp(-a*11.));      // core, and the air that glows round it: 1.2 and 5 degrees
   else if(a<r*1.6){ // a moon a few days old: the lit side points to where the sun went down (low right), the rest shimmers in the light of the earth

@@ -23,7 +23,7 @@
 //                    One uv 0..1 = one ROOM: a lamp every 2.3 m, at most one person, leaves of .9 m by itself. Leaves modelled one by one share the uv of their row (WA.shoji), or the same person stands behind each of them.
 //                    About every second house has glass in front of the paper (coat): it mirrors the street and the lamps. Not in the tiers with small arrays (low, mobile)
 //   SHOP           : tint = colour of the light (e.g. #ffd9a0). emit 0 = normal strength, else e / 3
-//   CABIN          : u in metres along the hull, v 0..1. tint = colour of the light, emit = strength (3 normal)
+//   CABIN          : u in metres along the hull, v 0..1. tint = colour of the light, emit = strength (3 normal). A tint darker than any lamp is the wood of the hull: then the light is that of a lamp (the boats hand in their wood, and their windows were brown panels)
 //   LANTERN        : u 0..1 round, v 0..1 up. tint = paper, emit = strength (4..8)
 //   OFFICE_WINDOW  : tint = frame. emit as SHOJI.   CURTAIN_WALL: uv in metres, tint = glass
 // ---------------------------------------------------------------------------
@@ -47,25 +47,43 @@ void surfLibX(inout Surf s, int id, vec2 uvm, float bump){
     a.rgb *= mix(vec3(.97,.99,1.01), vec3(1.03,1.,.955), smoothstep(.25,.75,vnoise(uvm*.33+11.)))*(.84+.32*vnoise(uvm*.71+5.)); }
   // the fine layer, as long as its texels are not much smaller than the pixels. Explicit gradients: the branch depends on the pixel. Not with the small arrays of the tiers low and mobile
   bool fine = textureSize(uSurfA,0).x > 400;
-  vec4 F = SURF_F[id]; float tpp = (length(ux)+length(uy))*F.y*256.;
+  vec4 F = id == 20 ? vec4(36.,1.1,.60,.22) : SURF_F[id]; float tpp = (length(ux)+length(uy))*F.y*256.;
   if (F.z > 0. && tpp < 4.5 && fine) { bool along = id == 3 || id == 29; vec2 uf = uvm*F.y, fx = ux*F.y, fy = uy*F.y; if (along) { uf = uf.yx; fx = fx.yx; fy = fy.yx; } vec4 d = textureGrad(uSurfN, vec3(uf,F.x), fx*.7, fy*.7); vec2 dn = d.xy*2.-1.; if (along) dn = dn.yx;
     float k = 1.-smoothstep(2.2,4.5,tpp); n.xy += dn*F.z*k*.5; n.z += (d.z-.5)*k*(F.x > 37.5 ? .55 : .8); a.rgb *= 1.+(d.w-.5)*2.*F.w*k; }
+  if (id == 9) n.xy = (n.xy-.5)*1.9+.5;          // lime plaster is thrown and smoothed by hand: twice the relief of the tile, or a wall in the sun is a sheet of paper
   vec3 c = toLin(a.rgb); c *= 1.+Q.x*(m.r*1.3+m.b*.7-1.); c = mix(c, c*vec3(.50,.47,.43), Q.y*m.g*1.3);
   s.albedo = P.w > .5 ? mix(c/max(vCol.rgb, vec3(.012)), c, a.a) : c;
   vec3 tn = vec3((n.xy*2.-1.)*bump, 0.); tn.z = sqrt(max(1.-dot(tn.xy,tn.xy), .05));
   s.N = normalize(tbn(s.N, vRel, uvm)*tn);
   s.rough = clamp(n.z+Q.z*((m.b-.5)*1.6+(m.g-.2)*.5), .05, 1.); s.ao *= mix(1., n.w, .85); s.metal = P.z;
   // gloss of the things themselves: smoked clay carries a film of carbon that shines like graphite, paint on timber is matt pigment (the red stays red) under a varnish that shines where it is whole and is gone where the sun has eaten it
-  if (id == 7 || id == 8 || id == 10) { s.f0 = .085; s.albedo *= .86; s.rough = max(s.rough-.07,.16); }
-  else if (id == 20) { float w_ = saturate((a.a-.55)*2.6)*(1.-smoothstep(.50,.66,n.z)*.85); s.f0 = .032; if (fine) s.coat = .55*w_; else s.rough = mix(s.rough, max(n.z-.16,.2), w_); }
+  if (id == 10) { s.f0 = .085; s.albedo *= .86; s.rough = max(s.rough-.07,.16); }
+  else if (id == 7 || id == 8) { float cr = (id == 7 ? smoothstep(.06,.62,a.a) : smoothstep(.48,.96,vCol.a))*smoothstep(.40,.86,n.w), own_ = fract(vSeed*7.3+.13);      // only the crowns of the rolls shine; the pans between them hold the dust and the shade, or a roof across from the sun is a white sheet. Every tile came out of the kiln with its own gloss
+    s.f0 = .037*mix(.22,1.,cr); s.albedo *= .46*mix(.42,1.06,cr)*(id == 8 ? .80+.42*fract(vSeed*3.7) : 1.); s.rough = clamp(mix(.88, s.rough+(id == 8 ? .22-.34*smoothstep(.80,.97,own_)+(own_-.5)*.16 : .22), cr), .30, .92); s.ao *= mix(.55,1.,cr); s.specOcc = mix(.35,.85,cr); }
+  else if (id == 20) { float w_ = saturate((a.a-.55)*2.6)*(1.-smoothstep(.50,.66,n.z)*.85); s.f0 = .032; if (fine) { s.coat = .26*w_*(1.-.6*m.g);
+      // a painted trunk in the open: the grain has come up through the paint in long streaks, the sun side has gone chalky, and the wood has split along the fibres. Without it a red post is a plastic pipe
+      float fw = length(ux)+length(uy); vec2 o_ = vec2(vSeed*31.,vSeed*17.); float g1 = mix(.5,vnoise(vec2(uvm.x*19.,uvm.y*.50)+o_),saturate(1.7-fw*22.)), g2 = mix(.5,vnoise(vec2(uvm.x*67.,uvm.y*1.4)-o_),saturate(1.6-fw*70.)), g3 = vnoise(uvm*vec2(1.9,.36)+o_.yx), g0 = vnoise(uvm*vec2(6.5,.21)+o_.yx*1.7);
+      float ck_ = smoothstep(.72,.80,g1*.62+g2*.38)*smoothstep(.40,.62,g3), ch_ = smoothstep(.35,.85,g3*.6+g1*.4); s.albedo *= mix(vec3(1.), vec3(.50,.34,.32), smoothstep(.40,.70,g0*.50+g1*.32+g2*.18)*.72)*(1.-.75*ck_); s.albedo = mix(s.albedo, s.albedo*vec3(1.06,1.9,2.2), ch_*.55);
+      s.rough = clamp(s.rough+.10*ch_+.12*(g2-.5)+.3*ck_, .2, .95); s.coat *= (1.-ck_)*(1.-.65*ch_); s.ao *= 1.-.35*ck_; }
+    else s.rough = mix(s.rough, max(n.z-.16,.2), w_); }
   else if (id == 19 && fine) s.coat = .8*(1.-smoothstep(.30,.60,s.rough))*saturate(1.-(vMat.z-128.)/90.);          // who asked for a duller lacquer gets less of it
-  if (id == 22) s.metal *= 1.-saturate((c.g-c.r)*9.); else if (id == 23) s.metal *= 1.-saturate((c.r-c.b)*14.-.2);      // verdigris and rust are not metal
+  if (id == 22) { float vg = saturate((c.g-c.r)*9.); s.metal *= 1.-vg;
+    if (vCol.g > vCol.r*1.15) {          // a roof of sheet copper that has gone green: no metal is left to look at, it is as matt as chalk, darker where the rain runs down, or it is a white sheet at noon
+      float rn = vnoise(vec2(uvm.x*5.3,uvm.y*.45)+vSeed*9.)*.6+vnoise(uvm*vec2(17.,1.6))*.4; s.metal *= .15; s.rough = max(s.rough,.93); s.f0 = .035; s.albedo *= mix(.36,.80,smoothstep(.25,.75,rn))*mix(vec3(1.),vec3(1.12,.92,.80),smoothstep(.55,.85,rn)*(1.-vg)); } }
+  else if (id == 23) s.metal *= 1.-saturate((c.r-c.b)*14.-.2);      // verdigris and rust are not metal
 }
 
 // ice crystals: rare facets that flash when the light, the crystal and the eye line up. Only near enough that a crystal covers a pixel
 void sparkle(inout Surf s, vec2 p, float k){ float px = length(gPx)+length(gPy), f = k*saturate(1.6-px*70.); if (f <= 0.) return; vec2 c = floor(p*150.); vec3 h = hash32(c); if (h.x > .965) { s.N = normalize(s.N+(vec3(h.y,.5,h.z)-.5)*1.1*f); s.rough = mix(s.rough,.16,f); } }
 
 // --- the season on things: snow (castle), moss (under the gates and cedars), rain-wet surfaces (neon), dark wet foot of everything that stands in the water ----------------
+// Hoar frost on the quay of the cold storehouse (S 940 .. 1057). It creeps out of the joints and along the foot of the cells and the kerb, its edge is feathers and not a line; where it ends the stone is dark and wet
+void hoar(inout Surf s, vec3 Ng){
+  vec2 p = vWPos.xz; float x = abs(p.x), fps = length(gPx)+length(gPy), near = saturate(1.6-fps*22.), n1 = vnoise(p*vec2(.55,.30)+3.), n2 = vnoise(p*vec2(2.9,2.3)+11.), n3 = mix(.5,vnoise(p*vec2(15.,13.)),saturate(1.7-fps*12.)), n4 = mix(.5,vnoise(p*61.),near);
+  float cav = 1.-saturate(s.ao/max(vCol.a,.05)), cells = smoothstep(14.95,16.0,x)*(1.-smoothstep(16.4,17.6,x)), kerb = exp(-sq((x-13.95)*4.5)), f = .82*cells+.42*kerb+(n1-.5)*1.5+(n2-.5)*.62+(n3-.5)*.42+cav*.9-.50;
+  float k = smoothstep(-.02,.46,f+(n4-.5)*.22), wet = smoothstep(-.34,-.05,f)*(1.-k);
+  s.albedo *= 1.-.45*wet; s.rough = mix(s.rough,.20,wet*.8); s.albedo = mix(s.albedo, vec3(.46,.52,.58)*(.74+.30*n3+.28*(n4-.5)), k*(.80+.20*n4)); s.rough = mix(s.rough,.80,k); s.f0 = mix(s.f0,.03,k);
+  s.N = normalize(mix(s.N, normalize(Ng+vec3(vnoise(p*9.+7.)-.5,0.,vnoise(p*9.+19.)-.5)*.42*saturate(1.8-fps*9.)), k*.75)); s.ao = mix(s.ao, max(s.ao,.9*vCol.a), k*.8); if (k > .35) sparkle(s, p, k); }
 // strength of the three at ring position S, soft and ragged borders. x snow, y moss, z wet
 // wet: soaked at night in the city, dew and a few puddles left by the night on what looks up in the morning (spring), spray in the gorge beside the falls
 vec3 placeAt(float S, float wob){ S += (wob-.5)*22.; return vec3(smoothstep(1486.,1514.,S)*(1.-smoothstep(1786.,1814.,S)), smoothstep(674.,694.,S)*(1.-smoothstep(790.,802.,S)), smoothstep(1794.,1820.,S)*(1.-.62*smoothstep(2024.,2040.,S))+(S < 1000. ? .38*(1.-smoothstep(318.,352.,S)) : 0.)); }
@@ -74,7 +92,8 @@ void settle(inout Surf s, int id, vec3 Ng, vec4 gain, bool own){
   float foot = gain.z*(1.-smoothstep(.10,.62+.35*gMacro.b,y))*step(-3.,y); if (S > 1052. && S < 1508. && abs(vWPos.x) > 7.8) foot = 0.;           // beside the aqueduct there is a gorge, not water
   if (!own && id < 40 && abs(Ng.y) < .45 && y > 1.5 && y < 3. && abs(vWPos.x) > 13.4 && (S < 800. || S > 1508.)) {       // what the rain throws up from the paving stays on the foot of every wall, ragged, darker and duller towards the ground
     float n0 = vnoise(vec2(dot(vWPos.xz,vec2(-Ng.z,Ng.x))*2.3,y*1.7)), d0 = 1.-smoothstep(1.62,1.95+.75*n0,y); s.albedo *= mix(vec3(1.),vec3(.60,.545,.47),d0*(.55+.45*gMacro.b)*(1.-.5*s.metal)); s.rough = mix(s.rough,max(s.rough,.72),d0*.7); }
-  if (pl.x+pl.y+pl.z+foot < .004 || S > 800. && S < 1060.) return;
+  if (S > 800. && S < 1060.) { if (!own && S > 941. && S < 1056. && (id == 14 || id == 13) && Ng.y > .7 && y < 1.8) hoar(s, Ng); return; }
+  if (pl.x+pl.y+pl.z+foot < .004) return;
   vec4 Q = id < 40 ? SURF_Q[id] : vec4(0.,0.,0.,.9); if (id == 18) { pl.xy = vec2(0.); Q.w = 1.; }
   vec2 p = (own ? vOPos.xz : vWPos.xz); float open = smoothstep(.50,.86,vCol.a);                                                                      // ao tells what lies under an eave
   float up = id == 12 || id == 17 || id == 30 ? s.N.y*.85+.12*Ng.y : mix(Ng.y, s.N.y, .55), n1 = vnoise(p*1.7), n2 = vnoise(p*7.3), fps = length(gPx)+length(gPy);          // fps: metres per pixel
@@ -207,10 +226,10 @@ void shop(inout Surf s, Pane w, Inside n, vec3 Ng, float em){
 
 // --- CABIN: uv.x metres along the hull, uv.y 0..1. Paper windows in leaves of 0.9 m, some pushed open: guests at low tables under a row of lanterns -----------------------------------
 void cabin(inout Surf s, Pane w, Inside n, vec3 Ng, float em){
-  float H = w.sz.y; vec2 p = w.p, pw = w.pw; float P = .92, i = floor(p.x/P), x = p.x-i*P; vec3 r = hash32(vec2(i,floor(vSeed*255.+.5)*1.7+3.)); float open = step(.60,r.x), st = .028, fp = n.fp; vec3 h = n.h, lc = vCol.rgb*(em > 0. ? em : 3.)*uLamp;
+  float H = w.sz.y; vec2 p = w.p, pw = w.pw; float P = .92, i = floor(p.x/P), x = p.x-i*P; vec3 r = hash32(vec2(i,floor(vSeed*255.+.5)*1.7+3.)); float open = step(.60,r.x), st = .028, fp = n.fp; vec3 h = n.h, lc = (max(vCol.r,vCol.g) < .30 ? vec3(1.02,.41,.165) : vCol.rgb)*(em > 0. ? em : 3.)*uLamp;
   float paper = cov(x,st,P-st,pw.x)*cov(p.y,.05,H-.035,pw.y), pil = covP(p.x+.03,P*2.,.0,.06,pw.x); vec2 f = vec2(P-2.*st,H-.085), q = vec2(x-st,p.y-.05); float g = kumiko(q,f,fract(vSeed*3.3)*.9,pw);
-  vec2 gv = vec2(mod(p.x+P*.5,P*2.)-P, p.y-H*.78); float gq = 1.+dot(gv,gv)*5.2; vec3 pf = textureGrad(uSurfA, vec3(p*.95,28.), vec2(pw.x,0.), vec2(0.,pw.y)).rgb; float glow = (.13+1.10/(gq*sqrt(gq)))*clamp(1.-2.6*(pf.g-.885),.62,1.3); vec3 pc; float sh = person(vec2(x-P*(.3+.4*r.y),p.y+.42), r.yzx, 1.62, 1., .07, pc)*step(.35,r.z)*.85; vec3 e = mix(vec3(1.,.55,.26),vec3(1.,.82,.58),smoothstep(.1,.9,glow))*glow*(1.-sh)*mix(1.,.06,g)*.72;
-  vec3 c = n.face==1 ? (w.rd.y > 0. ? vec3(.20,.12,.07) : vec3(.36,.33,.19)) : mix(vec3(.50,.42,.30), vec3(.10,.06,.04), max(covP(h.x,.92,.0,.05,fp), cov(h.y,H-.08,H+.02,fp))); c *= .55+.6*smoothstep(-.5,H,h.y);
+  vec2 gv = vec2(mod(p.x+P*.5,P*2.)-P, p.y-H*.78); float gq = 1.+dot(gv,gv)*6.4; vec3 pf = textureGrad(uSurfA, vec3(p*.95,28.), vec2(pw.x,0.), vec2(0.,pw.y)).rgb; float glow = (.10+1.22/(gq*sqrt(gq)))*clamp(1.-2.6*(pf.g-.885),.62,1.3); vec3 pc; float sh = person(vec2(x-P*(.3+.4*r.y),p.y+.42), r.yzx, 1.62, 1., .07, pc)*step(.35,r.z)*.85; vec3 e = mix(vec3(1.,.55,.26),vec3(1.,.82,.58),smoothstep(.1,.9,glow))*glow*(1.-sh)*mix(1.,.06,g)*.98;
+  vec3 c = n.face==1 ? (w.rd.y > 0. ? vec3(.20,.12,.07) : vec3(.36,.27,.14)) : mix(vec3(.50,.40,.27), vec3(.10,.06,.04), max(covP(h.x,.92,.0,.05,fp), cov(h.y,H-.08,H+.02,fp))); c *= (.30+.95*smoothstep(-.6,H,h.y))*(.62+.55*exp(-2.6*sq(mod(h.x+.46,1.84)-.92)));          // bright under the lanterns, the corners and the mats fall off
   { vec2 q2 = p+w.sl*1.15; float tb = cov(q2.y,-.12,-.07,fp); c = mix(c, vec3(.30,.10,.04), tb); float k = floor(q2.x/.30), kx = q2.x-(k+.5)*.30; vec3 kh = hash32(vec2(k,9.)); c = mix(c, kh.x<.5 ? vec3(.55,.52,.45) : vec3(.12,.20,.34), (1.-soft(.05+.03*kh.y,.055+.03*kh.y,abs(kx),fp))*cov(q2.y,-.07,-.03+.11*kh.z*kh.z,fp)*step(.3,kh.y)); }          // low table with cups and bottles
   c = mix(c, n.pc*1.35, n.pm); { vec2 q3 = p+w.sl*1.1; float lx = mod(q3.x,.80)-.40; vec2 d = vec2(lx/.10,(q3.y-(H-.13))/.12); float dd = dot(d,d); c = mix(c, vec3(1.5,.95,.50)*(1.7-dd), 1.-soft(.9,1.,dd,pw.x*9.)); c += vec3(1.,.55,.22)*.10*exp(-dd*.4); }
   e = mix(e, c*.85, open); s.albedo = mix(vec3(.62,.585,.51)*mix(1.,.62,g), vec3(.014), open); s.rough = .85; s.f0 = .03; s.emissive = e*lc*paper; float wd = max(1.-paper,pil); s.albedo = mix(s.albedo, vec3(.075,.045,.030)*(.8+.4*vnoise(vec2(p.x*50.,p.y*5.))), wd); s.emissive *= 1.-wd; s.rough = mix(s.rough,.45,wd); s.ao *= mix(1.,.7,smoothstep(H-.2,H,p.y)); }

@@ -24,12 +24,14 @@ const SURF = /* glsl */`
   float hair = vnoise(vec2(dot(vOPos.xy,vec2(.83,.55))*900.,dot(vOPos.xy,vec2(-.55,.83))*22.))-.5, nr = 1.-smoothstep(.0008,.0030,pr);
   N = normalize(N+(tb[0]*q.x*.36+tb[1]*q.y*.44)*mix(.45,1.,fld)+(tb[0]*(g-.5)+tb[1]*(vnoise3(vOPos*vec3(41.,41.,90.)+9.)-.5))*.16+tb[0]*hair*.10*nr);
   float dirt = saturate((1.-s.ao)*1.15+.25*smoothstep(.55,.85,g2)*fld); vec3 c = mix(vec3(1.,.680,.270), vec3(1.,.760,.370), pol)*vCol.rgb; c *= mix(vec3(1.), vec3(.60,.42,.25), dirt*.70);
-  s.N = N; s.albedo = c; s.metal = 1.; s.rough = mix(.30,.15,pol)+.09*g+.10*dirt+(vMat.z-128.)/128.; s.specOcc = .55; s.ao = mix(1.,s.ao,.85);
-  vec3 up = envDiff(vec3(0.,1.,0.), zoneAt(vWPos.z)), R = reflect(-V, N); float ln = clamp(luma(up),.26,1.9); up = mix(vec3(1.05,.98,.88)*luma(up), up, .35); up *= ln/max(luma(up),1e-3);      // blue sky in yellow metal would make it green
-  vec3 e = court(R, .05+.45*s.rough, up, uTime*.35+vWPos.z*.05); float le = luma(e)/ln; e *= mix(mix(c,vec3(1.),.35)*vec3(1.,.93,.84), vec3(1.), smoothstep(.10,.9,le))*mix(.62,1.25,smoothstep(.10,1.4,le));      // light thrown to and fro in the hollows turns brown
+  s.N = N; s.albedo = c; s.metal = 1.; s.rough = mix(.30,.15,pol)+.09*g+.10*dirt+(vMat.z-128.)/128.; s.specOcc = .55-.25*uNight; s.ao = mix(1.,s.ao,.85);
+  // a low sun leaves the open sky dim, but gold lives from the sun: it takes a share of it from all sides (round face, neighbours, deck), or the coin is a grey stone in the finest light of the day
+  ZoneInfo zi = zoneAt(vWPos.z); float sl = zi.indoorW > 0. ? 0. : min(luma(uSunColor),9.); vec3 up = envDiff(vec3(0.,1.,0.), zi), R = reflect(-V, N); float ln = min(clamp(luma(up),.26,1.9)+.055*sl,1.9); up = mix(vec3(1.05,.98,.88)*luma(up), up, .35); up *= ln/max(luma(up),1e-3);      // blue sky in yellow metal would make it green
+  vec3 e = court(R, .05+.45*s.rough, up, uTime*.35+vWPos.z*.05); float le = luma(e)/ln, lw = smoothstep(1.,4.,sl); e *= mix(mix(vec3(1.), vec3(1.42,.94,.40), .75*max(uNight,zi.indoorW > 0. ? .7 : 0.)), uSunColor/max(luma(uSunColor),1e-3), .80*lw); e *= mix(mix(c,vec3(1.),.35)*vec3(1.,.93,.84), vec3(1.), smoothstep(.10,.9,le))*mix(.62,1.25,smoothstep(.10,1.4,le));      // light thrown to and fro in the hollows turns brown
   vec3 K = normalize(vec3(-.40,.50,.77)), H = normalize(K+V); float nh = saturate(dot(N,H)), key = pow(nh,900.)*13.*pol+pow(nh,170.)*mix(2.6,3.4,pol)+pow(nh,22.)*.30;
-  s.emissive = mix(c, vec3(1.,.90,.68), .55*smoothstep(.9,2.4,le))*(e*mix(.96,1.24,pol)+vec3(1.,.95,.86)*key*ln)*mix(s.ao*s.ao,s.ao,far)+vec3(1.,.58,.15)*(mix(.004,.110,far)+.16*far*sq(saturate(dot(N,V))))*em*s.ao;      // far away it is a small spark that has to be seen from 60 m
+  s.emissive = mix(c, vec3(1.,.90,.68), mix(.55,.18,max(lw,uNight))*smoothstep(.9,2.4,le))*(e*mix(.96,1.24,pol)+vec3(1.,.95,.86)*key*ln)*mix(s.ao*s.ao,s.ao,far)+vec3(1.,.58,.15)*(mix(.004,.110,far)+.16*far*sq(saturate(dot(N,V))))*em*s.ao;      // far away it is a small spark that has to be seen from 60 m
   float gl = q.x*.8+q.y*.6-(fract(uTime*.42+vWPos.z*.021)*5.2-1.6); s.emissive += vec3(1.,.82,.46)*exp(-sq(gl*4.2))*ln*(.25+.95*pol)*mix(.8,1.5,far)*s.ao;      // a glint that wanders over the face, coin after coin down the row
+  if (sl > 0.) { float wr = saturate(dot(N,uSunDir)*.6+.4), e1 = saturate(1.-dot(N,V)); s.emissive += c*vec3(1.,.90,.66)*(ln*.10+sl*(.030*wr+.16*wr*e1*e1*e1))*s.ao; }      // never less than saturated gold; the rim that looks at the sun burns
 `;
 export function coinMaterial(ctx) {
   return ctx.mats.make({ name: 'coin', uniforms: { uVel: ctx.mats.boat.uniforms.uVel, uCoinT: { value: new THREE.Vector4(...signUV('bt-koban')) } }, defines: { INST_VEL: 1, INST_DATA: 1 }, fragmentPars: PARS, surf: SURF });
