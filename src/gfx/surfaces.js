@@ -76,7 +76,7 @@ export function bakeSurfaces(renderer, size = 512) {
   const bake = () => { fsPass(renderer, mNoise, noise);
   // allocate every mip level of both arrays once (contents are overwritten below)
   A.texture.generateMipmaps = N.texture.generateMipmaps = true; fsPass(renderer, mA, A, 0); fsPass(renderer, mN, N, 0); A.texture.generateMipmaps = N.texture.generateMipmaps = false;
-  if (size >= 768 && G.uSignTex.value?.image) G.uSignTex.value.anisotropy = A.texture.anisotropy;       // signs beside the canal are seen from the side as well
+  if (size >= 640 && G.uSignTex.value?.image) G.uSignTex.value.anisotropy = A.texture.anisotropy;       // signs beside the canal are seen from the side as well
   const levels = Math.floor(Math.log2(size)) + 1;
   for (let i = 0; i < NUM_SURF_LAYERS; i++) {
     uId.value = i; uSc.value.fromArray(SURF_SCALE[i]); const [lo, hi, cav, paint] = SURF_RELIEF[i] ?? [0, 1, 0, 0];

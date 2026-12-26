@@ -118,7 +118,7 @@ float sunShadow(vec3 wp, vec3 Ng, vec2 fragCoord){
     for (int i=0;i<5;i++) { float a = n*6.2831853+float(i)*2.4, r = DS[i]*.011*(.35+.65*fract(n*7.13+float(i)*.618))/max(texel,1e-4)/half_; if (shadowTap(vec3(g.xy+vec2(cos(a),sin(a))*r, g.z-DS[i]/1100.), c) < .5) D = DS[i]; }
     rw = max(max(c == 0 ? .014 : rw*.7, texel*1.1), max(min(D*.0125,.85), gPen)); }
   else if (c > 0 && wp.y < 2.2) { vec3 g = (uShadowM[c]*vec4(wp+Ng*.8, 1.)).xyz; g.z -= .0273; float R = .8/texel/half_, f = 0.; for (int i=0;i<4;i++){ float a = n*6.2831853+float(i)*1.5708; f += shadowTap(vec3(g.xy+vec2(cos(a),sin(a))*R*(i>1?.5:1.), g.z), c); } if (f > .05 && f < 3.95) rw = .8; }
-  q = (uShadowM[c]*vec4(wp + Ng*(rw+texel*.8), 1.)).xyz;                          // offset that exactly clears a plane for any light angle
+  q = (uShadowM[c]*vec4(wp + Ng*(rw+texel*1.7), 1.)).xyz;                         // offset that clears a plane for any light angle: the radius of the kernel and the diagonal of the 2x2 filter. With less, rings of false shadow stand round the sun's glint on every flat roof
   float ang = n*6.2831853, rad = rw/max(texel,1e-4)/half_, s = 0.;
   int nt = uShadowQ.x > 8. ? int(uShadowQ.x) : 8; for (int i=0;i<16;i++){ if (i >= nt) break; float r = sqrt((float(i)+.5)/float(nt))*rad, a = ang + float(i)*2.39996; s += shadowTap(vec3(q.xy+vec2(cos(a),sin(a))*r, q.z), c); }
   return mix(1., s/float(nt), fade);
@@ -166,7 +166,7 @@ struct Surf {
 Surf surfInit(){ Surf s; s.albedo=vec3(.5); s.metal=0.; s.rough=.7; s.N=vec3(0,1,0); s.Ng=s.N; s.emissive=vec3(0); s.ao=1.; s.f0=.04; s.trans=0.; s.transCol=vec3(1); s.sheen=0.; s.coat=0.; s.specOcc=1.; return s; }
 float D_GGX(float NoH, float a){ float a2=a*a; float d=(NoH*a2-NoH)*NoH+1.; return a2/(PI*d*d+1e-7); }
 float V_Smith(float NoV, float NoL, float a){ float k=a*.5; return .25/((NoV*(1.-k)+k)*(NoL*(1.-k)+k)); }
-vec3 F_Sch(vec3 f0, float u){ return f0+(max(vec3(0),1.-f0))*pow(1.-u,5.); }
+vec3 F_Sch(vec3 f0, float u){ return f0+(max(vec3(saturate(dot(f0,vec3(16.7)))),f0)-f0)*pow(1.-u,5.); }      // cloth and the like, below 2 %, have no white edge
 ${GLSL_LAMPS}
 // Closed halls know no time of day: from the gate of the mill to the gate of the storehouse every lamp burns at full strength, although it is noon outside (uLamp of everything that comes after shade() is this, see below)
 float lampsAt(vec3 p){ float S = mod(-p.z,uLoop); return abs(p.x) < ${INDOOR.HALF_W + 1}. && p.y < ${INDOOR.HEIGHT + 1}. ? mix(uLamp, 1., smoothstep(${INDOOR.S0}.,${INDOOR.S0 + 16}.,S)*(1.-smoothstep(${INDOOR.S1 - 16}.,${INDOOR.S1}.,S))) : uLamp; }

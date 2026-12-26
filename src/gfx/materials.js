@@ -24,7 +24,7 @@ import { INDOOR } from '../config.js';
 import { GLSL_INDOOR } from '../world/indoor_light.js';      // the lamps of the mill and the vault, evaluated per pixel
 
 const COMMON_KEYS = ['uTime', 'uDt', 'uFrame', 'uRes', 'uMip', 'uLoop', 'uSunDir', 'uSunColor', 'uGlint', 'uNight', 'uLamp', 'uBlow', 'uShadowMap', 'uShadowM', 'uShadowTexel',
-  'uShadowOn', 'uEnvTex', 'uEnvInt', 'uZoneLUT', 'uSurfA', 'uSurfN', 'uSignTex', 'uLeafTex', 'uSkyTex', 'uLampTex', 'uLampN', 'uLampM', 'uShadowQ'];
+  'uShadowOn', 'uEnvTex', 'uEnvInt', 'uZoneLUT', 'uSurfA', 'uSurfN', 'uSignTex', 'uLeafTex', 'uSkyTex', 'uLampTex', 'uGlowTex', 'uLampN', 'uLampM', 'uShadowQ'];
 export function sharedUniforms(extra = {}) {
   const u = {}; for (const k of COMMON_KEYS) u[k] = G[k]; return Object.assign(u, extra);
 }

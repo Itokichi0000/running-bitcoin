@@ -287,7 +287,8 @@ void specialSurf(inout Surf s, int id, vec3 V, vec3 Ng, float em){
     if (textureSize(uSurfA,0).x > 400) { vec2 q = vec2(vWPos.x+vWPos.z,vWPos.y)*1.25, qx = vec2(gPx.x+gPx.z,gPx.y)*1.25, qy = vec2(gPy.x+gPy.z,gPy.y)*1.25; vec4 d = textureGrad(uSurfN, vec3(fract(q),38.), qx, qy); s.albedo *= 1.+(d.w-.5)*.22; s.rough = clamp(s.rough+(d.z-.5)*.5,.04,1.); }          // a painted board has been wiped, scratched and rained on
   } else if (id == 44) {                // LEAF: alpha is sharpened by the mip footprint so crowns keep their density far away
     vec4 t = texture(uLeafTex, vUv); vec2 fw = (abs(gUx)+abs(gUy))*float(textureSize(uLeafTex,0).x); float lod = max(0., log2(max(max(fw.x,fw.y),1e-6))); if (t.a*(1.+lod*.28) < .42) discard;
-    vec3 c = t.rgb*vCol.rgb; c *= .86+.28*fract(vSeed*13.7); s.albedo = c; s.rough = .52; s.trans = .85; s.transCol = pow(max(c,vec3(0.)), vec3(.82))*vec3(1.12,1.,.42); s.f0 = .032; s.specOcc = .55;
+    vec3 c = t.rgb*vCol.rgb; c *= .86+.28*fract(vSeed*13.7); s.albedo = c; s.rough = .52; float gr_ = saturate((c.g-max(c.r,c.b))*7.); s.trans = .85-.42*gr_; s.transCol = pow(max(c,vec3(0.)), vec3(.82))*mix(vec3(1.12,1.,.42),vec3(1.25,.92,.55),gr_);      // green against the low sun glows, but never like a neon tube
+    s.f0 = .032; s.specOcc = .55;
     float sn = placeAt(mod(-vWPos.z, uLoop), .5).x*step(1.5,vWPos.y); if (sn > 0.) { float k = sn*smoothstep(.05,.62,Ng.y+(fract(vSeed*7.7)-.5)*.35+(vnoise(vWPos.xz*2.3)-.5)*.5)*smoothstep(.35,.8,vCol.a); s.albedo = mix(s.albedo, vec3(.78,.80,.84), k); s.trans *= 1.-.7*k; s.transCol = mix(s.transCol, vec3(.7,.75,.85), k); s.rough = mix(s.rough,.75,k); }   // snow lies on the pads of the pines
   } else if (id == 45) {                // LIGHT -----------------------------------------------------
     s.albedo = vCol.rgb*.4; s.emissive = vCol.rgb*em; s.rough = .4;

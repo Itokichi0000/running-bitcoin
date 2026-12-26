@@ -236,7 +236,7 @@ void main(){ ivec2 p=ivec2(gl_FragCoord.xy), m=textureSize(tA,0)-1; vec2 c=texel
 // Combine: opaque colour + AO on the ambient share + reflections instead of the probe specular + air. o0 = HDR, o1 = motion (uv), linear depth, previous linear depth
 // ---------------------------------------------------------------------------------------------------------------------
 export const COMBINE = GLSL_COMMON + GLSL_ENV + GLSL_ROOF + CAM + GLSL_AIR + /* glsl */`
-uniform sampler2D tC, tN, tD, tV, tAO, tRf, tVol; uniform mat4 uPrevVP, uVPn, uVPj; uniform float uShaft, uFrame;
+uniform sampler2D tC, tN, tD, tV, tAO, tRf, tRfM, tVol; uniform mat4 uPrevVP, uVPn, uVPj; uniform float uShaft, uFrame;
 #ifdef USE_GI
 uniform sampler2D tGI; uniform float uGI;
 #define AO_POW 1.05
@@ -254,7 +254,7 @@ layout(location=0) out vec4 o0; layout(location=1) out vec4 o1;
 vec3 hueOf(float p, vec3 e){ if (p < 0.) p = -1.-p; float r = floor(p/32.); vec2 q = vec2(r, p-r*32.)/43.4; e /= max(e.r+e.g+e.b,1e-5); q = clamp(e.rb, q-.5/43.4, q+.5/43.4); vec3 c = vec3(q.x, max(1.-q.x-q.y,0.), q.y); return c/max(luma(c),.05); }
 void main(){
   ivec2 p = ivec2(gl_FragCoord.xy), sz = textureSize(tD,0); vec4 c = texelFetch(tC,p,0); float d = texelFetch(tD,p,0).r; bool sky = d >= 1.;
-  vec3 wp = worldPos(vUv,d), I = wp-uCam; float dist = length(I); I /= dist; vec3 col = c.rgb; float z = sky ? 4000. : linZ(d);
+  vec3 wp = worldPos(vUv,d), I = wp-uCam; float dist = length(I); I /= dist; vec3 col = c.rgb; float z = sky ? 4000. : linZ(d), mir = 0.;
 #if defined(USE_AO) || defined(USE_RF)
   if (!sky) {
     vec4 n4 = texelFetch(tN,p,0); ivec2 hs = (sz+1)/2-1, b = p/2; vec2 f = vec2(p-b*2)*.5; float ao = 0., w = 0.; vec4 rf = vec4(0.); vec3 gi = vec3(0.);
@@ -266,7 +266,7 @@ void main(){
   #ifdef USE_GI
       gi += texelFetch(tGI,q,0).rgb*g;
   #endif
-  #ifdef USE_RF
+  #if defined(USE_RF) && !defined(RF_FULL)
       rf += texelFetch(tRf,q,0)*g;
   #endif
     }
@@ -274,11 +274,14 @@ void main(){
   #ifdef CONTACT
     if (n4.w > .004 && c.a < .9) { float cs = contact(wp, octDec(n4.xy), z); c.rgb *= 1.-(1.-cs)*(1.-c.a)*.85; }      // (water stores no reflectance: its light is a mirror image and stays)
   #endif
+  #ifdef RF_FULL
+    rf = texelFetch(tRf,p,0)*w;      // high and ultra: one reflection for every pixel
+  #endif
   #ifdef USE_RF
     rf /= w; if (rf.a > .002 && n4.w > .01) {
       ZoneInfo zi = zoneAt(wp.z); vec3 N = octDec(n4.xy), R = reflect(I,N); R = normalize(mix(R,N,sq(n4.z)*.6)); vec3 sp = roofEnv(wp, N, R, n4.z, zi, envSpec(envParallax(wp,R,zi), probeRough(wp,N,n4.z), zi));
       // Where the probe share is most of the ambient light (metal) it comes out by luminance, not by colour: the stored hue has 5 bits, and (dark mirror) - (bright probe) of two slightly different hues leaves a green or magenta rest
-      vec3 hq = hueOf(texelFetch(tV,p,0).w, A/max(sp,vec3(1e-4))), S = sp*hq*(rf.a*n4.w); float k = min(luma(S)/max(luma(A),1e-5), .98); dA = rf.rgb*n4.w*hq-mix(min(S,A*.98), A*k, smoothstep(.4,.8,k)); Ad = max(A-sp*hq*n4.w,0.); }
+      vec3 hq = hueOf(texelFetch(tV,p,0).w, A/max(sp,vec3(1e-4))), S = sp*hq*(rf.a*n4.w); float k = min(luma(S)/max(luma(A),1e-5), .98); dA = rf.rgb*n4.w*hq-mix(min(S,A*.98), A*k, smoothstep(.4,.8,k)); Ad = max(A-sp*hq*n4.w,0.); mir = luma(rf.rgb)*n4.w; }
   #endif
   #ifdef USE_AO
     ao = ao/w; ao = mix(pow(max(ao,1e-3),AO_POW), 1., smoothstep(90.,220.,z)); col = c.rgb*(1.-(1.-ao)*.15); col += (A+dA)*ao-A;
@@ -300,6 +303,10 @@ void main(){
   o0 = vec4(col.r+col.g+col.b < 1e6 ? col : ${BAD}, 1.);
   vec3 mv = sky ? vec3(0.) : texelFetch(tV,p,0).xyz; vec4 pc = uPrevVP*vec4(wp-mv,1.), nc = uVPn*vec4(wp,1.);
   o1 = vec4(nc.xy/nc.w*.5-pc.xy/pc.w*.5, z, sky ? 4000. : texelFetch(tV,p,0).w < 0. ? -pc.w : pc.w);      // w: linear depth of the same point one frame ago, negative on the hero
+#ifdef RF_MV
+  // a polished roof shows a picture that does not rush past with its boards: where most of the light of a pixel is that picture, it reports the motion of the mirrored thing (tRfM: where that stood in the last frame)
+  if (!sky && o1.w > 0. && mir > 0.) { vec4 m = texelFetch(tRfM,p/RS,0); float k = m.z*smoothstep(.45,.75,mir/max(luma(col),1e-4)); if (all(greaterThan(m.xy,vec2(0.))) && all(lessThan(m.xy,vec2(1.)))) { o1.xy = mix(o1.xy, nc.xy/nc.w*.5+.5-m.xy, k); o1.w = mix(o1.w, z, k); } }
+#endif
 }`;
 
 // ---------------------------------------------------------------------------------------------------------------------

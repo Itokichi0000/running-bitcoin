@@ -47,14 +47,17 @@ The world is described in [`docs/WORLD.md`](docs/WORLD.md).
 
 ## Picture quality
 
-The page picks a tier from the name of the graphics card, the kind of device, its memory and a short speed test. During play the resolution follows the frame rate, at the refresh rate of the display (30 to 144 Hz). If the smallest picture is still too slow, effects, view distance and shadow updates are cut in two steps; a tier that stays too heavy even then is replaced by the next lower one at the next start (remembered for two weeks, for this graphics card only). `?q=low|medium|high|ultra` in the address, or `#q=…` where a frame of another site hides the address, overrides the choice. The exact numbers per tier are in `src/gfx/quality.js`.
+The page picks a tier from the name of the graphics card, the kind of device, its memory and a short speed test. During play the resolution follows the frame rate, at the refresh rate of the display (30 to 144 Hz). If the smallest picture is still too slow, effects, view distance and shadow updates are cut in two steps; a tier that stays too heavy even then is replaced by the next lower one at the next start (remembered for two weeks, for this graphics card only). The player can choose under 画質 (on the title and in the pause panel). `?q=low|mobile|medium|high|ultra` in the address, or `#q=…` where a frame of another site hides the address, overrides both. The exact numbers per tier are in `src/gfx/quality.js`.
 
 | tier | typical device |
 |---|---|
-| low | phone, tablet; no ambient occlusion, no screen-space reflections |
+| low | weak or old machines; no ambient occlusion, no reflections of the scene |
+| mobile | phones and tablets of the last years; small geometry, with mirrors, occlusion, shafts of sun and lamp light |
 | medium | laptop with integrated graphics |
-| high | desktop graphics card |
-| ultra | only on request, fast desktop graphics card |
+| high | good laptop or desktop graphics card; bounced light, soft shadows |
+| ultra | large, fast desktop graphics card; reflections at full resolution |
+
+The canvas has the pixels of the screen (as far as the tier allows). Fewer are drawn, and the rest is put together from the frames before (temporal upscaling, `TAA` in `src/gfx/pipeline_glsl.js`).
 
 ## Build
 
@@ -78,7 +81,7 @@ The browser tests need Playwright with Chromium. They run on the software render
 | `node tests/wrap.mjs [html]` | the end of the year (the ring closes), touch input |
 | `node tests/robust.mjs [html] [--part load,buttons]` | no WebGL 2, blocked storage, hidden tab, odd window sizes, buttons by keyboard, rest during the pause, graphics context lost while loading and during play |
 | `node tests/embed.mjs [html]` | `file://`, sandboxed frame with a strict content policy, no workers |
-| `node tests/limits.mjs [html] [--q low,medium]` | every shader against the limits of WebGL 2 and phones, feedback loops, shaders compiled too late, memory per tier (`--help` lists the options) |
+| `node tests/limits.mjs [html] [--q low,mobile,medium]` | every shader against the limits of WebGL 2 and phones, feedback loops, shaders compiled too late, memory per tier (`--help` lists the options) |
 | `node tests/perf.mjs [html] [--boot]` | allocations and processor time per frame, profile of the loading time |
 | `node tests/audio.mjs`, `mix.mjs` | renders every sound and checks levels |
 

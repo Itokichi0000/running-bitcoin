@@ -25,6 +25,7 @@ export const G = {
   uShadowQ:    { value: new THREE.Vector2(0, 0) },           // taps, contact hardening (tier key `soft`)
 
   uLampTex:    { value: null },                             // the standing lamps of the ring in a grid, see lamps.js
+  uGlowTex:    { value: null },                             // their light where they are not looked at one by one: a volume along the ring
   uLampN:      { value: new THREE.Vector4() },              // lamps per cell, reach (m), strength, moving lamps
   uLampM:      { value: Array.from({ length: 16 }, () => new THREE.Vector4()) },      // the moving ones: place + 1 / reach^2, power + size
 

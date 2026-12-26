@@ -57,7 +57,7 @@ struct Bit { float a, sh; vec3 c; vec2 n; };
 Bit petal(vec2 p, float c, float k, float r, float pw, vec2 sd){
   vec2 i = floor(p/c); vec3 h = hash32(i+.37); vec2 f = p-(i+.5+(h.xy-.5)*.5)*c; float g = h.x*47., m = fract(h.z*71.), q = r*(m < .3 ? .70 : m < .75 ? 1. : 1.28), e = fract(h.y*13.7) < .25 ? .36 : .76, wet = step(fract(h.x*9.3),.22), on = step(h.z,k), cg = cos(g), sg = sin(g); mat2 R = mat2(cg,sg,-sg,cg);
   vec2 l = R*f/q, u = l; float w = e*(.80+.32*l.y); u.x /= max(w,.12); float d = (max(length(u), u.y*1.02+.42-abs(u.x)*1.1)-1.)*q*mix(e,1.,.4), near = saturate(1.7-pw/(1.6*r)), av = k*1.75*r*r/(c*c);
-  Bit b; b.a = near < .01 ? av : mix(av, (1.-smoothstep(-pw*.55,pw*.55,d))*on, near); float foot = smoothstep(-.15,-1.,l.y), up = smoothstep(.35,1.,length(u)); b.sh = 0.;
+  Bit b; b.a = near < .01 ? av : mix(av, (1.-smoothstep(-pw*.55,pw*.55,d))*on, near); float foot = (1.-smoothstep(-1.,-.15,l.y)), up = smoothstep(.35,1.,length(u)); b.sh = 0.;
 #if DETAIL > 1
   { vec2 v = R*(f-sd*(1.-.8*wet))/q; v.x /= max(e*(.80+.32*v.y),.12); b.sh = (1.-smoothstep(.62,1.35,length(v)))*on*near; }
 #endif

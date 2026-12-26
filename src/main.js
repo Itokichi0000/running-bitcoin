@@ -129,7 +129,7 @@ async function boot() {
 
   const RB = window.RB = { ctx, G, THREE, ZONES, ready: true, timing: tm, bootMs: 0,
     // jump the whole game to the place S
-    seek(S) { const dz = -mod(S, LOOP) - camera.position.z; if (game?.seek) game.seek(S); else camera.position.z += dz; pipeline.reset = true; world.shift(); for (const m of mods) if (m.id !== 'game') ctx.mods[m.id]?.seek?.(S); },
+    seek(S) { ctx.freeCam = null; const dz = -mod(S, LOOP) - camera.position.z; if (game?.seek) game.seek(S); else camera.position.z += dz; pipeline.reset = true; world.shift(); for (const m of mods) if (m.id !== 'game') ctx.mods[m.id]?.seek?.(S); },
     // free camera: x,y offsets, S in ring metres, yaw/pitch in degrees; moves forward with `speed` m/s
     cam({ x = 0, y = BOAT.ROOF_Y + CAM.UP, S = 0, yaw = 0, pitch = CAM.PITCH, fov = CAM.FOV, speed = 0 } = {}) { let s = S; camera.fov = fov; camera.rotation.set(pitch * DEG, yaw * DEG, 0, 'YXZ'); camera.position.set(x, y, -s); pipeline.reset = true; world.shift(); ctx.freeCam = dt => { camera.position.z -= speed * dt; camera.position.x = x; }; },
     step(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) frame(dt); renderer.getContext().finish(); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, z: camera.position.z }; },
