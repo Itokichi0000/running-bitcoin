@@ -139,11 +139,11 @@ export default function build(ctx) {
   let warm = null; g.warm = v => { if (v) { warm = (mods.props ? ['bolt', 'shield'] : []).map((t, i) => { const m = pickOf(t); m.position.set(i - .5, ROOF + 1, -P.s - 6); return m; }); mods.props?.dust?.(worldPos(), 1); mods.props?.burst?.(worldPos(ROOF + 1), runVel, 4); } else if (warm) { for (const m of warm) unpick(m); warm = null; clear(); mods.props?.seek?.(); const b = booted; booted = false; sync(); booted = b; } };
   const zoneOf = S => ZONES.findIndex(z => S >= z.s0 && S < z.s1);
   // used by tools/shot.mjs: put the game, already running on autopilot, at ring position S
-  // at: metres that are behind him already, for the later steps of the difficulty
-  g.seek = (S, at = 0) => {
-    g.auto = true; g.state = 'play'; UI()?.state?.('play', g); S = mod(S, LOOP); clear(); level.reset(SHOW, S - 230, { open: false, at }); P.reset(); rolled = 0; bot.reset(); P.coins = 42; if (!at) P.speed = T.RUN0; cam.reset(); cam.blend = 1; frameTo(-S);
+  // at: metres that are behind him already, for the later steps of the difficulty; way: the seed of another course
+  g.seek = (S, at = 0, way = SHOW) => {
+    g.auto = true; g.state = 'play'; UI()?.state?.('play', g); S = mod(S, LOOP); clear(); level.reset(way, S - 230, { open: false, at }); P.reset(); rolled = 0; bot.reset(); P.coins = 42; if (!at) P.speed = T.RUN0; cam.reset(); cam.blend = 1; frameTo(-S);
     for (let i = 0; i < 2400 && P.S < S; i++) { level.generate(P.s + AHEAD); bot.update(P, level); P.step(1 / 60); prune(); if (P.S > S - 90) { view.vx = (P.x - lastX) * 60; stepCam(1 / 60); } lastX = P.x; }
-    P.rolled = 0; rolled = 0; frameTo(-S); lastY = P.y; st.time = 0; fade = 1; slowmo = 1; g.zi = zoneOf(S); UI()?.zone?.(ZONES[g.zi], true); const b = booted; booted = false; sync(); booted = b; frameCamera(0); UI()?.coins?.(P.coins, 0); };
+    P.rolled = 0; rolled = 0; frameTo(-S); lastY = P.y; st.time = 0; fade = 1; slowmo = 1; g.zi = zoneOf(S); g.step = stepAt(P.s); UI()?.zone?.(ZONES[g.zi], true); UI()?.step?.(g.step); const b = booted; booted = false; sync(); booted = b; frameCamera(0); UI()?.coins?.(P.coins, 0); };
 
   // stills of one kind of obstacle (tuning.js STEPS): he runs on the middle one of three long roofs at ring position S, the first of them is tau seconds ahead. Then RB.step(1) .. as usual; free = true: nobody steers, he runs into it
   g.show = (kind, S = 120, tau = 1.5, { at = 0, free = false, lane = 1 } = {}) => {
