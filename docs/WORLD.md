@@ -34,15 +34,15 @@ Obstacles, readable at 60 m in every light, always with a small warm light of th
 * **slide under** (`lintel`): a low cross-beam on two posts, with a row of lit paper lanterns / a rope curtain of many thin straw cords (縄のれん, the curtain of a tavern) / a short shop curtain / a lacquered crossbar with gilt ends. Free height 1.2 m, solid from 1.2 to 1.95, posts up to 3.2.
 * **jump over** (`cargo`): rice bales / sake barrels / money chests / a big drum, tied under dark tarpaulin with vermilion cloths and a signal lantern at both outer ends, so that one sees it on both sides of him. 0.72 m high.
 * **six events**, one per place, built on the same two moves and announced by clappers and light 1.5 s ahead (`src/game/props_ev.js`): a load swinging on a crane rope (festival), the great hammer that falls on the beat (mill), a grille that slides down in one lane (vault), a chain that breaks (aqueduct), a snow slab from a gate roof (castle), a paper dragon that dips over the roofs (alley of the last night).
-* **the steps of the difficulty** (難易度, `STEPS` in `src/game/tuning.js`): they come by the distance on the roofs, not by the lap. Step 1 is everything above. Each of the next five brings a thing of its own, after that only the time between them gets shorter: steps 7 to 10 at 2600, 3200, 3900 and 4700 m, then one every 900 m without end.
+* **the steps of the difficulty** (難易度, `STEPS` in `src/game/tuning.js`): they come by the distance on the roofs, not by the lap. Step 1 is everything above. Each of the next five brings a thing of its own, after that only the time between them gets shorter: steps 7 to 10 at 1200, 1500, 1850 and 2250 m, then one every 400 m without end. All five are there after about 50 seconds, and after a minute he does something about 95 times a minute; from then on it is above all the speed that grows, without end for the first nine kilometres.
 
 | step | from | what comes | the rules see | he has to |
 |---|---|---|---|---|
-| 2 | 350 m | **高い積み荷** `stack`: goods piled up high on one roof | wall | change boat |
-| 3 | 700 m | **転がる樽** `roll`: a barrel, or two drums on one axle, rolls towards him along his roof and meets him at a fixed place | cargo | jump |
-| 4 | 1100 m | **横一列** `row`: the same thing on every boat that has a roof there; no way round | cargo or lintel | jump if it is low, slide if it is high |
-| 5 | 1550 m | **大独楽** `top`: a spinning top as tall as he is, glides over from the next boat and is in his lane 0.95 s before he arrives | wall | change boat; the roof it came from is free |
-| 6 | 2050 m | **からかさ** `kasa`: a paper umbrella, folded on the roof, springs open 1.05 s before he arrives | wall | change boat |
+| 2 | 200 m | **高い積み荷** `stack`: goods piled up high on one roof | wall | change boat |
+| 3 | 330 m | **転がる樽** `roll`: a barrel, or two drums on one axle, rolls towards him along his roof and meets him at a fixed place | cargo | jump |
+| 4 | 500 m | **横一列** `row`: the same thing on every boat that has a roof there; no way round | cargo or lintel | jump if it is low, slide if it is high |
+| 5 | 700 m | **大独楽** `top`: a spinning top as tall as he is, glides over from the next boat and is in his lane 0.95 s before he arrives | wall | change boat; the roof it came from is free |
+| 6 | 920 m | **からかさ** `kasa`: a paper umbrella, folded on the roof, springs open 1.05 s before he arrives | wall | change boat |
 
   One language of signs for all of them: a pattern of **red and white arrow feathers (矢羽) = go round**, on every wall and on nothing that can be jumped or slid under; what goes over all lanes wears indigo cloth.
   On the screen: a black lacquer tag under the season shows the step (難易度三, "Level 3"); a new number is struck into it like a stamp, and a slip of paper in the sky says what comes and what to do. One slip at a time, never on the roofs ahead of him.

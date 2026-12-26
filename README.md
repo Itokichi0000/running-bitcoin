@@ -40,13 +40,13 @@
 | 難易度 / Level | 距離 / From | 新しく出てくるもの / What is new | どうする / What to do |
 |---|---|---|---|
 | 一 1 | 0 m | 低い荷、梁、舟の切れ目、動くしかけ六つ / low cargo, beams, gaps, the six machines | 跳ぶ、すべる、隣の舟へ / jump, slide, change boat |
-| 二 2 | 350 m | 高い積み荷 / a tall stack | 左右によける / go around |
-| 三 3 | 700 m | 転がってくる樽 / a barrel that rolls towards him | 跳びこえる / jump over it |
-| 四 4 | 1,100 m | 横一列（屋根のある舟すべてに並ぶ） / a row across every boat that has a roof there | 低ければ跳ぶ、高ければすべる / low: jump, high: slide |
-| 五 5 | 1,550 m | 大独楽（隣の舟から移ってくる） / a spinning top that glides over from the next boat | 左右によける / go around |
-| 六 6 | 2,050 m | からかさ（来る一秒ほど前に開く） / a folded paper umbrella that springs open about a second before he arrives | 左右によける / go around |
-| 七〜十 7 to 10 | 2,600 · 3,200 · 3,900 · 4,700 m | なし。間がつまっていく / nothing new, less and less time | |
-| 十一〜 11 and on | 900 m ごと / every 900 m | | |
+| 二 2 | 200 m | 高い積み荷 / a tall stack | 左右によける / go around |
+| 三 3 | 330 m | 転がってくる樽 / a barrel that rolls towards him | 跳びこえる / jump over it |
+| 四 4 | 500 m | 横一列（屋根のある舟すべてに並ぶ） / a row across every boat that has a roof there | 低ければ跳ぶ、高ければすべる / low: jump, high: slide |
+| 五 5 | 700 m | 大独楽（隣の舟から移ってくる） / a spinning top that glides over from the next boat | 左右によける / go around |
+| 六 6 | 920 m | からかさ（来る一秒ほど前に開く） / a folded paper umbrella that springs open about a second before he arrives | 左右によける / go around |
+| 七〜十 7 to 10 | 1,200 · 1,500 · 1,850 · 2,250 m | なし。間がつまっていく / nothing new, less and less time | |
+| 十一〜 11 and on | 400 m ごと / every 400 m | | |
 
 赤と白の矢羽もようは「左右によけろ」のしるしです。 *Red and white arrow feathers mean: go around.*
 
