@@ -43,7 +43,7 @@ UI test, and its pictures as files (the names are in `manifest.json`):
 
 ```sh
 rm -rf ios/build/test.xcresult ios/build/pictures
-xcodebuild -project ios/Karakuri.xcodeproj -scheme Karakuri -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -derivedDataPath ios/build/DerivedData -resultBundlePath ios/build/test.xcresult -test-timeouts-enabled YES -maximum-test-execution-time-allowance 600 test
+xcodebuild -project ios/Karakuri.xcodeproj -scheme Karakuri -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -derivedDataPath ios/build/DerivedData -resultBundlePath ios/build/test.xcresult -test-timeouts-enabled YES -maximum-test-execution-time-allowance 300 test
 xcrun xcresulttool export attachments --path ios/build/test.xcresult --output-path ios/build/pictures
 ```
 
