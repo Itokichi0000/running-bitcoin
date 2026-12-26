@@ -12,7 +12,7 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { G } from './uniforms.js';
-import { fsMaterial, fsPass } from './fs.js';
+import { fsMaterial, fsPass, fsFresh } from './fs.js';
 import * as SH from './pipeline_glsl.js';
 import { GLSL_COMMON } from './glsl.js';
 import { sunDisk } from './probes.js';
@@ -24,15 +24,19 @@ import { LOOP, INDOOR, BOAT } from '../config.js';
 const RANK = { runner: 0, 'boat-inst': 1, 'boat-solo': 1, coin: 1, people: 3, foliage: 5, water: 6, 'brook-water': 6, 'gorge-river': 6, 'backdrop-torii': 7, 'horizon-land': 8 }, rank = m => m.rank === undefined ? m.rank = RANK[m.name] ?? 4 : m.rank;
 const kindOf = o => o.isInstancedMesh ? (o.instanceColor ? 2 : 1) : o.isSkinnedMesh ? 3 : 0, BY_MATERIAL = (a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || rank(a.material) - rank(b.material) || a.material.id - b.material.id || kindOf(a.object) - kindOf(b.object) || (a.z < b.z ? -1 : a.z > b.z ? 1 : a.id - b.id);      // whole numbers only: a fraction as the result would be boxed on the heap at every comparison
 const HALF = THREE.HalfFloatType, TILE = 32, MIR_FAR = 260, DECK_FAR = 190, MIR_LOD = 14, ROOF = BOAT.ROOF_Y, UNDER = /^(boat\d|boatShadow|coinShadow|link|life-(man|umbrella|bush|tuft|boat|beasts|duck))/;      // MIR_*, DECK_FAR, UNDER (what lies deeper than the decks): see _mirror
+// World matrices of everything that can be seen. Four of five nodes hang in places that are far away and hidden: a hidden branch is left alone until it shows, what has moved takes all its children along, hidden or not. Who shows something later in the frame (mirrors, shadows: the cheap version of a chunk) can rely on World, which places both versions
+const moveAll = THREE.Object3D.prototype.updateMatrixWorld, place = o => { if (o.matrixAutoUpdate || o.matrixWorldNeedsUpdate || o.updateMatrixWorld !== moveAll) { o.updateMatrixWorld(); return; } const C = o.children; for (let i = 0; i < C.length; i++) if (C[i].visible) place(C[i]); };
 const rt = (w, h, o = {}) => new THREE.WebGLRenderTarget(w, h, { type: HALF, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, ...o });
 const NEAR = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }, RG = { ...NEAR, format: THREE.RGFormat };
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
 const JIT = Array.from({ length: 32 }, (_, i) => [halton(i + 1, 2) - .5, halton(i + 1, 3) - .5]);
 const T = v => ({ value: v ?? null }), _v = new THREE.Vector3(), _q = new THREE.Vector4(), _c = new THREE.Vector4(), _m = new THREE.Matrix4(), _b = new THREE.Box3(), _s2 = new THREE.Vector2();
 
+let full = fsPass;      // a pass over a whole target of the frame: phones clear it first (see fsFresh)
+
 export class Pipeline {
   constructor(renderer, quality) {
-    this.renderer = renderer; this.q = quality; if (quality.soft) G.uShadowQ.value.set(quality.soft, 1); this.w = this.h = this.tw = this.th = 0; this.oneFrame = 0; this.frame = 0; this.reset = true; this.lite = 0;   // lite: set by AutoScale (quality.js) on machines where a lower resolution is not enough. 1 = no planar mirror (probes + SSR stay), far shadows less often, shorter view (main.js), smaller canvas. 2 = more of that, and no shafts, motion blur, ambient occlusion, screen-space reflections
+    this.renderer = renderer; this.q = quality; if (quality.soft) G.uShadowQ.value.set(quality.soft, 1); this.w = this.h = this.tw = this.th = 0; this.oneFrame = 0; this.frame = 0; this.reset = true; this.lite = 0; this.one = quality.level === 1; full = this.one ? fsFresh : fsPass;   // one: motion blur and lens are part of the last pass (phones: see ONE in pipeline_glsl.js).   lite: set by AutoScale (quality.js) on machines where a lower resolution is not enough. 1 = no planar mirror (probes + SSR stay), far shadows less often, shorter view (main.js), smaller canvas. 2 = more of that, and no shafts, motion blur, ambient occlusion, screen-space reflections
     this.pp = { exposure: 1, blur: 1, flash: 0, tint: new THREE.Color(1, 1, 1), sat: 1, dead: 0, focus: 0, lens: 1 };
     // look: shared knobs, live-tweakable from the console (RB.ctx.pipeline.look)
     // The values here are the defaults; every light of the day brings its own (PRESETS[..].look in sky.js) and gfx/daylight.js glides between them, so a change from the console lasts until the light changes
@@ -49,49 +53,68 @@ export class Pipeline {
     this.airUniforms = { uCam: u.uCam, uSunDir: G.uSunDir, uSunColor: G.uSunColor, tFogSky: u.tFogSky, uTun: u.uTun, uFog: u.uFog, uMist: u.uMist, uPhase: u.uPhase, uGate: u.uGate, uEnvTex: G.uEnvTex, uEnvInt: G.uEnvInt, uZoneLUT: G.uZoneLUT, uLoop: G.uLoop };
     const M = (frag, own = {}, defines = {}, extra = {}) => fsMaterial(frag, { ...u, ...own }, { defines, ...extra }); const D = {};
     if (q.ao) D.USE_AO = 1; if (q.ssr || q.mirror || q.deck) D.USE_RF = 1; if (q.vol) D.USE_VOL = 1; if (q.gi && q.ao) D.USE_GI = 1; if (q.contact) D.CONTACT = 1;
-    this.mFog = M(SH.FOGSKY); this.mCombine = M(SH.COMBINE, {}, D); this.mTAA = M(SH.TAA, { tC: T(), tH: T(), tH2: T(), tVel: T(), uAge: T(1), uDtR: T(0), uJit: T(new THREE.Vector2()) }, { ...(q.level > 0 && { UP: 1 }) }); this.mCopy = M(SH.COPY, { tC: T(), tH2: T() });
+    this.mFog = M(SH.FOGSKY); this.mCombine = M(SH.COMBINE, {}, D); this.mTAA = M(SH.TAA, { tC: T(), tH: T(), tH2: T(), tVel: T(), uAge: T(1), uDtR: T(0), uJit: T(new THREE.Vector2()) }, { ...(q.level > 0 && { UP: 1 }), ...(this.one && { HAND: 1 }) }); this.mCopy = M(SH.COPY, { tC: T(), tH2: T() });
     const gi = q.gi && q.ao ? { GI: 1 } : {}; if (q.ao) { this.mAO = M(SH.AO, {}, { AO_SLICES: q.ao | 0, ...gi }); this.mAOB = M(SH.AOBLUR, { tA: T(), uDir: T(new THREE.Vector2()), ...(q.gi && { tG: T(), tHA: T(), tHG: T(), uLast: T(0) }) }, gi); }      // gi: light that goes from one thing to the next, comes out of the same samples as the occlusion
     // rs: reflections at the full size of the picture on tiers high and ultra, else at half. rfm: the combine pass knows how to move a mirror image by its own motion. Both only if COMBINE has the lines for it (RF_FULL, RF_MV)
     this.rs = q.level > 3 ? 1 : 2;      /* one reflection for every drawn pixel: ultra. 80 MB and four times the pixels of the pass */ this.rfm = q.level > 1 && SH.COMBINE.includes('RF_MV'); if (D.USE_RF) { const R = { RS: this.rs, ...(this.rfm && { RF_MV: 1 }) }; if (this.rs < 2) D.RF_FULL = 1; if (this.rfm) { D.RF_MV = 1; D.RS = this.rs; } this.mCombine.defines = { ...this.mCombine.defines, ...D }; this.mRf = M(SH.REFLECT, {}, { RS: this.rs, SSR_STEPS: q.ssr | 0, ...(q.deck && { DECK_TAPS: q.level > 3 ? 8 : q.level > 2 ? 6 : q.level > 1 ? 4 : 3 }), ...(q.mirror && { QUAY: 1 }) }); this.mRfT = M(SH.REFLECT_T, { tR: T(), tR1: T(), tH: T() }, R); }
     if (q.vol) { this.mVol = M(SH.VOL, {}, { VOL_STEPS: q.vol | 0 }); this.mVolB = M(SH.VOLBLUR, { tA: T() }); }
-    if (q.blur) { const k = T(new THREE.Vector2()), mx = T(TILE), tl = q.level > 0 ? { TILES: 1 } : {}; this.uK = k; this.mTile = M(SH.MBTILE, { tVel: T(), uK: k, uMax: mx }, { TILE }); this.mNb = M(SH.MBNEIGH, { tA: T() }); this.mMB = M(SH.MB, { tC: T(), tVel: T(), tN: T(), uK: k, uMax: mx }, { MB_TAPS: q.blur | 0, TILE, ...tl }); this.tiles = !!tl.TILES; }
-    if (q.dof) this.mDof = M(SH.DOF, { tC: T(), tB: T(), uLens: T(new THREE.Vector2()) }, { DOF_TAPS: q.dof | 0 });
+    if (q.blur) { const k = T(new THREE.Vector2()), mx = T(TILE), tl = q.level > 0 ? { TILES: 1 } : {}; this.uK = k; this.mTile = M(SH.MBTILE, { tVel: T(), uK: k, uMax: mx }, { TILE }); this.mNb = M(SH.MBNEIGH, { tA: T() }); if (!this.one) this.mMB = M(SH.MB, { tC: T(), tVel: T(), tN: T(), uK: k, uMax: mx }, { MB_TAPS: q.blur | 0, TILE, ...tl }); this.tiles = !!tl.TILES; }
+    const one = this.one ? { ONE: 1, TILE, MB_TAPS: Math.max(1, q.blur | 0) } : {};
+    if (q.dof) this.mDof = M(this.one ? SH.LENS : SH.DOF, { tC: T(), tB: T(), uLens: T(new THREE.Vector2()) }, { DOF_TAPS: q.dof | 0 });
     this.mDown = M(SH.DOWN, { tC: T(), uFirst: T(0) }); this.mUp = M(SH.UP, { tC: T(), uA: T(.6) }, {}, { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation });
-    this.mMeter = M(SH.METER, { tC: T(), tP: T(), uAE: T(new THREE.Vector4()), uDiscDir: T(this.disc) });
-    this.mFinal = M(SH.FINAL, { tC: T(), tB: T(), tE: T(), uOut: T(new THREE.Vector2(1, 1)), uSunS: T(new THREE.Vector4()), uTint: T(this.pp.tint), uExp: T(1), uFlash: T(0), uSat: T(1), uDead: T(0), uSharp: T(.5), uClar: T(.4), uStreak: T(0), uBloom: T(.05), uVeil: T(1), uUp: T(0), uLocal: T(.2), uWB: T(.3), uShT: T(new THREE.Vector3()), uHiT: T(new THREE.Vector3()), uToe: T(.0045), uShS: T(1) });
+    this.mMeter = M(SH.METER, { tC: T(), tP: T(), tZ: T(), uAE: T(new THREE.Vector4()), uDiscDir: T(this.disc) });
+    this.mFinal = M(SH.FINAL, { tC: T(), tB: T(), tE: T(), uOut: T(new THREE.Vector2(1, 1)), uSunS: T(new THREE.Vector4()), uTint: T(this.pp.tint), uExp: T(1), uFlash: T(0), uSat: T(1), uDead: T(0), uSharp: T(.5), uClar: T(.4), uStreak: T(0), uBloom: T(.05), uVeil: T(1), uUp: T(0), uLocal: T(.2), uWB: T(.3), uShT: T(new THREE.Vector3()), uHiT: T(new THREE.Vector3()), uToe: T(.0045), uShS: T(1), ...(this.one && { tVel: T(), tN: T(), tL: T(), uK: this.uK ?? T(new THREE.Vector2()), uLens: T(new THREE.Vector2()), uMax: T(TILE) }) }, one);
     this.fogSky = rt(64, 32); this.fogSky.texture.wrapS = THREE.RepeatWrapping; u.tFogSky.value = this.fogSky.texture;
     this.e0 = rt(1, 1, NEAR); this.e1 = rt(1, 1, NEAR);
     if (q.mirror || q.deck) { const c = this.mirCam = new THREE.PerspectiveCamera(); c.matrixAutoUpdate = c.matrixWorldAutoUpdate = false; this.hidden = []; this.shown = []; this.swapped = []; }
   }
   // w x h: what is drawn. ow x oh: the canvas. The temporal filter makes the big picture out of the small one (not on tier low: there the history has the drawn size and the grade enlarges it).
-  // A factor of more than 2 per axis is not worth the memory: then the history stays at twice the drawn size and the grade does the rest.
-  // Allocates every size-dependent target, but only those whose size has changed: dynamic resolution touches w x h alone, so the history (and with it the picture) just goes on. A new canvas gets a copy of the old history
-  setSize(w, h, ow = w, oh = h) {
-    w = Math.max(16, Math.round(w)); h = Math.max(16, Math.round(h)); const r = this.renderer, q = this.q, up = q.level > 0, tw = up ? Math.max(w, Math.min(Math.round(ow), w * 2)) : w, th = up ? Math.max(h, Math.min(Math.round(oh), h * 2)) : h, f = Math.sqrt(tw * th / (w * h));
-    this.nJit = Math.min(JIT.length, Math.max(16, Math.ceil(8 * f * f))); G.uMip.value = -Math.log2(f) - .6;
-    if (tw !== this.tw || th !== this.th) { this.tw = tw; this.th = th; this.u.uHr.value.set(tw, th); const old = this.h0, had = old && !this.reset; for (const t of [this.h1?.mb, this.h1, this.tl0, this.tl1]) t?.dispose();
-      // colour + depth | motion, depth, flags. .mb is a second framebuffer over the colour alone: the older one of the two is of no use after the anti-aliasing and takes the picture with motion blur or depth of field, 8 bytes per canvas pixel saved
-      for (const i of [0, 1]) { const t = this['h' + i] = rt(tw, th, { count: 2 }); Object.assign(t.textures[1], NEAR); r.initRenderTarget(t); const m = t.mb = rt(tw, th); m.texture = t.textures[0]; r.initRenderTarget(m); }
-      if (this.tiles) { const a = Math.ceil(tw / TILE), b = Math.ceil(th / TILE); this.tl0 = rt(a, b, RG); this.tl1 = rt(a, b, RG); r.initRenderTarget(this.tl0); r.initRenderTarget(this.tl1); }
-      if (had) { this.mCopy.uniforms.tC.value = old.texture; this.mCopy.uniforms.tH2.value = old.textures[1]; fsPass(r, this.mCopy, this.h0); } else this.reset = true; old?.mb.dispose(); old?.dispose(); r.setRenderTarget(null); }
-    if (w === this.w && h === this.h) return; this.w = w; this.h = h; G.uRes.value.set(w, h);
-    for (const k of ['gb', 'hdrFx', 'hdr', 'ao0', 'ao1', 'ah0', 'ah1', 'rf', 'rh0', 'rh1', 'vol0', 'vol1', 'mir', 'dk']) { this[k]?.dispose(); this[k] = null; } this.bl?.forEach(t => t.dispose());
-    const depth = new THREE.DepthTexture(w, h, THREE.FloatType); Object.assign(depth, NEAR);
-    this.gb = new THREE.WebGLRenderTarget(w, h, { count: 3, type: HALF, ...NEAR, depthTexture: depth });
-    if (!q.ao && !q.ssr && !q.mirror && !q.deck) this.gb.textures[1].type = THREE.UnsignedByteType;                  // normals unused on 'low'
-    this.gb.textures[0].minFilter = this.gb.textures[0].magFilter = THREE.LinearFilter;
-    this.hdr = rt(w, h, { count: 2 }); Object.assign(this.hdr.textures[1], NEAR);
+  // A factor of more than 2 per axis is not worth the memory: then the history stays at twice the drawn size and the grade does the rest. In the hand up to 2.3: there the canvas stays what it is, and so must the history (80 MB of new targets in the middle of a run are a dropped frame).
+  // Makes every size-dependent target, but only those whose size has changed: dynamic resolution touches w x h alone, so the history (and with it the picture) just goes on. A new canvas gets a copy of the old history.
+  //   setSize   all at once. For the start and another window
+  //   grow      the same as a list of small steps for a change in the middle of play: step() makes one target per frame while the old ones go on drawing, then all change places in one frame (`swap` is called there: the canvas). In
+  //             Safari new targets cost 50 to 185 ms if they all come in one frame. Until then both sets are in memory (mobile: 70 to 90 MB more for a quarter of a second)
+  setSize(w, h, ow = w, oh = h, swap = null) { this._plan(w, h, ow, oh, swap); if (!this.job) return; this._free(this.next, false); while (!this.job.next().done); this._swap(); }
+  grow(w, h, ow = w, oh = h, swap = null) { this._plan(w, h, ow, oh, swap); if (this.job) this.next.soft = true; }
+  get growing() { return !!this.job; }
+  step() { if (this.job?.next().done) this._swap(); }
+  _plan(w, h, ow, oh, swap) {
+    if (this.job) { this.job = null; for (const t of Object.values(this.next.o).flat()) { t.mb?.dispose(); t.dispose(); } }      // changed its mind half way
+    w = Math.max(16, Math.round(w)); h = Math.max(16, Math.round(h)); const up = this.q.level > 0, cap = this.one ? 2.3 : 2, tw = up ? Math.max(w, Math.min(Math.round(ow), Math.round(w * cap))) : w, th = up ? Math.max(h, Math.min(Math.round(oh), Math.round(h * cap))) : h;
+    const N = this.next = { w, h, tw, th, hist: tw !== this.tw || th !== this.th, drawn: w !== this.w || h !== this.h, soft: false, swap, o: {} }; if (N.hist || N.drawn) this.job = this._make(N); else swap?.();
+  }
+  _free(N, hist = true) {
+    if (N.hist) { for (const t of [this.h1?.mb, this.h1, this.tl0, this.tl1]) t?.dispose(); this.h1 = this.tl0 = this.tl1 = null; if (hist) { this.h0?.mb?.dispose(); this.h0?.dispose(); } }
+    if (N.drawn) { for (const k of ['gb', 'hdrFx', 'hdr', 'ao0', 'ao1', 'ah0', 'ah1', 'rf', 'rh0', 'rh1', 'vol0', 'vol1', 'mir', 'dk']) { this[k]?.dispose(); this[k] = null; } this.bl?.forEach(t => t.dispose()); this.bl = null; }
+  }
+  *_make(N) {
+    const r = this.renderer, q = this.q, { w, h, tw, th, o } = N, put = t => { r.initRenderTarget(t); if (N.soft) { r.setRenderTarget(t); r.clear(true, true, false); r.setRenderTarget(null); } };      // painted once: many drivers only fetch the memory then
+    if (N.hist) {      // colour + depth | motion, depth, flags. .mb is a second framebuffer over the colour alone: the older one of the two is of no use after the anti-aliasing and takes the picture with motion blur or depth of field, 8 bytes per canvas pixel saved
+      for (const i of [0, 1]) { const t = o['h' + i] = rt(tw, th, { count: 2 }); Object.assign(t.textures[1], NEAR); put(t); if (!this.one) { const m = t.mb = rt(tw, th); m.texture = t.textures[0]; r.initRenderTarget(m); } yield; }
+      if (this.tiles) { const a = Math.ceil(tw / TILE), b = Math.ceil(th / TILE); o.tl0 = rt(a, b, RG); o.tl1 = rt(a, b, RG); put(o.tl0); put(o.tl1); yield; } }
+    if (!N.drawn) return; const depth = new THREE.DepthTexture(w, h, THREE.FloatType); Object.assign(depth, NEAR);
+    o.gb = new THREE.WebGLRenderTarget(w, h, { count: 3, type: HALF, ...NEAR, depthTexture: depth });
+    if (!q.ao && !q.ssr && !q.mirror && !q.deck) o.gb.textures[1].type = THREE.UnsignedByteType;                  // normals unused on 'low'
+    o.gb.textures[0].minFilter = o.gb.textures[0].magFilter = THREE.LinearFilter;
+    o.hdr = rt(w, h, { count: 2 }); Object.assign(o.hdr.textures[1], NEAR);
     // second framebuffer over the SAME colour texture, plus the scene depth: used to blend transparents after the combine pass
-    this.hdrFx = rt(w, h, { depthTexture: depth, depthBuffer: true }); this.hdrFx.texture = this.hdr.textures[0];
-    const hw = Math.ceil(w / 2), hh = Math.ceil(h / 2), all = [this.gb, this.hdr, this.hdrFx]; this.eco = false;
-    if (q.ao) { const o = q.gi ? { count: 2 } : RG; this.ao0 = rt(hw, hh, o); this.ao1 = rt(hw, hh, o); all.push(this.ao0, this.ao1); if (q.gi) { this.ah0 = rt(hw, hh, o); this.ah1 = rt(hw, hh, o); all.push(this.ah0, this.ah1); for (const t of [this.ao0, this.ao1, this.ah0, this.ah1]) Object.assign(t.textures[0], NEAR); this.resetGI = true; } }
-    if (q.ssr || q.mirror || q.deck) { const f = this.rs, a = f < 2 ? w : hw, b = f < 2 ? h : hh, o = this.rfm ? { count: 2 } : {}; this.rf = rt(a, b, { count: 2, ...NEAR }); this.rh0 = rt(a, b, o); this.rh1 = rt(a, b, o); if (this.rfm) for (const t of [this.rh0, this.rh1]) Object.assign(t.textures[1], NEAR); all.push(this.rf, this.rh0, this.rh1); }
-    if (q.vol) { const vw = Math.ceil(w / 4), vh = Math.ceil(h / 4); this.vol0 = rt(vw, vh, RG); this.vol1 = rt(vw, vh, RG); all.push(this.vol0, this.vol1); }
-    this.bl = []; for (let i = 0, a = w, b = h; i < Math.max(3, q.bloom | 0); i++) { a = Math.max(4, a >> 1); b = Math.max(4, b >> 1); this.bl.push(rt(a, b)); } all.push(...this.bl);
+    o.hdrFx = rt(w, h, { depthTexture: depth, depthBuffer: true }); o.hdrFx.texture = o.hdr.textures[0];
+    const hw = Math.ceil(w / 2), hh = Math.ceil(h / 2), all = [o.gb, o.hdr, o.hdrFx];
+    if (q.ao) { const c = q.gi ? { count: 2 } : RG; o.ao0 = rt(hw, hh, c); o.ao1 = rt(hw, hh, c); all.push(o.ao0, o.ao1); if (q.gi) { o.ah0 = rt(hw, hh, c); o.ah1 = rt(hw, hh, c); all.push(o.ah0, o.ah1); for (const t of [o.ao0, o.ao1, o.ah0, o.ah1]) Object.assign(t.textures[0], NEAR); } }
+    if (q.ssr || q.mirror || q.deck) { const f = this.rs, a = f < 2 ? w : hw, b = f < 2 ? h : hh, c = this.rfm ? { count: 2 } : {}; o.rf = rt(a, b, { count: 2, ...NEAR }); o.rh0 = rt(a, b, c); o.rh1 = rt(a, b, c); if (this.rfm) for (const t of [o.rh0, o.rh1]) Object.assign(t.textures[1], NEAR); all.push(o.rf, o.rh0, o.rh1); }
+    if (q.vol) { const vw = Math.ceil(w / 4), vh = Math.ceil(h / 4); o.vol0 = rt(vw, vh, RG); o.vol1 = rt(vw, vh, RG); all.push(o.vol0, o.vol1); }
+    o.bl = []; for (let i = 0, a = w, b = h; i < Math.max(3, q.bloom | 0); i++) { a = Math.max(4, a >> 1); b = Math.max(4, b >> 1); o.bl.push(rt(a, b)); }
     for (const [k, f] of [['mir', q.mirror], ['dk', q.deck]]) if (f) { const mw = Math.round(w * f), mh = Math.round(h * f), md = new THREE.DepthTexture(mw, mh, THREE.FloatType); Object.assign(md, NEAR);
-      this[k] = new THREE.WebGLRenderTarget(mw, mh, { count: 3, type: HALF, ...NEAR, depthTexture: md, generateMipmaps: false }); const t = this[k].textures; t[0].minFilter = THREE.LinearMipmapLinearFilter; t[0].magFilter = THREE.LinearFilter; t[0].generateMipmaps = true; t[1].type = THREE.UnsignedByteType; all.push(this[k]); }
-    for (const t of all) r.initRenderTarget(t);
-    this.resetRf = true; r.setRenderTarget(null);
+      o[k] = new THREE.WebGLRenderTarget(mw, mh, { count: 3, type: HALF, ...NEAR, depthTexture: md, generateMipmaps: false }); const t = o[k].textures; t[0].minFilter = THREE.LinearMipmapLinearFilter; t[0].magFilter = THREE.LinearFilter; t[0].generateMipmaps = true; t[1].type = THREE.UnsignedByteType; all.push(o[k]); }
+    for (const t of all) { put(t); yield; } for (const t of o.bl) put(t);
+  }
+  // the new ones take the places. What the frames before have gathered comes along, scaled: nothing starts to boil
+  _swap() {
+    const r = this.renderer, N = this.next, o = N.o, c = this.mCopy.uniforms, copy = (a, b) => { c.tC.value = a.textures[0]; c.tH2.value = a.textures[1] || a.textures[0]; fsPass(r, this.mCopy, b); }; this.job = null;
+    if (N.hist) { if (this.h0 && !this.reset) copy(this.h0, o.h0); else this.reset = true; }
+    if (N.drawn) { if (N.soft && !this.eco) for (const k of ['rh0', 'ah0']) if (this[k] && o[k]) copy(this[k], o[k]); if (!N.soft) { this.resetGI = this.resetRf = true; for (const [a, b] of [[o.rh1, o.rh0], [o.ah1, o.ah0], [!this.h0 && o.h1, o.h0]]) if (a) copy(a, b); } }      // the copies of black are for the driver: it builds the pass for these targets now, not in the middle of a run
+    this._free(N); Object.assign(this, o); this.next = null; if (N.drawn) this.eco = false; this.tw = N.tw; this.th = N.th; this.u.uHr.value.set(N.tw, N.th); this.w = N.w; this.h = N.h; G.uRes.value.set(N.w, N.h);
+    const f = Math.sqrt(N.tw * N.th / (N.w * N.h)); this.nJit = Math.min(JIT.length, Math.max(16, Math.ceil(8 * f * f))); G.uMip.value = -Math.log2(f) - (this.one ? .2 : .6);      /* 460 dpi: the finest level is lost on the eye and only shimmers */ N.swap?.(); r.setRenderTarget(null);
   }
   // MB of the targets that depend on the size, for the console: RB.ctx.pipeline.targets()
   targets() { const B = { [THREE.UnsignedByteType]: 4, [THREE.HalfFloatType]: 8, [THREE.FloatType]: 4 }, seen = new Set(), o = {}; let sum = 0; const add = (k, t) => { if (!t || seen.has(t)) return; seen.add(t); const i = t.image, b = i.width * i.height * (t.isDepthTexture ? 4 : t.format === THREE.RGFormat ? B[t.type] / 2 : B[t.type]) * (t.generateMipmaps ? 4 / 3 : 1) / 1048576; o[k] = +((o[k] || 0) + b).toFixed(1); sum += b; };
@@ -129,8 +152,8 @@ export class Pipeline {
     _c.set((Math.sign(n.x) + p[8]) / p[0], (Math.sign(n.y) + p[9]) / p[5], -1, (1 + p[10]) / p[14]); n.multiplyScalar(2 / n.dot(_c)); p[2] = n.x; p[6] = n.y; p[10] = n.z + 1; p[14] = n.w; c.projectionMatrixInverse.copy(P).invert();
     VP.multiplyMatrices(P, c.matrixWorldInverse); (deck ? u.uDkIVP : u.uMirIVP).value.copy(VP).invert(); const px = M.z = rt.height * p[5] * .5;
     const H = this.hidden, S = this.shown, camZ = camera.position.z, hide = o => { if (o.visible) { o.visible = false; H[H.n++] = o; } }, W = this.swapped; H.n = S.n = W.n = 0;      // lists that keep their length: emptied ones would grow again in every frame, 20 KB of garbage
-    const eco = this.q.level < 3, few = m => m.isInstancedMesh && m.count * (m.geometry.index?.count || 0) < (eco ? 1500 : 450), pix = deck ? (eco ? 5 : 2.6) : eco ? 3.4 : 1.6;      // few: an instance pool with a handful of triangles is a whole draw call for a twig
-    const thin = o => { const L = this._low(o, deck), z0 = o.matrixWorld.elements[14], A = L.hide, B = L.near; for (let i = 0; i < A.length; i++) hide(A[i]); for (let i = 0; i < B.length; i++) { const q = B[i], d = camZ - z0 - q.z; if (d - q.r > 12 && (q.r * px < pix * d || (eco && q.n < 500))) hide(q.m); } };
+    const eco = this.q.level < 3, few = m => m.isInstancedMesh && m.count * (m.geometry.index?.count || 0) < (eco ? 1500 : 450), pix = deck ? (eco ? 5 : 2.6) : eco ? 3.4 : 1.6;      // few: an instance pool with a handful of triangles is a whole draw call for a twig. A banner over the roofs has few triangles too, but it is what glows in a wet deck: what is large in the picture stays
+    const thin = o => { const L = this._low(o, deck), z0 = o.matrixWorld.elements[14], A = L.hide, B = L.near; for (let i = 0; i < A.length; i++) hide(A[i]); for (let i = 0; i < B.length; i++) { const q = B[i], d = camZ - z0 - q.z; if (d - q.r > 12 && (q.r * px < pix * d || (eco && q.n < 500 && !(deck && q.r * px > 16 * d)))) hide(q.m); } };
     const world = this.world ||= scene.getObjectByName('world'), tf = this.tf ||= scene.getObjectByName('boatFrame'), list = world?.userData.chunks, far = (deck ? (eco ? .8 : 1) * DECK_FAR : MIR_FAR) * (this.q.view / 660);
     if (list) for (let i = 0; i < list.length; i++) { const k = list[i]; if (!k.on || k.name === 'canal') { if (k.object.visible) hide(k.object); continue; } const o = k.object, d = camZ - k.z; if (d > far && !o.userData.mirrorFar) { hide(o); if (k.lod) hide(k.lod); continue; }
         if (k.lod && d > MIR_LOD && o.visible) { hide(o); k.lod.visible = true; S[S.n++] = k.lod; thin(k.lod); } else { const v = o.visible ? o : k.lod || o; if (v.userData.mirror) { v.userData.mirror(true); W[W.n++] = v; } thin(v); } }
@@ -160,21 +183,21 @@ export class Pipeline {
     { const cz = camera.position.z, k = Math.ceil((-cz - INDOOR.S1 - 40) / LOOP) * LOOP; u.uTun.value.x = -(INDOOR.S0 + 1 + k); u.uTun.value.y = -(INDOOR.S1 - 1 + k); const t = Math.min(1, Math.max(0, (-cz - INDOOR.S1 + 98 - k) / 62)); u.uGate.value = .035 + .965 * t * t * (3 - 2 * t); }   // the copy of the closed buildings (mill and vault) that is not behind us
     if (V || this.freshSky) { this.freshSky = false; fsPass(r, this.mFog, this.fogSky); }
 
-    scene.updateMatrixWorld(); const au = scene.matrixWorldAutoUpdate; scene.matrixWorldAutoUpdate = false; r.autoClear = false;
+    place(scene); const au = scene.matrixWorldAutoUpdate; scene.matrixWorldAutoUpdate = false; r.autoClear = false;
     if (shadows) { shadows.lite = this.lite; shadows.render(scene, camera, V || shadows.dirty); }
     const eco = this.lite > 1; if (eco && !this.eco) for (const [t, c, a] of [[this.ao0, 0xffffff, 1], [this.rh0, 0, 0], [this.rh1, 0, 0]]) if (t) { r.setClearColor(c, a); r.setRenderTarget(t); r.clear(true, false, false); r.setClearColor(0, 1); } if (!eco && this.eco) this.resetRf = this.resetGI = true; this.eco = eco; u.uGI.value = eco ? 0 : this.look.gi ?? 1;      // lite 2: no occlusion and no reflection is what the combine pass reads from now on, without another shader
     if (q.mirror) { if (this.lite < 1) this._mirror(scene, camera); else u.uMir.value.x = 0; } if (q.deck) { if (this.lite < 1) this._mirror(scene, camera, true); else u.uDk.value.x = 0; }
     r.setRenderTarget(this.gb); r.clear(true, true, false); r.setOpaqueSort(BY_MATERIAL); r.render(scene, camera); r.setOpaqueSort(null); scene.matrixWorldAutoUpdate = au;
     const [tC, tN, tV] = this.gb.textures; u.tC.value = tC; u.tN.value = tN; u.tV.value = tV; u.tD.value = this.gb.depthTexture;
     if (eco) { u.tAO.value = this.ao0?.texture ?? null; u.tRf.value = this.rh0?.texture ?? null; }
-    else if (q.ao) { fsPass(r, this.mAO, this.ao0); const b = this.mAOB.uniforms; if (q.gi) { this._gi(b, this.ao0); b.tHA.value = this.ah0.texture; b.tHG.value = this.ah0.textures[1]; } else b.tA.value = this.ao0.texture; b.uDir.value.set(1, 0); fsPass(r, this.mAOB, this.ao1); b.tA.value = this.ao1.texture; b.uDir.value.set(0, 1); if (!q.gi) { fsPass(r, this.mAOB, this.ao0); u.tAO.value = this.ao0.texture; } else this._bounce(r, u, b); }
+    else if (q.ao) { full(r, this.mAO, this.ao0); const b = this.mAOB.uniforms; if (q.gi) { this._gi(b, this.ao0); b.tHA.value = this.ah0.texture; b.tHG.value = this.ah0.textures[1]; } else b.tA.value = this.ao0.texture; b.uDir.value.set(1, 0); full(r, this.mAOB, this.ao1); b.tA.value = this.ao1.texture; b.uDir.value.set(0, 1); if (!q.gi) { full(r, this.mAOB, this.ao0); u.tAO.value = this.ao0.texture; } else this._bounce(r, u, b); }
     if (this.mRf && !eco) {
       if (q.mirror) { const t = this.mir.textures; u.tMir.value = t[0]; u.tMirV.value = t[2]; u.tMirD.value = this.mir.depthTexture; } if (q.deck) { const t = this.dk.textures; u.tDk.value = t[0]; u.tDkV.value = t[2]; u.tDkD.value = this.dk.depthTexture; }
-      fsPass(r, this.mRf, this.rf); const t = this.mRfT.uniforms; t.tR.value = this.rf.textures[0]; t.tR1.value = this.rf.textures[1]; t.tH.value = this.rh0.texture; const rs = u.uReset.value; if (this.resetRf) u.uReset.value = 1; fsPass(r, this.mRfT, this.rh1); u.uReset.value = rs; this.resetRf = false;
+      full(r, this.mRf, this.rf); const t = this.mRfT.uniforms; t.tR.value = this.rf.textures[0]; t.tR1.value = this.rf.textures[1]; t.tH.value = this.rh0.texture; const rs = u.uReset.value; if (this.resetRf) u.uReset.value = 1; full(r, this.mRfT, this.rh1); u.uReset.value = rs; this.resetRf = false;
       [this.rh0, this.rh1] = [this.rh1, this.rh0]; u.tRf.value = this.rh0.texture; if (this.rfm) u.tRfM.value = this.rh0.textures[1];
     }
-    if (this.lite > 1) u.uShaft.value = 0; else if (q.vol) { fsPass(r, this.mVol, this.vol0); this.mVolB.uniforms.tA.value = this.vol0.texture; fsPass(r, this.mVolB, this.vol1); u.tVol.value = this.vol1.texture; }
-    fsPass(r, this.mCombine, this.hdr);
+    if (this.lite > 1) u.uShaft.value = 0; else if (q.vol) { full(r, this.mVol, this.vol0); this.mVolB.uniforms.tA.value = this.vol0.texture; full(r, this.mVolB, this.vol1); u.tVol.value = this.vol1.texture; }
+    full(r, this.mCombine, this.hdr);
     if (fxScene.children.length) { r.setRenderTarget(this.hdrFx); r.render(fxScene, camera); }
 
     this._post(scene, camera, V, jx, jy);
@@ -183,23 +206,24 @@ export class Pipeline {
   }
   // from the drawn picture (hdr: colour, motion) to the canvas
   _post(scene, camera, V, jx, jy) {
-    const r = this.renderer, u = this.u, q = this.q, pp = this.pp, K = this.look, t = this.mTAA.uniforms, vel = this.hdr.textures[1]; t.tC.value = this.hdr.textures[0]; t.tH.value = this.h0.texture; t.tH2.value = this.h0.textures[1]; t.uJit.value.set(jx, jy); t.tVel.value = vel; this.age = V ? 1 : this.age + 1; t.uAge.value = 1 / this.age; const dq = G.uDt.value / (this.dtOld || 1); this.dtOld = G.uDt.value; t.uDtR.value = this.age > 1 && dq > .4 && dq < 2.5 ? dq : 0; fsPass(r, this.mTAA, this.h1); [this.h0, this.h1] = [this.h1, this.h0];
+    const r = this.renderer, u = this.u, q = this.q, pp = this.pp, K = this.look, t = this.mTAA.uniforms, vel = this.hdr.textures[1]; t.tC.value = this.hdr.textures[0]; t.tH.value = this.h0.texture; t.tH2.value = this.h0.textures[1]; t.uJit.value.set(jx, jy); t.tVel.value = vel; this.age = V ? 1 : this.age + 1; t.uAge.value = 1 / this.age; const dq = G.uDt.value / (this.dtOld || 1); this.dtOld = G.uDt.value; t.uDtR.value = this.age > 1 && dq > .4 && dq < 2.5 ? dq : 0; full(r, this.mTAA, this.h1); [this.h0, this.h1] = [this.h1, this.h0];
     let src = this.h0.texture; const vd = this.h0.textures[1];      // dilated motion: a pixel that the anti-aliasing mixed from runner and roof counts as runner, otherwise the roof's streaks carry orange dots away from his outline
     const lens = this.mDof && this.lite < 2 ? this._focus(camera) : 0, streak = q.blur && pp.blur > .01 && !V && this.lite < 2 && lens < .02;      // a long lens or a fast one, never both
     if (streak) {
-      const dt = Math.max(G.uDt.value, 1 / 240), sc = Math.min(K.shutter / dt, 1.6) * .5 * pp.blur * Math.min(1, .25 + 45 * dt) * Math.min(1, .4 + .6 * camera.aspect); this.uK.value.set(this.tw * sc, this.th * sc); const m = this.mMB.uniforms; m.uMax.value = Math.min(TILE, this.th * .012);      // half a streak; a whole one is up to 2.4 % of the height, at the edges only (foc). At 120 pictures a second the eye does most of it by itself. Upright, the edges of the picture are only half as far from where he looks, and rush less
-      if (this.tiles) { this.mTile.uniforms.tVel.value = vd; fsPass(r, this.mTile, this.tl0); this.mNb.uniforms.tA.value = this.tl0.texture; fsPass(r, this.mNb, this.tl1); m.tN.value = this.tl1.texture; }
-      m.tC.value = src; m.tVel.value = vd; fsPass(r, this.mMB, this.h1.mb); src = this.h1.texture;
+      const dt = Math.max(G.uDt.value, 1 / 240), sc = Math.min(K.shutter / dt, 1.6) * .5 * pp.blur * Math.min(1, .25 + 45 * dt) * Math.min(1, .4 + .6 * camera.aspect); this.uK.value.set(this.tw * sc, this.th * sc); const m = (this.mMB ?? this.mFinal).uniforms; m.uMax.value = Math.min(TILE, this.th * .012);      // half a streak; a whole one is up to 2.4 % of the height, at the edges only (foc). At 120 pictures a second the eye does most of it by itself. Upright, the edges of the picture are only half as far from where he looks, and rush less
+      if (this.tiles) { this.mTile.uniforms.tVel.value = vd; full(r, this.mTile, this.tl0); this.mNb.uniforms.tA.value = this.tl0.texture; full(r, this.mNb, this.tl1); m.tN.value = this.tl1.texture; }
+      if (!this.one) { m.tC.value = src; m.tVel.value = vd; fsPass(r, this.mMB, this.h1.mb); src = this.h1.texture; }
     }
     // bloom pyramid, from half the drawn size on; its smallest level (before the way up) meters the exposure
-    const B = this.bl, n = B.length, d = this.mDown.uniforms; for (let i = 0; i < n; i++) { d.tC.value = i ? B[i - 1].texture : src; d.uFirst.value = i ? 0 : 1; fsPass(r, this.mDown, B[i]); }
-    const m = this.mMeter.uniforms; m.tC.value = B[n - 1].texture; m.tP.value = this.e0.texture; m.uAE.value.set(K.key, K.aeMin, K.aeMax, K.aeK); fsPass(r, this.mMeter, this.e1); [this.e0, this.e1] = [this.e1, this.e0];
-    if (lens >= .02) { const L = this.mDof.uniforms, hero = this.hero ||= scene.getObjectByName('runner'); L.uLens.value.set(lens * .0045 * Math.min(this.tw, this.th), hero ? Math.max(1, -_v.setFromMatrixPosition(hero.matrixWorld).applyMatrix4(camera.matrixWorldInverse).z) : 5); L.tC.value = src; L.tB.value = B[0].texture; fsPass(r, this.mDof, this.h1.mb); src = this.h1.texture; }
+    const B = this.bl, n = B.length, d = this.mDown.uniforms; for (let i = 0; i < n; i++) { d.tC.value = i ? B[i - 1].texture : src; d.uFirst.value = i ? 0 : 1; full(r, this.mDown, B[i]); }
+    const m = this.mMeter.uniforms; m.tC.value = B[n - 1].texture; m.tP.value = this.e0.texture; m.tZ.value = vel; m.uAE.value.set(K.key, K.aeMin, K.aeMax, K.aeK); full(r, this.mMeter, this.e1); [this.e0, this.e1] = [this.e1, this.e0];
+    const O = this.mFinal.uniforms; if (this.one) { O.uLens.value.set(0, 1); O.tVel.value = vd; }      // rh1, the older reflections, is of no use any more in this frame: the lens draws into it
+    if (lens >= .02) { const L = this.mDof.uniforms, hero = this.hero ||= scene.getObjectByName('runner'); L.uLens.value.set(lens * .0045 * Math.min(this.tw, this.th), hero ? Math.max(1, -_v.setFromMatrixPosition(hero.matrixWorld).applyMatrix4(camera.matrixWorldInverse).z) : 5); L.tC.value = src; L.tB.value = B[0].texture; if (this.one) { if (this.rh1) { full(r, this.mDof, this.rh1); O.tL.value = this.rh1.texture; O.uLens.value.copy(L.uLens.value); } } else { fsPass(r, this.mDof, this.h1.mb); src = this.h1.texture; } }
     const up = this.mUp.uniforms; for (let i = n - 2; i >= 0; i--) { up.tC.value = B[i + 1].texture; up.uA.value = .62; fsPass(r, this.mUp, B[i]); }
 
     const o = this.mFinal.uniforms; o.tC.value = src; o.tB.value = B[0].texture; o.tE.value = this.e0.texture; r.getDrawingBufferSize(_s2); o.uOut.value.copy(_s2); o.uUp.value = this.tw < _s2.x * .97 ? 1 : 0;
     _q.set(_v.copy(this.disc).multiplyScalar(1e3).add(u.uCam.value).x, _v.y, _v.z, 1).applyMatrix4(G.uVP.value); const s = o.uSunS.value; if (_q.w > 0) s.set(_q.x / _q.w * .5 + .5, _q.y / _q.w * .5 + .5, THREE.MathUtils.smoothstep(_q.w, 100, 500), 0); else s.set(.5, 2, 0, 0);
-    o.uExp.value = pp.exposure * K.exposure; o.uFlash.value = pp.flash; o.uSat.value = pp.sat * K.satur * 1.06; o.uShT.value.set(K.sR, K.sG, K.sB); o.uHiT.value.set(K.hR, K.hG, K.hB); o.uToe.value = K.toe * .25; o.uShS.value = K.shSat; o.uDead.value = pp.dead; o.uTint.value = pp.tint; { const k = Math.min(1, .35 + .65 * _s2.y / 900); o.uSharp.value = K.sharp * k; o.uClar.value = K.clar * k; }      // in a small window the same scene is packed into fewer pixels and is crisp by itself
+    o.uExp.value = pp.exposure * K.exposure; o.uFlash.value = pp.flash; o.uSat.value = pp.sat * K.satur * 1.06; o.uShT.value.set(K.sR, K.sG, K.sB); o.uHiT.value.set(K.hR, K.hG, K.hB); o.uToe.value = K.toe * .25; o.uShS.value = K.shSat; o.uDead.value = pp.dead; o.uTint.value = pp.tint; { const k = Math.min(1, .35 + .65 * _s2.y / 900); o.uSharp.value = K.sharp * k * (this.one ? .7 : 1); o.uClar.value = K.clar * k; }      // in a small window the same scene is packed into fewer pixels and is crisp by itself
     o.uStreak.value = streak ? 1 : 0; o.uBloom.value = q.bloom ? K.bloom : 0; o.uVeil.value = K.veil; o.uLocal.value = K.local * .65; o.uWB.value = K.wb; fsPass(r, this.mFinal, null);
   }
   // dev: RB.ctx.pipeline.dbg = 'ao' | 'rf' | 'rfraw' | 'mir' | 'dk' (decks) | 'vol' | 'vel' | 'nrm' | 'rough' | 'refl' | 'amb' | 'bloom' | 'fogsky' | 'raw' shows a buffer

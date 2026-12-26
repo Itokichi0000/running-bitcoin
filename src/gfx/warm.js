@@ -2,6 +2,7 @@
 // Everything a graphics driver does lazily, moved behind the loading bar, so that nothing hitches when a zone comes into view.
 //   submit(objects | root)   hand the shaders of all new objects to the driver and go on (KHR_parallel_shader_compile: they compile on other threads while we build the world)
 //   ready(report)            wait until the driver is done, report(done, total)
+//   shed, thin, release     give the copies in main memory back as soon as the card has them
 //   draw(ctx, report)        draw every program into the REAL targets once, one after the other. Direct3D builds a second version of a shader for each set of colour
 //                            outputs at the first draw, Metal and Vulkan a pipeline per target format: compiling alone is not enough. main.js then visits every zone once
 // Work is cut into short tasks; between them we wait for a fence, not for a finish(), so the bar keeps moving and shows what is really done.
@@ -37,11 +38,15 @@ export class Warm {
     }
     r.autoClear = ac; r.setRenderTarget(null); return jobs.length;
   }
-  // the drawings behind the textures are on the card now: give the canvases back (the sign atlas alone is 64 MB). Nothing draws into them during play, and a lost context reloads the page
-  release(ctx) { let n = 0; for (const t of this.textures(ctx)) { const c = t.image; if (!c.getContext || c.width * c.height < 1 << 18) continue; n += c.width * c.height * 4; c.width = c.height = 1; }
-    // the same for the static geometry of GeoBuilder (its bounds are known, nobody reads the vertices again); what has not been drawn yet goes when it is
-    const drop = function () { n += this.array.byteLength; this.array = new this.array.constructor(0); }; for (const s of [ctx.scene, ctx.fxScene]) s.traverse(o => { const g = o.geometry; if (!g?.isBufferGeometry || !g.index) return; const all = [g.index, ...Object.values(g.attributes)]; if (!g.boundingSphere || !g.boundingBox) return; for (const a of all) if (a.fixed) { a.fixed = false; if (a.up) drop.call(a); else a.onUpload(drop); } });
-    return n; }
+  // Main memory back, and early: a phone dies from the peak, and that is the start. Until the last step everything used to lie there twice, on the card and beside it (mobile: 150 MB of vertices, 27 MB of canvases). `freed` = bytes given back
+  //   shed(texture)   right after its upload: the big canvas behind it (the sign atlas alone is 64 MB). Nothing draws into one during play, and a lost context reloads the page
+  //   thin(ctx)       once nobody reads vertices any more (the last one is lamps.scan in probes.seed): every static geometry of GeoBuilder loses its copy as soon as it is on the card, at once or when it is first drawn
+  //   release(ctx)    at the end of the start, for whatever came later
+  freed = 0;
+  shed(t) { const c = t.image; if (!c?.getContext || c.width * c.height < 1 << 18) return; this.freed += c.width * c.height * 4; c.width = c.height = 1; }
+  thin(ctx) { const W = this, drop = function () { W.freed += this.array.byteLength; this.array = new this.array.constructor(0); };
+    for (const s of [ctx.scene, ctx.fxScene]) s.traverse(o => { const g = o.geometry; if (!g?.isBufferGeometry || !g.index) return; const all = [g.index, ...Object.values(g.attributes)].filter(a => a.fixed); if (!all.length) return; if (!g.boundingBox) g.computeBoundingBox(); if (!g.boundingSphere) g.computeBoundingSphere(); for (const a of all) { a.fixed = false; if (a.up) drop.call(a); else a.onUpload(drop); } }); }
+  release(ctx) { for (const t of this.textures(ctx)) this.shed(t); this.thin(ctx); return this.freed; }
   // a program that did not link draws nothing and says nothing in a production build: name it
   check() { const gl = this.gl, bad = this.renderer.info.programs.filter(p => !gl.getProgramParameter(p.program, gl.LINK_STATUS)); for (const p of bad) console.error('shader', p.name || p.type, (gl.getProgramInfoLog(p.program) || '').slice(0, 300)); return bad.length; }
   dispose() { this.geo.dispose(); }
