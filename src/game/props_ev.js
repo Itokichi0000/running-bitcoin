@@ -16,6 +16,8 @@ import { Batch, TS } from './boats_mat.js';
 import { bar, pole, lantern } from './boats_hull.js';
 import { bale, barrel, chest, cloth } from './props_geo.js';
 import { runSpeed, rollSpeed } from './tuning.js';
+import { Block, MOVE as MB, KINDS as KB } from './props_block.js';
+import { Mover, MOVE as MM } from './props_move.js';
 
 const R = BOAT.ROOF_Y, OY = 10, PI2 = Math.PI * 2, PIVOT = 6.6, REACH = LANE_W / 2, ROPE = 5.237, HALF = 2.24;
 export const up = f => { const g = new GeoBuilder(); g.push().translate(0, OY, 0); f(g); g.pop(); return g.geometry(); };
@@ -78,7 +80,7 @@ export const MOVE = {
 const LR = [-1, 1], diveY = (q, t) => 1.63 + 8 * (1 - 1 / (1 + (q / 5.6) ** 2)) + .28 * Math.sin(q * 1.15 - t * 3.2) * smooth(2.2, 6, Math.abs(q)), diveZ = q => -(q < 0 ? .85 : .5) * Math.abs(q) ** 1.12 * smooth(.5, 5, Math.abs(q));
 const _m = new THREE.Matrix4(), _e = new THREE.Euler();
 export class Events {
-  constructor(ctx, M, fx, puff) { this.ctx = ctx; this.fx = fx; this.puff = puff; this.rng = makeRng(77); this.b = {}; this.all = []; for (const k in MOVE) { const [max, cast, f] = MOVE[k], b = new Batch(up(f), M.inst, max, { cast, name: 'ev-' + k, noMirror: k !== 'scale' && k !== 'load' }); ctx.boatFrame.add(b.mesh); this.b[k] = b; this.all.push(b); } this.junk = []; for (let i = 0; i < 14; i++) this.junk.push({ on: false }); this.beat = 0; }
+  constructor(ctx, M, fx, puff) { this.ctx = ctx; this.fx = fx; this.puff = puff; this.rng = makeRng(77); this.b = {}; this.all = []; const ALL = { ...MOVE, ...MB, ...MM }; this.block = new Block(this, ctx); this.mover = new Mover(this, ctx); for (const k in ALL) { const [max, cast, f] = ALL[k], b = new Batch(up(f), M.inst, max, { cast, name: 'ev-' + k, noMirror: k !== 'scale' && k !== 'load' }); ctx.boatFrame.add(b.mesh); this.b[k] = b; this.all.push(b); } this.junk = []; for (let i = 0; i < 14; i++) this.junk.push({ on: false }); this.beat = 0; }
   // one piece: place, turn (about z, then y, then x), size, velocity in the boat frame
   put(k, x, y, z, rx = 0, ry = 0, rz = 0, s = 1, sy = s, vx = 0, vy = 0, vz = 0) { const b = this.b[k], i = b.add(x, y, z, vx, vy, vz, 0, 0, .5, 0); if (i < 0) return; _e.set(rx, ry, rz, 'YXZ'); const e = _m.makeRotationFromEuler(_e).elements, m = b.mat, o = i * 16; for (let c = 0; c < 3; c++) { m[o + c] = e[c] * s; m[o + 4 + c] = e[4 + c] * sy; m[o + 8 + c] = e[8 + c] * s; } m[o + 12] = x - OY * m[o + 4]; m[o + 13] = y - OY * m[o + 5]; m[o + 14] = z - OY * m[o + 6]; }
   sfx(n, x) { const P = this.ctx.mods.game.player; this.ctx.mods.audio?.sfx?.(n, clamp((x - P.x) / 6, -1, 1)); }
@@ -88,11 +90,14 @@ export class Events {
   step(dt, t) {
     for (const b of this.all) b.begin(); const g = this.ctx.mods.game, L = g?.level, P = g?.player; if (L && P) {
       const m = this.ctx.mods.audio?.beat ?? -1; this.beat = m >= 0 ? m : this.beat + dt * 160 / 60;
-      for (const o of L.obstacles) if (o.ev && o.s < P.s + 230) this.event(o, P, dt, t); for (const b of L.boats) if (b.brk && b.obj) this.snap(b, P, dt, t); if (L.soft) for (const o of L.soft) if (o.kind === 'lamp' && o.s < P.s + 150) this.lamp(o, P, dt, t); }
+      for (const o of L.obstacles) if (o.s < P.s + 230) { if (o.ev) this.event(o, P, dt, t); else if (o.kind) this.kind(o, P, dt, t); } for (const b of L.boats) if (b.brk && b.obj) this.snap(b, P, dt, t); if (L.soft) for (const o of L.soft) if (o.kind === 'lamp' && o.s < P.s + 150) this.lamp(o, P, dt, t); }
     this.debris(dt); for (const b of this.all) b.end();
   }
   // quick red light at both ends while it is still time to act
   alarm(x, y, z, w, tau, t) { if (tau < .15 || tau > 1.9) return; const q = Math.max(0, Math.sin(t * 21)) * smooth(1.9, 1.7, tau); for (const s of LR) this.fx.put(0, x + s * w, y, z, .56, 0, 0, 0, 0, 5 * q, 1.15 * q, .35 * q, 0); }
+  // what comes with the steps of the difficulty (props_block.js, props_move.js)
+  of(o) { return KB.includes(o.kind) ? this.block : this.mover; }
+  kind(o, P, dt, t) { const e = o.e ||= { v: runSpeed(o.s) }, tau = (o.s - P.s) / e.v; if (tau > -1.6) this.of(o).step(o, e, P, dt, t, tau, o.x, -o.s); }
   event(o, P, dt, t) {
     const e = o.e ||= { v: runSpeed(o.s), roll: rollSpeed(o.s), h: 2.6, vh: 0, st: 'up', px: 0, py: 0, pz: 0, off: 0, tick: 0 }, tau = (o.s - P.s) / e.v, x = o.x, z = -o.s, fx = this.fx, R0 = this.rng, idt = dt > 1e-4 ? 1 / dt : 0; if (tau < -1.6) return;
     if (!e.warned && tau < 1.9) { e.warned = true; if (tau > .4) this.sfx('warn', x); } if (o.hit) e.off += dt; const lift = e.off > 0 ? Math.min(5, e.off * 13) : 0, lamp = .65 + .35 * this.ctx.G.uLamp.value;

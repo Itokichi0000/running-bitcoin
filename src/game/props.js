@@ -2,6 +2,7 @@
 // Obstacles, coins, pickups and effects of the three lanes. Everything solid lives in ctx.boatFrame, effects in ctx.fxScene. pos = world position, k = strength 0 .. 1 (3 for a pickup)
 //   lintel(seed, S) cargo(seed, S) pickup('bolt' | 'shield')  -> pooled Object3D, origin: roof at lane centre (pickup: its own centre). release(o) gives any of them back. S = place on the ring: every zone has its own kinds (KINDS);
 //                                      a load is chosen when it is first seen, by the roof below it: never straw on straw, never red on red
+//   special(o, S)                      the standing part of what comes with the steps of the difficulty (props_block.js, props_move.js), or null
 //   event(kind, dir)                   the standing part of a machine (props_ev.js) or of a lantern to touch; dir -1: mirrored, for the left lane      smash(o, v) he ran into it: loads burst into their pieces, curtains fly up
 //   slip                               { a, b, off } metres: what lies between a and b is drawn off closer (the boat that breaks away, game.js)
 //   coins(list, t)                     list of { x, y, s, taken, k? } drawn every frame, turning; near ones in full detail, far ones flat (both: coin_mat.js)
@@ -20,6 +21,8 @@ import { boatMaterials, Batch } from './boats_mat.js';
 import { coinMaterial } from './coin_mat.js';
 import { FINE, NG, NC, HANG, lintel as lintelGeo, cargo as cargoGeo, coinNear, coinFar, pickup as pickupGeo, LAMPS, CARGO_LAMPS } from './props_geo.js';
 import { Events, STAND } from './props_ev.js';
+import { GEO as GB } from './props_block.js';
+import { GEO as GM } from './props_move.js';
 import { Fx } from './props_fx.js';
 
 // ring S from which a zone begins, its lintels, its loads (kinds of props_geo.js). Pale cords only where it is dark behind them, dark cloth before a bright sky, white cloth in the city
@@ -34,6 +37,9 @@ export default function build(ctx) {
   const pick = (l, seed) => l[mod(seed | 0, l.length)], lintel = (seed = cG++, S = 0) => { const k = pick(kindsAt(mod(S, LOOP))[1], seed), o = take(geoG[k], 'lintel', LAMPS[k]); o.userData.hang = HANG[k] ? k : -1; return o; }, cargo = (seed = cB++, S = 0) => { const k = pick(kindsAt(mod(S, LOOP))[2], seed), o = take(geoB[k], 'cargo', CARGO_LAMPS); o.userData.load = k; o.userData.seed = seed; return o; };
   // the roof under a load is known when its boat has been dressed (boats.js), and that is before anybody can see it
   function suit(o) { const u = o.userData, p = o.position; for (const h of ctx.mods.boats?.active ?? []) { const q = h.position, d = q.z - p.z, t = h.userData.boat; if (Math.abs(q.x - p.x) > 1 || d < 0 || d > h.userData.length || t.fresh) continue; const ok = OK[t.kinds[Math.min(t.cars - 1, Math.floor(d / PITCH))]] ?? OK[0]; if (!ok.includes(u.load)) { const like = kindsAt(mod(-(p.z + boatFrame.position.z), LOOP))[2].filter(k => ok.includes(k)); u.load = pick(like.length ? like : ok, u.seed); o.geometry = geoB[u.load]; } return; } }
+  const geoK = {}; for (const G of [GB, GM]) for (const k in G) geoK[k] = G[k]();
+  // standing part of an obstacle that came with a step of the difficulty, or null
+  const special = (o, S = 0) => { const q = events.of(o).make(o, mod(S, LOOP)); return q ? take(geoK[q.geo], 'k-' + o.kind, q.lamps ?? NOLAMP) : null; };
   const NOLAMP = [], event = (kind, dir = 1) => { const o = take(geoS[kind === 'swing' && dir < 0 ? 'swingL' : kind], 'ev-' + kind, NOLAMP); o.userData.dir = dir; return o; };
   const geoP = { bolt: pickupGeo.bolt(), shield: pickupGeo.shield() }, PLAMP = { bolt: [[0, 0, .10, .26, .40, .80, 1.0]], shield: [[0, 0, .10, 1, .66, .26, 1.05]] }, pickup = type => { const o = take(geoP[type] || geoP.bolt, 'pickup', PLAMP[type] || PLAMP.bolt); o.userData.pick = type; return o; };
   // the curtain he is about to go through hangs from hinges of its own: frame and cloth are drawn apart as long as he is near
@@ -69,7 +75,7 @@ export default function build(ctx) {
   }
   // What he runs into gives way: a load bursts into its barrels, bales or chests, and they fly on ahead of him, faster than he runs (events.burst). A curtain only flies up, a machine springs back by itself (props_ev.js)
   function smash(o, v) {
-    const m = o.obj, S = hero(), z = -o.s; if (!m) return; if (m.userData.load === undefined) { if (hung === m) sW = 14; return; } const k = m.userData.load; m.visible = false; events.burst(k, o.x, z, v); ctx.mods.audio?.sfx?.('burst', k === 1 ? 0 : k === 2 ? 2 : 1);
+    const m = o.obj, S = hero(), z = -o.s; if (o.kind) { events.of(o).smash(o, v); return; } if (!m) return; if (m.userData.load === undefined) { if (hung === m) sW = 14; return; } const k = m.userData.load; m.visible = false; events.burst(k, o.x, z, v); ctx.mods.audio?.sfx?.('burst', k === 1 ? 0 : k === 2 ? 2 : 1);
     for (let i = 0; i < 26; i++) { const x = o.x + rng.range(-1.2, 1.2); chip(x, R + rng.range(.1, .7), z, (x - o.x) * 1.5 + rng.range(-2, 2), rng.range(1.5, 6.5), -v * rng.range(.75, 1.4), rng.range(.4, .9), 1.7); } for (let i = 0; i < 12; i++) puff(o.x + rng.range(-1.2, 1.2), R + rng.range(.05, .4), z + rng.range(-.4, .3), .9, -v * rng.range(.5, .9));
   }
   // --- one-shot effects ---------------------------------------------------------
@@ -118,5 +124,5 @@ export default function build(ctx) {
       if (d < -1 || d > 320) continue; const Q = o.userData.lamps, far = 1 + d * .012; for (let i = 0; i < Q.length; i++) { const q = Q[i], b = (.35 + .65 * lk) * (.94 + .06 * Math.sin(t * 9 + i * 2 + p.z)); fx.put(0, p.x + q[0], p.y + q[1], p.z + q[2], q[6] * far, 0, 0, 0, 0, q[3] * 1.1 * b, q[4] * 1.1 * b, q[5] * 1.1 * b, 0); } }
     fx.step(dt); fx.end();
   }
-  return { lintel, cargo, pickup, event, smash, slip, events, release, coins, burst, sparkle, dust, splash, sparks, shield, shatter, magnet, charm, postUpdate, fx, seek() { B.n = 0; fx.P.n = 0; events.seek(); slip.off = 0; fx.wk = fx.wb = 0; for (let i = active.length - 1; i >= 0; i--) if (!active[i].userData.fresh) release(active[i]); }, variants: NG, cargoes: NC };
+  return { lintel, cargo, pickup, event, special, smash, slip, events, release, coins, burst, sparkle, dust, splash, sparks, shield, shatter, magnet, charm, postUpdate, fx, seek() { B.n = 0; fx.P.n = 0; events.seek(); slip.off = 0; fx.wk = fx.wb = 0; for (let i = active.length - 1; i >= 0; i--) if (!active[i].userData.fresh) release(active[i]); }, variants: NG, cargoes: NC };
 }

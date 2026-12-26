@@ -46,9 +46,12 @@ const LOWC = .58, LEAD = 12, REST = 2.1;      // seconds: where the path asks fo
 export class Level {
   constructor(seed = 1, S0 = 0, o) { this.reset(seed, S0, o); }
   // S0 = where on the ring the run starts; open: false skips the taught opening
-  reset(seed = 1, S0 = 0, { open = true } = {}) {
-    this.seed = seed; this.rng = makeRng(seed); this.boats = []; this.obstacles = []; this.coins = []; this.pickups = []; this.soft = []; this.path = []; this.side = null; this.last = -1; this.uid = 0; this.S0 = S0; this.end = [0, 0, 0]; this.nextPickup = 430; this.solo = 0; this.lastN = 0; this.xtra = false;
-    if (open) this._opening(); else { this._boat(1, -34, 6, 0); this._boat(0, 8, 2); if (STYLE[this.zoneAt(110)].lane === 2) this._boat(2, 20, 8); else this._boat(2, 34, 2); this.g = 1; this.enter = 42; this.enterKind = 'switch'; this.solo = 45; this._row(LANES[1], 6, 45, 15.2); }      // first coins, then the first obstacle: one mistake can be paid for
+  // at = metres that are already behind him (stills and tests of the later steps): everything is laid from there on, and he stands at S0 there. gallery = kind of obstacle (tuning.js STEPS): three long roofs side by side and nothing but that kind, the first one GALLERY metres ahead
+  reset(seed = 1, S0 = 0, { open = true, at = 0, gallery = null } = {}) {
+    this.at = at; if (at) { S0 -= travel(at); open = false; }
+    this.seed = seed; this.rng = makeRng(seed); this.boats = []; this.obstacles = []; this.coins = []; this.pickups = []; this.soft = []; this.path = []; this.side = null; this.last = -1; this.uid = 0; this.S0 = S0; this.end = [0, 0, 0]; this.nextPickup = 430; this.solo = 0; this.lastN = 0; this.xtra = false; this.still = false;
+    if (gallery) { this._gallery(gallery, at); return; }
+    if (open) this._opening(); else { this._boat(1, at - 34, 6, 0); this._boat(0, at + 8, 2); if (STYLE[this.zoneAt(at + 110)].lane === 2) this._boat(2, at + 20, 8); else this._boat(2, at + 34, 2); this.g = 1; this.enter = at + 42; this.enterKind = 'switch'; this.solo = at + 45; this._row(LANES[1], at + 6, at + 45, 15.2); this.nextPickup += at; }      // first coins, then the first obstacle: one mistake can be paid for
   }
   // --- ring <-> lanes
   city(s) { return this.S0 + travel(s); }
@@ -72,6 +75,12 @@ export class Level {
   difficulty(s) { return 1 - Math.exp(-Math.max(0, s - 160) / 2300 - .18 * this.lap(s)); }
   overlap(s) { return runSpeed(s) * (1.75 - .55 * this.difficulty(s)); }      // time to see and make a lane change
 
+  _gallery(kind, at) {
+    for (let l = 0; l < 3; l++) this._boat(l, at - 34, 20, 0); this.g = 1; this.still = true; const v = runSpeed(at), R = this.rng; let n = 0;
+    for (let s = at + Level.GALLERY; s < this.end[1] - 60; s += v * 3) { n++; if (kind === 'row') { const t = n & 1 ? 'lintel' : 'cargo'; for (let l = 0; l < 3; l++) { this._obst(l, s, t); Object.assign(this.obstacles[this.obstacles.length - 1], { kind, row: n, lanes: [0, 1, 2], lead: l === 0 }); } continue; }
+      this._obst(1, s, kind === 'roll' ? 'cargo' : 'wall'); const o = this.obstacles[this.obstacles.length - 1]; o.kind = kind; if (kind === 'roll') o.run = v * 1.6; if (kind === 'top') o.from = n & 1 ? 0 : 2; o.seed = R.int(0, 99); }
+  }
+  static GALLERY = 90;
   // --- the first 20 seconds teach by layout: collect, jump, change lanes, slide, change back, clear a gap, then jump and slide in a row
   _opening() {
     const c = LANES, v = 15.2; this._boat(1, -34, 6, 0); this._boat(0, -52, 5, 0); this._boat(0, 60, 3); this._boat(0, 122, 4);      // left of him a plain long roof: the title letters stand over it
@@ -83,7 +92,7 @@ export class Level {
   }
 
   // extend everything up to s
-  generate(limit) { let guard = 0; while (this.end[this.g] < limit && guard++ < 200) this._event(); }
+  generate(limit) { if (this.still) return; let guard = 0; while (this.end[this.g] < limit && guard++ < 200) this._event(); }
   // all the ways the golden path can go on from the end E of the current roof
   _options(E, v, X) {
     const r = this.rng, g = this.g, ov = this.overlap(E), D = this.difficulty(E), out = [], gmax = Math.min(v * .4, 6.6 + 1.5 * D), more = Math.round((v - 15) / 5), far = 6 + more + (this.event(E, E + v * 9) ? 4 : 0);      // long roofs where an event waits

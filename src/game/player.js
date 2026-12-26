@@ -5,7 +5,7 @@ import { LANES } from '../config.js';
 
 export class Player {
   constructor(level, emit = () => {}) { this.level = level; this.emit = emit; this.reset(); }
-  reset() { Object.assign(this, { s: 0, x: LANES[1], y: T.ROOF, vy: 0, lane: 1, from: 1, laneT: 1, x0: 0, side: 0, state: 'run', stT: 0, slideT: 0, grounded: true, coyote: 0, buf: 0, bufA: null, coins: 0, taken: 0, inv: 0, slow: 0, dead: false, bolt: 0, shield: false, combo: 0, comboT: 0, hits: 0, onBed: false, speed: T.RUN0, roll: T.ROLL0, launch: 1, landV: 0, S: this.level.S0 ?? 0, rolled: 0, laneAge: 9, touched: 0, touchT: 0, wasLane: 1, wall: null, rise: 0 }); }
+  reset() { Object.assign(this, { s: 0, x: LANES[1], y: T.ROOF, vy: 0, lane: 1, from: 1, laneT: 1, x0: 0, side: 0, state: 'run', stT: 0, slideT: 0, grounded: true, coyote: 0, buf: 0, bufA: null, coins: 0, taken: 0, inv: 0, slow: 0, dead: false, bolt: 0, shield: false, combo: 0, comboT: 0, hits: 0, onBed: false, speed: T.RUN0, roll: T.ROLL0, launch: 1, landV: 0, S: this.level.S0 ?? 0, rolled: 0, laneAge: 9, touched: 0, touchT: 0, wasLane: 1, wall: null, rise: 0 }); const at = this.level.at; if (at) { this.s = at; this.S = this.level.city(at); this.speed = runSpeed(at); this.roll = rollSpeed(at); } }
   set(state) { if (this.state !== state) { this.state = state; this.stT = 0; } }
   // --- input: 'left' | 'right' | 'jump' | 'slide'
   input(a) { if (this.dead) return; if (a === 'left' || a === 'right') { const n = this.lane + (a === 'left' ? -1 : 1); if (n < 0 || n > 2) { this.emit('edge'); return; } this.from = this.wasLane = this.lane; this.laneAge = 0; this.lane = n; this.x0 = this.x; this.laneT = 0; this.side = a === 'left' ? -1 : 1; this.emit('lane', this.side); }

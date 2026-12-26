@@ -5,9 +5,10 @@ export function bindInput(ctx, fire) {
     const a = KEYS[e.code] || (QUIET.test(e.code) || !e.code ? '' : 'any'); if (!a || e.metaKey || e.ctrlKey || e.altKey) return; if (a !== 'any') e.preventDefault(); if (!e.repeat) fire(a); });
   const active = new Map(); const TH = () => Math.max(22, Math.min(innerWidth, innerHeight) * .045);
   const target = ctx.renderer.domElement;
-  target.addEventListener('pointerdown', e => { active.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: e.timeStamp, used: false }); });
-  // a flick counts once however long it is; turning the finger (right, then up) gives a second command without lifting it
-  addEventListener('pointermove', e => { const p = active.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; if (Math.max(Math.abs(dx), Math.abs(dy)) < TH()) return; const a = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'jump' : 'slide'; p.x = e.clientX; p.y = e.clientY; if (a !== p.used) { p.used = a; fire(a); } });
+  target.addEventListener('pointerdown', e => { active.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: e.timeStamp, lx: e.clientX, ly: e.clientY, lt: e.timeStamp, slow: 0, used: false }); });
+  // a flick counts once however long it is; turning the finger (right, then up) gives a second command without lifting it, and so does a finger that has stood still for a moment and flicks the same way again
+  addEventListener('pointermove', e => { const p = active.get(e.pointerId); if (!p) return; const step = Math.hypot(e.clientX - p.lx, e.clientY - p.ly), dt = e.timeStamp - p.lt; p.lx = e.clientX; p.ly = e.clientY; p.lt = e.timeStamp; p.slow = step < dt * .05 ? p.slow + dt : 0; if (p.used && (dt > 80 || p.slow > 60)) { p.used = 'rest'; p.x = e.clientX; p.y = e.clientY; return; }
+    const dx = e.clientX - p.x, dy = e.clientY - p.y; if (Math.max(Math.abs(dx), Math.abs(dy)) < TH()) return; const a = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'jump' : 'slide'; p.x = e.clientX; p.y = e.clientY; if (a !== p.used) { p.used = a; fire(a); } });
   const up = e => { const p = active.get(e.pointerId); if (p && !p.used) fire(e.timeStamp - p.t < 260 && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 10 ? 'tap' : 'start'); active.delete(e.pointerId); };
   addEventListener('pointerup', up); addEventListener('pointercancel', e => active.delete(e.pointerId)); addEventListener('contextmenu', e => e.preventDefault()); document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
   // a page around this one may forbid gamepads: reading them throws then. They are only read once one has announced itself, and never again after an error
