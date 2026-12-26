@@ -30,44 +30,44 @@ const NC = 13, NB = 11, NL = 2;                       // cumulus clusters x blob
 //   look            exposure, air and grade of this light. Everything it does not name keeps the default of pipeline.look
 export const PRESETS = {
   dawn: {
-    az: 26, el: 7, sun: [7.6, 4.40, 2.55], night: .30, lamp: .55, env: 1.0, disk: 7, diskR: .0092, stars: 0, amb: [.40, .30, .33],
-    zen: [.050, .098, .200], mid: [.190, .205, .310], horS: [1.42, .77, .50], horA: [.50, .345, .400], glow: [1, .56, .32], glowK: [8, .75, .16], veil: [.55, .42, .44, .35], skyK: [9, .06, 9, .80], nd: .95,
-    cloudSun: [2.1, 1.02, .66], ambT: [.17, .17, .26], ambB: [.27, .19, .21], cirrusS: [1.70, .82, .56], cirrusA: [.52, .36, .42], cirrus: .55, haze: [.60, .44, .43], hazeS: [1.35, .82, .60], city: [0, 0, 0],
+    az: 26, el: 11.5, sun: [8.6, 5.25, 3.10], disc: { az: 26, el: 7.6 }, night: .30, lamp: .55, env: 1.0, disk: 7, diskR: .0092, stars: 0, amb: [.38, .33, .39],
+    zen: [.044, .108, .235], mid: [.165, .225, .360], horS: [1.12, .72, .47], horA: [.42, .375, .470], glow: [1, .62, .36], glowK: [5, .46, .10], veil: [.52, .44, .46, .30], skyK: [9, .06, 9, .80], nd: .95,
+    cloudSun: [2.1, 1.02, .66], ambT: [.17, .17, .26], ambB: [.27, .19, .21], cirrusS: [1.70, .82, .56], cirrusA: [.52, .36, .42], cirrus: .55, haze: [.46, .43, .50], hazeS: [1.05, .74, .54], city: [0, 0, 0],
     layers: [{ base: 5.2, thick: .5, cover: .40, scale: 13, stretch: 3.4, ero: .5, den: .8, wind: 62, el: -1 }, { base: 1.5, thick: .22, cover: .36, scale: 7, stretch: 4.6, ero: .3, den: 1.6, wind: 84, el: 1 }],
-    look: { fog: .0016, fogH: 1 / 60, key: .215, toe: .0075, mist: .0058, mistH: 1 / 4.5, fogSun: 1.35, phase: .035, shTint: [.92, .95, 1.13], hiTint: [1.035, .985, .985] },
+    look: { fog: .0016, fogH: 1 / 60, key: .215, toe: .0110, mist: .0050, mistH: 1 / 4.5, fogSun: 1.35, phase: .030, shTint: [.88, .97, 1.15], hiTint: [1.03, .995, .97], shSat: .60 },
   },
   day: {
-    az: 34, el: 48, sun: [15.0, 13.9, 12.2], night: 0, lamp: .12, env: 1.06, disk: 9, diskR: .0085, stars: 0, amb: [.64, .74, .95],
+    az: 34, el: 48, sun: [16.5, 15.2, 13.2], night: 0, lamp: .12, env: 1.06, disk: 9, diskR: .0085, stars: 0, amb: [.64, .74, .95],
     zen: [.040, .125, .350], mid: [.105, .275, .610], horS: [.80, .98, 1.16], horA: [.62, .83, 1.08], glow: [1, .97, .92], glowK: [5, .30, .06], veil: [0, 0, 0, 0], skyK: [13, .10, 15, .62], nd: 1,
-    cloudSun: [6.2, 5.95, 5.5], ambT: [.34, .49, .76], ambB: [.27, .345, .48], cirrusS: [2.2, 2.2, 2.25], cirrusA: [1.5, 1.6, 1.8], cirrus: .28, haze: [.72, .92, 1.16], hazeS: [.92, 1.08, 1.24], city: [0, 0, 0],
+    cloudSun: [7.0, 6.7, 6.2], ambT: [.34, .49, .76], ambB: [.27, .345, .48], cirrusS: [2.2, 2.2, 2.25], cirrusA: [1.5, 1.6, 1.8], cirrus: .28, haze: [.72, .92, 1.16], hazeS: [.92, 1.08, 1.24], city: [0, 0, 0],
     clouds: [
       { az: -13, D: 10, base: .55, top: 4.4, w: 1.75, t: .55, seed: 12 }, { az: -22, D: 12.5, base: .6, top: 4.0, w: 2.1, t: .5, seed: 4 }, { az: -5.5, D: 12, base: .5, top: 2.1, w: 1.2, t: .3, seed: 19 },   // hero: a thunderhead left of the axis
       { az: 8, D: 24, base: .5, top: 2.0, w: 2.6, t: .1, seed: 23 }, { az: 19, D: 15, base: .6, top: 3.6, w: 1.9, t: .5, seed: 31 }, { az: 30, D: 13, base: .55, top: 2.5, w: 2.0, t: .3, seed: 47 },
       { az: 44, D: 12, base: .6, top: 3.6, w: 2.2, t: .55, seed: 58 }, { az: -37, D: 14, base: .6, top: 3.0, w: 2.6, t: .3, seed: 63 }, { az: -52, D: 11, base: .6, top: 4.2, w: 2.2, t: .6, seed: 71 },
       { az: 74, D: 12, base: .9, top: 3.0, w: 2.8, t: .4, seed: 85 }, { az: -95, D: 10, base: .9, top: 4.0, w: 3.0, t: .5, seed: 92 }, { az: 140, D: 11, base: .9, top: 3.4, w: 3.2, t: .5, seed: 104 }, { az: -150, D: 12, base: .9, top: 4.2, w: 3.2, t: .5, seed: 117 },
     ],
-    look: { fog: .0019, fogH: 1 / 110, key: .25, local: .42, fogSun: 1.1, phase: .012, shTint: [.93, .98, 1.09], hiTint: [1.01, 1, .99], satur: 1.22 },
+    look: { fog: .0019, fogH: 1 / 110, key: .25, local: .42, fogSun: 1.1, phase: .012, shTint: [.93, .98, 1.09], hiTint: [1.01, 1, .985], satur: 1.09, toe: .0080, shSat: .80 },
   },
   sunset: {
-    az: 24, el: 9, sun: [10.5, 4.2, 1.45], night: .18, lamp: .60, env: 1.05, disk: 7, diskR: .0095, stars: 0, amb: [.51, .235, .21],
-    zen: [.028, .050, .145], mid: [.125, .095, .200], horS: [2.10, .66, .19], horA: [.40, .185, .235], glow: [1, .41, .115], glowK: [9, .85, .16], veil: [.62, .24, .13, .25], skyK: [7, .10, 8, .74], nd: .92,
-    cloudSun: [4.3, 1.22, .34], ambT: [.10, .085, .19], ambB: [.20, .095, .150], cirrusS: [2.3, .66, .22], cirrusA: [.46, .18, .26], cirrus: .35, haze: [.55, .225, .225], hazeS: [1.70, .60, .22], city: [0, 0, 0],
+    az: 24, el: 9, sun: [10.8, 5.5, 2.45], night: .18, lamp: .60, env: 1.05, disk: 7, diskR: .0095, stars: 0, amb: [.36, .235, .26],
+    zen: [.022, .058, .170], mid: [.105, .118, .240], horS: [1.00, .43, .155], horA: [.30, .200, .285], glow: [1, .46, .145], glowK: [5, .33, .045], veil: [.46, .27, .20, .20], skyK: [7.5, .10, 9, .70], nd: .92,
+    cloudSun: [3.7, 1.55, .60], ambT: [.085, .105, .22], ambB: [.150, .105, .170], cirrusS: [1.8, .78, .34], cirrusA: [.34, .20, .28], cirrus: .35, haze: [.36, .230, .280], hazeS: [.86, .415, .20], city: [0, 0, 0],
     layers: [{ base: 3.4, thick: .65, cover: .60, scale: 10, stretch: 1.5, ero: 1.1, den: 1.5, wind: 58, el: -2, low: 1.9 }, { base: 1.7, thick: .55, cover: .34, scale: 6, stretch: 1.8, ero: .9, den: 2.4, wind: 70, el: 0, low: 1.6 }],
-    look: { fog: .0015, fogH: 1 / 90, fogSun: 1.35, phase: .040, shaftIn: 2.4, wb: .15, shTint: [.93, .93, 1.13], hiTint: [1.03, .995, .97], satur: 1.12 },
+    look: { fog: .0015, fogH: 1 / 90, fogSun: 1.35, phase: .030, shaftIn: 1.6, wb: .30, shTint: [.90, .97, 1.13], hiTint: [1.02, 1, .975], satur: 1.0, shSat: .45, toe: .0065 },
   },
   dusk: {
     az: 22, el: 26, moon: 1, sun: [.34, .46, .80], disc: { az: 26, el: 13.5 }, lit: { az: 30, el: 1.5 }, night: .80, lamp: 1, env: 1.1, disk: 3.2, diskR: .0125, stars: .35, amb: [.048, .064, .139],
     zen: [.010, .026, .078], mid: [.024, .054, .142], horS: [.36, .175, .155], horA: [.052, .092, .205], glow: [1, .44, .28], glowK: [.0, .12, .035], veil: [0, 0, 0, 0], skyK: [17, .12, 15, .70], nd: 1,
     cloudSun: [.26, .112, .105], ambT: [.028, .058, .142], ambB: [.026, .046, .105], cirrusS: [.26, .115, .11], cirrusA: [.05, .065, .13], cirrus: .35, haze: [.050, .082, .180], hazeS: [.27, .145, .155], city: [.012, .010, .012],
     layers: [{ base: 1.7, thick: .8, cover: .76, scale: 8, stretch: 1.6, ero: 1.2, den: 1.9, wind: 75, el: 2, low: 1.6 }], gap: [24, 9, 26, 8, .75],
-    look: { fog: .0022, fogH: 1 / 70, fogSun: 1, phase: .02, key: .15, local: .38, aeMax: 2.8, bloom: .055, shTint: [.86, .96, 1.17], hiTint: [1.03, 1, .95], satur: 1.12 },
+    look: { fog: .0022, fogH: 1 / 70, fogSun: 1, phase: .02, key: .15, local: .38, aeMax: 2.8, bloom: .055, shTint: [.86, .96, 1.17], hiTint: [1.03, 1, .95], satur: 1.06, shSat: .60 },
   },
   night: {
     az: 22, el: 30, moon: 1, sun: [.30, .40, .68], disc: { az: 25, el: 14 }, night: 1, lamp: 1, env: 1.15, disk: 3.2, diskR: .0125, stars: 1, amb: [.042, .055, .110],
     zen: [.0016, .0042, .0150], mid: [.0036, .0095, .0300], horS: [.030, .034, .062], horA: [.028, .028, .050], glow: [.5, .7, 1], glowK: [.07, .040, .010], veil: [0, 0, 0, 0], skyK: [10, .16, 12, .66], nd: 1,
     cloudSun: [.13, .165, .25], ambT: [.0045, .0075, .019], ambB: [.030, .020, .024], cirrusS: [.05, .06, .09], cirrusA: [.016, .022, .040], cirrus: .5, haze: [.034, .027, .036], hazeS: [.046, .042, .058], city: [.060, .032, .030],
     layers: [{ base: 3.2, thick: .5, cover: .47, scale: 15, stretch: 2.6, ero: 1.0, den: .75, wind: 66, low: 1.7 }],
-    look: { fog: .0017, fogH: 1 / 60, fogSun: 1, phase: .02, key: .130, local: .36, aeMax: 2.6, bloom: .065, wb: .75, shTint: [.82, .97, 1.28], hiTint: [1.01, 1, .985], satur: 1.06, toe: .0085 },
+    look: { fog: .0017, fogH: 1 / 60, fogSun: 1, phase: .02, key: .130, local: .36, aeMax: 2.6, bloom: .065, wb: .75, shTint: [.84, .98, 1.24], hiTint: [1.01, 1, .985], satur: .98, toe: .0085, shSat: .42 },
   },
 };
 export const SKIES = Object.keys(PRESETS), SHARP = { day: 1, sunset: 1 };        // the soft skies need fewer pixels: stars and moon are not in the texture
@@ -213,15 +213,15 @@ void main(){ float u,el;
 const NAMES = { uZen: 'zen', uMid: 'mid', uHorS: 'horS', uHorA: 'horA', uGlow: 'glow', uGlowK: 'glowK', uCloudSun: 'cloudSun', uAmbT: 'ambT', uAmbB: 'ambB', uCirS: 'cirrusS', uCirA: 'cirrusA', uHaze: 'haze', uCity: 'city' };
 const toDir = (v, az, el) => v.set(Math.sin(az * DEG) * Math.cos(el * DEG), Math.sin(el * DEG), -Math.cos(az * DEG) * Math.cos(el * DEG));
 const DOME = /* glsl */`
-layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2; in vec3 vD; uniform vec3 uDiscDir,uSunColor; uniform float uDisk, uMix, uStars, uTime; uniform vec4 uDiskP, uFront; uniform sampler2D uFrontA, uFrontB;      // uDiskP: brightness, radius, moon 0/1, strength
+layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2; in vec3 vD; uniform vec3 uDiscDir,uSunColor; uniform float uDisk, uMix, uStars, uTime; uniform vec4 uDiskP, uFront; uniform vec2 uHalo; uniform sampler2D uFrontA, uFrontB;      // uDiskP: brightness, radius, moon 0/1, strength
 // one star in some cells of a grid. Soft edges of more than a pixel: nothing that blinks when the camera shakes
 float stars(vec2 e){ float w=max(cos(e.y),.2); vec2 g=e*vec2(95.*w,95.), i=floor(g), f=fract(g); vec3 h=hash32(i+7.); float b=hash12(i+3.); if(b<.80) return 0.; float m=h.z*h.z*h.z, r=length(f-(.25+.5*h.xy)); return (1.-smoothstep(0.,.13+.10*m,r))*(.10+2.4*m*m)*(.8+.2*sin(uTime*(2.+4.*h.x)+b*90.)); }
 void main(){ vec3 d=normalize(vD); vec3 c=skyColor(d);
   vec2 e=vec2(atan(d.x,-d.z), asin(clamp(d.y,-1.,1.))); vec2 uv=vec2(e.x/uFront.x*.5+.5, (e.y-uFront.y)/(uFront.z-uFront.y));
-  vec2 ed=min(uv,1.-uv); float k=smoothstep(0.,.03,min(ed.x,ed.y)); if(k>0.){ vec3 f=textureLod(uFrontA,uv,0.).rgb; if(uMix>0.) f=mix(f,textureLod(uFrontB,uv,0.).rgb,uMix); c=mix(c,f,k); }
+  vec2 ed=min(uv,1.-uv); float k=smoothstep(0.,.03,min(ed.x,ed.y)); if(k>0.){ vec3 f=textureLod(uFrontA,uv,0.).rgb; if(uMix>0.) f=mix(f,textureLod(uFrontB,uv,0.).rgb,smoothstep(0.,1.,uMix*1.9-.9*saturate(e.y*1.9))); c=mix(c,f,k); }      // two skies: the new clouds rise from the horizon while the old ones are still there above, two half visible pictures would only be grey
   if(uStars*uDisk>0.) { float dark=saturate(1.-luma(c)*14.); c+=vec3(.80,.90,1.)*stars(e)*uStars*.34*dark*smoothstep(.02,.30,d.y); }      // clouds and the glow of the towns outshine them
   float ca=dot(d,uDiscDir), a=acos(clamp(ca,-1.,1.)), r=uDiskP.y;
-  if(uDiskP.z<.5) c+=uSunColor*uDisk*uDiskP.x*(1.-smoothstep(r*.6,r*1.15,a))*step(0.,d.y);
+  if(uDiskP.z<.5) c+=uSunColor*uDisk*step(-.02,d.y)*(uDiskP.x*(1.-smoothstep(r*.6,r*1.15,a))+uHalo.x*exp(-a*46.)+uHalo.y*exp(-a*11.));      // core, and the air that glows round it: 1.2 and 5 degrees
   else if(a<r*1.6){ // a moon a few days old: the lit side points to where the sun went down (low right), the rest shimmers in the light of the earth
     vec3 X=normalize(cross(vec3(0,1,0),uDiscDir)), Y=cross(uDiscDir,X); vec2 p=vec2(dot(d,X),dot(d,Y))/r; float q=dot(p,p), z=sqrt(max(1.-q,0.)); vec3 n=vec3(p,z); float lit=saturate(dot(n,normalize(vec3(-.80,-.42,-.10)))*1.5+.08), mar=.72+.36*smoothstep(.35,.7,fbm(p*2.1+5.));
     c+=vec3(1.,.95,.86)*uDisk*uDiskP.x*uDiskP.w*(lit*mar+.030)*(1.-smoothstep(.93,1.04,sqrt(q))); }
@@ -239,9 +239,10 @@ export class Sky {
       uLayA: { value: v4(NL) }, uLayB: { value: v4(NL) }, uLayL: { value: [new THREE.Vector3(), new THREE.Vector3()] }, uGap: { value: new THREE.Vector4(0, 0, 1, 1) }, uGapK: { value: 0 }, uLow: { value: [1.3, 1.3] }, uCirrus: { value: 1 }, uNd: { value: 1 }, uSkyK: { value: new THREE.Vector4() }, uVeil: { value: new THREE.Vector4() }, uHazeS: { value: new THREE.Vector3() } };
     for (const k in NAMES) u[k] = { value: new THREE.Vector3() };
     this.mat = fsMaterial(GLSL_COMMON + SKY, u); this.mMix = fsMaterial('uniform sampler2D tA, tB; uniform float uT; out vec4 o; void main(){ o = mix(textureLod(tA,vUv,0.), textureLod(tB,vUv,0.), uT); }', { tA: { value: null }, tB: { value: null }, uT: { value: 0 } });
+    this.mBox = fsMaterial('uniform sampler2D tA; out vec4 o; void main(){ ivec2 p = ivec2(gl_FragCoord.xy), m = textureSize(tA,0)-1; vec3 s = vec3(0.); for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++) s += texelFetch(tA,clamp(p+ivec2(i,j),ivec2(0),m),0).rgb; o = vec4(s/9.,1.); }', { tA: { value: null } });      // the dither of the cloud march (ign) is a fixed pattern in which every 3 x 3 cells hold all values once: this box takes it out, and the picture has 1.5 times the pixels of the screen, so nobody sees the loss
     this.mixed = this._rt(this.pw, this.pw / 2, true);
     this.uDisk = { value: 1 };                                                                        // 0/1 switch: the probes hide disc and stars (the key light is an analytic light)
-    const U = this.uDome = { uSkyTex: G.uSkyTex, uFrontA: { value: null }, uFrontB: { value: null }, uMix: { value: 0 }, uStars: { value: 0 }, uTime: G.uTime, uDiscDir: { value: new THREE.Vector3(0, .3, -1).normalize() }, uSunColor: G.uSunColor, uDisk: this.uDisk, uDiskP: { value: new THREE.Vector4(3, .006, 0, 1) }, uFront: u.uFront };
+    const U = this.uDome = { uSkyTex: G.uSkyTex, uFrontA: { value: null }, uFrontB: { value: null }, uMix: { value: 0 }, uStars: { value: 0 }, uTime: G.uTime, uDiscDir: { value: new THREE.Vector3(0, .3, -1).normalize() }, uSunColor: G.uSunColor, uDisk: this.uDisk, uDiskP: { value: new THREE.Vector4(3, .006, 0, 1) }, uHalo: { value: new THREE.Vector2(.16, .03) }, uFront: u.uFront };
     // dome: follows the camera, drawn last at the far plane
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.ShaderMaterial({
       name: 'sky', glslVersion: THREE.GLSL3, side: THREE.BackSide, depthWrite: false, depthFunc: THREE.LessEqualDepth, uniforms: U,
@@ -269,6 +270,7 @@ export class Sky {
   bake(name) {
     const fw = SHARP[name] || this.soft ? this.fw : Math.round(this.fw * 2 / 3 / 8) * 8, fh = Math.round(fw * (FRONT.el1 - FRONT.el0) / (FRONT.az * 2) / 8) * 8, s = this.sets[name] ||= { pano: this._rt(this.pw, this.pw / 2, true), front: this._rt(fw, fh) }; this._load(name);
     for (const [rt, m] of [[s.pano, 0], [s.front, 1]]) { const N = this.soft ? 1 : 8; for (let i = 0; i < N; i++) { this._strip(rt, m, Math.floor(rt.height * i / N), Math.floor(rt.height * (i + 1) / N)); if (!this.soft) this.renderer.getContext().flush(); } }   // strips keep single draws short (no GPU watchdog)
+    { const t = this._rt(fw, fh); this.mBox.uniforms.tA.value = s.front.texture; fsPass(this.renderer, this.mBox, t); s.front.dispose(); s.front = t; }
     this.renderer.setRenderTarget(null); return s;
   }
   // boot. wait: resolves when the card has worked through what it got (warm.fence)

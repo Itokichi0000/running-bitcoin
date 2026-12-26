@@ -17,14 +17,14 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { G } from './uniforms.js';
-import { GLSL_COMMON, GLSL_ENV, GLSL_SHADOW, GLSL_SHADE } from './glsl.js';
+import { GLSL_COMMON, GLSL_ENV, GLSL_ROOF, GLSL_SHADOW, GLSL_SHADE } from './glsl.js';
 import { SPECIAL_PARS } from './special.js';
 import { SURF_GLSL } from './surf_ids.js';
 import { INDOOR } from '../config.js';
 import { GLSL_INDOOR } from '../world/indoor_light.js';      // the lamps of the mill and the vault, evaluated per pixel
 
-const COMMON_KEYS = ['uTime', 'uDt', 'uFrame', 'uRes', 'uLoop', 'uSunDir', 'uSunColor', 'uGlint', 'uNight', 'uLamp', 'uShadowMap', 'uShadowM', 'uShadowTexel',
-  'uShadowOn', 'uEnvTex', 'uEnvInt', 'uZoneLUT', 'uSurfA', 'uSurfN', 'uSignTex', 'uLeafTex'];
+const COMMON_KEYS = ['uTime', 'uDt', 'uFrame', 'uRes', 'uLoop', 'uSunDir', 'uSunColor', 'uGlint', 'uNight', 'uLamp', 'uBlow', 'uShadowMap', 'uShadowM', 'uShadowTexel',
+  'uShadowOn', 'uEnvTex', 'uEnvInt', 'uZoneLUT', 'uSurfA', 'uSurfN', 'uSignTex', 'uLeafTex', 'uSkyTex'];
 export function sharedUniforms(extra = {}) {
   const u = {}; for (const k of COMMON_KEYS) u[k] = G[k]; return Object.assign(u, extra);
 }
@@ -81,6 +81,7 @@ void main(){
 }`;
 
 const LAMPS = /* glsl */`
+  sunHere(vWPos, s.albedo);      // wood and halls: what leaves, rafters and turning gears leave of the sun
   // indoors the zone probe is only the light that went round the room; the lamps themselves come from indoorLight()
   if (abs(vWPos.x) < 26. && vWPos.y < ${INDOOR.HEIGHT + 2}.) { float zS = mod(-vWPos.z, uLoop); if (zS > ${INDOOR.S0}. && zS < ${INDOOR.S1}. && vMat.x != 45.) {
     vec3 sp, E = indoorLight(vWPos, s.N, reflect(-V, s.N), s.rough, sp), F0 = mix(vec3(s.f0), s.albedo, s.metal); float w = smoothstep(${INDOOR.S0}.,${INDOOR.S0 + 12}.,zS)*(1.-smoothstep(${INDOOR.S1 - 14}.,${INDOOR.S1}.,zS));
@@ -100,6 +101,7 @@ uniform mediump sampler2DArray uSurfA, uSurfN;
 uniform sampler2D uSignTex, uLeafTex;
 ${GLSL_COMMON}
 ${GLSL_ENV}
+${GLSL_ROOF}
 ${GLSL_SHADOW}
 ${GLSL_SHADE}
 ${SURF_GLSL}
@@ -129,7 +131,7 @@ void main(){
   #endif
   s.N = s.Ng = Ng; s.ao = vCol.a;
   { ${surf} }
-  ${lamps ? LAMPS : ''}
+  ${lamps}
   float amb, refl;
   vec3 c = shade(s, vWPos, V, gl_FragCoord.xy, amb, refl);
   bool fin = c.r+c.g+c.b < 1e6 && amb < 9.; oColor = fin ? vec4(clamp(c, vec3(0.), vec3(400.)), min(amb, 1.)) : ${BAD};      // both comparisons are false for NaN
@@ -142,7 +144,7 @@ void main(){
 
 const ZERO = new THREE.Vector3(), OUTDOOR = /facade|backdrop|led|foliage|water|river|rock|gulls|koi|folk/;   // names of materials that never stand in the mill or the storehouse: spare them the code of the lamps in there
 export function makeMaterial({ name = 'surf', uniforms = {}, defines = {}, side = THREE.FrontSide, vertexPars = '', vertexDeform = '', fragmentPars = '', surf = '' } = {}) {
-  const lamps = !OUTDOOR.test(name) && !fragmentPars.includes('vec3 indoorLight(');       // interiors bring their own version
+  const lamps = !OUTDOOR.test(name) && !fragmentPars.includes('vec3 indoorLight(') ? LAMPS : /^foliage/.test(name) ? 'sunHere(vWPos, s.albedo);' : '';       // interiors bring their own version; leaves only want the flecks of sun of the wood
   const m = new THREE.ShaderMaterial({
     name, glslVersion: THREE.GLSL3, side, defines: { ...(/^runner/.test(name) && { HERO: 1 }), ...defines },
     uniforms: sharedUniforms({ uVel: { value: ZERO.clone() }, ...uniforms }),

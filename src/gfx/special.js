@@ -69,7 +69,10 @@ void settle(inout Surf s, int id, vec3 Ng, vec4 gain, bool own){
       float n3 = mix(.5, vnoise(p*41.), saturate(1.6-fps*30.)); vec3 mc = mix(vec3(.013,.018,.007), vec3(.052,.060,.022), saturate(n2*.45+n1*.25+n3*.30)); s.albedo = mix(s.albedo, mc, k*(.72+.28*n3)); s.metal *= 1.-k; s.rough = mix(s.rough,.95,k); s.coat *= 1.-k; } }
   float wet = max(foot, pl.z*open*(.35+.65*saturate(up*1.4-.2)));
   if (wet > 0.) { float por = 1.-s.metal, pud = saturate(pl.z*2.4)*smoothstep(.55,.95,up)*smoothstep(.73-.31*pl.z,.80-.24*pl.z,vnoise(p*.55)*.6+vnoise(p*1.9)*.4); wet = max(wet, pud*open); s.albedo *= mix(1.,.52,wet*por*step(.18,s.rough)); s.rough = mix(s.rough, mix(.30,.10,pud), wet*saturate(1.6-1.2*float(id==27||id==16||id==6))*.92); s.N = normalize(mix(s.N, Ng, pud*.9)); s.f0 = mix(s.f0,.03,wet*por);
-    float alg = foot*(1.-smoothstep(.05,.34,y+(n2-.5)*.2)); s.albedo = mix(s.albedo, s.albedo*vec3(.45,.62,.30), alg*por); }
+    float alg = foot*(1.-smoothstep(.05,.34,y+(n2-.5)*.2)); if ((id == 13 || id == 12) && abs(Ng.y) < .6) {      // quay walls: black-green weed up to a ragged line, a pale edge of lime above it
+      float u = dot(vWPos.xz, vec2(-Ng.z,Ng.x)), w1 = vnoise(vec2(u*.7,3.)), w2 = vnoise(vec2(u*4.3,y*2.)), w3 = mix(.5, vnoise(vec2(u,y)*31.), saturate(1.6-fps*25.)), ln = .08+.17*w1+.13*w2+.05*w3, li = foot*smoothstep(ln+.01,ln+.05,y)*(1.-smoothstep(ln+.07,ln+.15,y+w2*.06))*w1; alg = foot*(1.-smoothstep(ln-.03,ln+.03,y));
+      s.albedo = mix(mix(s.albedo, vec3(.30,.285,.24)*(.7+.6*w3), li*.5), vec3(.012,.019,.007)*(.5+w3+.8*w2), alg*.9); s.rough = mix(s.rough,.30,alg*.8); }
+    else s.albedo = mix(s.albedo, s.albedo*vec3(.45,.62,.30), alg*por); }
 }
 
 // --- helpers -----------------------------------------------------------------------------------------------------------------------------

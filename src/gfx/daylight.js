@@ -18,7 +18,7 @@
 //   skyColor(dir)        the sky of the moment, always the current mix (GLSL_SKY in glsl.js, uSkyTex: G.uSkyTex)
 //
 //             key  az / el   colour            uNight  uLamp   air
-//   dawn        26 /  7      rose gold          .30     .55    mist on the water, 4.5 m high
+//   dawn        26 / 11.5    rose gold          .30     .55    mist on the water, 4.5 m high; the disc of the sun is seen lower than its light comes from (26 / 7.6, `disc` in PRESETS)
 //   day         34 / 48      white              0       .12    clear
 //   sunset      24 /  9      red gold           .18     .60    warm haze towards the sun
 //   dusk        22 / 26      weak blue (moon)   .80     1      blue haze; afterglow low on the right, the moon hangs at 26 / 13.5
@@ -39,15 +39,16 @@ import { PRESETS } from './sky.js';
 import { ZONES, LOOP } from '../config.js';
 import { DEG, mod, smooth, lerp } from '../util.js';
 
-// Where one light turns into the next: [S0, S1]. The gate at the end of the lap: the night of the fireworks has to last as long as possible and the title picture (S 20) must already be pure dawn
-const SPAN = { spring: [LOOP - 80, LOOP + 14], matsuri: [305, 415], vault: [882, 942], castle: [1442, 1550], neon: [1745, 1848] };
+// Where one light turns into the next: [S0, S1]. The gate at the end of the lap: the night of the fireworks lasts until he stands right before the last gate (the great bursts are over by then, world/weather.js),
+// the gate itself is the frame in which the day breaks, and the title picture (S 20) is pure dawn
+const SPAN = { spring: [LOOP - 39, LOOP + 17], matsuri: [305, 415], vault: [882, 942], castle: [1442, 1550], neon: [1745, 1848] };
 export const BORDERS = ZONES.map((z, i) => { const p = ZONES[(i + ZONES.length - 1) % ZONES.length], c = z.s0 || LOOP, s = SPAN[z.id] || [c - 55, c + 55]; return p.sky === z.sky ? null : { from: p.sky, to: z.sky, s0: s[0], s1: s[1], zone: z.id }; }).filter(Boolean);
 
 // a, b: names of the two lights, t: 0..1. Allocation-free
 export function lightAt(S, out = { a: '', b: '', t: 0 }) {
   S = mod(S, LOOP); let name = '';
-  for (const b of BORDERS) { for (const s of [S, S + LOOP]) if (s > b.s0 && s < b.s1) { out.a = b.from; out.b = b.to; out.t = smooth(b.s0, b.s1, s); return out; } }
-  let best = 1e9; for (const b of BORDERS) { const d = mod(S - b.s1, LOOP); if (d < best) { best = d; name = b.to; } }        // the last border behind this place decides
+  for (let i = 0; i < BORDERS.length; i++) { const b = BORDERS[i], s = S > b.s0 ? S : S + LOOP; if (s > b.s0 && s < b.s1) { out.a = b.from; out.b = b.to; out.t = smooth(b.s0, b.s1, s); return out; } }
+  let best = 1e9; for (let i = 0; i < BORDERS.length; i++) { const b = BORDERS[i], d = mod(S - b.s1, LOOP); if (d < best) { best = d; name = b.to; } }        // the last border behind this place decides
   out.a = out.b = name; out.t = 0; return out;
 }
 
@@ -70,16 +71,17 @@ export class Daylight {
   _apply(A, B, t) {
     const { sky, pipeline, probes } = this.ctx, L = G.uSunDir.value, C = G.uSunColor.value, mix = k => lerp(A[k], B[k], t);
     // key light. Sun to sun: it climbs. Sun to moon and back: the one goes down into the haze and out, and only then the other comes up; while nothing shines the direction may jump
-    let el, az, k = 1, P = null, moon;
+    let el, az, k = 1, P = null, moon, cloud = 1, q = t; const low = X => X.disc && !X.moon ? X.disc.el - X.el : 0;      // low: a sun may be drawn lower than its light comes from (dawn: the disc stands in the trees, the light still reaches the roofs)
     if (A === B || t === 0) { P = A; az = A.az; el = A.el; moon = A.moon; }
-    else if (!A.moon === !B.moon) { az = lerp(A.az, B.az, t); el = lerp(A.el, B.el, t); moon = A.moon; }
+    else if (!A.moon === !B.moon) { moon = A.moon; if (!moon) { q = smooth(.36, .64, t); cloud = 1 - .8 * Math.exp(-(((t - .5) / .17) ** 2)); } az = lerp(A.az, B.az, q); el = lerp(A.el, B.el, q); }      // sun to sun: a cloud passes, and behind it the shadows turn. Nobody sees them sweep over the quay
     else if (t < .5) { P = A; az = A.az; el = A.moon ? A.el : lerp(A.el, 1.2, smooth(0, .5, t)); k = 1 - smooth(A.moon ? 0 : .12, .48, t); moon = A.moon; }
     else { P = B; az = B.az; el = B.moon ? B.el : lerp(1.2, B.el, smooth(.5, 1, t)); k = smooth(.52, B.moon ? 1 : .9, t); moon = B.moon; }
     dir(az, el, L); if (P) C.setRGB(P.sun[0] * k, P.sun[1] * k, P.sun[2] * k); else C.setRGB(lerp(A.sun[0], B.sun[0], t), lerp(A.sun[1], B.sun[1], t), lerp(A.sun[2], B.sun[2], t));
-    if (P && k < 1 && !moon) { const r = 1 - k; C.g *= 1 - .35 * r; C.b *= 1 - .6 * r; }                          // the last light is red
+    C.multiplyScalar(cloud); if (P && k < 1 && !moon) { const r = 1 - k; C.g *= 1 - .35 * r; C.b *= 1 - .6 * r; }                          // the last light is red
     G.uNight.value = mix('night'); G.uLamp.value = mix('lamp'); G.uEnvInt.value = mix('env'); for (let i = 0; i < 3; i++) this.ref[i] = lerp(A.amb[i], B.amb[i], t);
-    const D = P || (t < .5 ? A : B), d = D.disc || D; sky.light(this.a, this.b, t, dir(d.az ?? az, moon ? d.el : el, disc), moon ? 1 : 0, D.disk, D.diskR, k, mix('stars'));
+    const D = P || (t < .5 ? A : B), d = D.disc || D; sky.light(this.a, this.b, t, dir(P ? d.az ?? az : az, moon ? d.el : Math.max(el + lerp(low(A), low(B), q), .8), disc), moon ? 1 : 0, D.disk, D.diskR, k, mix('stars'));
     const a = this.looks[this.a], b = this.looks[this.b], K = pipeline.look, n = this.keys; for (let i = 0; i < n.length; i++) K[n[i]] = lerp(a[i], b[i], t);
-    probes?.relight(this.ref); pipeline.disc.copy(disc); G.uGlint.value.set(disc.x, disc.y, disc.z, moon ? .26 : 1); pipeline.freshSky = true;
+    probes?.relight(this.ref); pipeline.disc.copy(disc); G.uGlint.value.set(disc.x, disc.y, disc.z, moon ? .26 * (A.moon && B.moon ? 1 : smooth(.84, 1, A.moon ? 1 - t : t)) : 1);      // the path of the moon: only on dark water
+    pipeline.freshSky = true;
   }
 }

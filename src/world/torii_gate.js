@@ -4,7 +4,7 @@
 //   gate(k, G, s0)         a big one from GATES (torii_plan.js)       about 1000 / 380 / 90 triangles near / mid / far
 //   smallGate(k, o)        a man-sized one over a path, W wide
 // ---------------------------------------------------------------------------
-import { SURF, bar, sweep, rect, hash, shade, rgb } from './wa_core.js';
+import { SURF, bar, sweep, rect, ring, hang, hash, shade, rgb } from './wa_core.js';
 import { shimenawa } from './wa_works.js';
 import { lantern } from './wa_parts.js';
 import { signUV } from './signs.js';
@@ -23,6 +23,17 @@ function shaft(g, xAt, rows, seg, z = 0) {
 const disc = (g, x, y, z, r, seg, dir = 1) => { const c = []; for (let i = 0; i < seg; i++) { const a = i / seg * TAU; c.push(g.v(x + cos(a) * r, y, z - sin(a) * r, 0, dir, 0, cos(a) * r, sin(a) * r)); } for (let i = 1; i < seg - 1; i++) dir > 0 ? g.tri(c[0], c[i], c[i + 1]) : g.tri(c[0], c[i + 1], c[i]); };
 // writing bent round a post: from y0 to y1, `w` wide, middle at the angle a0 (0 = towards the runner, + = to +x)
 function strip(g, uv, xAt, y0, y1, r, w, a0, col, n = 4) { g.set(SURF.SIGN, col, { rough: .1 }); const da = w / r, base = g.verts; for (const [y, v] of [[y0, uv[1]], [y1, uv[3]]]) for (let i = 0; i <= n; i++) { const a = a0 + (i / n - .5) * da, s = sin(a), c = cos(a); g.v(xAt(y) + s * r, y, c * r, s, 0, c, uv[0] + (uv[2] - uv[0]) * i / n, v); } for (let i = 0; i < n; i++) { const a = base + i, b = a + n + 1; g.tri(a, a + 1, b + 1).tri(a, b + 1, b); } }
+
+// The rope of the great gate: new pale straw, three strands laid round each other, thin at the posts and as thick as a man's waist in the middle, just below the lower beam, so that the board above it stays free.
+// Three straw tassels, four strips of white paper folded in zigzag between them, evenly spaced. Nothing of it hangs lower than y 10.6
+function greatRope(k, X, y, z, r, sag) {
+  const g = k.g, c = k.c, near = !k.lod && !k.mid, TW = 13, n = k.lod ? 10 : TW * (near ? 9 : 6), F = t => [(2 * t - 1) * X, y - sag * 4 * t * (1 - t), z], R = t => .38 + .62 * Math.pow(sin(Math.min(1, Math.max(0, t)) * PI), .8), STRAWS = ['#fff0c4', '#f3e0a8', '#fff7da'];
+  if (k.lod) { sweep(g.set(SURF.ROPE, STRAWS[1], { emit: .05 }), Array.from({ length: n + 1 }, (_, i) => F(i / n)), ring(r, 6), { smooth: true, scale: R }); }
+  else for (let s = 0; s < 3; s++) { g.set(SURF.ROPE, STRAWS[s], { emit: .05 }); sweep(g, Array.from({ length: n + 1 }, (_, i) => { const t = i / n, p = F(t), w = s / 3 * TAU + t * TAU * TW, q = r * .50 * R(t); return [p[0], p[1] + sin(w) * q, p[2] + cos(w) * q]; }), ring(r * .56, near ? 7 : 5), { smooth: true, scale: R }); }
+  if (near) { g.set(SURF.STRAW, '#e9d8a4'); for (let i = 0; i < 70; i++) { const t = .06 + .88 * hash(i, 1, 41), p = F(t), a = hash(i, 2, 41) * TAU, q = r * R(t), l = .10 + .16 * hash(i, 3, 41), d = (hash(i, 4, 41) - .5) * .3; bar(g, [p[0], p[1] + sin(a) * q * .8, p[2] + cos(a) * q * .8], [p[0] + d, p[1] + sin(a) * (q + l), p[2] + cos(a) * (q + l)], .010, .010, { ends: 0 }); } }      // loose straws
+  if (!k.lod) for (const t of [.25, .5, .75]) { const p = F(t), q = r * R(t), b = p[1] - q * .8, L = Math.min(1.05, b - 10.62); g.set(SURF.STRAW, '#f3e0a8', { emit: .05 }).push().translate(p[0], b, p[2]); g.lathe([[.30, -L], [.27, -L * .72], [.17, -L * .30], [.20, -L * .16], [.10, .06]], near ? 14 : 8, { smooth: true }); g.ao(.45); g.lathe([[0, -L + .05], [.30, -L]], near ? 14 : 8); g.ao(1); g.set(SURF.ROPE, '#efdfae').cyl([0, -L * .30 - .04, 0], [0, -L * .30 + .05, 0], .195, .195, near ? 12 : 7, { caps: false }); g.pop(); }
+  c.set(SURF.PAPER, '#ffffff', { emit: .05 }); for (const t of [.125, .375, .625, .875]) { const p = F(t), b = p[1] - r * R(t) * .7, s = Math.min(.46, (b - 10.66) / 3.7); for (let j = 0; j < (k.lod ? 1 : 4); j++) { const x = p[0] + (j % 2 ? .26 : -.26) * s, h = k.lod ? s * 3.4 : s, Y = b - j * s * .84; hang(c, [x - s * .52, Y, p[2] + .05 + .02 * j], [x + s * .52, Y - s * .10, p[2] + .05 + .02 * j], h, { rows: 1, w0: .15 * j, w: .15 * (j + 1) }); } }
+}
 
 export function gate(k, G, s0) {
   const g = k.g, { r, X, yb, gap, id } = G, far = k.lod, near = !far && !k.mid, H = yb + gap, seg = far ? 5 : k.mid ? 8 : 14, lean = .021, xAt = s => y => s * (X - lean * y), h = i => hash(id, i, 77);
@@ -44,7 +55,7 @@ export function gate(k, G, s0) {
   // who gave it
   if (!far) { const n = POSTS.length, fade = G.wood ? '#4a403a' : '#fff', yT = 9.2 + .7 * h(11), L = 5.4 + .7 * h(12), W = L / 8, o = near ? .006 : .014; strip(g, signUV('torii-p-' + (G.ink[0] % n)), xAt(-1), yT - L, yT, r * .985 + o, Math.min(W, r * 1.75), .42, fade, near ? 5 : 3); strip(g, signUV('torii-p-' + ((G.ink[1] + 5) % n)), xAt(1), yT - L - .2, yT - .2, r * .985 + o, Math.min(W, r * 1.75), -.42, fade, near ? 5 : 3);
     if (G.beam >= 0 && !G.great) { const uv = signUV('torii-b-' + G.beam % BEAMS.length), hs = bh * .78, ws = hs * 448 / 52, x0 = G.beam & 1 ? 3.3 : -3.3 - ws, z = bw / 2 + o; g.set(SURF.SIGN, fade).quad([x0, yb - hs / 2, z], [x0 + ws, yb - hs / 2, z], [x0 + ws, yb + hs / 2, z], [x0, yb + hs / 2, z], { uv }); } }
-  if (G.rope) { const q = G.great ? .33 : .15, y1 = G.great ? yb + gap * .62 : yb + gap * .55, xr = X - .28; shimenawa(k, [-xr, y1, r * .95], [xr, y1, r * .95], { r: q, sag: G.great ? .75 : .45, tassels: G.great ? 5 : 7, papers: G.great ? 10 : 8, drop: y1 - 10.95 }); }
+  if (G.great) greatRope(k, X - .05, yb - bh / 2 - .42, r * 1.05, .40, .36); else if (G.rope) { const y1 = yb + gap * .55, xr = X - .28; shimenawa(k, [-xr, y1, r * .95], [xr, y1, r * .95], { r: .15, sag: .45, tassels: 7, papers: 8, drop: y1 - 10.95 }); }
   if (G.lamp) for (const s of [-1, 1]) { const x = s * (X - 1.75 - .25 * h(13)); if (!far) { g.set(SURF.IRON, '#6d6862'); g.cyl([x, yb - bh / 2, .0], [x, yb - bh / 2 - .5, 0], .012, .012, 4, { caps: false }); } lantern(k, x, yb - bh / 2 - .45, 0, { kind: 'long', r: .23, col: '#ffbe78', em: 6, seed: id }); }
   k.pop();
 }

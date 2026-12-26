@@ -14,7 +14,12 @@ export const CRAGS = [
   { x: -18, S: 1484, top: 19, r0: 11, r1: 5, lean: [1.5, 0], seed: 43, clear: 9.8 }, { x: 18, S: 1489, top: 12.5, r0: 10, r1: 4.6, lean: [-1, 0], seed: 45, clear: 9.8 },
   // smaller ones lean against the great ones: without them the gates look like tree stumps
   { x: -34, S: 1191, top: 30, r0: 10, r1: 3, lean: [2, 0], seed: 31 }, { x: 32, S: 1171, top: 6, r0: 9, r1: 3.2, seed: 33 }, { x: -29.5, S: 1396, top: 21, r0: 9, r1: 3.2, lean: [1, 0], seed: 35 }, { x: 35, S: 1409, top: 17, r0: 10, r1: 4, seed: 37 }, { x: 18.5, S: 1391, top: 12, r0: 7, r1: 2.6, lean: [.5, 0], seed: 39, clear: 10 }, { x: -46, S: 1321, top: 8, r0: 9, r1: 4, seed: 41 },
+  // a lonely tooth close to the water carries the great maple that leans over the boats (MOMIJI)
+  { x: 19.4, S: 1356, top: 8.4, r0: 11, r1: 4.6, lean: [-1.2, 0], seed: 53, clear: 10.4, bare: true },
 ];
+// the natural bridge: he runs under it and behind it the great bay opens. [x, y, half thickness, half width along the canal]
+export const ARCH = { S: 1224, seed: 4, P: [[-30, -44, 7, 9], [-24.5, -24, 6, 8], [-19.4, -5, 4.8, 7], [-15.4, 7, 3.6, 5.8], [-9.6, 14.6, 2.9, 5.0], [-1.6, 17.6, 2.3, 4.2], [6.8, 16.6, 2.5, 4.4], [13.6, 10.6, 3.2, 5.4], [17.6, -1, 4.6, 6.6], [23, -22, 6, 8], [28, -44, 7, 9]] };
+export const MOMIJI = [16.6, 7.6, 1356, 1.72];
 // roofed platforms beside the walkway where one rests and looks. W along the canal
 export const BAYS = [{ side: 1, S: 1212, W: 5.4, cover: 'shingle', form: 'irimoya' }, { side: -1, S: 1296, W: 4.6, cover: 'bronze', form: 'hogyo' }, { side: -1, S: 1420, W: 5.4, cover: 'thatch', form: 'yosemune' }, { side: 1, S: 1448, W: 4.2, cover: 'shingle', form: 'hogyo' }];
 function bay(k, { W, cover, form, S }) { // front = edge of the walkway, open; the depth hangs over the gorge on struts

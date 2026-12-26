@@ -23,17 +23,22 @@ export const SPILLS = [{ side: 1, S0: 1122, S1: 1140 }, { side: -1, S0: 1186, S1
 const SURF_FALL = /* glsl */`
   // vUv: metres across, metres fallen (negative on the lip). vCol: tint. vMat.w free, vSeed random. aMat rough channel = split, emissive channel = body, ao = thinning towards the bottom
   float split = vMat.z/255., bodyK = vMat.y/255., v = vUv.y, fall = max(v,0.), tau = sqrt(2.*fall/9.8)+min(v,0.)*.55, u = vUv.x+vSeed*37., te = tau-uTime; float px = max(length(vec2(dFdx(vUv.x),dFdy(vUv.x))),.0005), py = max(length(vec2(dFdx(tau),dFdy(tau))),.0005);
-  float sway = (textureLod(uFoam, vec2(u*.07,te*.21), 1.).b-.5)*(.10+.05*min(fall,12.)), wide = u+sway;
-  // streams: where the lip lets more water through a stream hangs, thin veils between them (they stand still). Threads: long, then finer and finer, they fall. Puffs: water tears off and falls as a cloud of drops
-  float st = textureLod(uFoam, vec2(wide*.115,.41+vSeed), 0.).b*.58+textureLod(uFoam, vec2(wide*.43,.77+vSeed), 0.).a*.42, stream = smoothstep(.36,.62,st+(1.-split)*.13);
-  float a = textureGrad(uFoam, vec2(wide*.52,te*.34), vec2(px*.52,0.), vec2(0.,py*.34)).b, b = textureGrad(uFoam, vec2(wide*1.35+.3,te*.71), vec2(px*1.35,0.), vec2(0.,py*.71)).a, c = textureGrad(uFoam, vec2(wide*3.1+.7,te*1.5), vec2(px*3.1,0.), vec2(0.,py*1.5)).b, d = textureGrad(uFoam, vec2(wide*.23+.1,te*1.15), vec2(px*.23,0.), vec2(0.,py*1.15)).b;
-  float th = a*.40+b*.34+c*.26, tear = smoothstep(2.,13.,fall), white = smoothstep(-.4,2.2,v), thr = smoothstep(.36,.64,th), puffs = smoothstep(.34,.66,d*.6+a*.4);
-  float dens = mix(.55+.45*thr, thr*(.55+.45*puffs), white)*mix(.16+.12*tear,1.,stream);                                    // 0..1: how much water one looks through
-  float ed = min(vFall.x,1.-vFall.x)*vFall.y, soft = min(.30+.075*fall,.34*vFall.y), edge = smoothstep(.02,1.,ed/soft+(b-.5)*1.1+(d-.5)*.9);      // the rim frays out, wider the deeper it has fallen
-  float al = saturate(dens*(.55+1.15*bodyK))*edge*(1.-.55*smoothstep(.72,1.,vFall.z)*tear); al = mix(edge*(.45+.4*thr), al, white);
-  if (al < ign(gl_FragCoord.xy+mod(uFrame,16.)*5.588238)*.96+.02) discard;
+  float deep = smoothstep(2.5,14.,fall), sway = (textureLod(uFoam, vec2(u*.07,te*.21), 1.).b-.5)*(.10+.05*min(fall,12.)), wide = u+sway;
+  // strands: where the lip lets more water through one hangs, thin at the top, wider and softer the deeper it falls, until they are one torn veil. They stand still; what falls are the threads in them, finer and finer, and clouds of drops
+  float st = textureLod(uFoam, vec2(wide*.115,.41+vSeed), 0.).b*.46+textureLod(uFoam, vec2(wide*.43,.77+vSeed), 0.).a*.34+textureLod(uFoam, vec2(wide*1.37,.13+vSeed), 1.).b*.20, hw = mix(.06,.22,deep), stream = smoothstep(.54-hw,.54+hw,st+(1.-split)*.12+.05*deep);
+  float a = textureGrad(uFoam, vec2(wide*.52,te*.26), vec2(px*.52,0.), vec2(0.,py*.26)).b, b = textureGrad(uFoam, vec2(wide*1.35+.3,te*.52), vec2(px*1.35,0.), vec2(0.,py*.52)).a, c = textureGrad(uFoam, vec2(wide*3.6+.7,te*1.05), vec2(px*3.6,0.), vec2(0.,py*1.05)).b, d = textureGrad(uFoam, vec2(wide*.23+.1,te*1.15), vec2(px*.23,0.), vec2(0.,py*1.15)).b;
+  float th = a*.38+b*.32+c*.30, white = smoothstep(-.4,1.6,v), thr = smoothstep(.34,.68,th), puffs = smoothstep(.30,.70,d*.55+a*.45);
+  float dens = saturate(stream*(.06+1.02*thr)*mix(1.,.30+.95*puffs,.35+.65*deep)+.14*deep*puffs*thr+.03);                                    // 0..1: how much water one looks through
+  float ed = min(vFall.x,1.-vFall.x)*vFall.y, soft = min(.45+.11*fall,.46*vFall.y), edge = smoothstep(.02,1.,ed/soft+(b-.5)*1.4+(d-.5)*1.2+(st-.5)*1.6);      // the rim frays out into drops, wider the deeper it has fallen
+  float al = saturate(dens*(.70+1.05*bodyK))*edge*(1.-.60*smoothstep(.66,1.,vFall.z)*deep); al = mix(edge*(.45+.4*thr), al, white);
+  float dn = ign(gl_FragCoord.xy+mod(uFrame,16.)*5.588238); if (al < dn*.96+.02) discard;
   vec3 up = vec3(0.,1.,0.); s.N = normalize(Ng+vec3((b-.5)*1.3,(c-.45)*.7+.12,(a-.5)*.8)*.8); if (dot(s.N,V) < 0.) s.N = normalize(s.N-V*dot(s.N,V)*1.1);
-  float foam = saturate(.25+1.0*dens)*white; s.albedo = mix(vec3(.10,.17,.17), vec3(.74,.80,.83)*mix(.34,1.06,smoothstep(.15,.85,th*.6+dens*.5)), foam)*vCol.rgb; s.rough = mix(.16,.62,white); s.f0 = .02; s.trans = .65*foam; s.transCol = vec3(.80,.90,.94)*vCol.rgb*(.5+.6*thr); s.ao = vCol.a*mix(.62,1.,dens); s.specOcc = .5;
+  // white because the light wanders about between the drops: sun and sky come out on every side, shadows that fall on it have no edge. Brightness follows the amount of water, so the threads stand out in the shade as well
+  float foam = saturate(.10+1.15*dens)*white; vec3 w = mix(vec3(.07,.10,.11), vec3(.80,.86,.89), foam)*mix(.30,1.10,thr*.55+.45*smoothstep(.28,.80,c*.6+puffs*.4))*vCol.rgb; ZoneInfo zi = zoneAt(vWPos.z); float mu = saturate(dot(-V,uSunDir)), sl = 0.;
+  { float r1 = dn*6.2832, r2 = fract(dn*7.31)*1.1+.25; vec3 j = vec3(cos(r1),sin(r1*1.7),sin(r1))*r2; sl = (shadow1(vWPos+uSunDir*.6+j)+shadow1(vWPos+uSunDir*.6-j.zxy)+shadow1(vWPos+uSunDir*.6+j.yzx))/3.; }
+  s.albedo = w*.40; s.rough = mix(.16,.60,white); s.f0 = .02; s.trans = 0.; s.ao = vCol.a*mix(.7,1.,dens); s.specOcc = .5;
+  vec3 ev = envDiff(normalize(vec3(V.x,.8,V.z)),zi)*.55+envDiff(normalize(vec3(-V.x,.3,-V.z)),zi)*.35; ev = mix(vec3(luma(ev)), ev, .42);      // foam takes the light from everywhere at once: under a blue sky it is grey-white, never blue paint
+  s.emissive = w*white*(ev*(.6+.4*vCol.a)+uSunColor*sl*(.055+.13*mu*mu*mu*mu));
   gVel = vec3(0.,-min(sqrt(19.6*fall+.5),16.),0.)*uDt*step(0.,v)*.22;      // the eye follows the falling water a little, full motion blur would comb it into a curtain
 `;
 const FALL_PARS = /* glsl */`uniform sampler2D uFoam; in vec3 vFall; vec3 gVel = vec3(0.);
@@ -50,8 +55,8 @@ export function makeFalls(ctx, w, mist) {
     for (const back of h > 7 && !lod ? [1, 0] : [0]) { g.seed((seed * 29 + back * 101) % 256); for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < nu; i++) { const [fa, ya, za] = rows[j], [fb, yb, zb] = rows[j + 1], u0 = i / nu, u1 = (i + 1) / nu, X = k => (k - .5) * W, sp = f => 1.12 + .30 * Math.min(1, Math.max(0, f) / 14), bz = (f, k) => (B[back ? nu - k : k] - back * .5) * Math.min(1, Math.max(0, f)) * (1 + f * .06);
         g.quad([X(u0) * sp(fb), yb, zb + bz(fb, i)], [X(u1) * sp(fb), yb, zb + bz(fb, i + 1)], [X(u1) * sp(fa), ya, za + bz(fa, i + 1)], [X(u0) * sp(fa), ya, za + bz(fa, i)], { uv: [X(u0), fb, X(u1), fa] }); for (const [q, f] of [[u0, fb], [u1, fb], [u1, fa], [u0, fa]]) F.push(q, W, Math.max(0, f) / Math.max(h, .1)); } }
     g.pop(); const geo = g.geometry(); geo.setAttribute('aFall', new THREE.BufferAttribute(new Float32Array(F), 3)); const m = new THREE.Mesh(geo, mat); m.name = 'waterfall'; m.matrixAutoUpdate = false; m.updateMatrix(); const grp = new THREE.Group(); grp.add(m); grp.name = 'fall';
-    if (s0 !== undefined) { const c = Math.cos(yaw * DEG), s = Math.sin(yaw * DEG), o = out * Math.sqrt(h / 10), X = x + s * o, S = s0 - (z + c * o); if (mk > 0) { const n = Math.max(1, Math.round(W / 4)); for (let i = 0; i < n; i++) { const k = (i + .5) / n - .5; mist.add([{ x: X + c * k * W, y: y0 + W * .12 + .6, S: S + s * k * W, w: 2.2 + W * .55 / n + h * .05, h: 1.3 + W * .20 / n + h * .05, a: .42 * mk, kind: 1 }, { x: X + c * k * W, y: y0 + W * .3 + 1.5 + h * .06, S: S + s * k * W, w: 3.5 + W * .7 / n + h * .09, h: 2.4 + W * .3 / n + h * .08, a: .22 * mk, kind: 1 }]); } mist.add([{ x: X + s * 1.5, y: y0 + W * .35 + h * .16, S: S - c * 1.5, w: W * .8 + h * .22, h: W * .35 + h * .20, a: .13 * mk, kind: 1 }]); }
-      if (foam) { ctx.canal.paint([{ x: X, S, r: W * .62 + .8, foam: .95, rough: .9 }, { x: X, S, r: W + 3, foam: .22, rough: .5 }]); } }
+    if (s0 !== undefined) { const c = Math.cos(yaw * DEG), s = Math.sin(yaw * DEG), o = out * Math.sqrt(h / 10), X = x + s * o, S = s0 - (z + c * o); if (mk > 0) { const n = Math.max(1, Math.round(W / 4)); for (let i = 0; i < n; i++) { const k = (i + .5) / n - .5; mist.add([{ x: X + c * k * W, y: y0 + W * .12 + .6, S: S + s * k * W, w: 2.0 + W * .50 / n + h * .05, h: 1.4 + W * .24 / n + h * .06, a: .24 * mk, kind: 1 }, { x: X + c * k * W, y: y0 + W * .3 + 1.5 + h * .06, S: S + s * k * W, w: 3.5 + W * .7 / n + h * .09, h: 2.6 + W * .4 / n + h * .09, a: .13 * mk, kind: 1 }]); } mist.add([{ x: X + s * 1.5, y: y0 + W * .35 + h * .16, S: S - c * 1.5, w: W * .7 + h * .20, h: W * .4 + h * .20, a: .07 * mk, kind: 1 }]); }
+      if (foam) { ctx.canal.paint([{ x: X, S, r: W * .62 + .8, foam: .6, rough: .9 }, { x: X, S, r: W + 3, foam: .22, rough: .5 }]); } }
     return grp;
   }
   // the canal runs over the edge of its wooden trough

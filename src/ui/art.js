@@ -67,7 +67,7 @@ export function keepsake(gl, { dist, coins, unit, mark, sub }) {
 // line icons (viewBox 24, stroke = current colour): thunder drum, charm with a key, wind-up key, sound, full screen
 const I = (s, k = 1.7) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${k}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${s}</svg>`;
 export const ICON = {
-  drum: I('<circle cx="12" cy="12" r="9.2"/><path fill="currentColor" stroke="none" d="M13.6 4.6 7.4 13h3.7l-1 6.4L16.6 11h-3.8Z"/>'),
+  drum: I('<path d="M4 20.500V3.500h16.500v16.500H9V8.500h6.500v6.500h-2"/>', 2.4),
   charm: I('<path d="M12 2.2v3M8.6 5.2h6.8L18 8.4v12.4H6V8.4Z"/><circle cx="12" cy="11.4" r="1.9"/><path d="M12 13.3v4.6M12 16.1h1.8"/>'),
   key: I('<g transform="rotate(38 12 12)"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M10.7 9.6V18h-1v3.2h4.6V18h-1V9.6c1 .7 2.2 1 3.4 1a4.6 4.6 0 0 0 0-9.2c-2 0-3.8 1.2-4.7 2.7C11.1 2.6 9.300 1.400 7.300 1.400a4.6 4.6 0 0 0 0 9.2c1.200 0 2.400-.3 3.400-1ZM7.300 4a2 2 0 1 1 0 4 2 2 0 0 1 0-4Zm9.400 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z"/></g>'),
   sound: I('<path fill="currentColor" d="M3.4 9.4h3.4L11.4 5v14l-4.6-4.4H3.4Z"/><path class="on" d="M15 8.8c1.8 1.8 1.8 4.6 0 6.4M17.8 6c3.3 3.3 3.3 8.7 0 12"/><path class="off" d="m15.4 9.6 5 4.8m0-4.8-5 4.8"/>'),

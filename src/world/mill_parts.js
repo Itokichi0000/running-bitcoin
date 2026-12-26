@@ -4,7 +4,7 @@
 //   Cross section of the hall: quay |x| 13.5 .. 21.4 at 1.6 m, main posts at 14.6, gallery 16.4 .. 21.4 at 7.2 m, wall up to the eaves at 13.4 m, roof up to the ridge at 23.5 m
 // ---------------------------------------------------------------------------
 import * as WA from './wa.js';
-import { registerSign, signUV, bitcoinB } from './signs.js';
+import { registerSign, signUV } from './signs.js';
 import { makeRng } from '../util.js';
 const { SURF, TAU, HP, PI, bar, beamX, beamZ, sweep, ring, rect, shade, hash } = WA;
 
@@ -15,13 +15,16 @@ export const OAK = '#c9a47b', SMOKE = '#97795d', PALE = '#e6c79a', BLACK = '#2b2
 const put = (c, t, x, y, px, font, col) => { c.fillStyle = col; c.font = `${px}px ${font}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, x, y); };
 const weave = (c, w, h, base) => { c.fillStyle = base; c.fillRect(0, 0, w, h); const r = makeRng(5); c.globalAlpha = .07; for (let y = 0; y < h; y += 2) { c.fillStyle = r() < .5 ? '#fff' : '#000'; c.fillRect(0, y, w, 1); } for (let x = 0; x < w; x += 2) { c.fillStyle = r() < .5 ? '#fff' : '#000'; c.fillRect(x, 0, 1, h); } c.globalAlpha = 1; };
 for (const [id, t] of [['sai', '採'], ['kutsu', '掘'], ['do', '堂']]) registerSign('mill-n-' + id, 224, 208, (c, w, h) => { weave(c, w, h, '#1c2f52'); put(c, t, w / 2, h * .52, 178, 'Fude', '#f0e8d6'); });
-registerSign('mill-n-btc', 224, 208, (c, w, h) => { weave(c, w, h, '#1c2f52'); c.strokeStyle = '#f0e8d6'; c.lineWidth = 9; c.beginPath(); c.arc(w / 2, h / 2, 82, 0, 7); c.stroke(); for (let i = 0; i < 16; i++) { const a = i / 16 * TAU; c.save(); c.translate(w / 2 + Math.cos(a) * 91, h / 2 + Math.sin(a) * 91); c.rotate(a); c.fillStyle = '#f0e8d6'; c.fillRect(-7, -8, 14, 16); c.restore(); } c.fillStyle = '#f0e8d6'; bitcoinB(c, w / 2, h / 2, 84); });
+registerSign('mill-n-btc', 224, 208, (c, w, h) => { weave(c, w, h, '#1c2f52'); c.strokeStyle = '#f0e8d6'; c.lineWidth = 9; c.beginPath(); c.arc(w / 2, h / 2, 82, 0, 7); c.stroke(); for (let i = 0; i < 16; i++) { const a = i / 16 * TAU; c.save(); c.translate(w / 2 + Math.cos(a) * 91, h / 2 + Math.sin(a) * 91); c.rotate(a); c.fillStyle = '#f0e8d6'; c.fillRect(-7, -8, 14, 16); c.restore(); } put(c, '槌', w / 2, h * .515, 104, 'Fude', '#f0e8d6'); });
 // a side of a finished block: black lacquer, gilt edge, its height in the chain. The numbers are those of blocks around 981,000
 const NUM = [['九八一', '〇〇〇'], ['九八〇', '九九九'], ['二一〇', '〇〇〇'], ['四二〇', '〇〇〇'], ['八四〇', '〇〇〇'], ['九七七', '七七七']];
 NUM.forEach((n, i) => registerSign('mill-block-' + i, 128, 128, (c, w, h) => { c.fillStyle = '#15100e'; c.fillRect(0, 0, w, h); c.strokeStyle = '#8f6a2a'; c.lineWidth = 2.5; c.strokeRect(13, 13, w - 26, h - 26); put(c, n[0], w / 2, 47, 32, 'Mincho', '#e6b450'); put(c, n[1], w / 2, 84, 32, 'Mincho', '#e6b450'); }));
 const board = (id, text, w, h, base, ink) => registerSign(id, w, h, (c) => { c.fillStyle = base; c.fillRect(0, 0, w, h); const r = makeRng(w + h); for (let i = 0; i < 70; i++) { c.strokeStyle = `rgba(${r() < .6 ? '20,10,5' : '255,220,170'},${.05 + .1 * r()})`; c.beginPath(); const x = r() * w; c.moveTo(x, 0); c.bezierCurveTo(x + 6 * r(), h * .3, x - 6 * r(), h * .6, x + 4 * r(), h); c.stroke(); } const s = h / (text.length + .5); [...text].forEach((t, i) => put(c, t, w / 2, s * (i + .78), Math.min(w * .82, s * .98), 'Fude', ink)); });
-board('mill-kumiai', '水車組合', 96, 336, '#cbb089', '#1d130d'); board('mill-nando', '難度調整中', 96, 400, '#16100d', '#e0ad48'); board('mill-zujo', '頭上注意', 80, 288, '#e8dcc0', '#a32a18');
-for (const [id, t] of [['kai', '塊'], ['sai', '採']]) registerSign('mill-ink-' + id, 160, 160, (c, w, h) => put(c, t, w / 2, h * .53, 146, 'Fude', '#1a0f0a'));
+board('mill-kumiai', '水車組合', 96, 336, '#cbb089', '#1d130d'); board('mill-nando', '難易度調整中', 96, 448, '#16100d', '#e0ad48'); board('mill-zujo', '頭上注意', 80, 288, '#e8dcc0', '#a32a18'); board('mill-banto', '番頭おりません', 88, 448, '#e6d9bd', '#1d130d'); board('mill-yasumazu', '本日も休まず営業', 80, 448, '#8e2418', '#f6ead0');
+// waiting time in two columns, the right one first
+registerSign('mill-machi', 144, 336, (c, w, h) => { c.fillStyle = '#17110e'; c.fillRect(0, 0, w, h); c.strokeStyle = '#a8842f'; c.lineWidth = 4; c.strokeRect(8, 8, w - 16, h - 16); [['お待ち時間', .72], ['およそ十分', .28]].forEach(([t, x], i) => [...t].forEach((q, j) => put(c, q, w * x, 46 + j * 61, 56, 'Fude', i ? '#ffd27a' : '#f3e6c8'))); });
+registerSign('mill-ink-kaif', 160, 160, (c, w, h) => { put(c, '塊', w * .43, h * .53, 128, 'Fude', '#1a0f0a'); [...'ブロック'].forEach((q, j) => put(c, q, w * .915, h * .20 + j * 31, 30, 'Mincho', '#1a0f0a')); });      // the first row says how it is read: a block
+for (const [id, t] of [['kai', '塊'], ['sai', '採'], ['mizu', '水'], ['hi', '火'], ['tsuchi', '槌'], ['wa', '輪']]) registerSign('mill-ink-' + id, 160, 160, (c, w, h) => put(c, t, w / 2, h * .53, 146, 'Fude', '#1a0f0a'));
 
 // --- the timber cathedral ------------------------------------------------------------------------------------------------------------------------------
 // one slope of the roof from below as a sheet with holes [[x0, x1, z0, z1], ...] (x positive, z = metres after s0); used for the picture and for the shadow
@@ -36,7 +39,7 @@ export function skylight(k, sg, [x0, x1, z0, z1], { h = 1.6, n = 3, m = 2 } = {}
   for (const [a, b, c, d] of [[x0 - .1, z0, x1 + .1, z0], [x0 - .1, z1, x1 + .1, z1], [x0, z0, x0, z1], [x1, z0, x1, z1]]) bar(g, P(a, b, -.05), P(c, d, -.05), .3, .34, { ends: 0 }); }
 // a log as it grew, slightly bent, hewn flat on nothing: tie beams of old farmhouses
 // banners at the posts, as in every workshop: safety first, and one soul in every blow
-for (const [id, t, bg, ink] of [['anzen', '安全第一', '#a3241a', '#fbf3e4'], ['tsuchi', '一槌入魂', '#ece4d2', '#1a1512']]) registerSign('mill-nobori-' + id, 112, 448, (c, w, h) => { weave(c, w, h, bg); c.fillStyle = ink; c.fillRect(0, 10, w, 5); c.fillRect(0, h - 15, w, 5); c.font = '92px Fude'; c.textAlign = 'center'; c.textBaseline = 'middle'; [...t].forEach((q, j) => c.fillText(q, w / 2, 72 + j * 102)); });
+for (const [id, t, bg, ink] of [['anzen', '安全第一', '#a3241a', '#fbf3e4'], ['tsuchi', '一槌入魂', '#ece4d2', '#1a1512'], ['hinoyojin', '火の用心', '#1f2f4c', '#f0e8d6'], ['seiton', '整理整頓', '#d9a53c', '#1d130d']]) registerSign('mill-nobori-' + id, 112, 448, (c, w, h) => { weave(c, w, h, bg); c.fillStyle = ink; c.fillRect(0, 10, w, 5); c.fillRect(0, h - 15, w, 5); c.font = '92px Fude'; c.textAlign = 'center'; c.textBaseline = 'middle'; [...t].forEach((q, j) => c.fillText(q, w / 2, 72 + j * 102)); });
 export function log(g, a, b, r, bow, seed, n = 9, seg = 9) { const f = t => { const q = Math.sin(t * PI), w = (hash(seed, 3, 1) - .5) * .5 * Math.sin(t * TAU); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t + q * bow + w * .5, a[2] + (b[2] - a[2]) * t + w * .6]; }; sweep(g, Array.from({ length: n + 1 }, (_, i) => f(i / n)), ring(r, seg), { smooth: true, caps: 'ab', scale: t => 1 + .16 * Math.sin(t * 9 + seed) * .5 + (hash(seed, t * 9 | 0, 2) - .5) * .06 }); return f; }
 
 export function frames(k, L, { holes = [], seed = 1, windows = true, clear = [], day = 0 } = {}) {      // day: side (-1 | 1) whose back wall is one great window, see dayWall() in mill_sets.js

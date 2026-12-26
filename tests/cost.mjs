@@ -7,6 +7,6 @@ const S = A.S ? String(A.S).split(',').map(Number) : Array.from({ length: Math.c
 const b = await chromium.launch({ args: ['--allow-file-access-from-files', '--ignore-gpu-blocklist'] }); try {
   const p = await b.newPage({ viewport: { width: 320, height: 180 }, deviceScaleFactor: 1 }); p.on('console', m => m.type() === 'error' && console.log('[error]', m.text().slice(0, 600))); p.on('pageerror', e => console.log('[pageerror]', e.message));
   await p.addInitScript(() => { const P = WebGL2RenderingContext.prototype; for (const n of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'generateMipmap', 'clear']) P[n] = function () {}; });      // three.js counts what it asks for: nothing has to be drawn
-  await p.goto(`file://${resolve(pos[0] || 'index.html')}?manual&noprobe&q=${A.q || 'medium'}&${A.query || ''}`); await p.waitForFunction(() => window.RB?.bootMs || window.__fatal, null, { timeout: 420000, polling: 300 });
+  await p.goto(`file://${resolve(pos[0] || 'index.html')}?manual&noprobe&q=${A.q || 'medium'}&${A.query || ''}`); await p.waitForFunction(() => window.RB?.bootMs || window.__fatal, null, { timeout: 1500000, polling: 300 });
   const head = []; for (let i = 0; i < S.length; i += 4) { const L = (await p.evaluate(l => RB.report(l, 8), S.slice(i, i + 4))).split('\n'); if (!i) console.log(L[0]); for (const l of L.slice(1, -1)) console.log(l); head[0] = L.at(-1); } console.log(head[0]);
 } finally { await b.close(); }

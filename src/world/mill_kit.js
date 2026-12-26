@@ -9,6 +9,7 @@
 //   mover(ctx, { s0, s1, name, build(m, lod), share, flip })     machinery, ONE draw call per piece. m.part({ how, axis, c: [x, y, z], w, ph, a, r }, g => { ... }) : vertices as they stand at rest, in chunk space
 //       how 'turn'   round the axis through c, w rad/s, phase ph
 //           'hammer' lifted by the angle a round c and dropped: r blows per beat of the music, ph 0..1 its turn in the row. At rest (angle 0) it lies on the block
+//           'rise'   goes up by a as he comes near: shut from w metres before him on, open 26 m later (uRun: where he is, not where the camera of the mirror or of a shadow map stands)
 //           'slide'  along the axis with w m/s, repeats every a metres (model a row of equal things a metres apart)
 //           'swing'  a * sin(w t + ph) round c          'bob'  up and down by a, r per beat
 //   beat(ctx, dt)   one clock for all hammers: follows the music if it plays, else 160 a minute. Called once per frame by the mill
@@ -17,6 +18,7 @@
 import * as THREE from 'three';
 import { GeoBuilder, finishMesh } from '../gfx/geo.js';
 import { GLSL_COMMON } from '../gfx/glsl.js';
+import { G } from '../gfx/uniforms.js';
 import { Kit, clothMaterial, SURF, TAU } from './wa_core.js';
 import { QUAD, BLEND } from './canal_spray.js';
 
@@ -36,13 +38,14 @@ export function piece(ctx, { s0, s1, name, seed = 1, share, lodDist = 95, far = 
 export function shell(ctx, { s0, s1, name, build, behind }) { const g = new GeoBuilder(); g.surf(SURF.PLAIN); build(g, s1 - s0); const o = new THREE.Group(), m = g.mesh(ctx.mats.surface, { cast: true, name }); m.layers.set(1); o.add(m); return ctx.world.add({ s0, s1, object: o, name, ...(behind ? { behind } : {}) }); }
 
 // --- moving parts ---------------------------------------------------------------------------------------------------------------------------------
-const HOW = { turn: 0, hammer: 1, slide: 2, swing: 3, bob: 4 }, AX = { x: 0, y: 1, z: 2 }, U = { uBeat: { value: new THREE.Vector2() } };
+const HOW = { turn: 0, hammer: 1, slide: 2, swing: 3, bob: 4, rise: 5 }, AX = { x: 0, y: 1, z: 2 }, U = { uBeat: G.uBlow, uRun: { value: new THREE.Vector2() } };      // (uBlow: every surface shader sees the clock of the hammers, so that the light of a blow falls on the hall)
 const DEFORM = /* glsl */`{ int hx = int(aHow.x+.5), how = hx/8, ax = hx-how*8; vec3 c = aPiv.xyz; float w = aPiv.w, a1 = 0., a0 = 0.; vec3 d1 = vec3(0.), d0 = vec3(0.), dir = ax == 0 ? vec3(1.,0.,0.) : ax == 1 ? vec3(0.,1.,0.) : vec3(0.,0.,1.);
     if (how == 0) { a1 = mod(w*uTime,6.2831853)+aHow.y; a0 = a1-w*uDt; } else if (how == 1) { a1 = aHow.z*lift(uBeat.x*w+aHow.y); a0 = aHow.z*lift(uBeat.y*w+aHow.y); }
-    else if (how == 2) { d1 = dir*mod(uTime*w,aHow.z); d0 = d1-dir*w*uDt; } else if (how == 3) { a1 = aHow.z*sin(w*uTime+aHow.y); a0 = aHow.z*sin(w*(uTime-uDt)+aHow.y); } else { d1 = dir*aHow.z*lift(uBeat.x*w+aHow.y); d0 = dir*aHow.z*lift(uBeat.y*w+aHow.y); }
+    else if (how == 2) { d1 = dir*mod(uTime*w,aHow.z); d0 = d1-dir*w*uDt; } else if (how == 3) { a1 = aHow.z*sin(w*uTime+aHow.y); a0 = aHow.z*sin(w*(uTime-uDt)+aHow.y); } else if (how == 5) { float zp = (M*vec4(c,1.)).z; d1 = dir*aHow.z*rise(uRun.x-zp,w); d0 = dir*aHow.z*rise(uRun.y-zp,w); } else { d1 = dir*aHow.z*lift(uBeat.x*w+aHow.y); d0 = dir*aHow.z*lift(uBeat.y*w+aHow.y); }
     vec3 q = p-c, p1 = c+rotA(q,ax,a1)+d1, p0 = c+rotA(q,ax,a0)+d0; p = p1; n = rotA(n,ax,a1); vVel += mat3(M)*(p1-p0); }`;
-const PARS = /* glsl */`in vec4 aPiv; in vec3 aHow; uniform vec2 uBeat;      // aPiv: centre, speed   aHow: kind * 8 + axis, phase, size   uBeat: beats of the music now and one frame ago
+const PARS = /* glsl */`in vec4 aPiv; in vec3 aHow; uniform vec2 uBeat, uRun; uniform float uLoop;      // uRun: z of the runner's camera now and one frame ago. aPiv: centre, speed   aHow: kind * 8 + axis, phase, size   uBeat: beats of the music now and one frame ago
 vec3 rotA(vec3 v, int ax, float a){ float c = cos(a), s = sin(a); return ax == 0 ? vec3(v.x, c*v.y-s*v.z, s*v.y+c*v.z) : ax == 1 ? vec3(c*v.x+s*v.z, v.y, c*v.z-s*v.x) : vec3(c*v.x-s*v.y, s*v.x+c*v.y, v.z); }
+float rise(float d, float w){ d = mod(d+80.,uLoop)-80.; float x = saturate((w-d)/26.); return x*x*(3.-2.*x)+.025*sin(x*18.85)*(1.-x); }      // a jerk when the windlass bites
 float lift(float b){ b = fract(b); return b < .10 ? .05*sin(b*31.416)*(1.-b*10.) : smoothstep(.12,.80,b)*(1.-pow(saturate((b-.82)/.18),2.2)); }      // the blow falls at 0: a small bounce, a slow rise by the cam, a free fall
 `;
 export function moverMaterial(ctx) {
@@ -63,26 +66,30 @@ export function mover(ctx, { s0, s1, name, build, share, flip = false, lodDist =
   const object = new THREE.Group(), lod = new THREE.Group(), mat = moverMaterial(ctx); put(object, p[0].g, mat, name, noMirror); put(lod, p[1].g, mat, name, noMirror); if (flip) object.scale.x = lod.scale.x = -1; const c = ctx.world.add({ s0, s1, object, lod, lodDist, far, name }); c.tris = p.map(q => q.t); return c;
 }
 const B = U.uBeat.value; let own = 0;
-export function beat(ctx, dt) { const m = ctx.mods.audio?.beat ?? -1; B.y = B.x; own += dt * 160 / 60; if (m >= 0) { const e = m - own; own = Math.abs(e) > .6 ? m : own + e * .08; } B.x = own % 4096; if (B.y > B.x) B.y = B.x; }      // the clock of the sound card moves in steps, the hammers follow it softly
+export function beat(ctx, dt) { const m = ctx.mods.audio?.beat ?? -1; B.y = B.x; const R = U.uRun.value, z = ctx.camera.position.z; R.y = Math.abs(z - R.x) < 9 ? R.x : z; R.x = z; own += dt * 160 / 60; if (m >= 0) { const e = m - own; own = Math.abs(e) > .6 ? m : own + e * .08; } B.x = own % 4096; if (B.y > B.x) B.y = B.x; }      // the clock of the sound card moves in steps, the hammers follow it softly
 export const beatUniform = U.uBeat;
 
 // --- light that hangs in the dust ----------------------------------------------------------------------------------------------------------------------
 // list of { a: [x, y, S], b: [x, y, S], wa, wb, col: [r, g, b], k, sharp }     a soft ribbon from a to b that always turns its face to the eye, wa / wb half widths. Dust drifts through it
 //      or { p: [x, y, S], r, col, k }                                            a round glow. t: 1 = flickers with the blows of the hammers
+//      or { ring: [x, S], r, col, k, rate }                                         a ring of light that runs out over the water with every blow (rate: blows per beat)
 export function beams(ctx, list, name = 'beams') {
+  list = list.map(q => q.ring ? { a: [q.ring[0], .12, q.ring[1]], b: [q.ring[0], .12, q.ring[1]], wa: q.r, wb: -99, col: q.col, k: q.k, t: q.rate } : q);
   const n = list.length, g = QUAD(), A = new Float32Array(n * 4), E = new Float32Array(n * 4), C = new Float32Array(n * 4); g.instanceCount = n;
   list.forEach((q, i) => { const o = i * 4, a = q.a || q.p, b = q.b || q.p; A.set([a[0], a[1], a[2], q.wa ?? q.r], o); E.set([b[0], b[1], b[2], q.b ? (q.wb ?? q.wa) : -q.r], o); C.set([q.col[0] * q.k, q.col[1] * q.k, q.col[2] * q.k, q.t || 0], o); });
   for (const [k, v] of [['iA', A], ['iB', E], ['iC', C]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(v, 4));
   const m = new THREE.ShaderMaterial({ name: 'hall-' + name, glslVersion: THREE.GLSL3, ...BLEND, uniforms: { uTime: ctx.G.uTime, uLoop: ctx.G.uLoop, uGain: { value: 1 }, ...U },
-    vertexShader: /* glsl */`in vec4 iA, iB, iC; uniform float uTime, uLoop; uniform vec2 uBeat; out vec2 vP; out vec3 vC; out vec3 vW; flat out float vR;
+    vertexShader: /* glsl */`in vec4 iA, iB, iC; uniform float uTime, uLoop; uniform vec2 uBeat; out vec2 vP; out vec3 vC; out vec3 vW; flat out float vR, vT;
       vec3 at(vec3 q, float z){ return vec3(q.xy, z-(q.z-iA.z)); }
-      void main(){ float d = mod(iA.z+cameraPosition.z+60.,uLoop)-60., z0 = cameraPosition.z-d; vec3 a = at(iA.xyz,z0), b = at(iB.xyz,z0); vP = position.xy; vR = iB.w < 0. ? 1. : 0.; vec3 w;
-        if (vR > .5) { vec3 e = a-cameraPosition, f = normalize(e), r = normalize(cross(f,vec3(0.,1.,0.))), u = cross(r,f); w = a+(r*position.x+u*position.y)*iA.w; w -= f*min(iA.w*.4,length(e)*.3); }
+      void main(){ float d = mod(iA.z+cameraPosition.z+60.,uLoop)-60., z0 = cameraPosition.z-d; vec3 a = at(iA.xyz,z0), b = at(iB.xyz,z0); vP = position.xy; vR = iB.w < -90. ? 2. : iB.w < 0. ? 1. : 0.; vT = iC.w; vec3 w;
+        if (vR > 1.5) w = a+vec3(position.x,0.,position.y)*iA.w;
+        else if (vR > .5) { vec3 e = a-cameraPosition, f = normalize(e), r = normalize(cross(f,vec3(0.,1.,0.))), u = cross(r,f); w = a+(r*position.x+u*position.y)*iA.w; w -= f*min(iA.w*.4,length(e)*.3); }
         else { vec3 t = normalize(b-a), m = mix(a,b,position.y*.5+.5), s = normalize(cross(t, m-cameraPosition)); w = m+s*position.x*mix(iA.w,iB.w,position.y*.5+.5); }
-        float far = length(w.xz-cameraPosition.xz); vC = iC.rgb*(1.-smoothstep(190.,260.,far))*smoothstep(2.,vR > .5 ? 9. : 16.,far); if (iC.w > .5) { float q = fract(uBeat.x*.5+fract(iC.w)); vC *= .35+1.3*exp(-q*5.); } vW = w;
+        float far = length(w.xz-cameraPosition.xz); vC = iC.rgb*(1.-smoothstep(190.,260.,far))*smoothstep(2.,vR > .5 ? 9. : 16.,far); if (iC.w > .5 && vR < 1.5) { float q = fract(uBeat.x*.5+fract(iC.w)); vC *= .35+1.3*exp(-q*5.); } vW = w;
         gl_Position = d < -30. ? vec4(0.,0.,2.,1.) : projectionMatrix*viewMatrix*vec4(w,1.); }`,
-    fragmentShader: GLSL_COMMON + /* glsl */`uniform float uTime, uGain; in vec2 vP; in vec3 vC, vW; flat in float vR; out vec4 o;
-      void main(){ float k; if (vR > .5) { float r = length(vP); k = sq(saturate(1.-r)); k *= k*.75+.25; } else { float e = 1.-vP.x*vP.x, y = vP.y*.5+.5; k = e*e*smoothstep(0.,.10,y)*(1.-smoothstep(.45,.98,y));      // b, the foot of the beam, melts away
+    fragmentShader: GLSL_COMMON + /* glsl */`uniform float uTime, uGain; uniform vec2 uBeat; in vec2 vP; in vec3 vC, vW; flat in float vR, vT; out vec4 o;
+      void main(){ float k; if (vR > 1.5) { float r = length(vP), q = fract(uBeat.x*vT)/vT*.62, f = 1.-saturate(q); k = r > 1. ? 0. : (exp(-sq((r-q)*13.))+.5*exp(-sq((r-q*.72)*17.)))*f*f*(1.-r)*smoothstep(.30,.72,vnoise(vW.xz*vec2(2.1,3.3)+uTime*.7)*.6+vnoise(vW.xz*vec2(6.,9.)-uTime)*.4); }
+        else if (vR > .5) { float r = length(vP); k = sq(saturate(1.-r)); k *= k*.75+.25; } else { float e = 1.-vP.x*vP.x, y = vP.y*.5+.5; k = e*e*smoothstep(0.,.10,y)*(1.-smoothstep(.45,.98,y));      // b, the foot of the beam, melts away
           float du = vnoise(vec2(vP.x*2.7+uTime*.05, vW.y*.35-uTime*.09+vW.z*.2)); k *= .72+.56*du*vnoise(vec2(vP.x*9., vW.y*.13+uTime*.03+3.)); }
         vec3 c = vC*k*uGain; if (c.r+c.g+c.b < .0006) discard; o = vec4(c, k*.06); }` });
   const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.matrixAutoUpdate = false; me.name = 'hall-' + name; me.renderOrder = 3; ctx.fxScene.add(me); return me;

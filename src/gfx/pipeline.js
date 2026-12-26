@@ -32,8 +32,8 @@ export class Pipeline {
     // look: shared knobs, live-tweakable from the console (RB.ctx.pipeline.look)
     // The values here are the defaults; every light of the day brings its own (PRESETS[..].look in sky.js) and gfx/daylight.js glides between them, so a change from the console lasts until the light changes
     //   air: fog density, fogH 1/scale height, fogSun thicker towards the sun, phase glow around the sun, mist + mistH a second, low layer over the water, dust density inside the closed buildings, shaft + shaftIn sun shafts outside / inside
-    //   grade: s*/h* colour of shade and highlights, satur, toe depth of the blacks, wb share of automatic white balance, local local exposure, key/aeMin/aeMax/aeK automatic exposure
-    this.look = { fog: .0015, fogSun: 1.2, phase: .03, fogH: 1 / 70, mist: 0, mistH: 1 / 5, dust: .0050, shaft: .00016, shaftIn: 11, shutter: 1 / 210, bloom: .045, sharp: .62, clar: .28, veil: 1, local: .34, wb: .35, exposure: 1, key: .22, aeMin: .62, aeMax: 2.5, aeK: .65, sR: .88, sG: .96, sB: 1.14, hR: 1.02, hG: .995, hB: 1, satur: 1.12, toe: .0045 };
+    //   grade: s*/h* colour of shade and highlights, shSat how much colour the darkest tones keep, satur, toe depth of the blacks, wb share of automatic white balance, local local exposure, key/aeMin/aeMax/aeK automatic exposure
+    this.look = { fog: .0015, fogSun: 1.2, phase: .03, fogH: 1 / 70, mist: 0, mistH: 1 / 5, dust: .0050, shaft: .00016, shaftIn: 11, shutter: 1 / 110, bloom: .045, sharp: .62, clar: .28, veil: 1, local: .34, wb: .35, exposure: 1, key: .22, aeMin: .62, aeMax: 2.5, aeK: .65, sR: .88, sG: .96, sB: 1.14, hR: 1.02, hG: .995, hB: 1, satur: 1.12, toe: .0045, shSat: .62 };
     this.disc = new THREE.Vector3(0, 1, 0); this.freshSky = true;      // where sun or moon stand in the picture, and: the sky has changed since the last frame (both set by daylight.js)
     const q = quality, u = this.u = {
       uCam: T(new THREE.Vector3()), uInvVP: T(new THREE.Matrix4()), uVPj: T(new THREE.Matrix4()), uVPn: G.uVP, uPrevVP: G.uPrevVP, uV3: T(new THREE.Matrix3()), uPj: T(new THREE.Vector4()), uZp: T(new THREE.Vector2()), uProjPx: T(1),
@@ -44,14 +44,14 @@ export class Pipeline {
     this.airUniforms = { uCam: u.uCam, uSunDir: G.uSunDir, uSunColor: G.uSunColor, tFogSky: u.tFogSky, uTun: u.uTun, uFog: u.uFog, uMist: u.uMist, uPhase: u.uPhase, uGate: u.uGate, uEnvTex: G.uEnvTex, uEnvInt: G.uEnvInt, uZoneLUT: G.uZoneLUT, uLoop: G.uLoop };
     const M = (frag, own = {}, defines = {}, extra = {}) => fsMaterial(frag, { ...u, ...own }, { defines, ...extra }); const D = {};
     if (q.ao) D.USE_AO = 1; if (q.ssr || q.mirror) D.USE_RF = 1; if (q.vol) D.USE_VOL = 1;
-    this.mFog = M(SH.FOGSKY); this.mCombine = M(SH.COMBINE, {}, D); this.mTAA = M(SH.TAA, { tC: T(), tH: T(), tH2: T(), tVel: T(), uAge: T(1), uJit: T(new THREE.Vector2()) }); this.mCopy = M(SH.COPY, { tC: T(), tH2: T() });
+    this.mFog = M(SH.FOGSKY); this.mCombine = M(SH.COMBINE, {}, D); this.mTAA = M(SH.TAA, { tC: T(), tH: T(), tH2: T(), tVel: T(), uAge: T(1), uDtR: T(0), uJit: T(new THREE.Vector2()) }); this.mCopy = M(SH.COPY, { tC: T(), tH2: T() });
     if (q.ao) { this.mAO = M(SH.AO, {}, { AO_SLICES: q.ao | 0 }); this.mAOB = M(SH.AOBLUR, { tA: T(), uDir: T(new THREE.Vector2()) }); }
     if (D.USE_RF) { this.mRf = M(SH.REFLECT, {}, { SSR_STEPS: q.ssr | 0 }); this.mRfT = M(SH.REFLECT_T, { tR: T(), tR1: T(), tH: T() }); }
     if (q.vol) { this.mVol = M(SH.VOL, {}, { VOL_STEPS: q.vol | 0 }); this.mVolB = M(SH.VOLBLUR, { tA: T() }); }
     if (q.blur) { const k = T(new THREE.Vector2()), mx = T(TILE), tl = q.name !== 'low' ? { TILES: 1 } : {}; this.uK = k; this.mTile = M(SH.MBTILE, { tVel: T(), uK: k, uMax: mx }, { TILE }); this.mNb = M(SH.MBNEIGH, { tA: T() }); this.mMB = M(SH.MB, { tC: T(), tVel: T(), tN: T(), uK: k, uMax: mx }, { MB_TAPS: q.blur | 0, TILE, ...tl }); this.tiles = !!tl.TILES; }
     this.mDown = M(SH.DOWN, { tC: T(), uFirst: T(0) }); this.mUp = M(SH.UP, { tC: T(), uA: T(.6) }, {}, { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation });
     this.mMeter = M(SH.METER, { tC: T(), tP: T(), uAE: T(new THREE.Vector4()), uDiscDir: T(this.disc) });
-    this.mFinal = M(SH.FINAL, { tC: T(), tB: T(), tE: T(), uOut: T(new THREE.Vector2(1, 1)), uSunS: T(new THREE.Vector4()), uTint: T(this.pp.tint), uExp: T(1), uFlash: T(0), uSat: T(1), uDead: T(0), uSharp: T(.5), uClar: T(.4), uStreak: T(0), uBloom: T(.05), uVeil: T(1), uUp: T(0), uLocal: T(.2), uWB: T(.3), uShT: T(new THREE.Vector3()), uHiT: T(new THREE.Vector3()), uToe: T(.0045) });
+    this.mFinal = M(SH.FINAL, { tC: T(), tB: T(), tE: T(), uOut: T(new THREE.Vector2(1, 1)), uSunS: T(new THREE.Vector4()), uTint: T(this.pp.tint), uExp: T(1), uFlash: T(0), uSat: T(1), uDead: T(0), uSharp: T(.5), uClar: T(.4), uStreak: T(0), uBloom: T(.05), uVeil: T(1), uUp: T(0), uLocal: T(.2), uWB: T(.3), uShT: T(new THREE.Vector3()), uHiT: T(new THREE.Vector3()), uToe: T(.0045), uShS: T(1) });
     this.fogSky = rt(64, 32); this.fogSky.texture.wrapS = THREE.RepeatWrapping; u.tFogSky.value = this.fogSky.texture;
     this.e0 = rt(1, 1, NEAR); this.e1 = rt(1, 1, NEAR);
     if (q.mirror) { const c = this.mirCam = new THREE.PerspectiveCamera(); c.matrixAutoUpdate = c.matrixWorldAutoUpdate = false; this.hidden = []; this.shown = []; this.swapped = []; }
@@ -147,10 +147,11 @@ export class Pipeline {
     fsPass(r, this.mCombine, this.hdr);
     if (fxScene.children.length) { r.setRenderTarget(this.hdrFx); r.render(fxScene, camera); }
 
-    const t = this.mTAA.uniforms, vel = this.hdr.textures[1]; t.tC.value = this.hdr.textures[0]; t.tH.value = this.h0.texture; t.tH2.value = this.h0.textures[1]; t.uJit.value.set(jx, jy); t.tVel.value = vel; this.age = V ? 1 : this.age + 1; t.uAge.value = 1 / this.age; fsPass(r, this.mTAA, this.h1); [this.h0, this.h1] = [this.h1, this.h0];
+    const t = this.mTAA.uniforms, vel = this.hdr.textures[1]; t.tC.value = this.hdr.textures[0]; t.tH.value = this.h0.texture; t.tH2.value = this.h0.textures[1]; t.uJit.value.set(jx, jy); t.tVel.value = vel; this.age = V ? 1 : this.age + 1; t.uAge.value = 1 / this.age; const dq = G.uDt.value / (this.dtOld || 1); this.dtOld = G.uDt.value; t.uDtR.value = this.age > 1 && dq > .4 && dq < 2.5 ? dq : 0; fsPass(r, this.mTAA, this.h1); [this.h0, this.h1] = [this.h1, this.h0];
     let src = this.h0.texture; const vd = this.h0.textures[1];      // dilated motion: a pixel that the anti-aliasing mixed from runner and roof counts as runner, otherwise the roof's streaks carry orange dots away from his outline
     if (q.blur && pp.blur > .01 && !V && this.lite < 2) {
-      const sc = Math.min(K.shutter / Math.max(G.uDt.value, 1 / 240), 1.6) * .5 * pp.blur; this.uK.value.set(w * sc, h * sc); const m = this.mMB.uniforms; m.uMax.value = Math.min(TILE, h * .017);
+      const sc = Math.min(K.shutter / Math.max(G.uDt.value, 1 / 240), 1.6) * .5 * pp.blur; this.uK.value.set(w * sc, h * sc); const m = this.mMB.uniforms; m.uMax.value = Math.min(TILE, h * .027);      // half a streak; a whole one is up to 5.4 % of the height, at the edges only (foc)
+     
       if (this.tiles) { this.mTile.uniforms.tVel.value = vd; fsPass(r, this.mTile, this.tl0); this.mNb.uniforms.tA.value = this.tl0.texture; fsPass(r, this.mNb, this.tl1); m.tN.value = this.tl1.texture; }
       m.tC.value = src; m.tVel.value = vd; fsPass(r, this.mMB, this.mb); src = this.mb.texture;
     }
@@ -161,7 +162,7 @@ export class Pipeline {
 
     const o = this.mFinal.uniforms; o.tC.value = src; o.tB.value = B[0].texture; o.tE.value = this.e0.texture; r.getDrawingBufferSize(_s2); o.uOut.value.copy(_s2); o.uUp.value = w < _s2.x * .97 ? 1 : 0;
     _q.set(_v.copy(this.disc).multiplyScalar(1e3).add(u.uCam.value).x, _v.y, _v.z, 1).applyMatrix4(G.uVP.value); const s = o.uSunS.value; if (_q.w > 0) s.set(_q.x / _q.w * .5 + .5, _q.y / _q.w * .5 + .5, THREE.MathUtils.smoothstep(_q.w, 100, 500), 0); else s.set(.5, 2, 0, 0);
-    o.uExp.value = pp.exposure * K.exposure; o.uFlash.value = pp.flash; o.uSat.value = pp.sat * K.satur; o.uShT.value.set(K.sR, K.sG, K.sB); o.uHiT.value.set(K.hR, K.hG, K.hB); o.uToe.value = K.toe; o.uDead.value = pp.dead; o.uTint.value = pp.tint; { const k = Math.min(1, .35 + .65 * _s2.y / 900); o.uSharp.value = K.sharp * k; o.uClar.value = K.clar * k; }      // in a small window the same scene is packed into fewer pixels and is crisp by itself
+    o.uExp.value = pp.exposure * K.exposure; o.uFlash.value = pp.flash; o.uSat.value = pp.sat * K.satur; o.uShT.value.set(K.sR, K.sG, K.sB); o.uHiT.value.set(K.hR, K.hG, K.hB); o.uToe.value = K.toe; o.uShS.value = K.shSat; o.uDead.value = pp.dead; o.uTint.value = pp.tint; { const k = Math.min(1, .35 + .65 * _s2.y / 900); o.uSharp.value = K.sharp * k; o.uClar.value = K.clar * k; }      // in a small window the same scene is packed into fewer pixels and is crisp by itself
     o.uStreak.value = this.mb && src === this.mb.texture ? 1 : 0; o.uBloom.value = q.bloom ? K.bloom : 0; o.uVeil.value = K.veil; o.uLocal.value = K.local; o.uWB.value = K.wb; fsPass(r, this.mFinal, null);
     if (this.dbg) this._debug();
     G.uPrevVP.value.copy(G.uVP.value); this.reset = false; if (shadows) shadows.dirty = false;

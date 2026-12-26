@@ -25,8 +25,8 @@ export const ROWS = [ // s0 first gate, n gates, step; age: from .. to (0 new, 1
 export const GATES = (() => {
   const r = makeRng(681), L = []; let id = 0;
   ROWS.forEach((R, q) => { for (let i = 0; i < R.n; i++, id++) { const t = i / (R.n - 1), great = q === 0 && i === 0, age = clamp(lerp(R.age[0], R.age[1], q === 1 ? Math.sin(t * Math.PI) * .9 + .1 : t) + r.range(-.16, .16), 0, 1), wave = Math.sin(id * .62) * .35;
-    L.push({ id, row: q, i, S: R.s0 + i * R.step + (great ? 0 : r.range(-.16, .16)), yb: great ? 12.1 : 11.35 + .35 * (.5 + wave) + r.range(0, .22), gap: great ? 2.9 : 1.75 + r.range(-.2, .3) + (q === 2 ? .25 : 0), X: great ? 12.72 : 12.32 + r.range(-.13, .16), r: great ? .54 : r.range(.30, .375), age: great ? .3 : age,
-      roll: r.range(-.011, .011), pitch: r.range(-.013, .013), yaw: r.range(-.012, .012), great, rope: great || (q === 0 && i === 5) || (q === 2 && (i === 1 || i === 4 || i === 7)), plate: great ? 1 : q === 1 && i === 5 ? 2 : 0, lamp: !!R.lamps, ink: [r.int(0, 99), r.int(0, 99)], beam: r() < .5 ? r.int(0, 99) : -1, wood: age > .9 }); } });
+    L.push({ id, row: q, i, S: R.s0 + i * R.step + (great ? 0 : r.range(-.16, .16)), yb: great ? 13.0 : 11.35 + .35 * (.5 + wave) + r.range(0, .22), gap: great ? 2.9 : 1.75 + r.range(-.2, .3) + (q === 2 ? .25 : 0), X: great ? 12.72 : 12.32 + r.range(-.13, .16), r: great ? .54 : r.range(.30, .375), age: great ? .3 : age,
+      roll: r.range(-.011, .011), pitch: r.range(-.013, .013), yaw: r.range(-.012, .012), great, rope: great || (q === 0 && i === 5) || (q === 2 && (i === 1 || i === 4 || i === 7)), plate: great ? 1 : q === 1 && i === 5 ? 2 : 0, lamp: !!R.lamps, ink: [(r.int(0, 99), id * 7 + 13), (r.int(0, 99), id * 7)], beam: r() < .5 ? (r.int(0, 99), id) : -1, wood: age > .9 }); } });
   return L;
 })();
 
@@ -46,7 +46,7 @@ export function ground(d, u, S) {
   const n1 = noise2(S * .062 + d * 9, u * .075 + 3, 5) - .5, n2 = noise2(S * .31 + d * 5, u * .33, 7) - .5, n3 = noise2(S * 1.1, u * 1.1 + d * 3, 9) - .5, steep = d > 0 ? .50 : .43;
   const lip = lerp(1.0, 1.7, noise2(S * .21 + d * 31, 2.2, 3)), b = lerp(.45, 1.35, noise2(S * .16 + d * 13, 8.1, 4));                             // the bank: how high and how steep it comes out of the water
   let y = -.75 + (lip + .75) * smooth(-.9, b, u) + steep * Math.max(0, u - b) * (1 - .22 * smooth(12, 34, u)) + n1 * 3.6 * smooth(2, 11, u) + n2 * .75 * smooth(.6, 3, u) + n3 * .22 * smooth(.2, 1.5, u);
-  const shore = smooth(-.7, .3, u); y = lerp(lerp(-.8, 1.35 + n3 * .1, shore), y, smooth(681, 693, S + u * .12)); y = lerp(lerp(-.8, 1.3 + n2 * .3, shore), y, 1 - smooth(787, 797, S) * smooth(20, 10, u) * .85);         // level with the quays of the festival, low again in front of the mill
+  const shore = smooth(-.7, .3, u); y = lerp(lerp(-.8, 1.35 + n3 * .1, shore), y, smooth(681, 693 + .62 * Math.max(0, u - 9), S + u * .12)); y = lerp(lerp(-.8, 1.3 + n2 * .3, shore), y, 1 - smooth(787, 797, S) * smooth(20, 10, u) * .85);         // level with the quays of the festival, low again in front of the mill
   if (d < 0) { const [t, q] = pathAt(u, S); if (t > -2 && t < 26) { const k = smooth(3.4, 1.35, Math.abs(q)) * smooth(-2, .2, t); y = lerp(y, pathY(t) - .10, k); }
     const e = Math.hypot(u - GREAT.u, S - GREAT.S); y = lerp(y, 2.55 + (e < 3 ? .5 * smooth(3, 1, e) : 0) + n2 * .3, smooth(8.5, 3.5, e) * smooth(.4, 2.2, u)); }
   else { const [t, q] = brookAt(u, S), a = Math.abs(q), k = smooth(3.6, 1.1, a) * smooth(24, 15, t); if (k > 0) y = lerp(y, Math.min(y, brookY(t) - .30 * smooth(1.5, .4, a)), k); }

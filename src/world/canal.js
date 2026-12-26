@@ -28,8 +28,8 @@ import { makeSpray } from './canal_spray.js';
 
 // Character of the water by zone:  chop (ripples, 1 = a fresh breeze) | clarity (how deep one sees) | petals | leaves | ice and slush | foam at the walls | body colour (diffuse, linear) | lit windows on the banks (only used where there is no mirror pass)
 const PLACE = {
-  spring:  [.68, 1.0, 1, 0, 0, .50, .020, .027, .013, .45],      // green-brown between the quays
-  matsuri: [1.05, .9, 0, 0, 0, .55, .010, .025, .025, .15],      // the open river: deep blue-green, a warm wind on it
+  spring:  [.38, .74, 1, 0, 0, .45, .0062, .0125, .0160, .45],      // clear and dark, nearly calm: it lives from the pale sky and the blossom
+  matsuri: [1.00, .8, 0, 0, 0, .50, .0060, .0190, .0230, .15],      // the open river: deep blue-green, a warm wind on it
   torii:   [.17, .26, 0, .0, 0, .04, .0010, .0020, .0014, 0],     // still forest water, the gates stand on their own image
   mill:    [1.10, .8, 0, 0, 0, .90, .012, .014, .009, .15],
   vault:   [.16, 1.5, 0, 0, 0, .12, .005, .010, .013, .1],      // black glass
@@ -39,7 +39,9 @@ const PLACE = {
 };
 const EDGE = { matsuri: 26, torii: 14, mill: 8, vault: 8, gorge: 8, castle: 10, neon: 16, spring: 14 };      // half length (m) of the change at the start of a zone
 function placeAt(S) { const n = ZONES.length, i = ZONES.findIndex(z => S < z.s1), z = ZONES[i], a = PLACE[z.id]; const mix = (p, q, k) => p.map((v, j) => lerp(v, q[j], k)), h = EDGE[z.id], e = ZONES[(i + 1) % n], he = EDGE[e.id];
-  if (S < z.s0 + h) return mix(PLACE[ZONES[(i + n - 1) % n].id], a, .5 + .5 * smooth(0, 1, (S - z.s0) / h)); if (S > z.s1 - he) return mix(a, PLACE[e.id], .5 * smooth(0, 1, 1 - (z.s1 - S) / he)); return a; }
+  const p0 = PLACE[ZONES[(i + n - 1) % n].id], pe = PLACE[e.id];      // [4] = ice: it never reaches back into the zone before (the aqueduct is narrow and ends in a wall), it grows inside its own place only
+  if (S < z.s0 + h) { const k = smooth(0, 1, (S - z.s0) / h), v = mix(p0, a, .5 + .5 * k); if (a[4] > p0[4]) v[4] = lerp(p0[4], a[4], k); return v; }
+  if (S > z.s1 - he) { const v = mix(a, pe, .5 * smooth(0, 1, 1 - (z.s1 - S) / he)); if (pe[4] > a[4]) v[4] = a[4]; return v; } return a; }
 
 export default function build(ctx) {
   const { mats, world, renderer, quality: q, G, camera } = ctx, H = THREE.DataUtils.toHalfFloat, P = ctx.pipeline.u, A = ctx.pipeline.airUniforms; world.root.userData.chunks = world.chunks;      // for Pipeline._mirror

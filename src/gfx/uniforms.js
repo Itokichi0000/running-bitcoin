@@ -15,6 +15,8 @@ export const G = {
   uNight:      { value: 0 },                                // how dark it is: 0 day .. 1 night (gfx/daylight.js)
   uLamp:       { value: .55 },                              // how strongly lanterns and lit windows burn: dawn .55, day .12, sunset .6, dusk and night 1, inside the closed halls always 1 (lampsAt in glsl.js). LANTERN, SHOJI, LATTICE, SHOP and CABIN multiply their light by it
 
+  uBlow:       { value: new THREE.Vector2() },              // beats of the hammers in the mill, now and one frame ago (world/mill_kit.js)
+
   uShadowMap:  { value: null },
   uShadowM:    { value: [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()] },
   uShadowTexel:{ value: new THREE.Vector4(1, 1, 1, 1) },    // world size of a shadow texel per cascade

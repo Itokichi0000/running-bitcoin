@@ -179,11 +179,11 @@ function fireworks(ctx, rng) {
     const i = n++ % SH, t = G.uTime.value, k = rng.pick([0, 0, 0, 1, 1, 2, 3]), d = rng.range(210, 330), e = Math.tan(rng.range(8.5, 15) * Math.PI / 180), side = n % 2 ? 1 : -1, x = side * rng.range(4, 62) * (d / 270), R = (k === 1 ? rng.range(36, 50) : rng.range(26, 44)) * big * (d / 270); u.uPos.value[i].set(x, 6 + d * e, camera.position.z - d - 24, t - late);
     const a = k === 1 || k === 3 ? GOLD : rng.pick(C); let b = rng.pick(C); if (k === 1) b = GOLD; u.uCol.value[i].set(...a, k); u.uCol2.value[i].set(...b, R); until = Math.max(until, t - late + 3.5); lit[i] = false;
   }
-  const inside = S => S > 1878 && S < 2032;
+  const inside = S => S > 1868 && S < 1978;      // the last shells climb at S 1978, burst at 2010 and are embers when the day breaks behind the gate
   return { salute(k = 3) { queue += k; qT = Math.min(qT, 0); }, shift(dz) { for (const v of u.uPos.value) v.z += dz; }, uniforms: u,
     seek(S) { for (const v of u.uPos.value) v.w = -1e3; until = -1; queue = 0; if (inside(mod(S, LOOP))) for (let i = 0; i < 5; i++) launch(.25 + i * .33); },      // a cut into the last street finds the sky already full
     update(dt, t, S, api) {
-      if (inside(S) && (wait -= dt) < 0) { const lap = ctx.mods.game?.lap | 0, half = lap % 4 === 3 ? .5 : 1, fin = smooth(1930, 2010, S); wait = rng.range(.45, 1.15) * half * (1 - .45 * fin); launch(-1.25, 1 + .15 * fin); }
+      if (inside(S) && (wait -= dt) < 0) { const lap = ctx.mods.game?.lap | 0, half = lap % 4 === 3 ? .5 : 1, fin = smooth(1915, 1960, S); wait = rng.range(.45, 1.15) * half * (1 - .62 * fin); launch(-1.25, 1 + .28 * fin); }
       if (queue > 0 && (qT -= dt) < 0) { queue--; qT = rng.range(.12, .4); launch(); } me.visible = wm.visible = t < until; u.uPx.value = 2 * Math.tan(camera.fov * Math.PI / 360) / Math.max(G.uRes.value.y, 1);
       api.flash *= Math.exp(-dt * 5); if (me.visible) for (let i = 0; i < SH; i++) { const a = t - u.uPos.value[i].w; if (a >= 0 && a < .2 && !lit[i]) { lit[i] = true; const c = u.uCol.value[i]; api.flash = 1; api.flashColor.setRGB(c.x, c.y, c.z); } }
     } };

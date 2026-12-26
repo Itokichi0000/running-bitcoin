@@ -54,11 +54,16 @@ export default async function build(ctx) {
    
     const n = ctx.G.uNight.value, e = (u.uGlow.value.x * .8 + u.uGlow.value.y * (.25 + .35 * Math.exp(-ph * 5)) + flare * 3) * (.03 + .115 * n); light.set(e, e * .46, e * .12);
   };
+  // the boat gives way under him: a damped swing of half a second when he comes down (3 cm), a smaller one when he is thrown back. He sinks with the roof, his feet stay on it; the game itself knows nothing of it
+  let sink = 0, sinkV = 0, was = ''; const float_ = (dt, st) => {
+    const p = group.position, up = p.y > BOAT.ROOF_Y - .3; if (st.state !== was) { if (up && st.state === 'land') sinkV = -.52; else if (up && st.state === 'hit') sinkV = -.30; else if (up && st.state === 'slide' && was !== 'slide') sinkV -= .16; was = st.state; }
+    for (let i = 0, n = Math.max(1, Math.ceil(dt * 120)), h = Math.min(dt, .05) / n; i < n; i++) { sinkV += (-158 * sink - 6.6 * sinkV) * h; sink += sinkV * h; } if (Math.abs(sink) + Math.abs(sinkV) < 2e-4) sink = sinkV = 0; const on = p.y < BOAT.ROOF_Y + .02 && up; if (on) p.y += sink; ctx.mods.boats?.press?.(p.x, p.z, sink); return up ? sink : 0; };
   const step = (dt, st) => {
+    const sk = dbg ? 0 : float_(dt, st);
     group.updateMatrix(); group.updateMatrixWorld(true);
     // motion vector = what the group really moved (floating-origin jumps and seeks fall back to the nominal velocity)
     const v = u.uVel.value.subVectors(group.position, last); if (v.lengthSq() > 9) v.copy(st.vel).multiplyScalar(dt); last.copy(group.position); anim.update(dt, st, fr);
-    const g = u.uGround.value = group.position.y > BOAT.ROOF_Y - 1.1 ? BOAT.ROOF_Y : CANAL.BED_Y; if (anim.snapped) { anim.snapped = false; scarf.cold = true; } scarf.update(dt, st, fr, g - group.position.y); skeleton.write(fr);
+    const g = u.uGround.value = group.position.y > BOAT.ROOF_Y - 1.1 ? BOAT.ROOF_Y + sk : CANAL.BED_Y; if (anim.snapped) { anim.snapped = false; scarf.cold = true; } scarf.update(dt, st, fr, g - group.position.y); skeleton.write(fr);
     u.uSway.value.set(anim.sway[0], anim.sway[1], anim.sway[2], anim.clock); u.uWind.value = anim.wind; u.uAura.value.set(st.glow || 0, st.bolt || 0); shine(dt, st);
     capsules(); boxAt(); contact.update(group.position, g, group.visible); if (st.state === 'slide') touchAt();
   };

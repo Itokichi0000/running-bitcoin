@@ -131,16 +131,16 @@ const JUMPS = [
     { t: .50, pit: 1, sx: 1, sy: 4, sz: 0, hp: 3, RF: 20, RA: 60, RE: 60, RC: 24, RS: .5, RI: .85, LF: 34, LA: 30, LT: 46, LE: 92, LC: 30, rF: 52, rA: 34, rK: 108, rP: 48, lF: -2, lA: 1, lK: 5, lP: 58, lB: 0, SP: 200 },
     { t: .82, pit: 6, sx: 5, sy: 0, RF: 0, RA: 52, RE: 58, RI: .35, LF: 20, LA: 44, LT: 20, LE: 70, rF: 46, rA: 14, rK: 54, rP: 16, lF: 6, lA: 5, lK: 40, lP: 34, SP: 345 }, { ...DOWN, SP: 360 }])];
 const ORDER = [0, 1, 2, 3, 0, 2, 1, 3, 1, 0, 2, 3];                      // which jump comes next: every one appears, none twice in a row
-const SLIDE = new Track([ // low on one knee: right shin flat on the roof, left foot ahead, box low, right hand presses the hat down, left arm out behind for balance
-  { t: 0, y: .66, x: .01, z: .03, pit: 12, yaw: 3, rol: 0, sx: 14, sy: -4, sz: 0, hp: 5, RF: 30, RA: 50, RE: 80, RC: 24, RI: .5, LF: -20, LA: 40, LT: 0, LE: 40, LC: 28, LS: .4, rF: 44, rA: 14, rT: -10, rK: 116, rP: 40, lF: 70, lA: 6, lK: 70, lP: 4 },
-  { t: .12, y: .365, z: .06, pit: 21, yaw: 7, rol: 4, sx: 20, sy: -8, sz: 3, hp: 5, RI: 1, LF: -40, LA: 48, LT: -10, LE: 24, LW: -20, LC: 18, LS: .8, rF: 46, rA: 17, rT: -14, rK: 134, rP: 58, rB: 22, lF: 92, lA: 9, lK: 66, lP: 0 },
-  { t: .22, y: .315, z: .07, pit: 23, yaw: 8, rol: 5, sx: 22, sy: -9, sz: 4, hp: 4, LF: -46, LA: 52, LE: 18, LW: -26, rF: 51, rA: 19, rT: -16, rK: 140, rP: 60, rB: 26, lF: 98, lA: 10, lK: 62, lP: -4 },
-  { t: .60, y: .312, pit: 22, rol: 5, LF: -43, LA: 54, LE: 21, lF: 97, lK: 63 }, { t: 1.0, y: .318, pit: 21, rol: 4, LF: -40, LA: 50, LE: 24, lF: 96, lK: 65 }]);
-const HIT = new Track([ // stumbles, catches the box with one hand behind him, two quick steps, and is back in time
-  { t: 0, y: .92, pit: 14, sx: 14, sy: -6, hp: 5, RF: -30, RA: 36, RT: 0, RE: 60, RC: 25, RS: .6, LF: 46, LA: 40, LT: 0, LE: 60, LC: 25, LS: .6, rF: 40, rA: 5, rK: 70, rP: 20, lF: -26, lA: 5, lK: 40, lP: 40 },
-  { t: .10, y: .85, z: .03, pit: 36, rol: 6, sx: 24, sy: 10, sz: 5, hp: 14, RF: -60, RA: 50, RT: -10, RE: 34, RC: 14, RS: 1, LF: 84, LA: 44, LT: -10, LE: 36, LC: 14, LS: 1, rF: 62, rA: 8, rK: 74, rP: 6, lF: -34, lA: 8, lK: 62, lP: 44 },
-  { t: .24, y: .80, z: .02, pit: 38, rol: -4, sx: 21, sy: -12, sz: -5, hp: 14, hr: 4, RF: 74, RA: 48, RT: -14, RE: 34, LF: 10, LA: 76, LT: -14, LE: 44, rF: 26, rA: 8, rK: 34, rP: 0, lF: 10, lA: 9, lK: 100, lP: 30 },
-  { t: .40, y: .85, z: 0, pit: 26, rol: 3, sx: 16, sy: 10, sz: 3, hp: 9, hr: -2, RF: 20, RA: 66, RT: -8, RE: 52, LF: -36, LA: 54, LT: 0, LE: 50, rF: -26, rA: 5, rK: 38, rP: 40, lF: 60, lA: 7, lK: 72, lP: 6 },
+const SLIDE = new Track([ // low on one knee: right shin flat on the roof, left foot ahead, box low, right hand presses the hat down. He throws himself into it turned to the side, the free hand skims the boards behind him, and he swings back to the front while the slide lasts
+  { t: 0, y: .66, x: .01, z: .03, pit: 12, yaw: 8, rol: 3, sx: 14, sy: -4, sz: 0, hp: 5, RF: 30, RA: 50, RE: 80, RC: 24, RI: .5, LF: -20, LA: 40, LT: 0, LE: 40, LC: 28, LS: .4, rF: 44, rA: 14, rT: -10, rK: 116, rP: 40, lF: 70, lA: 6, lK: 70, lP: 4 },
+  { t: .12, y: .365, z: .06, pit: 23, yaw: 21, rol: 9, sx: 20, sy: -4, sz: 5, hp: 5, hy: -12, RI: 1, LF: -34, LA: 40, LT: -10, LE: 12, LW: -30, LC: 18, LS: .8, rF: 46, rA: 17, rT: -14, rK: 134, rP: 58, rB: 22, lF: 92, lA: 9, lK: 66, lP: 0 },
+  { t: .22, y: .310, z: .07, pit: 25, yaw: 23, rol: 12, sx: 23, sy: -4, sz: 7, hp: 4, hy: -14, LF: -32, LA: 36, LE: 8, LW: -38, rF: 51, rA: 19, rT: -16, rK: 140, rP: 60, rB: 26, lF: 98, lA: 10, lK: 62, lP: -4 },
+  { t: .42, y: .312, pit: 23, yaw: 11, rol: 8, sy: -7, sz: 5, hy: -6, LF: -40, LA: 46, LE: 14, LW: -30, lF: 97, lK: 63 }, { t: .66, y: .316, pit: 21, yaw: 3, rol: 3, sy: -9, sz: 3, hy: 0, LF: -44, LA: 54, LE: 22 }, { t: 1.0, y: .318, pit: 21, yaw: 2, rol: 3, LF: -40, LA: 50, LE: 24, lF: 96, lK: 65 }]);
+const HIT = new Track([ // runs into it with the chest: both arms fly forward over the load, the knees give, the hips drop by a hand's length; two short steps to catch himself, one hand behind him at the box, and he is back in time
+  { t: 0, y: .88, pit: 20, sx: 6, sy: -4, hp: -8, RF: 40, RA: 40, RT: 0, RE: 50, RC: 20, RS: .8, LF: 58, LA: 44, LT: 0, LE: 60, LC: 25, LS: .6, rF: 40, rA: 5, rK: 70, rP: 20, lF: -26, lA: 5, lK: 40, lP: 40 },
+  { t: .09, y: .74, z: .05, pit: 44, rol: 8, sx: 30, sy: 12, sz: 7, hp: 20, RF: 52, RA: 56, RT: -10, RE: 34, RC: 14, RS: 1, LF: 84, LA: 44, LT: -10, LE: 36, LC: 14, LS: 1, rF: 62, rA: 8, rK: 74, rP: 6, lF: -34, lA: 8, lK: 62, lP: 44 },
+  { t: .23, y: .73, z: .03, pit: 42, rol: -7, sx: 21, sy: -12, sz: -5, hp: 14, hr: 4, RF: 74, RA: 48, RT: -14, RE: 34, LF: 10, LA: 76, LT: -14, LE: 44, rF: 26, rA: 8, rK: 34, rP: 0, lF: 10, lA: 9, lK: 100, lP: 30 },
+  { t: .40, y: .82, z: 0, pit: 28, rol: 3, sx: 16, sy: 10, sz: 3, hp: 9, hr: -2, RF: 20, RA: 66, RT: -8, RE: 52, LF: -36, LA: 54, LT: 0, LE: 50, rF: -26, rA: 5, rK: 38, rP: 40, lF: 60, lA: 7, lK: 72, lP: 6 },
   { t: .58, y: .91, pit: 13, rol: 0, sx: 8, sy: -5, sz: 0, hp: 4, hr: 0, RF: -18, RA: 26, RT: 8, RE: 82, RC: 44, RS: .2, LF: 24, LA: 26, LT: 10, LE: 90, LC: 44, LS: .2, rF: 38, rA: 4, rK: 96, rP: 30, lF: 6, lA: 4, lK: 30, lP: 5 }]);
 const DEAD = new Track([ // the spring has run down: a last half step, sinks to one knee, to both, sits on his heels, arms lie down, the head follows
   { t: 0, y: .93, z: 0, pit: 6, sx: 6, hp: 5, RF: -6, RA: 16, RT: 8, RE: 70, RC: 36, LF: 14, LA: 16, LT: 8, LE: 74, LC: 36, rF: 26, rA: 5, rK: 20, rP: 2, lF: -14, lA: 5, lK: 34, lP: 30 },
@@ -150,7 +150,7 @@ const DEAD = new Track([ // the spring has run down: a last half step, sinks to 
   { t: 1.50, y: .235, z: .09, pit: 7, rol: 0, sx: 10, sy: 0, hp: 11, RF: 8, RA: 12, RT: 10, RE: 26, RC: 34, LF: 8, LA: 12, LT: 10, LE: 26, LC: 34, rF: 66, rA: 14, rK: 156, rP: 62, lF: 66, lA: 14, lK: 156, lP: 62 },
   { t: 1.95, y: .222, z: .10, pit: 10, rol: 1, sx: 20, sy: 1, sz: 1, hp: 20, RF: 22, RA: 11, RE: 30, LF: 20, LA: 11, LE: 28, rF: 68, lF: 68 },
   { t: 2.30, y: .220, pit: 11, rol: 2, sx: 26, sz: 2, hp: 44, hy: 4, hr: 3, RF: 27, RE: 32, LF: 24, LE: 30 }, { t: 2.42, hp: 41 }, { t: 2.60, y: .219, sx: 28, hp: 52, hy: 5, hr: 4 }]);
-const BL = { run: .13, jump: .12, fall: .22, land: .15, slide: .16, hit: .09, dead: .16, idle: .35 };
+const BL = { run: .13, jump: .12, fall: .22, land: .15, slide: .13, hit: .05, dead: .16, idle: .35 };
 
 //                flex abd twist elbow hz pron wrist curl spread
 const LANDHI = [20, 50, -10, 74, 0, 6, 0, 30, .4], LANDLO = [-28, 46, 14, 30, 0, 12, -10, 22, .7];
@@ -180,7 +180,7 @@ export class Animator {
     else if (s === 'jump') { const w = st.w !== undefined ? st.w : this.vy0 > .5 ? Math.min(1.15, (1 - st.vy / this.vy0) * .5) : T / .8; JUMPS[this.jump].sample(w, v); if (this.lead < 0) mirrorParams(v); v[5] += this.lean * 9; v[4] -= this.lean * 8; apply(v, p); this.phase = this.lead > 0 ? .93 : .43; }
     else if (s === 'fall') { // legs pedal in the air, arms out, the hat held by one hand
       JUMPS[2].sample(.72 + .1 * sin(T * 5), v); if (this.lead < 0) mirrorParams(v); const a = T * 12, g = ss(0, .25, T); v[12] += g * 16 * sin(a); v[13] += g * (18 + 10 * cos(a)); v[21] += g * 10 * sin(a + 2); v[30] += g * 22 * sin(a * .7); v[33] += g * 16 * cos(a * .7); v[36] -= g * 22 * sin(a * .7); v[39] -= g * 14 * cos(a * .7); v[this.lead > 0 ? 43 : 42] = Math.max(v[this.lead > 0 ? 43 : 42], g); v[9] += g * 4; v[5] += this.lean * 9; apply(v, p); }
-    else if (s === 'slide') { SLIDE.sample(Math.min(T, 1), v); if (this.sside < 0) mirrorParams(v); const j = ss(.1, .3, T); v[0] += .0025 * j * sin(this.clock * 57); v[5] += this.lean * 8 + j * .5 * sin(this.clock * 31); const o = this.sside > 0 ? 21 : 12; v[o] += j * 3 * sin(this.clock * 8.3); v[o + 1] += j * 4 * sin(this.clock * 6.1 + 1); apply(v, p); liftKnees(p); }
+    else if (s === 'slide') { SLIDE.sample(Math.min(T, 1), v); if (this.sside < 0) mirrorParams(v); const j = ss(.1, .3, T); const rt = j * (.35 + .65 * Math.exp(-T * 3)); v[0] += .0060 * rt * sin(this.clock * 57); v[5] += this.lean * 8 + rt * 1.3 * sin(this.clock * 31); v[6] += rt * 1.2 * sin(this.clock * 47); const o = this.sside > 0 ? 21 : 12; v[o] += j * 3 * sin(this.clock * 8.3); v[o + 1] += j * 4 * sin(this.clock * 6.1 + 1); apply(v, p); liftKnees(p); }
     else if (s === 'hit') { HIT.sample(T, v); v[5] += this.lean * 8; apply(v, p); }
     else if (s === 'dead') { // the movement comes in clicks that get slower; two last ticks when he already sits
       const r = 5.2 - Math.min(T, 2.6) * 1.1, q = T + .11 / r * sin(T * r * TAU); DEAD.sample(q, v); const k = (t, w) => Math.exp(-(((T - t) / w) ** 2)); this.click = k(3.05, .035) + .7 * k(3.75, .04); v[9] -= this.click * 5; v[11] += this.click * 3; v[21] += this.click * 5; v[24] += this.click * 5; apply(v, p); liftKnees(p); }

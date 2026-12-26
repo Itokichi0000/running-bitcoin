@@ -1,10 +1,11 @@
-// Runner physics — pure logic (no rendering), fixed small steps. Emits events: jump, land, slide, lane, bump, edge, hit (price, front), shield, dead (front, price), coin, pickup, near (type, coins), pass, smash
+// Runner physics — pure logic (no rendering), fixed small steps. Emits events: jump, land, slide, lane, bump, edge, hit (price, front), shield, dead (front, price), coin, pickup, near (type, coins), pass, smash (obstacle), touch (lantern, step in the row)
+// obstacles: 'lintel' slide under it, 'cargo' jump over it, 'wall' (the grille) closes the lane: only another lane helps
 import { T, runSpeed, rollSpeed, hitCost } from './tuning.js';
 import { LANES } from '../config.js';
 
 export class Player {
   constructor(level, emit = () => {}) { this.level = level; this.emit = emit; this.reset(); }
-  reset() { Object.assign(this, { s: 0, x: LANES[1], y: T.ROOF, vy: 0, lane: 1, from: 1, laneT: 1, x0: 0, side: 0, state: 'run', stT: 0, slideT: 0, grounded: true, coyote: 0, buf: 0, bufA: null, coins: 0, taken: 0, inv: 0, slow: 0, dead: false, bolt: 0, shield: false, combo: 0, comboT: 0, hits: 0, onBed: false, speed: T.RUN0, roll: T.ROLL0, launch: 1, landV: 0, S: this.level.S0 ?? 0, rolled: 0, laneAge: 9, wasLane: 1, wall: null, rise: 0 }); }
+  reset() { Object.assign(this, { s: 0, x: LANES[1], y: T.ROOF, vy: 0, lane: 1, from: 1, laneT: 1, x0: 0, side: 0, state: 'run', stT: 0, slideT: 0, grounded: true, coyote: 0, buf: 0, bufA: null, coins: 0, taken: 0, inv: 0, slow: 0, dead: false, bolt: 0, shield: false, combo: 0, comboT: 0, hits: 0, onBed: false, speed: T.RUN0, roll: T.ROLL0, launch: 1, landV: 0, S: this.level.S0 ?? 0, rolled: 0, laneAge: 9, touched: 0, touchT: 0, wasLane: 1, wall: null, rise: 0 }); }
   set(state) { if (this.state !== state) { this.state = state; this.stT = 0; } }
   // --- input: 'left' | 'right' | 'jump' | 'slide'
   input(a) { if (this.dead) return; if (a === 'left' || a === 'right') { const n = this.lane + (a === 'left' ? -1 : 1); if (n < 0 || n > 2) { this.emit('edge'); return; } this.from = this.wasLane = this.lane; this.laneAge = 0; this.lane = n; this.x0 = this.x; this.laneT = 0; this.side = a === 'left' ? -1 : 1; this.emit('lane', this.side); }
@@ -46,7 +47,10 @@ export class Player {
     // obstacles
     const base = this.y - T.ROOF, top = base + (this.slideT > 0 ? T.H_SLIDE : T.H_STAND);
     for (const o of L.obstacles) { if (o.hit || o.passed) continue; if (o.s + T.OBST_HALF_S < ps) { o.passed = true; if (o.lane === ln) { if (o.type === 'cargo' && base < T.CARGO_H + .45 && this.inv <= 0) this._near(o.type); else this.emit('pass', o.type); } else if (o.lane === this.wasLane && this.laneAge < .34) this._near(o.type); continue; } if (o.s - T.OBST_HALF_S > this.s) continue; if (Math.abs(this.x - o.x) > T.OBST_HALF_X) continue;
-      const clash = o.type === 'cargo' ? base < T.CARGO_H && base > -2 : top > T.LINTEL_LO + .02 && base < T.LINTEL_HI; if (!clash || base < -1.5) continue; if (this.inv > 0) continue; o.hit = true; this.emit('smash', o); this._lose(false); if (this.dead) return; }
+      const clash = o.type === 'wall' ? base < T.LINTEL_HI : o.type === 'cargo' ? base < T.CARGO_H && base > -2 : top > T.LINTEL_LO + .02 && base < T.LINTEL_HI; if (!clash || base < -1.5) continue; if (this.inv > 0) continue; o.hit = true; this.emit('smash', o); this._lose(false); if (this.dead) return; }
+    // paper lanterns over the roof: his hat touches them in the jump. One after the other they ring up a scale
+    if (this.touchT > 0) { this.touchT -= dt; if (this.touchT <= 0) this.touched = 0; }
+    if (L.soft) for (const o of L.soft) { if (o.done || o.s > this.s) continue; o.done = true; if (o.kind === 'lamp' && Math.abs(this.x - o.x) < 1.3 && base > T.TOUCH_LO) { o.touched = true; this.touchT = 4; this.coins += T.TOUCH; this.taken += T.TOUCH; this.emit('touch', o, this.touched++); } }
     // coins (magnet while lightning is active)
     const cy = this.y + (this.slideT > 0 ? .55 : .95), mag = this.bolt > 0;
     for (const c of L.coins) { if (c.taken) continue; const ds = c.s - this.s; if (ds > (mag ? 16 : 1.4) || ds < -2.5) continue; if (mag && ds < 15) { const k = Math.min(1, dt * (9 + 90 / (2 + Math.abs(ds)))); c.x += (this.x - c.x) * k; c.y += (cy - c.y) * k; if (ds < 4) c.s += (this.s + .3 - c.s) * k; }

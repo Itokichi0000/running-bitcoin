@@ -11,7 +11,7 @@ import { SURF } from '../gfx/surf_ids.js';
 import { makeRng } from '../util.js';
 import { leafUV } from './life_leaf.js';
 
-const K = { blossom: 0, green: 1, maple: 2, needle: 3, soft: 4 };
+const K = { blossom: 0, green: 1, maple: 2, needle: 3, soft: 4 };      // 5 = needles far away (horizon_trees.js)
 const { sin, cos, PI, min, max, hypot, abs, sqrt, pow, atan2 } = Math, TAU = PI * 2;
 const norm = v => { const l = hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
 const perp = d => norm(abs(d[1]) < .9 ? [-d[2], 0, d[0]] : [1, 0, 0]);
@@ -31,7 +31,7 @@ const taper = (n, a, b, e = 1) => Array.from({ length: n + 1 }, (_, i) => a + (b
 const at = (b, t) => { const q = t * (b.P.length - 1), i = min(b.P.length - 2, q | 0), f = q - i; return add(mul(b.P[i], 1 - f), b.P[i + 1], f); }, dirAt = (b, t) => b.D[min(b.D.length - 1, Math.round(t * (b.D.length - 1)))];
 
 // foliage card. p attach point, X half width vector, Y height vector; the cell hangs from its upper edge when hang is set. f0, f1 = freedom at the attached and at the free edge
-function card(g, p, X, Y, n, cell, { hang = false, f0 = 40, f1 = 90, mirror = false } = {}) {
+export function card(g, p, X, Y, n, cell, { hang = false, f0 = 40, f1 = 90, mirror = false } = {}) {
   const [u0, v0, u1, v1] = leafUV(cell), a = mirror ? u1 : u0, b = mirror ? u0 : u1, vb = hang ? v1 : v0, vt = hang ? v0 : v1; g._ro = f0;
   const i0 = g.v(p[0] - X[0], p[1] - X[1], p[2] - X[2], n[0], n[1], n[2], a, vb), i1 = g.v(p[0] + X[0], p[1] + X[1], p[2] + X[2], n[0], n[1], n[2], b, vb); g._ro = f1;
   const i2 = g.v(p[0] + X[0] + Y[0], p[1] + X[1] + Y[1], p[2] + X[2] + Y[2], n[0], n[1], n[2], b, vt), i3 = g.v(p[0] - X[0] + Y[0], p[1] - X[1] + Y[1], p[2] - X[2] + Y[2], n[0], n[1], n[2], a, vt); g.tri(i0, i1, i2).tri(i0, i2, i3);
@@ -57,22 +57,22 @@ const SAK = [ // [azimuth, elevation, length] of the limbs; lean: the trunk lean
   { h: 1.8, lean: .34, limbs: [[0, .66, 5.8], [.9, .92, 5.0], [1.95, 1.08, 4.6], [3.1, .98, 4.4], [4.3, 1.02, 4.8], [5.35, .80, 5.2], [.45, 1.18, 4.6], [3.8, 1.28, 4.4]], top: 4.6, c: [.9, 4.7, 0], R: [5.4, 3.8, 4.8] },
   { h: 2.2, lean: .10, limbs: [[.3, .84, 5.0], [1.45, .92, 4.7], [2.7, 1.02, 4.5], [3.9, .9, 4.7], [5.1, .98, 4.7]], top: 5.0, c: [.2, 5.3, 0], R: [4.6, 3.8, 4.5] }];
 function sakura(k, lod) {
-  const s = SAK[k], r = makeRng(410 + k * 17), g = new GeoBuilder(), A = []; bark(g, '#6e625e');
+  const s = SAK[k], r = makeRng(410 + k * 17), g = new GeoBuilder(), A = []; bark(g, '#4a403d');
   const tr = grow(r, [0, -.35, 0], [s.lean, 1, .06], s.h + .35, 5, .16, [s.lean, .8, 0], .12), nT = 5; limb(g, tr.P, [.34, .25, .225, .205, .2, .185], lod ? (lod > 1 ? 4 : 6) : 10, { lump: .13 });
   const top = tr.P[nT], nL = s.limbs.length, limbs = s.limbs.map(([a, el, L], i) => ({ a, L, b: grow(r, add(at(tr, .60 + .40 * ((i * 3 + 1) % nL) / (nL - 1)), [cos(a) * .05, 0, sin(a) * .05]), [cos(a) * cos(el), sin(el), sin(a) * cos(el)], L, 9, .17, [cos(a), -.05, sin(a)], .085), r0: .11 + .05 * r() }));      // the limbs leave the trunk one after the other, not from one point
   limbs.push({ a: 1.2, L: s.top, b: grow(r, top, [.25, 1, -.1], s.top, 7, .2, [.1, 1, 0], .1), r0: .12 });
-  for (const l of limbs) { const n = l.b.P.length - 1; limb(g, l.b.P, taper(n, l.r0, .022, .8), lod ? (lod > 1 ? 3 : 4) : 7, { lump: .08 });
+  for (const l of limbs) { const n = l.b.P.length - 1; limb(g, l.b.P, taper(n, l.r0 * 1.12, .030, .8), lod ? (lod > 1 ? 3 : 4) : 7, { lump: .08 });
     const kids = Math.round(l.L * 1.9); for (let i = 0; i < kids; i++) { const t = .26 + .74 * (i + r()) / kids, p = at(l.b, t), d = dirAt(l.b, t), side = i & 1 ? 1 : -1, q = side * r.range(.45, 1.15), dd = [d[0] * cos(q) - d[2] * sin(q), d[1] * .5 + r.range(-.12, .62), d[0] * sin(q) + d[2] * cos(q)], L = r.range(1.0, 1.9) * (1.12 - .45 * t), b = grow(r, p, dd, L, 4, .2, [0, r.chance(.35) ? -.7 : .15, 0], .14);
-      if (lod < 2) limb(g, b.P, taper(4, .034, .008), lod ? 3 : 4); for (const u of [.3, .55, .8, 1]) A.push([at(b, u), dirAt(b, u), p, t]);
+      if (lod < 2) limb(g, b.P, taper(4, lod ? .044 : .036, .010), lod ? 3 : 4); for (const u of [.3, .55, .8, 1]) A.push([at(b, u), dirAt(b, u), p, t]);
       const m = 3; for (let j = 0; j < m; j++) { const u = .25 + .7 * (j + r()) / m, p2 = at(b, u), e = dirAt(b, u), w = (j & 1 ? 1 : -1) * r.range(.5, 1.2), d2 = [e[0] * cos(w) - e[2] * sin(w), e[1] + r.range(-.35, .5), e[0] * sin(w) + e[2] * cos(w)], b2 = grow(r, p2, d2, r.range(.45, .85), 3, .22, [0, -.2, 0], .1); if (!lod) limb(g, b2.P, taper(3, .012, .004), 3); A.push([b2.P[2], b2.D[2], p, t], [b2.P[3], b2.D[3], p, t]); } }
     for (let u = .45; u <= 1; u += .09) A.push([at(l.b, u), dirAt(l.b, u), at(l.b, u), u]); A.push([l.b.P[n], l.b.D[n], l.b.P[n - 1], 1]);
   }
   // blossom
-  const step = [1, 3, 9][lod], per = [2.5, 2.1, 1.5][lod], S0 = [.76, 1.2, 1.9][lod], C = s.c, R = s.R, list = lod ? A.filter((_, i) => i % step === 0) : A;
+  const step = [1, 3, 9][lod], per = [2.6, 2.2, 1.6][lod], S0 = [.66, 1.06, 1.8][lod], gap = (x, y, z) => sin(x * 1.9 + k * 2 + .8 * sin(z * 1.3)) * sin(y * 2.3 + 1 + .7 * sin(x * 1.1)) * sin(z * 2.0 + 2 + k), C = s.c, R = s.R, list = lod ? A.filter((_, i) => i % step === 0) : A;
   for (const [p, d, o] of list) { const m = Math.floor(per + r()); for (let i = 0; i < m; i++) {
     const j = .16 + .1 * lod, q = [p[0] + r.range(-j, j), p[1] + r.range(-j, j) * .8, p[2] + r.range(-j, j)], out = norm([(q[0] - C[0]) / R[0], (q[1] - C[1]) / R[1], (q[2] - C[2]) / R[2]]), w = S0 * r.range(.72, 1.1); const dir = norm([d[0] * .8 + r.range(-.8, .8) + out[0] * .3, d[1] * .6 + r.range(-.75, .8), d[2] * .8 + r.range(-.8, .8) + out[2] * .3]);
-    const [X, Y] = span(dir, r() * TAU, w, w), mid = add(q, Y, .45), loc = add(mid, o, -1), e = hypot((mid[0] - C[0]) / R[0], (mid[1] - C[1]) / R[1], (mid[2] - C[2]) / R[2]); const nn = norm([out[0] * .55 + loc[0] * .7 + r.range(-.25, .25), out[1] * .5 + loc[1] * .8 + .22 + r.range(-.2, .2), out[2] * .55 + loc[2] * .7 + r.range(-.25, .25)]);
-    const under = min(1, max(0, .62 + nn[1] * .5)), v = r.range(.93, 1.04), blush = r(); leafState(g, K.blossom, [1 * v, (.955 + .035 * blush) * v, (.965 + .03 * blush) * v], (.34 + .66 * min(1, e * e * 1.05)) * (.62 + .38 * under), r.int(0, 255));
+    const [X, Y] = span(dir, r() * TAU, w, w), mid = add(q, Y, .45); if (abs(gap(mid[0], mid[1], mid[2])) > .50) continue; const loc = add(mid, o, -1), e = hypot((mid[0] - C[0]) / R[0], (mid[1] - C[1]) / R[1], (mid[2] - C[2]) / R[2]); const nn = norm([out[0] * .55 + loc[0] * .7 + r.range(-.25, .25), out[1] * .5 + loc[1] * .8 + .22 + r.range(-.2, .2), out[2] * .55 + loc[2] * .7 + r.range(-.25, .25)]);
+    const under = min(1, max(0, .62 + nn[1] * .5)), v = r.range(.93, 1.04), blush = r(); leafState(g, K.blossom, [1 * v, (.955 + .035 * blush) * v, (.965 + .03 * blush) * v], (.26 + .74 * min(1, e * e * 1.05)) * (.52 + .48 * under), r.int(0, 255));
     if (lod) { const z = w * .56; puff(g, mid, z * r.range(1, 1.3), z * r.range(.72, .95), r.range(-.5, .5), nn, 'sakC', { f: 80, mirror: r.chance(.5) }); continue; } const qq = add(q, Y, -.12); card(g, lod > 1 ? add(q, Y, -.5) : qq, X, Y, nn, lod > 1 ? 'sakC' : r.chance(.5) ? 'sakA' : 'sakB', { f0: 60, f1: 100, mirror: r.chance(.5) }); } }
   return g;
 }
@@ -102,10 +102,11 @@ function yukitsuri(k, lod) {
 }
 
 // ---- maple: two or three slim stems from one root, branches go up and then lie down in thin level tiers of leaves; light comes through every one of them
-const MAP = [{ h: 5.8, stems: [[.35, .22, 5.2], [2.6, .3, 4.6], [4.6, .34, 4.2]], R: [3.9, 2.4, 3.6], c: [.4, 4.0, 0] }, { h: 8, stems: [[.5, .12, 7.2], [3.4, .26, 6.0]], R: [4.0, 3.4, 3.8], c: [.2, 5.4, 0] }];
+const MAP = [{ h: 5.8, stems: [[.35, .22, 5.2], [2.6, .3, 4.6], [4.6, .34, 4.2]], R: [3.9, 2.4, 3.6], c: [.4, 4.0, 0] }, { h: 8, stems: [[.5, .12, 7.2], [3.4, .26, 6.0]], R: [4.0, 3.4, 3.8], c: [.2, 5.4, 0] },
+  { h: 8, stems: [[0, .95, 7.8], [.42, 1.5, 6.6], [-.55, 1.35, 6.2], [2.4, .35, 4.6]], R: [5.6, 3.2, 4.4], c: [3.6, 4.4, 0], thick: 1.35 }];      // the last one: an old tree that leans far over the water (kind 'momiji')
 function maple(k, lod) {
   const s = MAP[k], r = makeRng(620 + k * 7), g = new GeoBuilder(), A = []; bark(g, '#9a8a80'); limb(g, [[0, -.3, 0], [.03, .25, 0], [.05, .7, 0]], [.27, .2, .16], lod ? 5 : 8, { lump: .12 });
-  for (const [a, tilt, L] of s.stems) { const st = grow(r, [.04, .45, 0], [cos(a) * tilt, 1, sin(a) * tilt], L, 8, .13, [cos(a) * tilt, 1, sin(a) * tilt], .08); limb(g, st.P, taper(8, .115, .016, .8), lod ? 4 : 6, { lump: .06 });
+  for (const [a, tilt, L] of s.stems) { const st = grow(r, [.04, .45, 0], [cos(a) * tilt, 1, sin(a) * tilt], L, 8, .13, [cos(a) * tilt, 1, sin(a) * tilt], .08); limb(g, st.P, taper(8, .115 * (s.thick || 1), .016, .8), lod ? 4 : 6, { lump: .06 });
     const kids = Math.round(L * 2.4); for (let i = 0; i < kids; i++) { const t = .24 + .76 * (i + r()) / kids, p = at(st, t), q = i * 2.4 + a + r.range(-.4, .4), len = (2.5 - 1.5 * t) * r.range(.75, 1.15) * (k ? 1.12 : 1), b = grow(r, p, [cos(q), .55, sin(q)], len, 5, .13, [cos(q), -.06, sin(q)], .3); if (lod < 2) limb(g, b.P, taper(5, .032 * (1.2 - t * .6), .006), lod ? 3 : 4);
       const m = lod > 1 ? 2 : 6; for (let j = 0; j < m; j++) { const u = .28 + .72 * (j + r() * .6) / m; A.push([at(b, min(1, u)), dirAt(b, u), q, j & 1 ? 1 : -1, t]); } } }
   const C = s.c, R = s.R, per = lod ? 1.5 : 4, S0 = [.74, 1.15, 1.9][lod];
@@ -174,6 +175,7 @@ export const SPECIES = {
   pine: { n: 2, lods: 2, dist: [46], r: 4, h: 8, cap: [20, 60], make: pine },
   yukitsuri: { n: 2, lods: 2, dist: [40], r: 5, h: 10, cap: [14, 40], make: yukitsuri },
   maple: { n: 2, lods: 3, dist: [32, 95], r: 5, h: 8, cap: [22, 60, 160], make: withPuffs(maple) },
+  momiji: { n: 1, lods: 3, dist: [34, 110], r: 9, h: 9, cap: [4, 4, 4], make: withPuffs((k, lod) => maple(2, lod)) },
   willow: { n: 1, lods: 2, dist: [50], r: 5, h: 7, cap: [16, 40], make: willow },
   bamboo: { n: 2, lods: 2, dist: [42], r: 3, h: 12, cap: [40, 120], make: bamboo },
   cedar: { n: 2, lods: 3, dist: [36, 100], r: 5, h: 34, cap: [50, 110, 160], make: withPuffs(cedar) },
@@ -199,23 +201,29 @@ export function treeMaterial(ctx) {
 const SURF_TREE = /* glsl */`
       int id = int(vMat.x+.5); float snow = vInst.x;
       if (id == 44) {
-        int kind = int(vMat.y+.5); vec4 t = texture(uLeafTex, vUv+vec2(vInst.w > .5 ? floor(vInst.w-.5)*.125 : 0., 0.), -.9);       // tufts and bushes: the instance picks the cell
-        vec3 n0 = normalize(vN); float card = fract(vMat.w*.0754), px = length(gPx)+length(gPy), leafy = 0.; float cap = kind == 4 ? 0. : snow*smoothstep(.22,.62,n0.y*.75+(card-.5)*.95+.10);
+        int kind = int(vMat.y+.5); bool conifer = kind == 5; if (conifer) kind = 3; vec4 t = texture(uLeafTex, vUv+vec2(vInst.w > .5 ? floor(vInst.w-.5)*.125 : 0., 0.), -.9);       // tufts and bushes: the instance picks the cell
+        vec3 n0 = normalize(vN); float card = fract(vMat.w*.0754), px = length(gPx)+length(gPy), leafy = 0.; float cap = kind == 4 ? 0. : snow*smoothstep(.30,.66,n0.y*.62+(card-.5)*.85+(vnoise(vWPos.xz*2.7)-.5)*.55+(luma(t.rgb)-.10)*.8+.02);
         // the edge of a spray is a matter of chance, new in every frame: the temporal filter turns it into the soft edge of a cloud of small things
         float soft = kind == 3 || kind == 1 ? .8 : 1., dn = fract(52.9829189*fract(dot(gl_FragCoord.xy+5.588238*mod(uFrame,32.), vec2(.06711056,.00583715))));
         if (vPuff > .5) { // clusters in two sizes: the picture of the cell, blurred, says where there are leaves, the same cell again three times as fine gives the single ones: crisp edges, holes, light and dark leaves. dn makes it a haze of leaves where they are smaller than a pixel
-          vec2 cs = vec2(8.,4.), q = vUv*cs, c0 = floor(q), f0 = q-c0; float k = kind == 2 ? 2.6 : kind == 0 ? 2.3 : 1.9; vec2 f1 = .15+.70*abs(fract(f0*k*.5+vec2(card,fract(card*7.3)))*2.-1.), gx = gUx*.45*k, gy = gUy*.45*k, r0 = f0*2.-1.; vec4 u = textureGrad(uLeafTex, (c0+f1)/cs, gx, gy), b = textureLod(uLeafTex, (c0+clamp(f0,.07,.93))/cs, log2(float(textureSize(uLeafTex,0).x))-6.);
+          vec2 cs = vec2(8.,4.), q = vUv*cs, c0 = floor(q), f0 = q-c0; float k = kind == 2 ? 2.6 : kind == 0 ? 2.8 : 1.9; vec2 f1 = .15+.70*abs(fract(f0*k*.5+vec2(card,fract(card*7.3)))*2.-1.), gx = gUx*.45*k, gy = gUy*.45*k, r0 = f0*2.-1.; vec4 u = textureGrad(uLeafTex, (c0+f1)/cs, gx, gy), b = textureLod(uLeafTex, (c0+clamp(f0,.07,.93))/cs, log2(float(textureSize(uLeafTex,0).x))-6.);
           float lb = max(sqrt(luma(b.rgb)),.02), l1 = sqrt(luma(t.rgb)), l2 = sqrt(luma(u.rgb)), far = smoothstep(.03,.16,px), ang = atan(r0.y+1e-4,r0.x), rim = length(r0)*(1.+.13*sin(ang*3.+card*40.)+.09*sin(ang*7.+card*90.));      // the blurred cell is the mean, no leaf counts for more than its difference from it
-          leafy = (l2-lb)/lb; if (kind != 4) { t.rgb = mix(t.rgb, u.rgb, .62); t.a = saturate(.5+(b.a*(1.-smoothstep(.50,1.04,rim))*1.25-.62+leafy*(kind == 2 ? 1.7 : kind == 0 ? 3.0 : 1.1)+(l1-lb)/lb*.55)*mix(2.6,1.2,far)+(u.a-.9)*.9); soft = mix(.35,1.,far); } }
-        if (t.a < mix(mix(.41, .06+.70*dn, soft), .16, cap)) discard;
+          leafy = (l2-lb)/lb; if (kind != 4) { t.rgb = mix(t.rgb, u.rgb, .62); t.a = saturate(.5+(b.a*(1.-smoothstep(.50,1.04,rim))*1.25-.62+leafy*(kind == 2 ? 1.7 : kind == 0 ? 3.0 : 1.1)+(l1-lb)/lb*.55)*mix(2.6,1.2,far)+(u.a-.9)*.9+(kind == 0 ? leafy*.9*smoothstep(.45,.95,rim) : 0.)); soft = mix(.35,1.,far); } }
+        // blossom near the eye: the same cell again, two and a half times as fine, breaks the edges of a spray into single flowers and lets the sky through
+        if (kind == 0 && vPuff < .5) { vec2 cs = vec2(8.,4.), q = vUv*cs, c0 = floor(q), f1 = .12+.76*abs(fract((q-c0)*1.35+vec2(card,fract(card*7.3)))*2.-1.); vec4 u = textureGrad(uLeafTex, (c0+f1)/cs, gUx*2.05, gUy*2.05); float nr = 1.-smoothstep(.05,.18,px); t.a = mix(t.a, saturate(t.a*1.08-(1.-u.a)*.60), nr); t.rgb *= mix(1., .64+.52*smoothstep(.25,.95,sqrt(luma(u.rgb))), nr); }
+        float thr = mix(mix(.41, .06+.70*dn, soft), .16, cap); if (t.a < thr) discard;
+        // (a cluster deep in a conifer that looks away from the eye would mirror the sky like snow: it is turned back)
         // against the sun the rim of a bent cluster would shine like wet paint (Fresnel); real crowns shade themselves there and let the light through instead: the normal turns to the eye
-        if (kind != 4) n0 = normalize(n0+V*.95*smoothstep(.15,.85,dot(-V,uSunDir))); s.N = s.Ng = n0; float ao = vCol.a*mix(1.,mix(.72,1.08,smoothstep(-.35,.30,leafy)),vPuff); vec3 c = t.rgb*vCol.rgb; float cl = luma(c);
+        if (kind != 4) n0 = normalize(n0+V*.95*smoothstep(.15,.85,dot(-V,uSunDir))); if (conifer) n0 = normalize(n0+V*max(.45-dot(n0,V),0.)*1.2); s.N = s.Ng = n0; float ao = vCol.a*mix(1.,mix(.72,1.08,smoothstep(-.35,.30,leafy)),vPuff); vec3 c = t.rgb*vCol.rgb; float cl = luma(c);
         s.rough = .62; s.f0 = .025; s.specOcc = .4;
         if (kind == 0) { // petals: thin and white, the shade between them turns to rose because light goes through many of them
-          c = mix(c, vec3(cl), .52)*vec3(1.12,1.025,.985); float pk = 1.-smoothstep(.35,.95,ao); s.albedo = min(mix(c, c*vec3(.98,.83,.87), .06+.60*pk)*(.88+.10*card)*mix(.62,1.,smoothstep(.2,.8,ao)), vec3(.92)); s.trans = .5; s.transCol = c*vec3(1.,.90,.88)*.9; s.rough = .75; s.specOcc = .2;
+          c = mix(c, vec3(cl), .52)*vec3(1.12,1.025,.985); float pk = 1.-smoothstep(.35,.95,ao); s.albedo = min(mix(c, c*vec3(.98,.83,.87), .06+.60*pk)*(.88+.10*card)*mix(.34,1.04,smoothstep(.22,.86,ao)), vec3(.92)); s.trans = .5; s.transCol = c*vec3(1.,.90,.88)*.9; s.rough = .75; s.specOcc = .2;
         } else if (kind == 2) { // maple: the whole tree has one colour, every spray its own shade of it, the outer sprays turn first
           float q = clamp(vInst.y+(card-.5)*mix(.26,.40,vPuff)+(ao-.75)*mix(.22,.50,vPuff)+vPuff*.10*n0.y, 0., 1.); vec3 a = q < .25 ? mix(vec3(.10,.20,.028), vec3(.42,.36,.035), q*4.) : q < .5 ? mix(vec3(.42,.36,.035), vec3(.62,.25,.020), q*4.-1.) : q < .75 ? mix(vec3(.62,.25,.020), vec3(.56,.062,.014), q*4.-2.) : mix(vec3(.56,.062,.014), vec3(.30,.014,.018), q*4.-3.);
           float v = mix(.42,1.02,saturate(cl*1.35)); s.albedo = a*v*mix(.42,.95,smoothstep(.36,.9,ao)); s.trans = .75; s.transCol = pow(a, vec3(.86))*v*vec3(1.25,1.,.7); s.rough = .55;
+        } else if (conifer) { // a wood of cedars and pines from afar: a dark mass, hardly any tone inside, never yellow. Against the sun only the needles at the very edge catch fire
+          s.albedo = mix(vec3(.026,.042,.030), vec3(.052,.074,.040), saturate(cl*3.2-.05))*vCol.rgb.r*(.82+.34*card)*mix(.30,1.,smoothstep(.22,.85,ao)); s.trans = .05; s.transCol = vec3(.10,.09,.03); s.rough = .92; s.f0 = .012; s.specOcc = .06*smoothstep(.3,.8,ao);
+          float back = saturate(dot(-V,uSunDir)); s.emissive = uSunColor*vec3(.26,.20,.08)*(1.-smoothstep(.0,.30,t.a-thr))*smoothstep(.62,.95,ao)*back*back*back*back*.16;
         } else if (kind == 3) { s.albedo = c*(.72+.5*card)*mix(.5,1.,smoothstep(.3,.9,ao)); s.trans = .14; s.transCol = c*vec3(1.1,1.05,.5); s.rough = .8; s.specOcc = .30;
         } else { c = mix(vec3(cl), c, .80)*mix(1.,.66,smoothstep(.0,.06,c.g-max(c.r*.98,c.b))); s.albedo = c*(.78+.4*card)*mix(.55,1.,smoothstep(.36,.9,ao)); s.trans = kind == 4 ? .55 : .25; s.transCol = c*vec3(1.05,1.,.50); s.rough = kind == 4 ? .72 : .82; s.specOcc = .25;
           if (kind == 4 && vInst.w > .5) { s.albedo *= .80; s.trans = .16; s.rough = .85; } }      // clumps on the ground: seen against the light they would glow like flowers
@@ -226,7 +234,7 @@ const SURF_TREE = /* glsl */`
           #else
           float sl = shadow1(fp+vec3(0.,1.5*card,0.));
           #endif
-          float th = mix(.25,1.,smoothstep(.36,.95,ao));
+          float th = mix(kind == 0 ? .08 : .25,1.,smoothstep(.36,.95,ao));
           s.emissive = s.transCol*uSunColor*mix(.28,1.,sl)*th*(.026+.070*mu*mu*mu)*(kind == 0 ? 1.9 : kind == 2 ? .8 : vInst.w > .5 ? .30 : 1.); }
         ZoneInfo zi = zoneAt(vWPos.z); s.emissive += s.transCol*s.trans*envDiff(normalize(vec3(-V.x,.55,-V.z)), zi)*.34*(.25+.75*ao);       // sky light shining through the leaves
         if (cap > 0.) { float k = smoothstep(.25,.6,cap); s.albedo = mix(s.albedo, vec3(.80,.84,.90)*(.86+.14*t.r), k); s.trans *= 1.-k; s.emissive *= 1.-k; s.rough = mix(s.rough,.85,k); }

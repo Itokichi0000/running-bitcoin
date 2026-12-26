@@ -22,8 +22,8 @@
 // BOATS      boats(group, { list: [[x, z, yaw?, kind?, { speed, crew: false, dress }], ..] })      or      boats(group, { x, z0, z1, count, speed, kinds, guests, seed })
 //   kind     'ferry' 7.4 m slim, man at the pole, guests | 'fishing' 6.6 m with nets, rod, lamp | 'goods' 8.4 m with straw awning | 'sail' 9.6 m, sail 5 m wide 7 m high | 'raft' 8.5 m of logs, two men
 //   speed    m/s, 0 = moored, > 0 away from the runner, < 0 towards him. In the strip form the boats go round inside z0..z1. Their hull is up to 2.2 m wide: x = 12 beside the quay.
-// CLOTH      banners(group, { list: [[x, y, z, scale?, yaw?, name?], ..], name, seed, wind })      standing banners 5.3 m high; name: natsu sake soba juku yuku machi oku toshi (NOBORI in life_cloth.js)
-//            koinobori(group, { list: [[x, y, z, height = 11, carps = 3], ..], seed })               masts with a pinwheel, a ribbon and carp streamers
+// CLOTH      banners(group, { list: [[x, y, z, scale?, yaw?, name?], ..], name, seed, wind })      standing banners 5.3 m high; name: natsu sake soba juku yuku machi oku toshi, for the festival oiri ame maigo suzu taiko (NOBORI in life_cloth.js)
+//            koinobori(group, { list: [[x, y, z, height = 11, carps = 3], ..], seed })               masts of peeled cedar with a wheel of arrows, a ribbon and carp streamers; carps 0 = only the mast, to tie ropes to
 //            streamers(group, { a: [x, y, z], b: [x, y, z], kind: 'flags' | 'koi' | 'cloth' | 'rope', size, count, sag, length, tone, seed, wind })      a rope with things on it. cloth = dyed strips hung to dry
 // AIR        birds(group, { kind: 'crane' | 'gull' | 'swallow' | 'crow' | 'kite', x, y, z, r, count, speed, seed })      circle round a place; cranes and crows fly in a line: { from: [x, z], to: [x, z], y }
 //            smoke(group, [[x, y, z, scale?], ..], { kind: 'chimney' | 'kitchen' | 'steam' })      rises and drifts from this point (chimney 5 m, the others 2 m high)

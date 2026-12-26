@@ -27,10 +27,10 @@ const HTML = `
   <div class="btns" hidden><button class="mute" aria-label="${W.sound}">${ICON.sound}</button><button class="full" aria-label="${W.full}" hidden>${ICON.full}</button><button class="pause" aria-label="${W.pause}">${ICON.pause}</button></div>
   <section class="title" hidden>
     <div class="slip"><h1 lang="ja" aria-label="${JA ? TITLE : TITLE_EN}">${TITLE}</h1><p lang="ja">${SUB}</p><span class="mark"></span></div>
-    <div class="start">${JA ? '' : `<p class="en"><b>${TITLE_EN}</b><span>${SUB_EN}</span></p>`}<button class="go">${W.go}</button><dl class="keys">${KEYS}</dl></div>
+    <div class="start">${JA ? '' : `<p class="en"><b>${TITLE_EN}</b><span>${SUB_EN}</span></p>`}<p class="who">${W.who}</p><button class="go">${W.go}</button><dl class="keys">${KEYS}</dl></div>
   </section>
   <section class="over" hidden><div class="sheet"><h2>${W.over}</h2><div class="rows">
-    <dl><div class="d"><dt>${W.dist}</dt><dd></dd></div><div class="c"><dt>${W.coins}</dt><dd></dd></div><div class="r"><dt></dt><dd></dd></div></dl><p class="why"></p>
+    <dl><div class="d"><dt>${W.dist}</dt><dd></dd></div><div class="c"><dt>${W.coins}</dt><dd></dd></div><div class="r"><dt></dt><dd></dd></div></dl><p class="why"></p><p class="next">${W.next}</p>
     <button class="act">${ICON.key}<span>${W.again}</span>${TOUCH ? '' : `<kbd>${W.space}</kbd>`}</button><button class="pic">${ICON.pic}<span></span></button></div><span class="mark"></span></div></section>
   <section class="paused" hidden><div class="sheet"><h2>${W.paused}</h2><div class="rows"><button class="act resume"><span>${W.resume}</span>${TOUCH ? '' : '<kbd>Esc</kbd>'}</button><button class="again"><span>${W.restart}</span>${TOUCH ? '' : '<kbd>R</kbd>'}</button><button class="mute"><span>${W.sound}</span><em></em>${TOUCH ? '' : '<kbd>M</kbd>'}</button><button class="full" hidden><span>${W.full}</span><em></em>${TOUCH ? '' : '<kbd>F</kbd>'}</button></div></div></section>
   <section class="load"><div class="ring" role="progressbar" aria-label="${W.loading}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="veil"><i class="a"><u></u></i><i class="b"><u></u></i></div><p class="name" lang="ja">${TITLE}</p></div><p>${W.loading}</p><p class="tip"></p></section>`;
@@ -46,7 +46,7 @@ export default function build(ctx) {
   // how long it will take, and the brush keeps moving while the main thread is busy.
   const A = $('.veil .a u'), B = $('.veil .b u'); let at = 0;
   window.__progress = (p, name, ms = 250) => { p = Math.max(at, Math.min(1, p)); ms = Math.min(ms, 6000); const d = p - at || 1, m = Math.max(0, Math.min(1, (.5 - at) / d)); for (const [e, q, t, w] of [[A, Math.min(p, .5), ms * m, 0], [B, Math.max(p - .5, 0), ms * (1 - m), ms * m]]) { e.style.transition = `transform ${Math.round(t)}ms linear ${Math.round(w)}ms`; e.style.transform = `rotate(${q * 360 + (q >= .5 ? 2 : 0)}deg)`; } if (p >= 1) { const v = $('.veil'); if (v) { v.style.transition = `opacity 0s ${Math.round(ms)}ms`; v.style.opacity = 0; } } at = p; if (name && !/^(ui|audio|fonts)$/.test(name)) $('.load')?.classList.add('inked'); $('.ring')?.setAttribute('aria-valuenow', Math.round(p * 100)); };
-  const tip = $('.tip'); let tipI = Math.floor(Math.random() * TIPS.length); const nextTip = () => { tip.textContent = TIPS[tipI++ % TIPS.length]; again(tip, 'in'); }, tips = setInterval(nextTip, 4600);
+  const tip = $('.tip'); let tipI = Math.floor(Math.random() * TIPS.length), told = false; const nextTip = () => { tip.textContent = told ? TIPS[tipI++ % TIPS.length] : W.who; told = true; again(tip, 'in'); }, tips = setInterval(nextTip, 4600);
   function again(e, c) { e.classList.remove(c); void e.offsetWidth; e.classList.add(c); }      // starts a CSS animation from the beginning
   const pulse = (e, c) => { e.classList.remove('up', 'down'); again(e, c); }; nextTip();
   // the seals are cut when the fonts are there: at the first look at them

@@ -70,8 +70,9 @@ vec3 envParallax(vec3 wp, vec3 R, ZoneInfo z){
   float k = ind > .5 ? 1. : 1.-smoothstep(H, H*1.35, wp.y+R.y*t);
   return normalize(mix(R, normalize(h), k*step(abs(wp.x), W)));
 }
-// Boat roofs. A probe belongs to a whole zone, so what it shows sharply stands still on the screen while the roof rushes past: a white scribble that follows the runner. Up here the
-// probe only gives the soft glow, at the same roughness in the material and in the combine pass (which takes it out again), and what moves on it are the lamps, the sun and the screen-space reflections.
+// Boat roofs. A probe belongs to a whole zone, so what it shows sharply (houses, gates) stands still on the screen while the roof rushes past: a white scribble that follows the runner. Up here the
+// probe only gives the soft glow, at the same roughness in the material and in the combine pass (which takes it out again). Sharp and long on a wet roof are: the sky with its clouds (roofEnv, full resolution),
+// everything on the screen (REFLECT), the sun and the lamps.
 float roofPlane(vec3 wp, vec3 N){ return smoothstep(.72,.9,N.y)*(1.-smoothstep(.12,.4,abs(wp.y-3.8))); }
 float probeRough(vec3 wp, vec3 N, float r){ return max(r, .24*roofPlane(wp, N)); }
 vec2 dfgApprox(float NoV, float rough){
@@ -97,6 +98,7 @@ int shadowCascade(vec3 wp, out vec3 q){
 }
 // cheap single tap — volumetrics, particles
 float shadow1(vec3 wp){ vec3 q; int c = shadowCascade(wp, q); return c<0 ? 1. : shadowTap(q, c); }
+float gSun = 1.;      // share of the sun that reaches this pixel besides the shadow map: leaves and panes of the wood and the halls (sunHere in world/indoor_light.js)
 float gPen = 0.;      // a surface may ask for a softer shadow: least radius of the blur in metres (water: light spreads below the surface)
 // 8 rotated Vogel taps (each a hardware 2x2 PCF); the noise is resolved by the TAA. Cascades cross-fade by dithering.
 float sunShadow(vec3 wp, vec3 Ng, vec2 fragCoord){
@@ -127,6 +129,18 @@ vec3 skyColor(vec3 d){
   float u = atan(d.x, -d.z)/6.2831853+.5;                // u=.5 looks down the track
   vec4 t = textureLod(uSkyTex, vec2(u, v), 0.);
   return t.rgb;
+}
+`;
+
+// What a roof mirrors where the screen-space reflections find nothing: soft light of the probe, and the more polished or wet the deck is, the more the real sky of the moment, sharp, with its clouds and the glow
+// around the sun. The sky is infinitely far away, so it may stand still on the screen. Above the houses only; the probe knows what else covers it (forest, halls): the sky never gets much brighter than its glow.
+// es: envSpec at probeRough. Used by shade() and by the combine pass, which replaces it: both must call it with the same numbers.   needs GLSL_ENV
+export const GLSL_ROOF = GLSL_SKY + /* glsl */`
+vec3 roofEnv(vec3 wp, vec3 N, vec3 R, float rough, ZoneInfo zi, vec3 es){
+  float k = roofPlane(wp,N)*(1.-smoothstep(.14,.44,rough)); if (k < .01 || (zi.indoorW > 0. && abs(wp.x) < zi.indoorW)) return es;
+  R.y = max(R.y,.015); R = normalize(R); float h = wp.y+R.y*(16.5-wp.x*(R.x<0.?-1.:1.))/max(abs(R.x),.01), S = mod(-wp.z,uLoop); k *= zi.occH < 1. ? 1. : smoothstep(zi.occH*.7,zi.occH*1.25,h);
+  k *= 1.-.90*smoothstep(650.,676.,S)*(1.-smoothstep(1058.,1062.,S));       // crowns and roofs close over the canal in the wood and in the halls
+  vec3 c = skyColor(R)*uEnvInt; c = mix(c, vec3(luma(c)), .30);           // old lacquer and damp wood take some of the blue away c *= min(1., 3.*luma(es)/max(luma(c),1e-4)); return mix(es, c, k);
 }
 `;
 
@@ -161,7 +175,7 @@ vec3 shade(Surf s, vec3 wp, vec3 V, vec2 fragCoord, out float ambRatio, out floa
   vec3 L = uSunDir; float NoLr = dot(N,L); float NoL = saturate(NoLr);
   float sun = 1.;
   bool in_ = zi.indoorW > 0. && abs(wp.x) < zi.indoorW && wp.y < zi.indoorH;            // closed buildings: only what the shadow map lets in (skylights, portals), nothing beyond its reach
-  if ( (NoL > 0. || s.trans > 0.)) { sun *= sunShadow(wp, dot(s.Ng,L) < 0. ? -s.Ng : s.Ng, fragCoord);
+  if ( (NoL > 0. || s.trans > 0.)) { sun *= gSun*sunShadow(wp, dot(s.Ng,L) < 0. ? -s.Ng : s.Ng, fragCoord);
     float far = smoothstep(300., 420., length(wp.xz-cameraPosition.xz));            // beyond the last cascade: the shadow of a row of houses of the usual height of the zone
     if (in_) sun *= 1.-far; else if (far > 0. && zi.occH > 1. && abs(wp.x) < 15.) sun *= mix(1., smoothstep(zi.occH*.7, zi.occH*1.25, wp.y+L.y*(15.-wp.x*sign(L.x))/max(abs(L.x),.05)), far); }
   // long way through the haze: a kilometre out the lit side of a house is only a shade lighter than the mist, and its glancing highlight is gone (no white outlines on the far town)
@@ -170,19 +184,20 @@ vec3 shade(Surf s, vec3 wp, vec3 V, vec2 fragCoord, out float ambRatio, out floa
   vec3 dif = s.albedo*(1.-s.metal);
   float a = max(s.rough*s.rough, .003);
   { vec3 dx = dFdx(N), dy = dFdy(N); a = sqrt(a*a+min(.35*(dot(dx,dx)+dot(dy,dy)), .16)); }      // specular anti-aliasing: normals that vary inside the pixel widen the sun highlight (direct light only, reflections stay sharp)
+  float dim = uGlint.w; if (dim < .5) { float rf = smoothstep(.72,.9,N.y)*step(2.,wp.y); a = mix(a, max(a,.10), rf); dim *= 1.-.6*rf; }      // the moon on roofs, snow and paving is a wide, weak sheen; its sharp path belongs to the water
   vec3 Lg = uGlint.xyz; float NoLg = saturate(dot(N,Lg)); vec3 H = normalize(Lg+V); float NoH = saturate(dot(N,H)), VoH = saturate(dot(V,H));
   vec3 F = F_Sch(F0, VoH);
-  vec3 spec = D_GGX(NoH, max(a,.012))*V_Smith(NoV, NoLg, a)*F*NoLg*uGlint.w*(1.-.9*smoothstep(240., 700., md));
+  vec3 spec = D_GGX(NoH, max(a,.012))*V_Smith(NoV, NoLg, a)*F*NoLg*dim*(1.-.9*smoothstep(240., 700., md));
   vec3 direct = (dif/PI*(1.-F)*NoL + spec*step(1e-4,NoL))*uSunColor*sun;
   if (s.trans > 0.) direct += s.transCol*s.trans*saturate(-NoLr*.8+.2)*uSunColor*sun/PI*(1.+3.*pow(saturate(dot(-V,L)),6.));
-  if (s.coat > 0.) { float cs = D_GGX(NoH,.012)*V_Smith(NoV,NoLg,.01)*(.04+.96*pow(1.-VoH,5.)); direct += cs*s.coat*NoLg*uGlint.w*step(1e-4,NoL)*uSunColor*sun; }
+  if (s.coat > 0.) { float cs = D_GGX(NoH,.012)*V_Smith(NoV,NoLg,.01)*(.04+.96*pow(1.-VoH,5.)); direct += cs*s.coat*NoLg*dim*step(1e-4,NoL)*uSunColor*sun; }
   // ambient
   vec3 irr = envDiff(N, zi)+groundBounce(wp, N, zi);
   vec2 dfg = dfgApprox(NoV, s.rough);
   vec3 Fa = F0*dfg.x+dfg.y;
   vec3 R = reflect(-V, N); R = normalize(mix(R, N, sq(s.rough)*.6));
   float so = s.specOcc*saturate(pow(NoV+s.ao, exp2(-16.*s.rough-1.))-1.+s.ao);
-  float rp = roofPlane(wp, N), pr = probeRough(wp, N, s.rough); vec3 es = envSpec(envParallax(wp, R, zi), pr, zi);
+  float rp = roofPlane(wp, N), pr = probeRough(wp, N, s.rough); vec3 es = roofEnv(wp, N, R, s.rough, zi, envSpec(envParallax(wp, R, zi), pr, zi));
   vec3 amb = dif*irr*s.ao*(1.-Fa) + es*Fa*so;
   if (s.sheen > 0.) { float sh = pow(1.-NoV, 3.)*s.sheen; amb += irr*sh*s.albedo*1.5*s.ao; direct += s.albedo*sh*uSunColor*sun*saturate(NoLr*.5+.5)*.25; }
   float coatF = 0.;

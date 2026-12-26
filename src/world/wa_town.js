@@ -6,7 +6,7 @@ import { SURF, TINT, PI, HP, TAU, makeRng, hash, shade, aged, bar, beamX, post, 
 import { signUV } from './signs.js';
 import { roof, hisashi, karahafu, ridge } from './wa_roof.js';
 import * as P from './wa_parts.js';
-import { NOREN, BOARD, UPRIGHT, INK } from './wa_signs.js';
+import { NOREN, LONG, BOARD, UPRIGHT, INK } from './wa_signs.js';
 
 const LAMPS = ['#f3b878', '#ffdca8', '#e2482e', '#ffe2b8'];
 const pick = (r, a) => a[Math.floor(r() * a.length)];
@@ -42,7 +42,7 @@ export function machiya(k, { W = 7.2, D = 9, storeys, seed = 1, style, sign = tr
   if (r() < .8) { const ink = P.pickOf(INK, seed); for (const s of r() < .5 ? [-1, 1] : [1]) P.lantern(k, (door + .5) * bw + s * (bw * .5 + .02), 2.42, .42, { kind: 'long', r: .17, col: pick(r, LAMPS), ink, seed: seed + s * 9 }); }
   if (r() < .5) P.uprightBoard(k, door * bw + (door ? -.02 : bw + .02), .7, .14, .3, P.pickOf(UPRIGHT, seed * 11), { wood });
   if (r() < .45) P.hangingBoard(k, r() < .5 ? .4 : W - .4, hu ? y2 - .72 : 2.5, { name: P.pickOf(UPRIGHT, seed * 5 + 2), wood, w: hu ? .32 : .38, out: .62 });
-  if (r() < .4 && !lod) P.longCurtain(k, W * (.2 + .6 * r()), 2.42, out * .75, { h: 2.1 }); 
+  if (r() < .4 && !lod) P.longCurtain(k, W * (.2 + .6 * r()), 2.42, out * .75, { h: 2.1, name: P.pickOf(LONG, seed) }); 
   // upper floor
   function upper(list) { if (!hu) return []; const a = [], y0 = y1 + .62, rr = makeRng(seed * 13); if (storeys < 2) { const m = Math.max(1, n - 1), w = W / m; for (let i = 0; i < m; i++) if (m < 3 || rr() < .85) a.push([i * w + w * .16, y0 + .05, (i + 1) * w - w * .16, y0 + .85]); } else for (let i = 0; i < n; i++) if (rr() < .86 || i === 1) a.push([i * bw + .1, y1 + .52, (i + 1) * bw - .1, y2 - .42]); void list; return a; }
   r = makeRng(seed * 31 + 2); const up = upper(), balcony = storeys >= 2 && r() < .6; if (hu && storeys < 2) for (const h of up) { P.mushiko(k, ...h, 0, { tint: pl, seed: room + 9 }); if (!lod) mould(g.set(SURF.PLASTER, pl), [[0, h[1] - .09], [.05, h[1] - .08], [.05, h[1] - .02], [0, h[1]]], h[0] - .08, h[2] + .08); }

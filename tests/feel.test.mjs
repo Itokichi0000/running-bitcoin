@@ -8,7 +8,7 @@
 //   board    the camera passes under the same board as the runner
 //   jumps    four different jumps, never the same twice in a row, arms never mirrored, no joint ever snaps from one frame to the next
 //   steps    the drawn right foot is on the roof at phase 0, the left one at .5, and it does not skate
-//   opening  the first 20 seconds ask for jump, lane, slide, lane, gap, jump, slide, in that order and with time in between
+//   opening  the first 20 seconds ask for jump, lane, slide, lane, a jump for coins, gap, jump, slide, in that order and with time in between
 import { Player } from '../src/game/player.js'; import { Level } from '../src/game/level.js'; import { Bot } from '../src/game/bot.js'; import { ChaseCam } from '../src/game/camera.js'; import { T, hitCost } from '../src/game/tuning.js';
 import { Animator } from '../src/game/runner_anim.js'; import { Frames, B as J } from '../src/game/runner_rig.js';
 let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('FAIL', m); } else console.log('ok  ', m); }, R = T.ROOF;
@@ -37,5 +37,5 @@ for (const [late, want] of [[.08, true], [.2, false]]) { const P = new Player(fl
   ok(new Set(kinds).size === 4 && kinds.every((k, i) => !i || k !== kinds[i - 1]) && Math.min(...diff) > .25, `jumps: variants ${kinds.join('')}, hands ${Math.min(...diff).toFixed(2)} to ${Math.max(...diff).toFixed(2)} m apart in height and depth at the top`);
   ok(snap < .36, `poses: fastest joint moves ${(snap * 100).toFixed(0)} cm per frame (${where}); a foot on the roof has to move ${(P.speed * dt * 100).toFixed(0)}`);
   ok(Math.max(...low.R, ...low.L) < .10 && Math.max(...skate) < 2.5, `steps: heels at most ${(Math.max(...low.R, ...low.L) * 100).toFixed(1)} cm up after touch-down, sole skates ${Math.max(...skate).toFixed(2)} m/s`); }
-{ const L = new Level(3, 500), log = [], B = new Bot(); let t = 0; const P = new Player(L, e => { if (['jump', 'slide', 'lane'].includes(e)) log.push([e, t]); }); while (P.s < 226) { L.generate(P.s + 300); B.update(P, L); P.step(STEP); t += STEP; } const w = log.map(x => x[0]).join(' '), gap = Math.min(...log.slice(1).map((x, i) => x[1] - log[i][1])); ok(w === 'jump lane slide lane jump jump slide' && log[0][1] > 2 && gap > 1.2, `opening: ${w}; first after ${log[0][1].toFixed(1)} s, at least ${gap.toFixed(1)} s apart; ${P.taken} coins`); }
+{ const L = new Level(3, 500), log = [], B = new Bot(); let t = 0; const P = new Player(L, e => { if (['jump', 'slide', 'lane'].includes(e)) log.push([e, t]); }); while (P.s < 226) { L.generate(P.s + 300); B.update(P, L); P.step(STEP); t += STEP; } const w = log.map(x => x[0]).join(' '), gap = Math.min(...log.slice(1).map((x, i) => x[1] - log[i][1])); ok(w === 'jump lane slide lane jump jump jump slide' && log[0][1] > 2 && gap > 1.2, `opening: ${w}; first after ${log[0][1].toFixed(1)} s, at least ${gap.toFixed(1)} s apart; ${P.taken} coins`); }
 console.log(bad ? `${bad} FAILURES` : 'all good'); process.exitCode = bad ? 1 : 0;

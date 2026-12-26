@@ -6,6 +6,7 @@
 //   chimes(k, x0, x1, y, z, { h, D })                     frame of bamboo with rows of glass bells
 //   stand(k, W, { rows, seed }) -> seats [[x, y, z], ..]   stand with red mats, seats in the frame of the piece
 //   stripes(k, x0, x1, y, z, h, cols)                     hanging striped curtain
+// Masts for ropes: ctx.life.koinobori(.., [[x, y, z, height, 0]])
 import { signUV } from './signs.js';
 import { SURF, bar, hang, sway, shade, hash, HP, PI, TAU, makeRng } from './wa_core.js';
 import * as P from './wa_parts.js';
@@ -99,6 +100,4 @@ export function stand(k, W, { rows = 3, seed = 1, rise = .62, tread = 1.25, cols
   stripes(k, 0, W, .68, .03, .66, cols, { w: .25, rows: 1 }); g.set(SURF.WOOD_BEAM, WOOD); const n = Math.max(1, Math.round(W / 3)), zb = -rows * tread; for (let i = 0; i <= n; i++) { const x = W * i / n; bar(g, [x, 0, zb], [x, 5.0, zb], .1, .1, { ends: 0 }); if (cover) bar(g, [x, 0, .06], [x, 4.4, .06], .09, .09, { ends: 0 }); } for (const s of [0, W]) bar(g, [s, .7, 0], [s, .75 + rows * rise, zb], .08, .12);
   if (cover) { bar(g, [-.2, 4.4, .06], [W + .2, 4.4, .06], .1, .1); bar(g, [-.2, 5.0, zb], [W + .2, 5.0, zb], .1, .1); const m = k.lod ? 2 : Math.round(W / 1.5); for (let i = 0; i < m; i++) { k.c.set(SURF.REED, i % 2 ? '#e6d4a0' : '#d8c48e', { seed: i }); sway(k.c, .04); k.c.quad([W * i / m, 4.5, .5], [W * (i + 1) / m, 4.5, .5], [W * (i + 1) / m, 5.08, zb - .4], [W * i / m, 5.08, zb - .4]); } stripes(k, -.1, W + .1, 4.38, .12, .55, cols, { rows: 1, w: .5 }); if (!k.lod) P.lanternRow(k, .5, W - .5, 3.8, .16, { em: 34, n: Math.round(W / 1.6), r: .17, col: '#e2482e', ink: 'matsuri-ink' }); }
   return seats; }
-// mast wound with cloth in two colours
-export function mast(k, x, y0, y1, z, { r = .17, cols = CLOTH.red } = {}) { const g = k.g, n = k.lod ? 6 : Math.round((y1 - y0) / .7); for (let i = 0; i < n; i++) { const a = y0 + (y1 - y0) * i / n, b = y0 + (y1 - y0) * (i + 1) / n; g.set(SURF.FABRIC, cols[i % 2], { seed: i, emit: .06 }).cyl([x, a, z], [x, b, z], r * (1 - .4 * i / n), r * (1 - .4 * (i + 1) / n), k.lod ? 5 : 8, { caps: false }); } g.set(SURF.GOLD, '#fff').sphere(x, y1 + .15, z, r * 1.25, 8, 5); }
 void HP;

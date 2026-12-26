@@ -6,10 +6,11 @@ export const T = {
   GRAV: 29.5, JUMP_V: 10.8,                     // ~0.73 s airtime, 2 m apex
   VAULT_V: 16.6,                                // jump from the water: reaches a roof
   FASTFALL: 26, SLIDE_T: 0.66, LANE_T: 0.2, COYOTE: 0.11, BUFFER: 0.16,
-  INVULN: 1.5, LOSS0: 5, LOSS_M: 0.028, LOSS_FRONT: 1.6,        // price of a hit in coins: grows with the distance; running into the front of a boat costs more
+  INVULN: 1.5, LOSS0: 4, LOSS_M: 0.026, LOSS_FRONT: 1.6,        // price of a hit in coins: grows with the distance; running into the front of a boat costs more
   ROOF: 3.8, BED: -0.16, SNAP: 1.05, TRIP: 0.28,  // how far below a roof edge the runner still scrambles up: SNAP after a jump or a lane change, TRIP when he just ran off the edge (a gap never carries him over by itself)
   CLIMB: 0.35,                                  // after running into the front of a boat he goes up along it and moves on when his feet are this close to the roof
   NEAR: 3,                                      // coins for a near miss
+  TOUCH: 2, TOUCH_LO: .8,                       // coins for a lantern touched in the jump; his feet have to be this high above the roof
   H_STAND: 1.74, H_SLIDE: 0.95,
   CARGO_H: 0.72, LINTEL_LO: 1.2, LINTEL_HI: 3.2, OBST_HALF_S: 0.42, OBST_HALF_X: 1.45,
 };

@@ -32,7 +32,8 @@ Between two chains there is open water. Whoever misses falls and **runs on the w
 
 Obstacles, readable at 60 m in every light, always with a small warm light of their own:
 * **slide under** (`lintel`): a low cross-beam on two posts, with a row of lit paper lanterns / a rope curtain of many thin straw cords (縄のれん, the curtain of a tavern) / a short shop curtain / a lacquered crossbar with gilt ends. Free height 1.2 m, solid from 1.2 to 1.95, posts up to 3.2.
-* **jump over** (`cargo`): straw-wrapped sake barrels / rice bales / iron-bound money chests (千両箱) / a big drum on its side. 0.72 m high.
+* **jump over** (`cargo`): rice bales / sake barrels / money chests / a big drum, tied under dark tarpaulin with vermilion cloths and a signal lantern at both outer ends, so that one sees it on both sides of him. 0.72 m high.
+* **six events**, one per place, built on the same two moves and announced by clappers and light 1.5 s ahead (`src/game/props_ev.js`): a load swinging on a crane rope (festival), the great hammer that falls on the beat (mill), a grille that slides down in one lane (vault), a chain that breaks (aqueduct), a snow slab from a gate roof (castle), a paper dragon that dips over the roofs (alley of the last night).
 Pickups: **稲妻太鼓** (a small thunder drum with crackling arcs: magnet and speed) · **鍵のお守り** (a brocade charm with a key: takes one hit; shows as a thin golden hemp-leaf lattice around him).
 
 ## The coin: 小判
@@ -41,7 +42,7 @@ An oval gold koban, about 0.62 x 0.40 x 0.05 m in the world, hammered horizontal
 ## One lap: one day, one year
 | S | zone | season, light | the picture from the roofs |
 |---|---|---|---|
-| 0–360 | **spring** 花の宿場 | 春, dawn | A canal town wakes up. Two- to four-storey wooden inns and shops with paper windows, dark lattices, tiled roofs, balconies with bedding and laundry, shop curtains. Cherry trees in full bloom lean over the water, petals drift on it in rafts. Low pink-gold sun through haze, lanterns still lit, smoke from kitchens, stone steps down to the water, small arched footbridges high overhead, people opening shutters. |
+| 0–360 | **spring** 花の宿場 | 春, dawn | A canal town wakes up. Two- to four-storey wooden inns and shops with paper windows, dark lattices, tiled roofs, balconies with bedding and laundry, shop curtains. Cherry trees in full bloom lean over the water, petals drift on it in rafts. Low pink-gold sun through haze, lanterns still lit, smoke from kitchens, stone steps down to the water, small arched footbridges high overhead, people opening shutters. Its places: the landing 花の渡し with its big willow, the shop bridge 朝市橋, the open theatre ぜんまい座, a far pagoda beside the sun. |
 | 360–680 | **matsuri** 夏祭りの大川 | 夏, high day | Wide, loud, colourful. Festival stalls with striped awnings along the quay, crowds in light summer kimono, tall banners, strings of paper lanterns and wind chimes, a wooden drum tower, carp streamers over the canal, a five-storey pagoda on the axis at the end, green willows and pines, towering thunderheads in a deep blue sky, hard sun, glittering water. |
 | 680–800 | **torii** 千の鳥居 | 夏, forest shade | Hundreds of vermilion gates stand in the water close behind each other, through a dark cedar forest. Shafts of light, moss, ferns, fireflies in the dark parts, stone lanterns. Rhythm! Black writing on the back of the posts: block numbers and names of donors. |
 | 800–940 | **mill** 採掘堂 | indoor | The great hall where blocks are dug: a cathedral of timber, water wheels 14 m tall on both sides, wooden and brass clockwork over the canal, belts, hammers that fall in time, sparks where a new block is struck, giant paper lanterns, one huge shaft of light through the roof lantern. |

@@ -1,5 +1,5 @@
 // Shaders of the post pipeline (see pipeline.js for the frame graph).
-import { GLSL_COMMON, GLSL_ENV, GLSL_SHADOW, GLSL_SKY } from './glsl.js';
+import { GLSL_COMMON, GLSL_ENV, GLSL_ROOF, GLSL_SHADOW, GLSL_SKY } from './glsl.js';
 
 // camera helpers. uPj = (1/P0, 1/P5, P8, P9), uZp = (P10, P14)
 const CAM = /* glsl */`
@@ -26,7 +26,7 @@ vec2 tunSpan(vec3 ro, vec3 rd, float dist){
 float airOut(vec3 ro, vec3 rd, float a, float b){           // transmittance of outside air between a and b
   if (b <= a) return 1.; float k = rd.y*uFog.y, y0 = max(ro.y+rd.y*a, -2.), L = b-a;
   float h = exp(-max(y0,0.)*uFog.y)*(abs(k*L) < 1e-3 ? L : (1.-exp(-clamp(k*L,-6.,40.)))/k), m = 0.;
-  if (uMist.x > 0.) { k = rd.y*uMist.y; m = uMist.x*exp(-max(y0,0.)*uMist.y)*(abs(k*L) < 1e-3 ? L : (1.-exp(-clamp(k*L,-6.,40.)))/k); m = max(m,0.)*smoothstep(0.,60.,L); m /= 1.+m*.45; }
+  if (uMist.x > 0.) { k = rd.y*uMist.y; m = uMist.x*exp(-max(y0,0.)*uMist.y)*(abs(k*L) < 1e-3 ? L : (1.-exp(-clamp(k*L,-6.,40.)))/k); m = max(m,0.)*smoothstep(14.,90.,L); m /= 1.+m*.45; }
   float t = pow(uFog.x*mix(.7,uFog.w,smoothstep(.2,.97,dot(rd,uSunDir)))*max(h,0.), 2.2);      // Mie haze: thicker towards the sun. Steep on purpose: 2 % at 100 m, 8 % at 200 m, 60 % at 700 m, so that near shade stays dark and the distance stays misty
   return exp(-t/(1.+t*.32)-m);                                                                     // never fully opaque: the far shore stays a silhouette against the brighter sky
 }
@@ -40,7 +40,7 @@ vec3 air(vec3 ro, vec3 rd, float dist, bool sky, out float T){
     float t = exp(-pow(uFog.z*L,1.8)); vec3 ci = envDiff(vec3(0.,1.,0.), z)*.75+envDiff(normalize(vec3(rd.x*.3,.2,rd.z)), z)*.45;
     c += ci*T*(1.-t); T *= t;
     // daylight that falls in through the exit and hangs in the dust of the last 100 m: integral of exp(-distance to the portal/35 m) along the ray
-    if (rd.z < -.05) { float e1 = ro.z+rd.z*s.y-uTun.y, e0 = ro.z+rd.z*s.x-uTun.y; t = exp(-uFog.z*.75*35.*uGate/-rd.z*smoothstep(6.,55.,L)*max(exp(-max(e1,0.)/35.)-exp(-max(e0,0.)/35.),0.)); c += hz*T*(1.-t); T *= t; }
+    if (rd.z < -.05) { float e1 = ro.z+rd.z*s.y-uTun.y, e0 = ro.z+rd.z*s.x-uTun.y; t = exp(-uFog.z*.42*35.*uGate/-rd.z*smoothstep(4.,60.,L)*max(exp(-max(e1,0.)/35.)-exp(-max(e0,0.)/35.),0.)); c += hz*T*(1.-t); T *= t; }
     if (!sky && dist > s.y) { t = airOut(ro, rd, s.y, dist)*exp(-.55*smoothstep(8.,60.,L)*smoothstep(0.,190.,dist-s.y)); c += hz*T*(1.-t); T *= t; }      // seen out of the dark the air behind the portal is a bright mist
   }
   return c;
@@ -99,7 +99,8 @@ void main(){
   float a = rough*rough; n1 *= .74; float tt = a*sqrt(n1/(1.-n1)); vec3 T = -I-N*dot(-I,N); T = dot(T,T) > 1e-5 ? normalize(T) : vec3(1,0,0); vec3 B = cross(N,T);
   float ph = 6.2831853*n2; vec3 H = normalize(N+T*(cos(ph)*tt*1.25)+B*(sin(ph)*tt*.36)), R = reflect(I,H); if (dot(R,N) < .02) R = reflect(I,normalize(N-T*(cos(ph)*tt*1.25)+B*(sin(ph)*tt*.36)));   // the lobe is stretched along the view, rays that would dive into the sheet are folded back up
   vec3 c = vec3(0.), mv = vec3(0.); float conf = 0., D = 0.;
-  vec3 ro = wp+N*(.015+.0025*dist); float L = 70.; vec4 A = uVPj*vec4(ro,1.), E = uVPj*vec4(ro+R*L,1.);
+  vec3 ro = wp+N*(.015+.0025*dist); float deck = step(.9,N.y)*step(abs(wp.y-3.8),.4), FAR = mix(70.,210.,deck), L = FAR; /* a wet deck mirrors the gate and the lanterns two hundred metres ahead: at that angle the ray hardly grows longer on the screen */
+  vec4 A = uVPj*vec4(ro,1.), E = uVPj*vec4(ro+R*L,1.);
   if (E.w < .4) { L *= (A.w-.4)/max(A.w-E.w,1e-3); E = uVPj*vec4(ro+R*L,1.); }
   vec3 sa = vec3(A.xy/A.w*.5+.5, 1./A.w), sb = vec3(E.xy/E.w*.5+.5, 1./E.w); vec2 dl = sb.xy-sa.xy, lim = (step(vec2(0.),dl)-sa.xy)/(abs(dl)+1e-6)*vec2(dl.x<0.?-1.:1., dl.y<0.?-1.:1.);
   sb = mix(sa, sb, saturate(min(lim.x,lim.y))); float len = length((sb.xy-sa.xy)*vec2(sz));
@@ -109,7 +110,7 @@ void main(){
       if (g > .02 && g < .12+.03*rz+abs(rz-zp)*1.2) { t1 = t; hit = true; break; } t0 = t; zp = rz; }
     if (hit) { for (int i=0;i<4;i++){ float t = .5*(t0+t1); vec3 s = mix(sa,sb,t); if (1./s.z-linZ(textureLod(tD,s.xy,0.).r) > 0.) t1 = t; else t0 = t; }
       vec2 h = mix(sa,sb,t1).xy; float dh = textureLod(tD,h,0.).r; vec3 hw = worldPos(h,dh), hn = octDec(textureLod(tN,h,0.).xy); vec2 e = smoothstep(vec2(0.),vec2(.09),min(h,1.-h));
-      conf = e.x*e.y*step(dh,.999999)*(1.-smoothstep(-.1,.1,dot(hn,R)))*(1.-smoothstep(45.,70.,length(hw-wp))); c = textureLod(tC,h,0.).rgb; mv = textureLod(tV,h,0.).xyz; D = length(hw-wp); }
+      conf = e.x*e.y*step(dh,.999999)*(1.-smoothstep(-.1,.1,dot(hn,R)))*(1.-smoothstep(FAR*.64,FAR,length(hw-wp))); c = textureLod(tC,h,0.).rgb; mv = textureLod(tV,h,0.).xyz; D = length(hw-wp); }
   }
   c = min(c, vec3(14.)); conf *= k; if (c.r+c.g+c.b+conf+D < 1e5) { o0 = vec4(c*conf, conf); o1 = vec4(D, mv); }
 #endif
@@ -136,7 +137,8 @@ uniform sampler2D tD; out vec4 o;
 void main(){ float d = textureLod(tD,vUv,0.).r; vec3 wp = worldPos(vUv,d), rd = wp-uCam; float dist = length(rd), z = d < 1. ? linZ(d) : 4000.; rd /= dist;
   float L = min(dist, 170.), n = ign(gl_FragCoord.xy+mod(uFrame,32.)*5.588238), s = 0., pt = 0.;
   for (int i=0;i<VOL_STEPS;i++){ float t = (float(i)+n)/float(VOL_STEPS); t = t*(.3+.7*t)*L; vec3 q = uCam+rd*t; float dt = t-pt; pt = t;
-    float den = exp(-max(q.y,0.)*uFog.y*.6), in_ = inTun(q) && abs(q.x) < uTun.z && q.y < uTun.w ? 1. : 0.; s += shadow1(in_ > .5 ? q+(vec3(n,fract(n*7.13),fract(n*3.71))-.5)*vec3(1.6,1.6,.2) : q)*mix(den*exp(-t*uFog.x*.7)*smoothstep(8.,120.,t), uMist.z*smoothstep(3.,20.,t), in_)*dt; }      // the first metres stay clear: a shaft is something you see at a distance. Dusty halls show them best
+    float den = exp(-max(q.y,0.)*uFog.y*.6), in_ = inTun(q) && abs(q.x) < uTun.z && q.y < uTun.w ? 1. : 0.; s += shadow1(in_ > .5 ? q+(vec3(n,fract(n*7.13),fract(n*3.71))-.5)*vec3(1.6,1.6,.2) : q)*mix(den*exp(-t*uFog.x*.7)*smoothstep(16.,130.,t)*smoothstep(.3,7.,q.y), uMist.z*smoothstep(3.,20.,t), in_)*dt; }      // outside they fade out above the water: a beam that ends hard on it looks like the light of a torch
+           // the first metres stay clear: a shaft is something you see at a distance. Dusty halls show them best
   o = vec4(s, z, 0., 1.); }`;
 export const VOLBLUR = GLSL_COMMON + /* glsl */`uniform sampler2D tA; out vec4 o;
 void main(){ ivec2 p=ivec2(gl_FragCoord.xy), m=textureSize(tA,0)-1; vec2 c=texelFetch(tA,p,0).xy; float s=0.,w=0.;
@@ -145,7 +147,7 @@ void main(){ ivec2 p=ivec2(gl_FragCoord.xy), m=textureSize(tA,0)-1; vec2 c=texel
 // ---------------------------------------------------------------------------------------------------------------------
 // Combine: opaque colour + AO on the ambient share + reflections instead of the probe specular + air. o0 = HDR, o1 = motion (uv), linear depth, previous linear depth
 // ---------------------------------------------------------------------------------------------------------------------
-export const COMBINE = GLSL_COMMON + GLSL_ENV + CAM + GLSL_AIR + /* glsl */`
+export const COMBINE = GLSL_COMMON + GLSL_ENV + GLSL_ROOF + CAM + GLSL_AIR + /* glsl */`
 uniform sampler2D tC, tN, tD, tV, tAO, tRf, tVol; uniform mat4 uPrevVP, uVPn; uniform float uShaft;
 layout(location=0) out vec4 o0; layout(location=1) out vec4 o1;
 // packHue rounds to 1/43.4: the exact hue is somewhere in that cell. e = what the shaded pixel itself says about it, taken as far as the cell allows
@@ -168,7 +170,7 @@ void main(){
     vec3 A = c.rgb*c.a, dA = vec3(0.);
   #ifdef USE_RF
     rf /= w; if (rf.a > .002 && n4.w > .01) {
-      ZoneInfo zi = zoneAt(wp.z); vec3 N = octDec(n4.xy), R = reflect(I,N); R = normalize(mix(R,N,sq(n4.z)*.6)); vec3 sp = envSpec(envParallax(wp,R,zi), probeRough(wp,N,n4.z), zi);
+      ZoneInfo zi = zoneAt(wp.z); vec3 N = octDec(n4.xy), R = reflect(I,N); R = normalize(mix(R,N,sq(n4.z)*.6)); vec3 sp = roofEnv(wp, N, R, n4.z, zi, envSpec(envParallax(wp,R,zi), probeRough(wp,N,n4.z), zi));
       // Where the probe share is most of the ambient light (metal) it comes out by luminance, not by colour: the stored hue has 5 bits, and (dark mirror) - (bright probe) of two slightly different hues leaves a green or magenta rest
       vec3 hq = hueOf(texelFetch(tV,p,0).w, A/max(sp,vec3(1e-4))), S = sp*hq*(rf.a*n4.w); float k = min(luma(S)/max(luma(A),1e-5), .98); dA = rf.rgb*n4.w*hq-mix(min(S,A*.98), A*k, smoothstep(.4,.8,k)); }
   #endif
@@ -192,7 +194,7 @@ void main(){
 }`;
 
 // ---------------------------------------------------------------------------------------------------------------------
-export const TAA = GLSL_COMMON + /* glsl */`uniform sampler2D tC, tH, tH2, tVel; uniform vec2 uRes, uJit; uniform float uReset, uAge; layout(location=0) out vec4 o; layout(location=1) out vec4 o2;   // o2: motion of the nearest surface in 3x3 (dilated, for the motion blur), its depth, +-(1 + geometric flicker + 2 x youth), negative on the hero. Youth: 7 on a pixel that something has just uncovered, one less per frame, so that it converges like a plain average instead of carrying its first noisy sample along for a quarter of a second. uAge: 1/(frames since the last cut), so a new view converges like a plain average
+export const TAA = GLSL_COMMON + /* glsl */`uniform sampler2D tC, tH, tH2, tVel; uniform vec2 uRes, uJit; uniform float uReset, uAge, uDtR; layout(location=0) out vec4 o; layout(location=1) out vec4 o2;   // o2: motion of the nearest surface in 3x3 (dilated, for the motion blur), its depth, +-(1 + geometric flicker + 2 x youth), negative on the hero. Youth: 7 on a pixel that something has just uncovered, one less per frame, so that it converges like a plain average instead of carrying its first noisy sample along for a quarter of a second. uAge: 1/(frames since the last cut), so a new view converges like a plain average
 vec3 Y(vec3 c){ c /= 1.+luma(c); return vec3(dot(c,vec3(.25,.5,.25)), dot(c,vec3(.5,0.,-.5)), dot(c,vec3(-.25,.5,-.25))); }
 vec3 iY(vec3 c){ vec3 r = max(vec3(c.x+c.y-c.z, c.x+c.z, c.x-c.y-c.z),0.); return r/max(1.-luma(r),1e-3); }
 vec3 hist(vec2 uv){ vec2 s = uRes, p = uv*s-.5, f = fract(p), i = floor(p)+.5; vec2 w0 = f*(-.5+f*(1.-.5*f)), w1 = 1.+f*f*(-2.5+1.5*f), w2 = f*(.5+f*(2.-1.5*f)), w3 = f*f*(-.5+.5*f), w12 = w1+w2, a = (i-1.)/s, b = (i+w2/w12)/s, c = (i+2.)/s;
@@ -208,7 +210,7 @@ void main(){
   m1 /= 9.; vec3 sg = sqrt(max(m2/9.-m1*m1,0.)); float sp = length(v*uRes);
   // fire escapes, rails and tubes thinner than a pixel are missed by the jitter in some frames and would be clamped away: where a depth edge kept flickering (in_), the history gets more room.
   // Only against a wall within ~200 m: over sky and haze a passing cable feeds the same memory and leaves dark contours behind. The memory also ends when something nearer has just left the pixel (h2.x)
-  vec2 h2 = textureLod(tH2,hu,0.).zw; float pw = max(abs(h2.y)-1.,0.), yg = floor(pw*.5+.001), in_ = (pw-2.*yg)*smoothstep(.6,.85,h2.x/zm), ext = min(in_*1.6,.22)*(1.-smoothstep(3.,14.,sp))*(1.-smoothstep(160.,260.,zx))*(v4.w<0.?0.:1.);
+  vec4 h4 = textureLod(tH2,hu,0.); vec2 h2 = h4.zw; float pw = max(abs(h2.y)-1.,0.), yg = floor(pw*.5+.001), in_ = (pw-2.*yg)*smoothstep(.6,.85,h2.x/zm), ext = min(in_*1.6,.22)*(1.-smoothstep(3.,14.,sp))*(1.-smoothstep(160.,260.,zx))*(v4.w<0.?0.:1.);
   vec3 e = sg*mix(1.6,1.,saturate(sp*.2))+vec3(.0015); lo = max(lo-.0015, m1-e)-ext*vec3(1.,.4,.4); hi = min(hi+.0015, m1+e)+ext*vec3(1.,.4,.4); vec3 mid = (lo+hi)*.5, ex = max((hi-lo)*.5,vec3(1e-4));
   float thin = v4.w<0. ? 0. : smoothstep(.02,.08,(zx-zm)/zm)*smoothstep(1.,5.,sp);
   if (uReset > .15 && thin > .01) { vec3 l2 = lo, h2_ = hi; for(int i=0;i<4;i++){ vec3 s = Y(texelFetch(tC,clamp(p+ivec2(i<2?-2:2,(i&1)==0?-2:2),ivec2(0),mx),0).rgb), r = Y(texelFetch(tC,clamp(p+(i<2?ivec2(i==0?-2:2,0):ivec2(0,i==2?-2:2)),ivec2(0),mx),0).rgb); l2 = min(l2,min(s,r)); h2_ = max(h2_,max(s,r)); } lo = mix(lo,l2,.7*thin); hi = mix(hi,h2_,.7*thin); mid = (lo+hi)*.5; ex = max((hi-lo)*.5,vec3(1e-4)); }
@@ -220,6 +222,8 @@ void main(){
   bl = max(bl, .85*saturate(1.-texelFetch(tC,p,0).a));      // petals, snow, spray (world/weather.js, canal_*): their blending leaves 1 - coverage in alpha. They have no motion vectors, so what they cover is taken from the present
   if (v4.w < 0.) bl = max(bl, mix(.2,.11,de));          // the hero's cloth moves in ways the motion vectors do not know: short history and a crisp print inside, longer history on the outline
   float rj = smoothstep(.12,.25,1.-zh/max(abs(v4.w),.1));
+  // what was here a frame ago moved quite differently: a coin that flies over the deck close above it leaves no copies of itself there, although the depth hardly differs. uDtR: this frame's time over the last one's, 0 if they cannot be compared
+  if (uDtR > 0. && v4.w >= 0.) rj = max(rj, smoothstep(5.,14.,length((h4.xy*uDtR-v)*uRes)-.35*sp));
   // the hero is tagged, with him there is no guessing by depth: one of the 16 texels under the bicubic filter was him and this pixel is not, so its past is his sleeve (the overshoot of the filter made black and white grains of it)
   if (v4.w >= 0. && min(min(h2.y, min(textureLod(tH2,hu+px*vec2(-1,-1),0.).w,textureLod(tH2,hu+px*vec2(1,-1),0.).w)), min(textureLod(tH2,hu+px*vec2(-1,1),0.).w,textureLod(tH2,hu+px*vec2(1,1),0.).w)) < 0.) rj = 1.;
   bl = mix(bl, 1., rj);
@@ -233,7 +237,9 @@ export const COPY = /* glsl */`uniform sampler2D tC, tH2; layout(location=0) out
 // Motion blur (McGuire / Guertin): tile max -> neighbour max -> gather along the dominant and the own velocity
 // velocities below are half streak lengths in pixels
 // ---------------------------------------------------------------------------------------------------------------------
-const HB = '#define HEROBLUR .3      // the hero gets a third of his own streak: legs keep their shape, like a panned photo\nfloat foc(vec2 u){ return 1.-.40*(1.-smoothstep(.15,.42,abs(u.x-.5)))*(1.-smoothstep(.18,.42,u.y)); }      // the roof right below the runner stays readable, the streaks belong to the sides\n';
+// foc: the shutter is open far longer at the edge of the picture than in its middle, as if the eye were fixed on the vanishing point (it lies at 35 % from the top): nothing at all within a sixth of the height around it, the roof under
+// his feet gets a third so that it stays readable, the outer edges, the near water and what whips past beside him get everything. That is where the feeling of speed comes from, and the middle stays as crisp as it was
+const HB = '#define HEROBLUR .10      // the hero is panned with: his legs keep their shape\nfloat foc(vec2 u){ vec2 d = vec2((u.x-.5)*1.6,u.y-.65); return smoothstep(.20,.72,length(d))*mix(.34,1.,smoothstep(.17,.42,abs(u.x-.5))); }\n';
 export const MBTILE = HB + /* glsl */`uniform sampler2D tVel; uniform vec2 uK; uniform float uMax; out vec4 o;       // uK: uv -> px half streak
 void main(){ vec2 ts=1./vec2(textureSize(tVel,0)), o0=(floor(gl_FragCoord.xy))*float(TILE); vec2 b=vec2(0.); float m=0.;
   for(int j=0;j<7;j++)for(int i=0;i<7;i++){ vec2 u=(o0+(vec2(i,j)+.5)*float(TILE)/7.)*ts; vec4 q=textureLod(tVel,u,0.); vec2 v=q.xy*uK*foc(u)*(q.w<0.?HEROBLUR:1.); float l=dot(v,v); if(l>m){m=l;b=v;} } float l=sqrt(m); b*=clamp(l-1.,0.,uMax)/max(l,1e-3); o=vec4(b,0.,1.); }`;
@@ -280,7 +286,7 @@ void main(){ float s=0.,w=0.; vec2 wb=vec2(0.); for(int j=0;j<6;j++)for(int i=0;
 // ---------------------------------------------------------------------------------------------------------------------
 // Final: upscale + CAS sharpening, chromatic aberration, bloom, lens veil, exposure, filmic grade, grain. Runs at output resolution
 // ---------------------------------------------------------------------------------------------------------------------
-export const FINAL = GLSL_COMMON + /* glsl */`uniform sampler2D tC, tB, tE; uniform vec2 uRes, uOut; uniform vec4 uSunS; uniform vec3 uTint, uSunColor; uniform float uExp, uTime, uFlash, uSat, uDead, uSharp, uClar, uStreak, uBloom, uVeil, uUp, uLocal, uWB, uToe; uniform vec3 uShT, uHiT; out vec4 o;
+export const FINAL = GLSL_COMMON + /* glsl */`uniform sampler2D tC, tB, tE; uniform vec2 uRes, uOut; uniform vec4 uSunS; uniform vec3 uTint, uSunColor; uniform float uExp, uTime, uFlash, uSat, uDead, uSharp, uClar, uStreak, uBloom, uVeil, uUp, uLocal, uWB, uToe; uniform vec3 uShT, uHiT; uniform float uShS; out vec4 o;      // uShS: how much of its own colour the shade keeps
 vec3 tm(vec3 c){ return c/(1.+luma(c)); } vec3 S(vec2 u){ return tm(textureLod(tC,u,0.).rgb); }
 void main(){
   vec2 p = 1./uRes, q = vUv-.5; float r2 = dot(q,q);
@@ -301,9 +307,10 @@ void main(){
   float ev = uExp*ae.x; c *= ev*clamp(pow((luma(b)*ev+.02)/.2, -uLocal), .6, 1.8); c = mix(c, vec3(luma(c)), uDead*.8)*(1.-uDead*.45);
   c *= uTint*vec3(exp2(-max(ae.z-.40,0.)*uWB),1.,exp2(-min(ae.w+.52,0.)*uWB));
   // grade: shade and highlights get the colours of this light (look.s*, look.h*) in scene-linear, then a photographic sigmoid x^n/(x^n+K) per channel (mid grey .18 stays put, log slope 1.33, long shoulder: highlights go cream before they clip)
-  float l = luma(c); c *= mix(uShT, uHiT, smoothstep(-.85,1.15,log2(l*5.5556+1e-4)*.3125));
-  // A curve per channel alone turns bright orange into yellow and bright blue into cyan: a good part of the curve is applied to the strongest channel and keeps the hue
-  { c = max(c,0.); float m = max(max(c.r,c.g),max(c.b,1e-5)), t = pow(m,1.62); vec3 h = c*(t/(t+.2832)/m), k = pow(c, vec3(1.62)); c = mix(k/(k+.2832), h, .30); } c = c*c/(c+uToe); l = luma(c); c = mix(vec3(l), c, uSat); c = pow(saturate(c*.9996+.0004), vec3(1./2.2));
+  // light and lamps are coloured, shade is where nothing of them arrives: below mid grey a colour gives way to its own grey, so that black wood is black and not dark red, and materials can be told apart in warm light. What has a strong colour of its own (his scarf, lacquer, the night sky) keeps it
+  float l = luma(c); { float st = 1.-min(c.r,min(c.g,c.b))/max(max(c.r,max(c.g,c.b)),1e-5); c = mix(vec3(l), c, mix(mix(uShS, 1., smoothstep(.82,.97,st)), 1., smoothstep(.015,.17,l))); } c *= mix(uShT, uHiT, smoothstep(-.85,1.15,log2(l*5.5556+1e-4)*.3125));
+  // What is brighter than any paper (the disc of the sun, a flame) burns out to pure white. A curve per channel alone turns bright orange into yellow and bright blue into cyan: a good part of the curve is applied to the strongest channel and keeps the hue
+  { c = max(c,0.); float m = max(max(c.r,c.g),max(c.b,1e-5)), t = pow(m,1.62); vec3 h = c*(t/(t+.2832)/m), k = pow(c, vec3(1.62)); c = mix(k/(k+.2832), h, .30); c = mix(c, vec3(1.), smoothstep(3.,16.,m)*.9); } c = c*c/(c+uToe); l = luma(c); c = mix(vec3(l), c, uSat); c = pow(saturate(c*.9996+.0004), vec3(1./2.2));
   c *= 1.-smoothstep(.1,.62,r2)*.3;
   float gr = hash12(gl_FragCoord.xy+fract(uTime*7.31)*vec2(311.,173.))+hash12(gl_FragCoord.xy*1.7+fract(uTime*3.17)*vec2(97.,411.))-1.; c += gr*(.010*(1.-luma(c)*.7)+.003);
   o = vec4(saturate(c+uFlash),1.); }`;

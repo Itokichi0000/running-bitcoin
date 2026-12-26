@@ -27,22 +27,35 @@ const H = (name, w, h, text, f = 'Fude', o = {}) => registerSign('neon-' + name,
 
 // --- upright signs: [cells of the first (right) column], [second column] --------------------------------------------------------------------
 V('ryogae', 128, 384, [['両', '替', '₿']], 'Fude', { frame: 6 });
-V('soba', 128, 448, [[...'稲妻そば']], 'Fude', { frame: 6 });
+V('soba', 128, 448, [[...'夜鳴きそば']], 'Fude', { frame: 6 });
 V('yu', 128, 352, [[...'採掘湯']], 'Fude');
 V('kensho', 112, 336, [[...'検証所']], 'Dela', { frame: 5 });
 V('hangen', 128, 352, [[...'半減庵']], 'Reggae');
 V('24h', 112, 304, [['24', '時', '間']], 'Dela', { frame: 5 });
-V('nando', 96, 448, [[...'難度調整中']], 'Dela');
+V('nando', 96, 480, [[...'難易度調整中']], 'Dela');
 V('shinjiru', 176, 400, [[...'信じるな、'], [...'確かめよ']], 'Fude', { frame: 6, drop: 40 });
 V('honjitsu', 160, 448, [[...'本日の塊'], [...'九八一〇〇〇']], 'Fude', { frame: 6 });
-V('tesuryo', 96, 448, [[...'手数料無用']], 'Fude', { frame: 5 });
+V('tesuryo', 160, 400, [[...'手数料は'], [...'お気持ち次第']], 'Fude', { frame: 6, drop: 24 });
 V('toshikoshi', 96, 448, [[...'年越しそば']], 'Reggae');
 V('tokei', 96, 448, [[...'十分堂時計店']], 'Mincho', { frame: 5 });
+// What this street says for itself (no other zone uses these words): half of them everyday life on the last evening of the year, half of them house rules of people who keep an open ledger
+V('kane', 112, 400, [[...'除夜の鐘']], 'Fude');
+V('amazake', 96, 440, [[...'甘酒あります']], 'Reggae', { frame: 5 });
+V('nabe', 96, 440, [[...'鍋焼きうどん']], 'Fude');
+V('choubo', 176, 448, [[...'帳簿はどなたでも'], [...'ご覧になれます']], 'Mincho', { frame: 6, drop: 34, top: 1 });
+V('satoshi', 96, 512, [[...'一サトシより両替']], 'Fude', { frame: 5 });
+V('kaki', 96, 480, [[...'書き直しお断り']], 'Dela');
+V('furui', 96, 512, [[...'古い塊ほど動かぬ']], 'Fude', { frame: 5 });
 // --- lying ones ------------------------------------------------------------------------------------------------------------------------------
 H('title', 640, 160, '電光横丁', 'Fude');
 H('kinga', 448, 112, '謹賀新年', 'Fude');
-H('block', 256, 64, '本日の塊', 'Fude');
+H('yoitoshi', 448, 100, 'よいお年を', 'Fude');
+H('saimatsu', 448, 84, '歳末大売出し', 'Dela');
+// the newest block, on the lap gate and one shop: the small reading ブロック over 塊 explains the word once, after that every 塊 explains itself
+registerSign('neon-block', 352, 116, (c, W, HH) => channels(c, W, HH, mode => { const st = (W - 8) / 4; [...'本日の塊'].forEach((ch, i) => cell(c, ch, 4 + st * (i + .5), HH - 44, Math.min(st, 84), 'Fude', mode)); if (mode === 'stroke') return; [...'ブロック'].forEach((ch, i) => cell(c, ch, 4 + st * 3.5 + (i - 1.5) * 21, 17, 24, 'Dela', mode)); }, { line: 4, blur: 11 }));
+// 迎春, 'welcoming spring', for the two halves of the last gate: behind it the blossoms begin
+for (const [id, ch] of [['gei', '迎'], ['shun', '春']]) registerSign('neon-' + id, 232, 232, (c, w, h) => channels(c, w, h, mode => cell(c, ch, w / 2, h / 2, 212, 'Fude', mode), { line: 7, blur: 18 }));
 H('digits', 640, 80, '〇一二三四五六七八九', 'Fude');
 // round marks: sake, tea, bath, coin
 for (const [id, ch] of [['sake', '酒'], ['cha', '茶'], ['coin', '₿'], ['an', '庵']]) registerSign('neon-o-' + id, 112, 112, (c, w, h) => channels(c, w, h, mode => { if (mode === 'stroke') { c.beginPath(); c.arc(w / 2, h / 2, w * .44, 0, 7); c.stroke(); } cell(c, ch, w / 2, h / 2, w * .66, 'Fude', mode); }, { line: 5, blur: 12 }));
-export const TALL = ['ryogae', 'soba', 'yu', 'kensho', 'hangen', '24h', 'nando', 'shinjiru', 'honjitsu', 'tesuryo', 'toshikoshi', 'tokei'].map(n => 'neon-' + n);
+export const TALL = ['ryogae', 'soba', 'yu', 'kensho', 'hangen', '24h', 'nando', 'shinjiru', 'honjitsu', 'tesuryo', 'toshikoshi', 'tokei', 'kane', 'amazake', 'nabe', 'choubo', 'satoshi', 'kaki', 'furui'].map(n => 'neon-' + n);

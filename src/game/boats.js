@@ -8,6 +8,7 @@
 //        (0 guest boat, 1 rice-bale freighter, 2 floating storehouse, 3 state barge, 4 charcoal boat, 5 fireworks boat); otherwise the place on the ring and the seed decide
 //   release(o)   length(cars)   outer: [{ x, dir, v, boats: [{ d, cars, v }] }]   setLod(a, b)   stats() -> [[batch, instances, triangles]]
 //   outerAt(S)   true where boats of other people may lie at x = ±9.4 (nobody may build inside |x| < 11.2 there)
+//   press(x, z, y)  the runner stands at x, z (world) and presses the hull under him down by y (metres, negative; 0: not at all). The chain he is on lies still, all others heave
 //   lamps        { n, a: [x, y, z, r, g, b, size] } glows of this frame in the space of the boat frame, drawn by props.js
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
@@ -31,15 +32,17 @@ export default function build(ctx) {
   // lamps visible this frame (read by props.js for its glow sprites): x, y, z in frame space, r, g, b, size
   const COL = ROWS.map(r => new THREE.Color(r.light)), lamps = { n: 0, max: 120, a: new Float32Array(120 * 7) }, lamp = (x, y, z, c, s) => { if (lamps.n >= lamps.max) return; const o = lamps.n++ * 7, A = lamps.a, k = G.uLamp?.value ?? .5; A[o] = x; A[o + 1] = y; A[o + 2] = z; A[o + 3] = c.r * k; A[o + 4] = c.g * k; A[o + 5] = c.b * k; A[o + 6] = s; };
 
+  const dip = { x: 0, y: 0, z: 0 };      // place of the runner in the frame, how far the hull under him is pressed down (metres, negative)
   // one chain at (x, y, z) of the frame; v = velocity relative to the frame (m/s), camZ = camera z in frame space
-  function emit(t, x, y, z, vx, vy, vz, camZ) {
+  // amp 0 .. 1: how much it heaves on the water. The hull he comes down on dips under him (press(), called by the runner, who sinks with it)
+  function emit(t, x, y0, z, vx, vy, vz, camZ, amp) {
     const { cars, turn } = t; if (z - cars * HULL_PITCH > camZ + 12 || camZ - z > VIEW) return;
     for (let i = 0; i < cars; i++) {
-      const cz = z - i * HULL_PITCH, d = camZ - cz; if (d < -HULL_PITCH - 12) continue; if (d > VIEW) break; const k = t.kinds[i], seed = t.seeds[i], num = t.nums[i], a = k + 8 * t.names[i], fl = turn | (i ? 0 : FIRST) | (i < cars - 1 ? 0 : LAST) | RIDE;
-      if (d < 430) bProx.add(x, y, cz, 0, 0, 0, 0, 0, 0, 0); if (d < -HULL_PITCH - 1) continue;
-      const l = d < LOD0 ? 0 : d < LOD1 ? 1 : 2, b = bB[k][l]; turn ? b.addTurned(x, y, cz, LEN, vx, vy, vz, a, fl, seed, num) : b.add(x, y, cz, vx, vy, vz, a, fl, seed, num);
+      const cz = z - i * HULL_PITCH, d = camZ - cz; if (d < -HULL_PITCH - 12) continue; if (d > VIEW) break; const y = dip.y && Math.abs(x - dip.x) < 1.9 && cz + .4 >= dip.z && cz - HULL_PITCH + .4 < dip.z ? y0 + dip.y : y0, k = t.kinds[i], seed = t.seeds[i], num = t.nums[i], a = k + 8 * t.names[i], fl = turn | (i ? 0 : FIRST) | (i < cars - 1 ? 0 : LAST) | RIDE, sw = amp * .49;
+      if (d < 430) bProx.add(x, y - amp * .055, cz, 0, 0, 0, 0, 0, 0, 0); if (d < -HULL_PITCH - 1) continue;
+      const l = d < LOD0 ? 0 : d < LOD1 ? 1 : 2, b = bB[k][l]; turn ? b.addTurned(x, y, cz, LEN, vx, vy, vz, a, fl + sw, seed, num) : b.add(x, y, cz, vx, vy, vz, a, fl + sw, seed, num);
       if (i < cars - 1 && d < 300) bLink[d < LOD0 + 6 ? 0 : 1].add(x, y, cz, vx, vy, vz, a, fl & ~RIDE, seed, num);
-      if (d < 60) { const h = t.things[i]; if (h < 5) { const c = bThing[h]; seed > .5 ? c.addTurned(x, y, cz, LEN, vx, vy, vz, a, RIDE | TURN, seed, num) : c.add(x, y, cz, vx, vy, vz, a, RIDE, seed, num); } }
+      if (d < 60) { const h = t.things[i]; if (h < 5) { const c = bThing[h]; seed > .5 ? c.addTurned(x, y, cz, LEN, vx, vy, vz, a, (RIDE | TURN) + sw, seed, num) : c.add(x, y, cz, vx, vy, vz, a, RIDE + sw, seed, num); } }
       if (!i && d > 1 && d < 460) { const far = 1 + d * .009; for (let s = -1; s < 2; s += 2) lamp(x + s * 1.14, y + 3.23, cz + .02, COL[k], .60 * far); }
     }
   }
@@ -52,7 +55,7 @@ export default function build(ctx) {
     const r = makeRng(t.seed * 131 + 7 + (Math.floor(mod(S, LOOP) / 60) * 977 | 0)), id = zoneAt(mod(S, LOOP)).id, own = t.type ?? pickKind(r, id), n0 = 981000 + r.int(0, 8800), n1 = lastName = (lastName + 1 + r.int(0, 2)) % NAMES.length;      // neighbours never carry the same name
     for (let i = 0; i < t.cars; i++) { t.kinds[i] = t.type !== undefined || r.chance(.55) ? own : pickKind(r, id); t.seeds[i] = r(); t.nums[i] = n0 + (t.turn ? t.cars - i : i); t.names[i] = (n1 + i * 3) % NAMES.length; const h = r(); t.things[i] = h < .13 ? 3 : h < .36 ? 0 : h < .58 ? 1 : h < .80 ? 2 : 4; }
   }
-  const blank = () => ({ cars: 0, turn: 0, seed: 0, type: undefined, kinds: new Uint8Array(64), names: new Uint8Array(64), things: new Uint8Array(64), seeds: new Float32Array(64), nums: new Uint32Array(64), px: 0, py: 0, pz: 0, fresh: true });
+  const blank = () => ({ cars: 0, turn: 0, seed: 0, type: undefined, kinds: new Uint8Array(64), names: new Uint8Array(64), things: new Uint8Array(64), amp: 0, seeds: new Float32Array(64), nums: new Uint32Array(64), px: 0, py: 0, pz: 0, fresh: true });
   const setup = (t, { cars = 3, line = 0, kind = 'tail', seed = 0, type } = {}) => { t.cars = cars; t.turn = kind === 'head' ? TURN : 0; t.seed = seed + line * 17; t.type = type; return t; };
   function acquire(o = {}) { const h = pool.pop() || new THREE.Object3D(); if (!h.userData.boat) h.userData.boat = blank(); h.name = 'boat'; h.visible = true; h.position.set(0, 0, 0); h.rotation.set(0, 0, 0); const t = setup(h.userData.boat, { ...o, cars: Math.min(64, o.cars ?? 3) }); t.fresh = true; h.userData.length = length(t.cars); active.push(h); return h; }
   function release(h) { h.removeFromParent(); const i = active.indexOf(h); if (i >= 0) { active[i] = active[active.length - 1]; active.pop(); pool.push(h); } }
@@ -73,9 +76,9 @@ export default function build(ctx) {
 
   function postUpdate(dt) {
     stepOuter(dt); for (const b of all) b.begin(); lamps.n = 0; const fz = boatFrame.position.z, camZ = camera.position.z - fz, fv = ctx.boatVel.z / Math.max(dt, 1e-4), idt = 1 / Math.max(dt, 1e-4);
-    for (const h of active) { if (!h.parent || !h.visible) continue; const t = h.userData.boat, p = h.position; let vx = 0, vy = 0, vz = 0; if (!t.fresh) { vx = (p.x - t.px) * idt; vy = (p.y - t.py) * idt; vz = (p.z - t.pz) * idt; if (Math.abs(vx) + Math.abs(vy) + Math.abs(vz) > 90) vx = vy = vz = 0; } else { dress(t, -(fz + p.z) + 20); t.fresh = false; } t.px = p.x; t.py = p.y; t.pz = p.z; emit(t, p.x, p.y, p.z, vx, vy, vz, camZ); }
-    for (const o of outer) for (const t of o.boats) if (t.d < VIEW) emit(t, o.x, 0, camZ - t.d, 0, 0, -t.v - fv, camZ);
+    for (const h of active) { if (!h.parent || !h.visible) continue; const t = h.userData.boat, p = h.position; let vx = 0, vy = 0, vz = 0; if (!t.fresh) { vx = (p.x - t.px) * idt; vy = (p.y - t.py) * idt; vz = (p.z - t.pz) * idt; if (Math.abs(vx) + Math.abs(vy) + Math.abs(vz) > 90) vx = vy = vz = 0; } else { dress(t, -(fz + p.z) + 20); t.fresh = false; } t.px = p.x; t.py = p.y; t.pz = p.z; { const mine = Math.abs(p.x - dip.x) < 2.4 && p.z - t.cars * HULL_PITCH < camZ && p.z > camZ - 45; t.amp += ((mine ? 0 : .55) - t.amp) * Math.min(1, dt * (mine ? 14 : .9)); } emit(t, p.x, p.y, p.z, vx, vy, vz, camZ, t.amp); }
+    for (const o of outer) for (const t of o.boats) if (t.d < VIEW) emit(t, o.x, 0, camZ - t.d, 0, 0, -t.v - fv, camZ, 1);
     for (const b of all) b.end();
   }
-  return { acquire, release, length, lamps, active, outer, outerAt, postUpdate, shift() { prevS = null; }, seek() { prevS = null; lastName = 0; for (let i = active.length - 1; i >= 0; i--) if (!active[i].userData.boat.fresh) release(active[i]); }, setLod: (a, b) => { LOD0 = a; LOD1 = b; }, stats: () => all.map(b => [b.mesh.name, b.n, b.mesh.geometry.index.count / 3 | 0]) };
+  return { press(x, z, y) { dip.x = x - boatFrame.position.x; dip.z = z - boatFrame.position.z; dip.y = y; }, acquire, release, length, lamps, active, outer, outerAt, postUpdate, shift() { prevS = null; }, seek() { prevS = null; lastName = 0; for (let i = active.length - 1; i >= 0; i--) if (!active[i].userData.boat.fresh) release(active[i]); }, setLod: (a, b) => { LOD0 = a; LOD1 = b; }, stats: () => all.map(b => [b.mesh.name, b.n, b.mesh.geometry.index.count / 3 | 0]) };
 }

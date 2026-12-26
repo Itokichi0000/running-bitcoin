@@ -6,7 +6,7 @@
 //              whole numbers cross a call: the threads of the cloth stand in tables (threads()), turn() works in place
 //   stable   : fixed steps of 1/120 s, at most six per frame, every speed clamped; after a cut settle() starts from a straight line and runs one second
 import { B, BOX, SCARF } from './runner_rig.js';
-const N = SCARF.N, NP = N * 2, H = 1 / 120, { sin, cos, sqrt, max, min } = Math;
+const N = SCARF.N, NP = N * 2, H = 1 / 120, { sin, cos, sqrt, max, min, abs } = Math;
 const BX = BOX.h[0] + .020, BY = BOX.h[1] + .020, BZ = BOX.h[2] + .020;
 
 // where the first four points of each tail are pinned, in the frame of the chest
@@ -29,15 +29,15 @@ export class Scarf {
     // the air he meets; a real 25 m/s would hold the cloth like a board, so the speed is pressed together
     const V = v[2] / (1 + v[2] * .055), gust = .8 + .2 * sin(T * 1.7) + .15 * sin(T * 4.1); w[0] = -v[0] * .55 + .5 * sin(T * .9) + (run < 1 ? .5 * sin(T * .53) : 0); w[1] = v[1] < 0 ? -v[1] * .24 : -v[1] * .55; w[2] = run < 1 ? .55 + .5 * sin(T * .71) : V * gust + 1; const W = sqrt(w[2] * w[2] + w[1] * w[1] + .3), c = B.chest, a = this.a;
     for (let t = 0; t < 2; t++) {
-      this._pins(fr, t); const p = this.p[t], o = this.o[t], s = t ? -1 : 1, fly = min(1, W / 7), top = fr.p[B.head * 3 + 1] - .02, cx = fr.p[c * 3] + s * .02, cz = fr.p[c * 3 + 2] + .22, wake = 150 + 24 * W;      // it never climbs in front of the hat; behind the box the wake pushes it out to its own side: the mark stays free
+      this._pins(fr, t); const p = this.p[t], o = this.o[t], s = t ? -1 : 1, fly = min(1, W / 7), top = fr.p[B.head * 3 + 1] - .02, cx = fr.p[c * 3] + s * .02, cz = fr.p[c * 3 + 2] + .22, wide = .34 + .66 * min(1, abs(v[1]) / 5), room = .20 + .10 * wide, wake = 150 + 24 * W;      // it never climbs in front of the hat; behind the box the wake pushes it out to its own side: the mark stays free
       for (let i = 2; i < N; i++) {
         const k = i / (N - 1), A = i * 6, Bq = A + 3, D = A - 6; // edge vector and direction along -> normal of the strip
         const ex = p[Bq] - p[A], ey = p[Bq + 1] - p[A + 1], ez = p[Bq + 2] - p[A + 2], ax = p[A] - p[D], ay = p[A + 1] - p[D + 1], az = p[A + 2] - p[D + 2]; let nx = ey * az - ez * ay, ny = ez * ax - ex * az, nz = ex * ay - ey * ax; const nl = 1 / (sqrt(nx * nx + ny * ny + nz * nz) + 1e-9); nx *= nl; ny *= nl; nz *= nl;
         // turbulence travels down the cloth; the stream round the box: outwards at first, then back in behind it; the long tail rises, the short one stays lower
-        const ph = T * (9 + W * .9) - i * .78 + t * 2.1, tb = W * (.22 + .58 * k), out = s * W * fly * (.30 - .28 * k + .10 * sin(T * 1.3 + t)), up = W * fly * ((t ? .12 : .24) + .10 * sin(T * 1.9 + t * 2)) * (1 - .3 * k);
+        const ph = T * (9 + W * .9) - i * .78 + t * 2.1, tb = W * (.22 + .58 * k), out = s * W * fly * wide * (.30 - .28 * k + .10 * sin(T * 1.3 + t)), up = W * fly * ((t ? .06 : .15) + .10 * sin(T * 1.9 + t * 2)) * (1 - .3 * k) * (.45 + .55 * wide);
         const wx = w[0] + out + tb * (sin(ph * .62) + .5 * sin(ph * 1.33 + 1)), wy = w[1] + up + tb * (.95 * sin(ph * .81 + 2) + .5 * sin(ph * 1.7)), wz = w[2] * (1 - .25 * k * sin(ph * .4));
         for (let e = 0; e < 2; e++) { const q = A + e * 3, vx = (p[q] - o[q]) / H, vy = (p[q + 1] - o[q + 1]) / H, vz = (p[q + 2] - o[q + 2]) / H, es = (e ? 1 : -1) * W * .16 * sin(ph * .5 + 1.2), rx = wx - vx, ry = wy + es - vy, rz = wz - vz, rn = (rx * nx + ry * ny + rz * nz) * 15;
-          let fx = rn * nx + rx * 3.4, fy = rn * ny + ry * 3.4 - 9.8, fz = rn * nz + rz * 3.4; const fl = sqrt(fx * fx + fy * fy + fz * fz); if (fl > 220) { fx *= 220 / fl; fy *= 220 / fl; fz *= 220 / fl; } if (p[q + 1] > top) fy -= (p[q + 1] - top) * 420; const ox = (p[q] - cx) * s; if (ox < .30 && p[q + 2] > cz) fx += s * (.30 - ox) * wake;
+          let fx = rn * nx + rx * 3.4, fy = rn * ny + ry * 3.4 - 9.8, fz = rn * nz + rz * 3.4; const fl = sqrt(fx * fx + fy * fy + fz * fz); if (fl > 220) { fx *= 220 / fl; fy *= 220 / fl; fz *= 220 / fl; } if (p[q + 1] > top) fy -= (p[q + 1] - top) * 420; const ox = (p[q] - cx) * s; if (ox < room && p[q + 2] > cz) fx += s * (room - ox) * wake; { const far = .46 + .40 * wide, a = ox < 0 ? -ox : ox; if (a > far) { fx -= (ox < 0 ? -s : s) * (a - far) * 170; fy -= (a - far) * 26 * (1.4 - wide); } }      // after a change of lanes it does not stand out like a board: the air takes it back behind him and down
           let dx = vx * .995 + fx * H, dy = vy * .995 + fy * H, dz = vz * .995 + fz * H; const vl = sqrt(dx * dx + dy * dy + dz * dz); if (vl > 13) { dx *= 13 / vl; dy *= 13 / vl; dz *= 13 / vl; } o[q] = p[q]; o[q + 1] = p[q + 1]; o[q + 2] = p[q + 2]; p[q] += dx * H; p[q + 1] += dy * H; p[q + 2] += dz * H; }
       }
       for (let it = 0; it < 5; it++) {

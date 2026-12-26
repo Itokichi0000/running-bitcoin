@@ -1,6 +1,7 @@
 // ---------------------------------------------------------------------------
 // THE HORIZON of the whole ring: what stands behind the zones, far away and cheap.
 //   band   one mesh round the camera, drawn after the sky at the far plane (horizon_glsl.js): ranges, terraces, towers and the volcano. One draw call, no depth, no fog of its own
+//   peaks  the relief of the volcano and the snow mountains, worked out once by running water (horizon_peaks.js)
 //   land   real ground beyond the banks (horizon_land.js): fields, snow, dark forest floor, so that no gap between two houses and no jump ever shows a void
 //   ctx.mods.horizon.scene(S)   what the band shows at S, for tests
 // One lap is one day and one year, and also one journey: the mountain is small and blue behind the town at dawn, fills the end of the gorge at sunset, sinks into the blue of the snow night and
@@ -12,6 +13,7 @@ import { LOOP } from '../config.js';
 import { DEG, mod, smooth, lerp } from '../util.js';
 import { HORIZON_VERT, HORIZON_FRAG, LAYERS } from './horizon_glsl.js';
 import { land } from './horizon_land.js';
+import { volcano, alps } from './horizon_peaks.js';
 
 const lin = h => new THREE.Color(h).toArray();
 // layers from far to near: [foot of the crest deg, swing deg, crests per radian, seed, albedo, haze, kind, rise at the sides deg, half gap on the axis deg, lights]     kinds: 0 woods 1 alps 2 terraces 3 towers
@@ -31,7 +33,7 @@ const PEAK = [
 
 export default function build(ctx) {
   const { scene, camera } = ctx, v4 = n => Array.from({ length: n }, () => new THREE.Vector4());
-  const u = { uSkyTex: G.uSkyTex, uSunDir: G.uSunDir, uSunColor: G.uSunColor, uTime: G.uTime, uNight: G.uNight, uAll: { value: 1 }, uLa: { value: v4(LAYERS) }, uLb: { value: v4(LAYERS) }, uLc: { value: v4(LAYERS) }, uVo: { value: new THREE.Vector4() }, uVp: { value: new THREE.Vector4() } };
+  const u = { uSkyTex: G.uSkyTex, uSunDir: G.uSunDir, uSunColor: G.uSunColor, uTime: G.uTime, uNight: G.uNight, uAll: { value: 1 }, uLa: { value: v4(LAYERS) }, uLb: { value: v4(LAYERS) }, uLc: { value: v4(LAYERS) }, uVo: { value: new THREE.Vector4() }, uVp: { value: new THREE.Vector4() }, uVolT: { value: volcano() }, uAlpT: { value: alps() } };
   const T = {}; for (const id in SCENES) T[id] = SCENES[id].map(([y, a, f, s, c, h, kind, rise, gap, lights]) => { const q = lin(c); return { a: [y * DEG, a * DEG, f, s], b: [...q, h], c: [kind, rise * DEG, gap * DEG, lights] }; });
   // everything up to 26 degrees above the horizon and all that lies below it
   const m = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 12, 0, Math.PI * 2, (90 - 26) * DEG, (90 + 26) * DEG), new THREE.ShaderMaterial({ name: 'horizon', glslVersion: THREE.GLSL3, side: THREE.BackSide, uniforms: u, vertexShader: HORIZON_VERT, fragmentShader: HORIZON_FRAG,

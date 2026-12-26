@@ -23,9 +23,9 @@ const UMB = B('umbrella'), HANDS = B('umbrella', 'stick', 'fan', 'lantern', 'yok
 const clash = (w, n) => { const b = 1 << OPT[n]; return !!((HANDS & b && HANDS & w) || (HEAD & b && HEAD & w && !(n === 'band' && w & B('topknot'))) || (n === 'umbrella' && w & B('hat', 'cape')) || (n === 'hat' && w & UMB) || (n === 'rider' && w & (HANDS | B('hat', 'haori', 'child'))) || (n === 'cape' && w & (UMB | B('bundle')))); };
 
 export async function people(core) {
-  const { ctx, cam, A, active, seen, dens } = core, mat = peopleMaterial(ctx), crowds = [], Q = ctx.quality.name, D0 = (Q === 'low' ? 15 : Q === 'medium' ? 21 : 30) ** 2, D1 = (Q === 'low' ? 38 : Q === 'medium' ? 62 : 80) ** 2, FAR = 270 ** 2, THIN = 165 ** 2;
+  const { ctx, cam, A, active, seen, dens } = core, mat = peopleMaterial(ctx), crowds = [], Q = ctx.quality.name, D0 = (Q === 'low' ? 15 : Q === 'medium' ? 21 : 30) ** 2, D1 = (Q === 'low' ? 38 : Q === 'medium' ? 52 : 80) ** 2, FAR = 270 ** 2, THIN = 165 ** 2;
   const near = core.pool(ctx.scene, personGeometry(0).geometry(), mat, Q === 'low' ? 40 : 90, { data: true, vel: true, name: 'life-man-0' }); await core.pause();
-  const mid = core.pool(ctx.scene, personGeometry(1).geometry(), mat, 230, { data: true, vel: true, name: 'life-man-1', passes: 'vm', lateCap: 110 }), far = core.pool(ctx.scene, personGeometry(2).geometry(), mat, 640, { data: true, vel: true, name: 'life-man-2', passes: 'vm' }); await core.pause();
+  const mid = core.pool(ctx.scene, personGeometry(1).geometry(), mat, 230, { data: true, vel: true, name: 'life-man-1' }), far = core.pool(ctx.scene, personGeometry(2).geometry(), mat, 640, { data: true, vel: true, name: 'life-man-2' }), image = core.pool(ctx.scene, personGeometry(2).geometry(), mat, 420, { data: true, vel: true, name: 'life-man-water', passes: 'm' }); await core.pause();
   const shade = core.pool(ctx.scene, shadowGeometry().geometry(), ctx.mats.surface, 460, { passes: 's', name: 'life-man-shadow' }), dome = core.pool(ctx.scene, (() => { const g = new GeoBuilder(); g.cyl([0, 1.6, 0], [0, 1.83, 0], .6, .02, 9, { caps: false }).cyl([0, 1.55, 0], [0, 1.6, 0], .02, .6, 9, { caps: false }); return g.geometry(); })(), ctx.mats.surface, 60, { passes: 's', name: 'life-umbrella-shadow' });
   // soft contact shadow under feet, paws and bushes: multiplies whatever is below it
   const blob = core.blob = core.pool(ctx.fxScene, new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, name: 'contact',
@@ -56,7 +56,9 @@ export async function people(core) {
   function draw(m, pose, bare, i) {
     const dx = A[0] - cam.x, dz = A[2] - cam.z, q = dx * dx + dz * dz; if (q > FAR || (q > THIN && i & 1)) return; const vis = seen(dx, dz, 1.2); if (!vis && q > 1600) return; const sc = A[17];
     A[5] = A[7] = m.sx * sc; A[6] = m.sy * sc; A[8] = A[10] = A[18] = A[19] = 0; A[13] += 2 * pose; A[14] = m.d + 8 * m.k + m.seed; A[15] = m.w; const sit = pose === POSE.sit; if (sit) A[1] -= .5 * A[6];
-    if (q < 3600) { shade.put(); if (m.w & UMB) dome.put(); } if (sit) A[1] += .5 * A[6]; if (!vis) return; if (cam.cull && q < D0 && near.put()) mid.late(); else if ((q > D1 || !mid.put()) && !far.put()) return;
+    if (q < 3600) { shade.put(); if (m.w & UMB) dome.put(); } if (sit) A[1] += .5 * A[6]; if (!vis) return; if (!(cam.cull && q < D0 && near.put()) && (q > D1 || !mid.put()) && !far.put()) return;
+    // in the water always the cheap model, and only who can be seen there: the mirror image of somebody who stands further in on the quay is hidden behind its edge
+    if (q < 16900) { const cx = A[0] < 0 ? -cam.x : cam.x, ax = Math.abs(A[0]), f = ax > 13.5 ? (13.5 - cx) / (ax - cx) : 1; if ((A[1] + 2.1 * A[6] + cam.y) * f - cam.y > 1.3) image.put(); }
     if (q < 3600 && !bare) { A[1] += .025; A[5] = .80 * m.sx * sc; A[6] = 1; A[7] = .72 * m.sx * sc; blob.put(); }
   }
   // for the crews of the boats: yaw in A[16]

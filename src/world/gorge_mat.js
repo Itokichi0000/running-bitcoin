@@ -12,17 +12,17 @@ const ROCK = /* glsl */`
   vec3 Nf = cross(gPx,gPy); float nfl = length(Nf); if (nfl > 1e-12) { Nf /= nfl; if (dot(Nf,Ng) < 0.) Nf = -Nf; } else Nf = Ng; vec3 N0 = normalize(mix(Ng,Nf,.80*smoothstep(.10,.45,dot(Nf,Ng))));
   // every facet is mapped straight on, along the canal or across it: no stretching, and the seams fall on edges of the rock. q in metres, qx qy its step per pixel, T B its directions in the world
   bool sd = abs(Nf.x) > abs(Nf.z); vec2 q = vec2(sd ? P.z : P.x, P.y), qx = vec2(sd ? gPx.z : gPx.x, gPx.y), qy = vec2(sd ? gPy.z : gPy.x, gPy.y); vec3 T = sd ? vec3(0.,0.,1.) : vec3(1.,0.,0.), B = vec3(0.,1.,0.); q.x += sd ? 311. : 0.;
-  // the cliff of the library in two sizes (8 m and 2.7 m), grit close by
-  vec2 o2 = vec2(-.37,.41); vec4 a1 = textureGrad(uSurfA, vec3(q*.125,17.), qx*.125, qy*.125), a2 = textureGrad(uSurfA, vec3(q.yx*o2+.3,17.), qx.yx*o2, qy.yx*o2), a3 = textureGrad(uSurfA, vec3(q*.9,15.), qx*.9, qy*.9);
-  vec2 t1 = textureGrad(uSurfN, vec3(q*.125,17.), qx*.125, qy*.125).xy-.5, t2 = (textureGrad(uSurfN, vec3(q.yx*o2+.3,17.), qx.yx*o2, qy.yx*o2).yx-.5)*vec2(1.,-1.), t3 = textureGrad(uSurfN, vec3(q*.9,15.), qx*.9, qy*.9).xy-.5;
+  // the cliff of the library in two sizes (8 m and 2.6 m, the small one turned by 18 degrees: turned by 90 the two weave a plaid), grit close by
+  const mat2 R2 = mat2(.372,.118,-.118,.372); vec4 a1 = textureGrad(uSurfA, vec3(q*.125,17.), qx*.125, qy*.125), a2 = textureGrad(uSurfA, vec3(R2*q+.3,17.), R2*qx, R2*qy), a3 = textureGrad(uSurfA, vec3(q*.9,15.), qx*.9, qy*.9);
+  vec2 t1 = textureGrad(uSurfN, vec3(q*.125,17.), qx*.125, qy*.125).xy-.5, t2 = (textureGrad(uSurfN, vec3(R2*q+.3,17.), R2*qx, R2*qy).xy-.5)*mat2(.953,.302,-.302,.953), t3 = textureGrad(uSurfN, vec3(q*.9,15.), qx*.9, qy*.9).xy-.5;
   // joints: blocks of 2 m and pieces of half a metre, each a plane of its own with a dark crack round it. The lines wander with the stone
   vec2 wp = vec2(vnoise(q*.42), vnoise(q*.42+17.))*1.5+(a2.ga-.5)*.34; float dip = q.y+q.x*.055, v1 = (1.-smoothstep(.3,1.5,fp)), v2 = (1.-smoothstep(.06,.34,fp));
-  vec4 s1 = shards(vec2(q.x+dip*.22,dip)*vec2(.40,.27)+wp*.42), s2 = v2 > 0. ? shards(vec2(q.x-dip*.3,dip)*vec2(1.35,.80)+wp*1.0) : vec4(0.,0.,1.,.5); // most joints are closed: only here and there one gapes, the rest is a change of plane (a net of equal dark lines looks like a paved wall)
+  vec4 s1 = shards(mat2(.36,-.15,.13,.25)*vec2(q.x,dip)+wp*.42), s2 = v2 > 0. ? shards(mat2(1.02,.58,-.50,.70)*vec2(q.x,dip)+wp*1.0) : vec4(0.,0.,1.,.5); // most joints are closed: only here and there one gapes, the rest is a change of plane (a net of equal dark lines looks like a paved wall)
   float g1 = smoothstep(.42,.66,vnoise(q*vec2(.31,.23)+60.)), g2 = smoothstep(.50,.72,vnoise(q*.8+33.)), ck = mix(1., mix(1.,smoothstep(.0,.05+fp*.10,s1.z),.12+.78*g1), v1)*mix(1., mix(1.,smoothstep(.0,.08,s2.z),.45*g2), v2);
   vec2 tn = t1*2.4+t2*1.9+t3*1.1*v2+s1.xy*1.15*v1+s2.xy*.70*v2; s.N = normalize(N0+T*tn.x+B*tn.y);
   // beds: warm sandstone, grey tuff, thin dark bands, all dipping the same way; every block weathers in its own way
   float bed = dip*.30+1.5*vnoise(vec2(q.x*.05,dip*.10)), b1 = vnoise(vec2(bed,1.)), b2 = vnoise(vec2(bed*4.6+(a2.a-.5)*.5,7.)), band = smoothstep(.64,.74,b2)*(1.-smoothstep(.3,1.4,fp)); float lr = luma(toLin(a1.rgb)), hf = a1.a*.5+a2.a*.5;
-  vec3 rk = mix(vec3(.235,.190,.145), vec3(.150,.150,.158), smoothstep(.35,.62,b1+.2*(big-.5))); rk *= (.40+4.2*lr)*(.42+1.1*hf)*mix(1.,.62,band*smoothstep(.35,.65,vnoise(q*vec2(.045,.11)+23.)))*mix(1.,.70+.60*s1.w,.8*v1)*mix(1.,.82+.36*s2.w,v2)*(.80+.40*a3.g)*mix(.66,1.30,smoothstep(.30,.70,vnoise(q*vec2(.085,.050)+11.)*.7+vnoise(q*vec2(.24,.13)+51.)*.3));      // whole faces that fell later are paler, old ones dark
+  vec3 rk = mix(vec3(.235,.190,.145), vec3(.150,.150,.158), smoothstep(.35,.62,b1+.2*(big-.5))); rk *= (.40+4.2*lr)*(.42+1.1*hf)*mix(1.,.74,band*smoothstep(.45,.70,vnoise(q*vec2(.045,.11)+23.)))*mix(1.,.70+.60*s1.w,.8*v1)*mix(1.,.82+.36*s2.w,v2)*(.80+.40*a3.g)*mix(.66,1.30,smoothstep(.30,.70,vnoise(q*vec2(.085,.050)+11.)*.7+vnoise(q*vec2(.24,.13)+51.)*.3));      // whole faces that fell later are paler, old ones dark
   rk = mix(rk, rk*vec3(1.35,.86,.58), .55*smoothstep(.60,.80,vnoise(q*vec2(.23,.31)+40.)));                                                               // rust where iron comes out
   // water runs down in dark tongues from ledges and cracks, and shines
   float run = vnoise(vec2(q.x*.95+.8*vnoise(q*vec2(.5,.16)),q.y*.045+3.)), wet = max(vK.y*(.55+.45*n1), smoothstep(.60,.74,run*.8+.26*vnoise(vec2(q.x*4.1,q.y*.12)))*smoothstep(.2,.6,vnoise(q*.055+70.))*(1.-smoothstep(.55,.8,N0.y)));
@@ -30,7 +30,8 @@ const ROCK = /* glsl */`
   // lichen in pale coins and grey veils on dry stone, moss in the cracks and on every little step
   float li = smoothstep(.60,.70,vnoise(q*2.3+9.)*.5+vnoise(q*7.9)*.32+big*.22)*(1.-wet)*(1.-smoothstep(.1,.6,fp)); rk = mix(rk, vec3(.27,.275,.20)*(.55+.9*a3.g), li*.6);
   float ms = smoothstep(.52,.80,s.N.y*.55+(1.-ck)*.35+wet*.16+(n1-.5)*.75+(a2.a-.5)*.30+.10); rk = mix(rk, mix(vec3(.030,.040,.012),vec3(.105,.115,.030),a3.g)*(.6+.8*n2), ms*.85); s.rough = mix(s.rough,.95,ms*.8);
-  rk *= mix(.16,1.,ck); s.ao *= mix(.35,1.,ck)*mix(.55,1.12,smoothstep(.25,.75,hf));
+  rk *= mix(.82,1.34,smoothstep(-.10,.55,s.N.y))*mix(.16,1.,ck); s.ao *= mix(.62,1.18,smoothstep(-.45,.55,N0.y+.35*s.N.y));      // edges that look up are washed pale and see the sky, what hangs over is dark
+  s.ao *= mix(.35,1.,ck)*mix(.55,1.12,smoothstep(.25,.75,hf));
   // what lies on the ledges: moss, dry grass, a carpet of fallen leaves. Towards the castle the first snow lies over it, a flake here, a patch there
   float snowy = smoothstep(1436.,1496.,S+(big-.5)*34.+(n1-.5)*20.);
   float up = Ng.y*.40+N0.y*.60, on = smoothstep(.50,.62,up+(vK.x-.5)*.34+(n1-.5)*.30+(n2-.5)*.18+(a2.a-.5)*.20);

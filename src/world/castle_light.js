@@ -11,6 +11,7 @@ import { GLSL_AGE } from './spring_mat.js';
 import * as THREE from 'three';
 import { Kit, clothMaterial, rgb } from './wa_core.js';
 import { finishMesh } from '../gfx/geo.js';
+import { dropUnseen } from './castle_unseen.js';
 import { GLSL_COMMON, GLSL_ENV } from '../gfx/glsl.js';
 import { GLSL_AIR } from '../gfx/pipeline_glsl.js';
 import { QUAD, BLEND } from './canal_spray.js';
@@ -35,11 +36,19 @@ function bake(geo, lamps) {
     const t = r + 1e-5, o = i * 4, f = v => Math.min(255, Math.sqrt(v / MAXE) * 255); G[o] = f(r); G[o + 1] = f(g); G[o + 2] = f(b); G[o + 3] = 255; D[o] = dx / t * 126; D[o + 1] = dy / t * 126; D[o + 2] = dz / t * 126; }
   const put = (name, A) => { const a = new THREE.BufferAttribute(A, 4, true); a.fixed = true; a.onUpload(function () { this.up = true; }); geo.setAttribute(name, a); }; put('aGlow', G); put('aGlowDir', D); return geo;
 }
+// Shovelled paths (snow with a roughness below its own): footprints of straw boots that come and go along the canal, the two lines of a sledge, grey ice where many have walked. Everything is a dent: it turns the normal,
+// so the lanterns beside the path draw it with a bright and a dark side. Fades before it gets smaller than a pixel
+const GLSL_TROD = /* glsl */`
+float boot(vec2 p, vec2 c, float dir, float a){ vec2 q = p-c; float cs = cos(a), sn = sin(a); q = vec2(cs*q.x+sn*q.y, -sn*q.x+cs*q.y); q.y *= dir; float sole = length(q*vec2(1./.066,1./.105)-vec2(0.,.45)), heel = length(q*vec2(1./.052,1./.062)-vec2(0.,-1.75)); return 1.-smoothstep(.72,1.12,min(sole,heel)); }
+float steps_(vec2 p){ float d = 0.; for (int k = 0; k < 2; k++) { float f = float(k); vec2 g = vec2(p.x*1.55+f*.5, p.y*1.42+f*.37), id = floor(g); vec3 h = hash32(id+f*17.); if (h.x > .72) continue; vec2 c = (vec2(id.x+.32+.36*h.y-f*.5, id.y+.35+.3*h.z-f*.37))/vec2(1.55,1.42); float dir = h.x < .36 ? 1. : -1.; d = max(d, max(boot(p, c, dir, (h.z-.5)*.5), boot(p, c+vec2(.17,.31*dir), dir, (h.y-.5)*.5))); } return d; }
+void trodden(inout Surf s, vec2 p){ float far = smoothstep(9.,34.,length(vWPos-cameraPosition)); if (far >= 1.) return; float e = .016, w = vnoise(vec2(p.y*.35,3.))*.5, a = steps_(p), ax = steps_(p+vec2(e,0.))-a, ay = steps_(p+vec2(0.,e))-a, x = abs(p.x)-15.55-w, r1 = abs(abs(x)-.34)-.045, rut = 1.-smoothstep(0.,.035,r1), sx = (abs(x) > .34 ? 1. : -1.)*sign(x)*sign(p.x)*smoothstep(-.045,.0,r1)*rut; float k = 1.-far;
+  s.N = normalize(s.N+vec3(ax*1.5+sx*.55,0.,ay*1.5)*k); float dent = max(a,rut*.8)*k; s.albedo *= 1.-.42*dent; s.ao *= 1.-.45*a*k; float ice = smoothstep(.52,.74,vnoise(p*.8+7.))*k; s.rough = mix(s.rough,.24,ice*.7); s.albedo *= mix(vec3(1.),vec3(.62,.68,.78),ice*.55); }
+`;
 export function lampMaterial(ctx) {
   return ctx.mats.castle ||= ctx.mats.make({ name: 'castle-facade', defines: { PLACE: '1.,1.,1.,0.', OWN_SPACE: 'false' },
-    vertexPars: 'in vec4 aGlow, aGlowDir; out vec3 vGl, vGd;', vertexDeform: `vGl = aGlow.rgb*aGlow.rgb*${MAXE}.; vGd = aGlowDir.xyz;`, fragmentPars: 'in vec3 vGl, vGd;' + GLSL_AGE,
+    vertexPars: 'in vec4 aGlow, aGlowDir; out vec3 vGl, vGd;', vertexDeform: `vGl = aGlow.rgb*aGlow.rgb*${MAXE}.; vGd = aGlowDir.xyz;`, fragmentPars: 'in vec3 vGl, vGd;' + GLSL_AGE + GLSL_TROD,
     surf: /* glsl */`int id = int(vMat.x+.5); float em = vMat.y/255.; em = em*em*60.;
-      if (id < 40) { surfLib(s, id, vUv, 1.); s.albedo *= vCol.rgb; s.rough = clamp(s.rough+(vMat.z-128.)/128.,.04,1.); s.emissive = vCol.rgb*em; settle(s, id, Ng, id == 18 ? vec4(1.,1.,0.,0.) : vec4(PLACE), OWN_SPACE); if (id == 18) sparkle(s, vWPos.xz+vWPos.y*.37, 1.); else age(s, id, Ng, vec2(.75,0.));
+      if (id < 40) { surfLib(s, id, vUv, 1.); s.albedo *= vCol.rgb; s.rough = clamp(s.rough+(vMat.z-128.)/128.,.04,1.); s.emissive = vCol.rgb*em; settle(s, id, Ng, id == 18 ? vec4(1.,1.,0.,0.) : vec4(PLACE), OWN_SPACE); if (id == 18) { sparkle(s, vWPos.xz+vWPos.y*.37, 1.); if (vMat.z < 112. && Ng.y > .55) trodden(s, vWPos.xz); } else age(s, id, Ng, vec2(.75,0.));
         // the last metres before the city: trodden, salted, half melted snow. Wet stone comes through in patches and wins before 1800
         float ringS = mod(-vWPos.z, uLoop); if (id == 18 && ringS > 1766. && ringS < 1806.) { float n = fbm(vWPos.xz*.9), t = smoothstep(.0,.30,smoothstep(1766.,1802.,ringS)*1.35-n*.95), sl = smoothstep(0.,.5,t)*(1.-smoothstep(.5,1.,t)); s.albedo = mix(s.albedo, vec3(.060,.062,.068), t); s.albedo = mix(s.albedo, vec3(.30,.33,.38), sl*.5); s.rough = mix(s.rough, .16+.3*n, t); s.f0 = mix(s.f0,.04,t); s.N = normalize(mix(s.N,Ng,t*.6)); } }
       else specialSurf(s, id, V, Ng, em);
@@ -52,7 +61,7 @@ export function set(ctx, { s0, s1, name = 'castle', seed = 1, lodDist = 150, far
   const L = s1 - s0, mat = lampMaterial(ctx), res = {};
   for (const lod of farLod ? [false, true] : [false]) { const k = new Kit({ seed, snow, lamp: 1, density: ctx.quality.density }); k.lod = lod; k.mid = !lod; k.glows = []; k.sprites = []; k.S0 = s0; build(k, L);
     const lamps = [...k.lights.map(([x, y, z, r, c]) => [x, y, z, 1.9 * Math.min(3, r / .17), 5 + 6 * Math.min(1, r / .3), warm(c)]), ...k.glows.map(([x, y, z, I, R, c]) => [x, y, z, I, R, warm(c)])];
-    const o = new THREE.Group(); if (k.g.verts) { const g = k.g.geometry(); bake(g, lamps); const m = finishMesh(new THREE.Mesh(g, mat), { cast: cast && (lod || !farLod), name }); if (noMirror) m.userData.noMirror = true; o.add(m); } if (k.c.verts) o.add(finishMesh(new THREE.Mesh(k.c.geometry(), clothMaterial(ctx)), { cast: false, name })); res[lod ? 'lod' : 'object'] = o; res[lod ? 'triFar' : 'tris'] = k.tris; if (!lod) for (const s of k.sprites) sprites(ctx).add([s[0], s[1], s0 - s[2], s[3], s[4], s[5]]);
+    const o = new THREE.Group(); if (k.g.verts) { if (!lod && (farLod || !cast)) dropUnseen(k.g); const g = k.g.geometry(); bake(g, lamps); const m = finishMesh(new THREE.Mesh(g, mat), { cast: cast && (lod || !farLod), name }); if (noMirror) m.userData.noMirror = true; o.add(m); } if (k.c.verts) o.add(finishMesh(new THREE.Mesh(k.c.geometry(), clothMaterial(ctx)), { cast: false, name })); res[lod ? 'lod' : 'object'] = o; res[lod ? 'triFar' : 'tris'] = k.tris; if (!lod) for (const s of k.sprites) sprites(ctx).add([s[0], s[1], s0 - s[2], s[3], s[4], s[5]]);
     if (!lod) for (const l of k.lights) sprites(ctx).add([l[0], l[1], s0 - l[2], .55 + 2.2 * Math.min(.4, l[3]), l[4], 0]); }
   // the far version throws the shadow of the near one (layer 1 = shadow maps only): single stones and icicles are not worth 700k triangles there
   if (res.lod && cast) { const m = res.lod.children[0].clone(); m.layers.set(1); m.name = name + '-shadow'; m.userData.noMirror = true; res.object.add(m); }
