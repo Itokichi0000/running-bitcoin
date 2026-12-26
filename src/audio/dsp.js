@@ -5,7 +5,8 @@
 //   note      a single tone or stroke as a plain mono Float32Array; instruments (instruments.js) make them once, keep them, and Track.add() places them as often as needed: this is what keeps the boot short
 //   string()  waveguide string (plucked at a point, losses per frequency, bends, buzz of the bridge)      wave() / Track.osc()  wavetable tones with slow envelopes      Track.modal()  ringing wood, skin, metal
 // ---------------------------------------------------------------------------
-export const SR = 44100, TAU = Math.PI * 2;
+// 32 kHz: everything up to 15 kHz, a quarter less to work out and to keep than at 44.1 kHz, and one bar of the music is exactly 48000 samples. The browser brings each buffer to the rate of the device
+export const SR = 32000, TAU = Math.PI * 2;
 export const hz = m => 440 * 2 ** ((m - 69) / 12);
 let seed = 1; export const reseed = s => { seed = s | 0 || 1; }; export const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647; export const nz = () => rnd() * 2 - 1;
 
@@ -45,19 +46,21 @@ export class Track {
   shelf(fc, db) { const a = 1 - Math.exp(-TAU * fc / SR), g = 10 ** (db / 20) - 1; for (const b of this.stereo ? [this.L, this.R] : [this.L]) { let z = this.loop ? b[this.n - 1] : 0; for (let i = 0; i < this.n; i++) { z += (b[i] - z) * a; b[i] += (b[i] - z) * g; } } return this; }
   // stereo ping-pong delay, wraps with the loop
   delay(time, fb, mix, damp = 3500) { const { n, L, R } = this, d = Math.round(time * SR), dl = new Float32Array(d), dr = new Float32Array(d), a = 1 - Math.exp(-TAU * damp / SR); let zl = 0, zr = 0; for (let pass = this.loop ? 0 : 1; pass < 2; pass++) for (let i = 0, k = 0; i < n; i++) { const wl = dl[k], wr = dr[k]; zl += (wr * fb - zl) * a; zr += (wl * fb - zr) * a; dl[k] = (L[i] + R[i]) * .5 + zl; dr[k] = zr; if (pass) { L[i] += wl * mix; R[i] += wr * mix; } if (++k === d) k = 0; } return this; }
-  // 8-line feedback delay network
+  // 8-line feedback delay network. Runs at half the rate (a room is dark anyway: `damp`), so it costs half; the wet signal is drawn straight between its points
   reverb({ mix = .25, decay = 1.6, damp = 5000, pre = .015, low = 180, size = 1, wet = false } = {}) {
-    const { n, L, R, loop } = this, len = [1117, 1373, 1619, 1867, 2153, 2437, 2749, 3067].map(x => Math.round(x * size) | 1), ln = len.map(x => new Float32Array(x)), ix = new Int32Array(8), z = new Float64Array(8), g = len.map(x => 10 ** (-3 * x / SR / decay)), a = 1 - Math.exp(-TAU * damp / SR), hp = 1 - Math.exp(-TAU * low / SR), pd = Math.max(1, Math.round(pre * SR)), pb = new Float32Array(pd); let pk = 0, hl = 0, hr = 0; const s = new Float64Array(8);
-    for (let pass = loop ? 0 : 1; pass < 2; pass++) for (let i = pass ? 0 : Math.max(0, n - Math.round(decay * SR * 1.2)); i < n; i++) {
-      const xi = pb[pk]; pb[pk] = (L[i] + (this.stereo ? R[i] : L[i])) * .5; if (++pk === pd) pk = 0; let sum = 0; for (let k = 0; k < 8; k++) { z[k] += (ln[k][ix[k]] - z[k]) * a; s[k] = z[k] * g[k]; sum += s[k]; } sum *= .25;
+    const { n, L, R, loop, stereo } = this, H = SR / 2, len = [1117, 1373, 1619, 1867, 2153, 2437, 2749, 3067].map(x => Math.round(x * size * H / 44100) | 1), ln = len.map(x => new Float32Array(x)), ix = new Int32Array(8), z = new Float64Array(8), g = len.map(x => 10 ** (-3 * x / H / decay)), a = 1 - Math.exp(-TAU * Math.min(damp, 7400) / H), hp = 1 - Math.exp(-TAU * low / H), pd = Math.max(1, Math.round(pre * H)), pb = new Float32Array(pd); let pk = 0, hl = 0, hr = 0, ol = 0, or = 0; const s = new Float64Array(8), m = n - n % 2, dry = wet ? 0 : 1;
+    for (let pass = loop ? 0 : 1; pass < 2; pass++) for (let i = pass ? 0 : Math.max(0, m - 2 * Math.round(decay * H * 1.2)); i < m; i += 2) {
+      const xi = pb[pk]; pb[pk] = stereo ? (L[i] + R[i] + L[i + 1] + R[i + 1]) * .25 : (L[i] + L[i + 1]) * .5; if (++pk === pd) pk = 0; let sum = 0; for (let k = 0; k < 8; k++) { z[k] += (ln[k][ix[k]] - z[k]) * a; s[k] = z[k] * g[k]; sum += s[k]; } sum *= .25;
       for (let k = 0; k < 8; k++) { ln[k][ix[k]] = s[k] - sum + (k & 1 ? -xi : xi); if (++ix[k] === len[k]) ix[k] = 0; }
-      let wl = (s[0] - s[2] + s[4] - s[6]) * .5, wr = (s[1] - s[3] + s[5] - s[7]) * .5; hl += (wl - hl) * hp; hr += (wr - hr) * hp; wl -= hl; wr -= hr; if (pass) { L[i] = (wet ? 0 : L[i]) + wl * mix; if (this.stereo) R[i] = (wet ? 0 : R[i]) + wr * mix; }
+      let wl = (s[0] - s[2] + s[4] - s[6]) * .5, wr = (s[1] - s[3] + s[5] - s[7]) * .5; hl += (wl - hl) * hp; hr += (wr - hr) * hp; wl = (wl - hl) * mix; wr = (wr - hr) * mix; if (pass) { L[i] = L[i] * dry + (ol + wl) * .5; L[i + 1] = L[i + 1] * dry + wl; if (stereo) { R[i] = R[i] * dry + (or + wr) * .5; R[i + 1] = R[i + 1] * dry + wr; } } ol = wl; or = wr;
     } return this;
   }
   chorus(depth = .0022, rate = .35, mix = .5, base = .011) { const { n, L, R } = this; const w = Math.max(1, Math.round(rate * n / SR)) / n; for (const [b, ph] of [[L, 0], [R, .25]]) { const src = b.slice(); for (let i = 0; i < n; i++) { const d = (base + depth * Math.sin(TAU * (i * w + ph))) * SR; let p = i - d; if (p < 0) p += n; const k = p | 0, f = p - k; b[i] = src[i] * (1 - mix * .5) + (src[k] * (1 - f) + src[(k + 1) % n] * f) * mix; } if (!this.stereo) break; } return this; }
   fade(a = .002, r = .01) { const A = a * SR | 0, N = r * SR | 0; for (const b of this.stereo ? [this.L, this.R] : [this.L]) { for (let i = 0; i < A; i++) b[i] *= i / A; for (let i = 0; i < N; i++) b[this.n - 1 - i] *= i / N; } return this; }
+  // one channel is enough: half the memory. audio.js gives it its place on the stage (PAN in mixer.js)
+  mono() { if (this.stereo) { for (let i = 0; i < this.n; i++) this.L[i] = (this.L[i] + this.R[i]) * .5; this.R = this.L; this.stereo = false; } return this; }
   // dark material (sub bass, pads) is kept at half the sample rate: half the memory. The browser brings it back
-  halve() { const h = this.n >> 1; for (const k of this.stereo ? ['L', 'R'] : ['L']) { const b = this[k], o = new Float32Array(h), f = svf(.54), g = svf(1.31); f.set(9200); g.set(9200); const run = i => g.lp(f.lp(b[i])); for (let i = this.loop ? this.n - 2000 : this.n; i < this.n; i++) run(i); for (let i = 0; i < h; i++) { o[i] = run(i * 2); run(i * 2 + 1); } this[k] = o; } if (!this.stereo) this.R = this.L; this.n = h; this.rate = SR / 2; return this; }
+  halve() { const h = this.n >> 1; for (const k of this.stereo ? ['L', 'R'] : ['L']) { const b = this[k], o = new Float32Array(h), f = svf(.54), g = svf(1.31); f.set(SR * .208); g.set(SR * .208); const run = i => g.lp(f.lp(b[i])); for (let i = this.loop ? this.n - 2000 : this.n; i < this.n; i++) run(i); for (let i = 0; i < h; i++) { o[i] = run(i * 2); run(i * 2 + 1); } this[k] = o; } if (!this.stereo) this.R = this.L; this.n = h; this.rate = SR / 2; return this; }
 }
 export const shot = (sec, stereo = true) => new Track(sec, stereo, false);
 
@@ -96,7 +99,7 @@ export function string(f, dur, { at = .12, soft = 5000, ring: t0 = 2, high = .3,
   const N = Math.floor(dur * SR), out = new Float32Array(N), P = SR / f, G0 = 10 ** (-3 / (f * t0)), R = Math.min(.9999, 10 ** (-3 / (f * high)) / G0), c = Math.cos(TAU * 4000 / SR), R2 = R * R, q = (1 - R2 * c), a = (q - Math.sqrt(Math.max(0, q * q - (1 - R2) ** 2))) / (1 - R2), lag = a / (1 - a);
   const size = 1 << Math.ceil(Math.log2(P * 1.3 + 16)), mask = size - 1, d = new Float32Array(size), M = Math.round(P), k = 1 - Math.exp(-TAU * soft / SR); let z = 0, z2 = 0, m = 0;
   for (let pass = 0; pass < 2; pass++) for (let i = 0; i < M; i++) { const x = (i / M < at ? 1 - at : -at) + nz() * rough; z += (x - z) * k; z2 += (z - z2) * k; if (pass) { d[i] = z2; m += z2 / M; } } for (let i = 0; i < M; i++) d[i] -= m;
-  let w = M, lp = 0, y0 = 0, del = P - lag, dc = 0;
+  buzz *= SR / 44100; let w = M, lp = 0, y0 = 0, del = P - lag, dc = 0;
   for (let i = 0; i < N; i++) {
     if (bend && !(i & 15)) del = P * 2 ** (-bend(i / SR) / 12) - lag;
     let r = w - del + (buzz && y0 > 0 ? buzz * y0 : 0), b = Math.floor(r), x = r - b; if (b > w - 3) { b = w - 3; x = 0; } const A = d[(b - 1) & mask], B = d[b & mask], C = d[(b + 1) & mask], D = d[(b + 2) & mask];      // cubic between the samples: linear would swallow the brilliance of high notes

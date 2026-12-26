@@ -1,73 +1,106 @@
 // ---------------------------------------------------------------------------
-// Sound of the game: Web Audio at run time. The sounds themselves are worked out in a worker while the world is built (worker.js: music.js + sfx.js, about 7 s of one core, 115 MB).
+// Sound of the game: Web Audio at run time. The sounds themselves are worked out in one or two workers while the world is built (worker.js: music.js + sfx.js, 116 sounds, about 5 s of one core, 68 MB of buffers).
+// Nobody has to wait for them: his steps, the coins, the clockwork and the big drum come first, the music starts with these, and every other part falls in on the beat as soon as it is ready.
 //
 // ctx.mods.audio
 //   unlock()  from a touch or key     state('title'|'play'|'over')     pause(on)     toggleMute() -> muted     context, ready, debug()
-//   update(dt, { S, zone, speed, playing, dead, bolt, beside })  every frame: arrangement by place, beds, the riser before the gorge, boats, birds, bells, fireworks
+//   update(dt, { S, zone, speed, playing, dead, bolt, beside })  every frame: arrangement by place and bar, beds, the riser before the gorge, boats, birds, bells, fireworks
 //   coin(combo)       koban: climbs the scale of the place, two octaves in eleven coins
 //   sfx(name, a, b)   nothing is ever missing: unknown names are silent
-//       jump(high)  land(0..1)  slide()  lane(-1|1)  step(onWater, -1 left | 1 right)  bump()  near(type)  pass(type)  hit(n)  shield()  dead()  pickup('bolt'|'shield')      him
+//       jump(high)  land(0..1)  slide()  lane(-1|1)  step(onWater, -1 left | 1 right)  bump()  near(type)  pass(type)  hit(n)  shield()  dead()  pickup('bolt'|'shield')      him. A step sounds after the roof he is on: boards, straw mats, copper, lacquer, snow
 //       lap(n)      bell of the water gate, a tower of bells every fourth year; without n: a mark on the way (record, kilometre)
 //       clap()  wooden clappers, for buttons (every button of #ui does it by itself)     stamp(delay s)  season seal (comes by itself when the season changes)     wind()  the spring is wound up (comes by itself at the start)
 //       struck(gain)  a new block is struck in the mill     shell(pan, big, delay)  a firework bursts (comes by itself with every flash of mods.weather)     hyu(pan)  a shell climbs
-//       groan() chain() furin() crow() warbler() toll()  things of the world          danger(on)  the next hit cannot be paid: only his clockwork and a low drum keep their level
+//       groan() chain() furin() crow() warbler() toll() joya()  things of the world          danger(on)  the next hit cannot be paid: only his clockwork and a low drum keep their level
+//     machines that bring an obstacle (props_ev.js), pan -1 left .. 1 right:
+//       warn(pan)      look out: two clappers and a whistle that climbs from A to D; the music steps back for .7 s
+//       swing(pan)     bales on a crane begin their way: rope, the weight in the air (loudest after 1.1 s), rope         hammer(pan)    the stamp of the mill strikes: call it on the blow
+//       grille(pan)    an iron grille runs down on its ratchet and is shut .62 s later                                  chain(pan)     the chain between two hulls snaps, the gangway is in the water .56 s later (without pan: a chain that only takes the strain)
+//       snowfall(pan)  a slab slides off the beams and lies .8 s later                                                  dragon(pan)    the paper dragon dives, its head goes by after 1.05 s, always towards the middle
+//       burst(kind)    a load bursts: 0 straw | 1 barrels | 2 chests                                                    touch(step)    a lantern is touched: bronze bowl, step 0, 1, 2 .. climbs the scale of the place
 //   gates             { s0, s1, step } the row of gates in the forest: he hears each of them go by over his head (set it to where they stand)
 //   beat              beats since the first bar of the music that sounds now (160 a minute, 4 to the bar), or -1: lets hammers, lanterns, neon signs and dancers move in time
 //
 // How the music works: every stem is a loop; one clock (t0 = time of bar 0) for all. A place starts the stems it needs in step with that clock, or, if it is marked `fresh`, sets the clock back to bar 0 on the next beat.
-// The leap into the gorge: 4 s of riser timed by speed and distance, .42 s of silence, and bar 0 of the hook in the very frame in which he comes out into the light.
+// The drums of the next place come up from far away before he is there (FAR in mixer.js). At every bar line score() sets the levels that FORM (mixer.js) writes for this bar: solos, answers, breaks and builds; before a new section fill() plays a run on single drums, never twice the same.
+// The leap into the gorge: 3 s of riser timed by speed and distance, .42 s of silence, and bar 0 of the hook in the very frame in which he comes out into the light.
 // ---------------------------------------------------------------------------
-import { SR } from './dsp.js';
 import { BAR, BEAT, BARS, KEY, RISE, ladder } from './music.js';
 import { WIND, BEDS } from './sfx.js';
-import { MIX, SPACE, DRY, START, BOLT, BOLT_ADD, YEARS } from './mixer.js';
-import { INDOOR, ZONES } from '../config.js';
+import { MIX, SPACE, DRY, PAN, START, BOLT, BOLT_ADD, YEARS, FILL, CALL, FAR, formOf } from './mixer.js';
+import { INDOOR, ZONES, HULL_PITCH } from '../config.js';
 import WORKER from 'worker:./worker.js';
 
-const HUSH = .42, MUSIC = .8;                                      // MUSIC: the music stays under the effects (checked by tests/mix.mjs)
+const HUSH = .42, MUSIC = .8, OUT = .53;                                      // MUSIC: the music stays under the effects, OUT: about -16 LUFS for a run (both checked by tests/mix.mjs)
 const SEASON = Object.fromEntries(ZONES.map(o => [o.id, o.season]));
-const LADDER = Object.fromEntries(Object.keys(KEY).map(k => [k, ladder(k)])), NEED = ['duck', 'tokei', 'sabi', 'shoA', 'don', 'tetsuke', 'subA', 'haru'];
+const LADDER = Object.fromEntries(Object.keys(KEY).map(k => [k, ladder(k)])), NEED = ['duck', 'tokei', 'don'], ROOF = ['wood', 'mat', 'copper', 'urushi', 'wood', 'wood'], PITCHK = [1, 1, 1, 1, .9, 1.08];
 export default function build(ctx) {
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC || ctx.manual) return {};
-  let ac = null, muted = false, paused = false, state = 'title', zone = 'spring', N = null, t0 = 0, musicOn = false, tension = 0, riser = null, now = 0, ready = false, years = 0, bolt = false, low = false, place = '', season = '', cutoff = 20000;
+  let ac = null, muted = false, paused = false, state = 'title', zone = 'spring', N = null, t0 = 0, musicOn = false, tension = 0, riser = null, now = 0, ready = false, years = 0, bolt = false, low = false, place = '', season = '', cutoff = 20000, entry = 0, bar0 = -1, runs = -1, first = false;
   const raw = new Map(), B = {}, on = new Map(), due = new Map();        // B: finished sounds   on: stem -> { s, g } that sounds now   due: single sounds of the place -> time
   try { muted = localStorage.getItem('hikyaku-mute') === '1'; } catch {} setTimeout(() => ctx.mods.ui?.mute?.(muted), 0);
 
   // --- synthesis off the main thread ------------------------------------------------------------------------------------------
   const got = (n, L, R, rate) => { raw.set(n, [L, R, rate]); if (ac) toBuffer(n); };
-  function toBuffer(n) { const [L, R, rate] = raw.get(n); raw.delete(n); const b = ac.createBuffer(R ? 2 : 1, L.length, rate); b.copyToChannel(L, 0); if (R) b.copyToChannel(R, 1); B[n] = b; if (n === 'ir') N.conv.buffer = b; if (!musicOn) begin(); else { if (BEDS.includes(n)) beds(place); if (levelOf(place, n) && !on.has(n)) arrange(place, nextBeat(), .05); } }
+  function toBuffer(n) {
+    let [L, R, rate] = raw.get(n), b; raw.delete(n);
+    if (n === 'ir') { const q = rate / ac.sampleRate, M = Math.floor((L.length - 1) / q), at = x => { const o = new Float32Array(M); for (let i = 0; i < M; i++) { const p = i * q, k = p | 0, f = p - k; o[i] = (x[k] * (1 - f) + x[k + 1] * f) * q; } return o; }; L = at(L); R = at(R); rate = ac.sampleRate; }      // the only sound that has to have the rate of the device: the room
+    try { b = ac.createBuffer(R ? 2 : 1, L.length, rate); } catch { const up = x => { const o = new Float32Array(x.length * 2); for (let i = 0; i < x.length; i++) { o[i * 2] = x[i]; o[i * 2 + 1] = (x[i] + x[(i + 1) % x.length]) / 2; } return o; }; L = up(L); R = R && up(R); b = ac.createBuffer(R ? 2 : 1, L.length, rate * 2); }      // old Safari knows no buffers below 22 kHz
+    b.copyToChannel(L, 0); if (R) b.copyToChannel(R, 1); B[n] = b; if (n === 'ir') N.conv.buffer = b; if (!musicOn) begin(); else { if (BEDS.includes(n)) beds(place); if (levelOf(place, n) && !on.has(n)) arrange(place, nextBeat(), .05); }
+  }
   const finished = () => { ready = true; };
-  // No worker allowed: the main thread does it. What title and start need at once, the long stems one by one while the title or the end panel is standing still, so that they never freeze a run
-  let since = 0; const rest = ms => new Promise(r => setTimeout(r, ms));
-  async function fallback() { const { JOBS, ORDER, renderJob } = await import('./worker.js'), first = JOBS.length - ORDER.length + NEED.length; for (let i = 0; i < JOBS.length; i++) { while (i >= first && (state === 'play' || !window.RB?.bootMs || performance.now() - since < 2500)) await rest(300); renderJob(i, got); await rest(30); } finished(); }
-  try { const url = URL.createObjectURL(new Blob([WORKER], { type: 'text/javascript' })), w = new Worker(url); w.onmessage = e => { if (e.data) got(...e.data); else { finished(); w.terminate(); URL.revokeObjectURL(url); } }; w.onerror = e => { e.preventDefault?.(); if (!raw.size && !Object.keys(B).length) fallback(); }; } catch { fallback(); }
+  // No worker allowed: the main thread does it. What the start needs at once, the rest one by one while the title or the end panel is standing still, so that they never freeze a run
+  let since = 0, fell = false; const rest = ms => new Promise(r => setTimeout(r, ms));
+  async function fallback() { if (fell) return; fell = true; const { JOBS, renderJob, forget } = await import('./worker.js'), first = 22; for (let i = 0; i < JOBS.length; i++) { while (i >= first && (state === 'play' || !window.RB?.bootMs || performance.now() - since < 2500)) await rest(300); renderJob(i, got); await rest(30); } forget(); finished(); }
+  // Two workers where there are cores for it. Each one takes the next number from the list when it has done its last; what a worker cannot do is tried once more by the other
+  try {
+    const url = URL.createObjectURL(new Blob([WORKER], { type: 'text/javascript' })), crew = (navigator.hardwareConcurrency || 2) > 3 ? 2 : 1, again = []; let next = 0, total = 1e9, alive = 0;
+    for (let c = 0; c < crew; c++) { const w = new Worker(url); let job = -1; alive++; const quit = () => { w.terminate(); if (--alive === 0) { URL.revokeObjectURL(url); if (next < total) fallback(); else finished(); } };
+      w.onmessage = e => { if (typeof e.data === 'number') total = e.data; else got(...e.data); job = again.length ? again.pop() : next < total ? next++ : -1; if (job < 0) quit(); else w.postMessage(job); }; w.onerror = e => { e.preventDefault?.(); if (job >= 0 && alive > 1) again.push(job); quit(); }; }
+  } catch { fallback(); }
 
   // --- graph ----------------------------------------------------------------------------------------------------------------------
   const G = (v, to) => { const g = ac.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
   function graph() {
     // last stage: nothing below 22 Hz (it only moves the cone), a limiter, and a soft ceiling, because the limiter of the browser adds gain of its own and lets the first 3 ms of a drum through
-    const top = ac.createWaveShaper(), ceil = new Float32Array(1025); for (let i = 0; i < 1025; i++) { const x = (i / 512 - 1) * 1.6, a = Math.abs(x); ceil[i] = Math.sign(x) * (a < .7 ? a : .7 + .26 * Math.tanh((a - .7) / .26)); } top.curve = ceil; top.connect(ac.destination);
-    const lim = ac.createDynamicsCompressor(), hp = ac.createBiquadFilter(); lim.threshold.value = -9; lim.knee.value = 6; lim.ratio.value = 14; lim.attack.value = .003; lim.release.value = .16; lim.connect(G(1 / 1.6, top)); hp.type = 'highpass'; hp.frequency.value = 22; hp.connect(lim);
-    const out = G(muted ? 0 : .85, hp), master = G(1, out), conv = ac.createConvolver(); conv.normalize = false; const wet = G(.85, master); conv.connect(wet);
-    const music = G(MUSIC, master), lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = .6; lp.frequency.value = 20000; lp.connect(music); const send = G(0, conv); lp.connect(send); const duck = G(1, lp), depth = G(0, duck.gain);
-    const sfx = G(1, master), hall = G(.03, conv); sfx.connect(hall); const amb = {}; for (const a of BEDS) amb[a] = G(0, master);
-    N = { top, lim, out, master, conv, wet, music, lp, send, duck, depth, sfx, hall, amb };
+    const top = ac.createWaveShaper(), ceil = new Float32Array(1025); for (let i = 0; i < 1025; i++) { const x = (i / 512 - 1) * 1.6, a = Math.abs(x); ceil[i] = Math.sign(x) * (a < .7 ? a : .7 + .18 * Math.tanh((a - .7) / .18)); } top.curve = ceil; top.connect(ac.destination);
+    const lim = ac.createDynamicsCompressor(), hp = ac.createBiquadFilter(); lim.threshold.value = -9; lim.knee.value = 6; lim.ratio.value = 14; lim.attack.value = .003; lim.release.value = .16; lim.connect(G(1 / 1.6, top)); hp.type = 'highpass'; hp.frequency.value = 22; const air = ac.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 6500; air.gain.value = 3.5; hp.connect(air); air.connect(lim);      // the browser draws straight lines between the samples of our 32 kHz: that costs 2 dB at 8 kHz, 4 dB at 12 kHz
+    const out = G(muted ? 0 : OUT, hp), master = G(1, out), conv = ac.createConvolver(); conv.normalize = false; const wet = G(.85, master); conv.connect(wet);
+    const side = G(1, master), music = G(MUSIC, side), lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = .6; lp.frequency.value = 20000; lp.connect(music); const send = G(0, conv); lp.connect(send); const duck = G(1, lp), depth = G(0, duck.gain);
+    // effects: a low-pass (snow swallows everything), the hall, and the echo of the place: rock walls far away in the gorge, plaster or neon walls close by
+    const muf = ac.createBiquadFilter(); muf.type = 'lowpass'; muf.Q.value = .5; muf.frequency.value = 20000; muf.connect(master); const far = G(0), wall = ac.createBiquadFilter(); wall.type = 'lowpass'; wall.Q.value = .5; wall.frequency.value = 500; far.connect(wall); wall.connect(music); wall.connect(G(.25, conv)); const sfx = G(1, muf), hall = G(.03, conv); muf.connect(hall);
+    const echo = G(0), late = ac.createDelay(1), dark = ac.createBiquadFilter(), back = G(0, late), away = G(1, master); dark.type = 'lowpass'; dark.frequency.value = 2000; muf.connect(echo); echo.connect(late); late.connect(dark); dark.connect(back); if (ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = .45; dark.connect(p); p.connect(away); } else dark.connect(away); const amb = {}; for (const a of BEDS) amb[a] = G(0, master);
+    N = { top, lim, out, master, conv, wet, side, music, lp, send, duck, depth, sfx, muf, far, wall, hall, echo, late, dark, back, amb };
   }
   const to = (p, v, tc = .08, at = ac.currentTime) => { p.cancelScheduledValues(at); p.setTargetAtTime(v, at, tc); };
+  // the music steps back behind something he must hear
+  const under = (v, hold, tc = .015) => { const p = N.side.gain, t = ac.currentTime; p.cancelScheduledValues(t); p.setTargetAtTime(v, t, tc); p.setTargetAtTime(1, t + hold, .16); };
   const loopSrc = (b, out, when, off = 0) => { const s = ac.createBufferSource(); s.buffer = b; s.loop = true; s.connect(out); s.start(Math.max(0, when), ((off % b.duration) + b.duration) % b.duration); return s; };
 
   // --- music transport ----------------------------------------------------------------------------------------------------------
-  const levelOf = (z, k) => { let v = MIX[z]?.[k] ?? 0; const y = YEARS[z]; if (y && state === 'play') for (let i = 0; i < Math.min(years, y.length); i++) v = Math.max(v, y[i][k] ?? 0); if (bolt && z !== 'vault') v = Math.max(v * (BOLT[k] ?? 1), BOLT_ADD[k] ?? 0); if (low && !DRY.has(k) && k !== 'tokei') v *= .62; return v; };
+  const levelOf = (z, k) => { let v = MIX[z]?.[k] ?? 0; const y = YEARS[z]; if (y && state === 'play') for (let i = 0; i < Math.min(years, y.length); i++) v = Math.max(v, y[i][k] ?? 0); v *= SPACE[z]?.vol ?? 1; if (bolt && z !== 'vault') v = Math.max(v * (BOLT[k] ?? 1), BOLT_ADD[k] ?? 0); if (low && !DRY.has(k) && k !== 'tokei') v *= .62; return v; };
   const nextBeat = () => { const t = ac.currentTime + .02; return Math.max(t0, t0 + Math.ceil((t - t0) / BEAT) * BEAT); };
   const drop1 = (v, when, tc) => { v.g.gain.cancelScheduledValues(when); v.g.gain.setTargetAtTime(0, when, tc); try { v.s.stop(when + tc * 7); } catch {} v.s.onended = () => v.g.disconnect(); };
+  const level = (z, k, b) => levelOf(z, k) * formOf(z, k, b - entry, years + runs);
   // brings the stems to the levels of place z at time `when`. bar: start again from there
   function arrange(z, when, tc = .05, bar = -1) {
-    const p = SPACE[z]; if (bar >= 0) { t0 = when - bar * BAR; for (const [k, v] of on) drop1(v, when, .012); on.clear(); if (N.pump) try { N.pump.stop(when); } catch {} N.pump = loopSrc(B.duck, N.depth, when); }
-    for (const k in BARS) { const v = levelOf(z, k), o = on.get(k); if (o) { if (v) to(o.g.gain, v, tc, when); else { drop1(o, when, tc); on.delete(k); } } else if (v && B[k]) { const g = G(bar >= 0 ? v : 0, DRY.has(k) ? N.lp : N.duck), s = loopSrc(B[k], g, when, when - t0); if (bar < 0) g.gain.setTargetAtTime(v, when, tc); on.set(k, { s, g }); } }
+    const p = SPACE[z]; if (bar >= 0) { t0 = when - bar * BAR; entry = bar0 = bar; for (const [k, v] of on) drop1(v, when, .012); on.clear(); if (N.pump) try { N.pump.stop(when); } catch {} N.pump = loopSrc(B.duck, N.depth, when); } const b = Math.floor((when - t0) / BAR + .01);
+    for (const k in BARS) { const any = levelOf(z, k), v = any && level(z, k, b), o = on.get(k); if (o) { if (any) to(o.g.gain, v * o.w, tc, when); else { drop1(o, when, tc); on.delete(k); } } else if (any && B[k]) { let out = DRY.has(k) ? N.lp : N.duck, w = 1; if (PAN[k] && ac.createStereoPanner) { const q = ac.createStereoPanner(); q.pan.value = PAN[k]; q.connect(out); out = q; w = 1.3; } const g = G(bar >= 0 ? v * w : 0, out), s = loopSrc(B[k], g, when, when - t0); if (bar < 0) g.gain.setTargetAtTime(v * w, when, tc); on.set(k, { s, g, w }); } }
     to(N.lp.frequency, cutoff = low ? Math.min(p.lp, 5200) : p.lp, tc * 1.3, when); to(N.send.gain, p.send, tc, when); to(N.depth.gain, p.duck, tc, when);
   }
-  function beds(z, tc = .35) { const p = SPACE[z]; for (const k of BEDS) { const v = p.beds[k] ?? 0, a = N.amb[k]; if (k === 'sparks') continue; if (v && B[k] && !a.src) a.src = loopSrc(B[k], a, ac.currentTime, Math.random() * 5); if (k !== 'air') { to(a.gain, v * .5, tc); if (!v && a.src) { a.src.stop(ac.currentTime + tc * 8); a.src = null; } } } to(N.hall.gain, p.hall, .12); }
-  function enter(z, how) { place = z; due.clear(); for (const [n, first] of SPACE[z].now) due.set(n, now + first * (.8 + Math.random() * .4)); beds(z); how?.(); }
+  // the next bar of the arrangement, set a moment before its first beat. b: bar on the clock
+  function score(b) {
+    const t = Math.max(ac.currentTime, t0 + b * BAR - .006), z = place, n = b - entry; bar0 = b; for (const [k, o] of on) { const v = level(z, k, b) * o.w, was = level(z, k, b - 1) * o.w; if (v !== was) to(o.g.gain, v, v > was ? .003 : .018, t); }
+    if (state !== 'play' || low) return; const f = n < 8 ? n : 8 + (n - 8) % 8; if (FILL[z]?.includes(f)) fill(t0 + b * BAR); if (CALL[z]?.includes(f)) play('iyo', { gain: .3, when: t0 + b * BAR + BEAT * 2.4, pan: .2, out: N.lp });
+  }
+  // what comes towards him: the drums of the next place
+  let dist = null, near = 0; function horizon(S) { const F = FAR[place], x = F ? Math.max(0, Math.min(1, (S - F[1]) / (F[2] - F[1]))) : 0; if (dist && (!x || dist.k !== F[0])) { try { dist.s.stop(ac.currentTime + .05); } catch {} dist = null; near = 0; to(N.far.gain, 0, .01); }
+    if (x && !dist && B[F[0]] && t0 < ac.currentTime) { const w = nextBeat(); dist = { k: F[0], s: loopSrc(B[F[0]], N.far, w, w - t0) }; } if (dist && Math.abs(x - near) > .02) { near = x; to(N.far.gain, F[3] * x * x, .1); to(N.wall.frequency, 320 + 1500 * x * x, .1); } }
+  // eight sixteenths on the big, the middle and the high drum into the next section
+  const RUNS = ['l.lmm.hh', 'ssl.m.hh', 'l..lm.mh', 'hhmmll.l', 'o.l.mhmh', 's.s.mmhh', '..llmmhh', 'l.m.hsss'], STROKE = { o: ['od', 0, .8], l: ['nl', -.4, .8], m: ['nm', 0, .8], h: ['nh', .4, .85], s: ['si', -.2, .7] }; let lastRun = 0;
+  function fill(t) { let r = Math.floor(Math.random() * RUNS.length); if (r === lastRun) r = (r + 1) % RUNS.length; lastRun = r; for (let i = 0; i < 8; i++) { const q = STROKE[RUNS[r][i]]; if (q) play(q[0], { gain: q[2] * (.5 + .5 * i / 7) * (.85 + Math.random() * .3), pan: q[1], when: t + (8 + i) * BAR / 16 + (Math.random() - .5) * .008, out: N.lp }); } }
+  function beds(z, tc = .35) { const p = SPACE[z]; for (const k of BEDS) { const v = p.beds[k] ?? 0, a = N.amb[k]; if (k === 'sparks') continue; if (v && B[k] && !a.src) a.src = loopSrc(B[k], a, ac.currentTime, Math.random() * 5); if (k !== 'air') { to(a.gain, v * .5, tc); if (!v && a.src) { a.src.stop(ac.currentTime + tc * 8); a.src = null; } } } to(N.hall.gain, p.hall, .12); to(N.muf.frequency, p.muffle ?? 20000, .12); const e = p.echo; to(N.echo.gain, e ? e[2] : 0, .1); if (e) { to(N.late.delayTime, e[0], .001); to(N.back.gain, e[1], .1); to(N.dark.frequency, e[3], .1); } }
+  function enter(z, how) { if (dist) { try { dist.s.stop(ac.currentTime + .4); } catch {} dist = null; near = 0; to(N.far.gain, 0, .08); } place = z; entry = Math.max(0, Math.floor((ac.currentTime - t0) / BAR)); due.clear(); for (const [n, first] of SPACE[z].now) due.set(n, now + first * (.8 + Math.random() * .4)); beds(z); how?.(); }
   const begin = () => { if (!ac || !N || musicOn || NEED.some(k => !B[k])) return; musicOn = true; const z = state === 'play' ? zone : state; enter(z, () => arrange(z, ac.currentTime + .05, .05, 0)); };        // unlocked, and what the start needs is there: the other stems join on the beat
   const free = () => { if (riser) { try { riser.stop(ac.currentTime + .03); } catch {} riser = null; } };
   function drop() { free(); tension = 0; const t = ac.currentTime + .015; for (const p of [[N.master.gain, 1], [N.music.gain, MUSIC]]) { p[0].cancelScheduledValues(t); p[0].setValueAtTime(p[1], t); } enter('gorge', () => arrange('gorge', t, .004, 0)); play('impact', { gain: .62 }); }
@@ -76,67 +109,80 @@ export default function build(ctx) {
   function climb(eta) { tension = 1; const off = Math.max(0, RISE + HUSH - eta); if (!B.riser) return; const r = ac.createBufferSource(); r.buffer = B.riser; r.connect(G(.6, N.music)); r.start(0, off); riser = r; }
 
   // --- one-shots ------------------------------------------------------------------------------------------------------------------
-  function play(n, { gain = 1, rate = 1, pan = 0, when = 0, out = N?.sfx, panTo } = {}) { if (!ac || !B[n] || ac.state !== 'running') return null; const s = ac.createBufferSource(); s.buffer = B[n]; s.playbackRate.value = rate; const g = G(gain, out); const t = when || ac.currentTime; if ((pan || panTo !== undefined) && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; if (panTo !== undefined) p.pan.linearRampToValueAtTime(panTo, t + B[n].duration); s.connect(p); p.connect(g); } else s.connect(g); s.start(t); s.onended = () => g.disconnect(); return s; }
+  function play(n, { gain = 1, rate = 1, pan = 0, when = 0, out = N?.sfx, panTo } = {}) { if (!ac || !B[n] || ac.state !== 'running') return null; const s = ac.createBufferSource(); s.buffer = B[n]; s.playbackRate.value = rate; const g = G(gain, out); const t = when || ac.currentTime; if ((pan || panTo !== undefined) && ac.createStereoPanner) { const p = ac.createStereoPanner(), C = x => Math.max(-1, Math.min(1, x)); p.pan.value = C(pan); if (panTo !== undefined) p.pan.linearRampToValueAtTime(C(panTo), t + B[n].duration); s.connect(p); p.connect(g); } else s.connect(g); s.start(t); s.onended = () => g.disconnect(); return s; }
   const rv = (a = .06) => 1 + (Math.random() * 2 - 1) * a, side = (a = .5) => (Math.random() * 2 - 1) * a, last = {}, soon = (k, s) => { if (now - (last[k] ?? -9) < s) return true; last[k] = now; return false; };
-  const gates = { s0: 684, s1: 796, step: 4 }; let gate = 0; let other = 0, lastCoin = 0, sliding = null, fast = .5, planks = 0, squeak = 0, shine = 0, stampAt = 0, breeze = -1;
+  const gates = { s0: 684, s1: 796, step: 4 }; let gate = 0, other = 0, lastCoin = 0, sliding = null, fast = .5, plank = '', squeak = 0, shine = 0, stampAt = 0, breeze = -1, joya = 0; try { joya = +localStorage.getItem('hikyaku-joya') || 0; } catch {}
+  // the hull under his feet: kind of its roof (0..5, see boats.js), its number in the chain; null in the air over open water or while the game is not there
+  const foot = { kind: 0, id: '' }; function hull() { const g = ctx.mods.game, P = g?.player, t = P && g.level?.roofAt?.(P.laneAt(P.x), P.s), b = t?.obj?.userData?.boat; if (!b) return null; const i = Math.max(0, Math.floor((P.s - t.s0) / HULL_PITCH)); foot.kind = b.kinds[i] || 0; foot.id = t.id * 64 + i; return foot; }
   function dip(f, back) { if (!musicOn || tension > 1) return; const p = N.lp.frequency, t = ac.currentTime; p.cancelScheduledValues(t); p.setTargetAtTime(700, t, .015); p.setTargetAtTime(cutoff, t + f, back * .4); }
   const timber = (g, k) => { if (!soon('groan', .5)) play('groan' + (Math.random() < .5 ? 0 : 1), { gain: g, rate: rv(.14) * k, pan: side(.3) }); };
+  // a machine stands to the side of him or in his own lane: there it is a little louder. Always through the panner, which takes 3 dB off a sound of one channel in the middle
+  const machine = (n, gain, x, wide, panTo, rate = 1) => play(n, { gain: gain * (1.2 - .2 * Math.min(1, Math.abs(x))), rate, pan: x * wide || .001, panTo });
   const FX = {
-    jump: a => { if (sliding) { const { s, t } = sliding; try { s.stop(Math.max(ac.currentTime + .03, t)); } catch {} sliding = null; } play('jump', { gain: a ? .85 : .62, rate: a ? .84 : rv() }); if (a) play('splash0', { gain: .5, rate: .8 }); },
-    land: k => { k = k || 0; if (wet) { play('splash1', { gain: .5 + .4 * k, rate: .78 }); return; } play('land', { gain: .32 + .5 * k, rate: rv() }); if (k > .55) timber(.16 + .3 * k, .92); if (place === 'castle') play('snow0', { gain: .5, rate: .8 }); },
-    slide: () => { const s = play('slide', { gain: .52, rate: rv() }); sliding = s && { s, t: ac.currentTime + .12 }; },
-    near: t => { play(t === 'lintel' ? 'passHi' : 'passLo', { gain: .8, rate: 1.12 }); play('lane', { gain: .4, rate: 1.4 }); play('coin', { gain: .16, rate: 2 }); }, lane: d => play('lane', { gain: .5, rate: rv(.08), pan: -.5 * d, panTo: .6 * d }), pass: t => play(t === 'lintel' ? 'passHi' : 'passLo', { gain: t === 'lintel' ? .6 : .26, rate: rv(.08) }), bump: () => play('bump', { gain: .75, rate: rv() }),
-    hit: () => { play('hit', { gain: .85 }); dip(.35, .5); }, shield: () => { play('shield', { gain: .8 }); dip(.5, .4); }, dead: () => play('dead', { gain: .8 }), pickup: t => { if (t === 'bolt') { play('bolt', { gain: .7 }); dip(.12, .4); } else play('charm', { gain: .62 }); },
+    jump: a => { if (sliding) { const { s, t } = sliding; try { s.stop(Math.max(ac.currentTime + .03, t)); } catch {} sliding = null; } play('jump', { gain: a ? .95 : .8, rate: a ? .84 : rv() }); if (a) play('splash0', { gain: .5, rate: .8 }); },
+    land: k => { k = k || 0; if (wet) { play('splash1', { gain: .5 + .4 * k, rate: .78 }); return; } play('land', { gain: .42 + .48 * k, rate: rv() }); if (k > .55) timber(.16 + .3 * k, .92); if (place === 'castle') play('snow0', { gain: .5, rate: .8 }); },
+    slide: () => { const s = play('slide', { gain: .40, rate: rv() }); sliding = s && { s, t: ac.currentTime + .12 }; },
+    near: t => { play(t === 'lintel' ? 'passHi' : 'passLo', { gain: .8, rate: 1.12 }); play('lane', { gain: .4, rate: 1.4 }); play('coin2', { gain: .16 }); }, lane: d => play('lane', { gain: .5, rate: rv(.08), pan: -.5 * d, panTo: .6 * d }), pass: t => play(t === 'lintel' ? 'passHi' : 'passLo', { gain: t === 'lintel' ? .6 : .26, rate: rv(.08) }), bump: () => play('bump', { gain: .75, rate: rv() }),
+    hit: () => { play('hit', { gain: .72 }); dip(.35, .5); }, shield: () => { play('shield', { gain: .66 }); dip(.5, .4); }, dead: () => play('dead', { gain: .8 }), pickup: t => { if (t === 'bolt') { play('bolt', { gain: .7 }); dip(.12, .4); } else play('charm', { gain: .62 }); },
     lap: n => { if (n === undefined) { play('mark', { gain: .5 }); return; } play(n % 4 ? 'lap' : 'bells', { gain: n % 4 ? .7 : .8 }); for (let i = 0; i < (n % 4 ? 2 : 4); i++) play('hyu', { gain: .13, rate: rv(.12), pan: side(.8), when: ac.currentTime + i * .33 }); },
     // every foot has its own two samples, so left and right stay audible as a pair; faster steps are shorter and lighter, snow and wet boards lie on top of the wood
-    step: (bed, s) => { wet = !!bed; other ^= 1; const r = s > 0 ? 0 : 1, pan = .14 * (s || 0), v = .88 + Math.random() * .24; if (bed) { play('splash' + r, { gain: .34 * v, rate: rv(.08) * 1.15, pan }); return; } const snow = place === 'castle'; play('step' + (r + 2 * (Math.random() < .5 ? other : 0)), { gain: (.30 - .05 * fast) * v * (snow ? .55 : 1), rate: rv(.05) * (.94 + .14 * fast), pan }); if (snow) play('snow' + r, { gain: .24 * v, rate: rv(.08), pan }); else if (place === 'neon') play('splash' + r, { gain: .07 * v, rate: 1.5 * rv(.1), pan }); },
+    step: (bed, s) => { wet = !!bed; other ^= 1; const r = s > 0 ? 0 : 1, pan = .14 * (s || 0), v = .88 + Math.random() * .24; if (bed) { play('splash' + r, { gain: .34 * v, rate: rv(.08) * 1.15, pan }); return; } const snow = place === 'castle', kind = hull()?.kind ?? 0, on = ROOF[kind]; play(on + (r + (on === 'wood' && Math.random() < .5 ? 2 * other : 0)), { gain: (.44 - .05 * fast) * v * (snow ? .55 : 1), rate: rv(.05) * (.94 + .14 * fast) * PITCHK[kind], pan }); if (snow) play('snow' + r, { gain: .24 * v, rate: rv(.08), pan }); else if (place === 'neon') play('splash' + r, { gain: .07 * v, rate: 1.5 * rv(.1), pan }); },
     clap: () => soon('clap', .08) || play('clap', { gain: .5, rate: rv(.03) }), stamp: (delay = 0) => soon('stamp', .8) || (ac && play('stamp', { gain: .5, when: ac.currentTime + delay })), wind: () => soon('wind', .8) || play('wind', { gain: .62 }), struck: (g = .5) => { last.struck = now; play('struck', { gain: g, rate: rv(.01), pan: side() }); },
     shell: (pan = 0, big = 0, delay = .22) => { if (!soon('shell', .13) && ac) play('shell' + (Math.random() < .4 ? 1 : 0), { gain: (.26 + .2 * big) * rv(.3), rate: rv(.22) * (big ? .85 : 1), pan, when: ac.currentTime + delay }); }, hyu: (pan = 0) => play('hyu', { gain: .16, rate: rv(.1), pan }),
-    groan: () => timber(.4, 1), chain: () => play('chain', { gain: .3, rate: rv(.1), pan: side() }), furin: () => play('furin' + (Math.random() < .5 ? 0 : 1), { gain: .24, pan: side(.8) }), crow: () => play('karasu', { gain: .3, pan: side(.7) }), warbler: () => play('uguisu', { gain: .34, pan: side(.7) }), toll: () => play('toll', { gain: .5 }),
+    groan: () => timber(.4, 1), chain: x => x === undefined ? play('chain', { gain: .3, rate: rv(.1), pan: side() }) : machine('snap', .8, x, .8),
+    // machines: a little to the side where they stand, never quite in one ear
+    warn: (x = 0) => { if (soon('warn', .5)) return; machine('warn', .95, x, .7); under(.4, .62); }, swing: (x = 0) => machine('swing', .62, x, .8, x * .2), hammer: (x = 0) => machine('hammer', .62, x, .7, undefined, rv(.02)), grille: (x = 0) => machine('grille', .52, x, .8),
+    snowfall: (x = 0) => machine('snowfall', .64, x, .8), dragon: (x = 0) => machine('dragon', .72, x, 1, -x * .6), burst: (k = 0) => play('burst' + Math.max(0, Math.min(2, k | 0)), { gain: .62, rate: rv(.05) }),
+    touch: (n = 0) => { const L = LADDER[SPACE[place || 'spring'].key]; play('touch', { gain: .5, rate: 2 ** (L[Math.max(0, n | 0) % L.length] / 12), pan: side(.3) }); },
+    // the bell of New Year's Eve is struck 108 times. Every stroke that is heard counts, also over many evenings; after the last one all the bells of the town answer
+    joya: () => { joya = joya % 108 + 1; try { localStorage.setItem('hikyaku-joya', joya); } catch {} play('toll', { gain: .5, rate: .94, pan: -.35 }); if (joya === 108) play('bells', { gain: .3, when: ac.currentTime + 1.5 }); }, furin: () => play('furin' + (Math.random() < .5 ? 0 : 1), { gain: .24, pan: side(.8) }), crow: () => play('karasu', { gain: .3, pan: side(.7) }), warbler: () => play('uguisu', { gain: .34, pan: side(.7) }), toll: () => play('toll', { gain: .5 }),
     danger: v => { if (low === !!v) return; low = !!v; if (musicOn && state === 'play' && tension < 1) arrange(place, nextBeat(), .2); },
   }; let wet = false;
-  // a swipe starts the game before the finger is lifted, and only the lift counts as a touch that may switch sound on (iOS also takes it away for a phone call): every touch and key asks again until it runs
-  for (const e of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(e, () => { if (ac && ac.state !== 'running' && !paused && !document.hidden) ac.resume()?.catch?.(() => {}); }, true);
+  // The context keeps the rate of the device (44.1 or 48 kHz; Safari crackles when it is asked for another one), the buffers have their own.
+  // A swipe starts the game before the finger is lifted, and only the lift counts as a touch that may switch sound on. A phone call or Siri leaves iOS in the state 'interrupted': every touch and key, every return to the page and every change of the state asks again until it runs
+  const wake = () => { if (ac && ac.state !== 'running' && ac.state !== 'closed' && !paused && !document.hidden) ac.resume()?.catch?.(() => {}); };
+  for (const e of ['pointerup', 'touchend', 'click', 'keydown', 'focus', 'pageshow']) addEventListener(e, wake, true);
   // wooden clappers for every button of the screen (not the one that starts: there the spring is wound up)
   addEventListener('click', e => { if (ac && e.target?.closest?.('#ui button') && !e.target.closest('.go')) FX.clap(); }, true);
   // a tab in the background is silent, whatever the game is doing
-  document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) ac.suspend(); else if (!paused) ac.resume(); });
+  document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) ac.suspend(); else wake(); });
   // somebody else's boat comes towards him on the outer lane: bow wave and timber as long as it is beside him
   let rush = null, rushOn = false; function passing(b) {
     if (!b || !B.water || !ac.createStereoPanner) return; if (!rush) { if (b.k < .01) return; const p = ac.createStereoPanner(), g = G(0, p), f = ac.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 220; f.connect(g); p.connect(N.master); const s = loopSrc(B.water, f, ac.currentTime, Math.random() * 5); g.connect(N.hall); rush = { p, g, s }; }
     const pan = Math.max(-.85, Math.min(.85, b.x / 11)); if (b.k > .06 !== rushOn) { rushOn = !rushOn; if (rushOn) { play('passLo', { gain: .5, rate: .6, pan: pan * .6, panTo: pan }); play('clack', { gain: .2, rate: rv(.1), pan }); } } const t = ac.currentTime; rush.g.gain.setTargetAtTime(b.k * .5, t, .07); rush.p.pan.setTargetAtTime(pan, t, .1); rush.s.playbackRate.setTargetAtTime(1.2 + Math.min(1, b.v / 55) * .8, t, .2); }
 
   return {
-    unlock() { if (!ac) { try { ac = new AC({ sampleRate: SR, latencyHint: 'interactive' }); } catch { ac = new AC(); } graph(); for (const n of [...raw.keys()]) toBuffer(n); } if (ac.state !== 'running') ac.resume?.(); },
+    unlock() { if (!ac) { ac = new AC(); graph(); ac.onstatechange = () => { if (ac.state !== 'running' && ac.state !== 'closed') setTimeout(wake, 250); }; for (const n of [...raw.keys()]) toBuffer(n); const s = ac.createBufferSource(); s.buffer = ac.createBuffer(1, 1, 44100); s.connect(ac.destination); s.start(0); } wake(); },
     gates, get context() { return ac; }, get ready() { return ready; }, get beat() { return musicOn && ac.currentTime >= t0 ? (ac.currentTime - t0) / BEAT : -1; },
     debug: () => ({ state: ac?.state, zone, place, tension, musicOn, buffers: Object.keys(B).length, bar: ac ? (ac.currentTime - t0) / BAR : 0, stems: [...on.keys()], master: N?.master, lim: N?.lim, nodes: N }),
-    coin(c) { if (!ac || ac.currentTime - lastCoin < .04) return; lastCoin = ac.currentTime; const L = LADDER[SPACE[place || 'spring'].key], k = Math.max(0, (c | 0) - 1), semi = k < L.length ? L[k] : L[L.length - 1 - [0, 2, 3, 1][k % 4]]; play('coin', { gain: .34 - .006 * semi, rate: 2 ** (semi / 12), pan: side(.2) }); },
+    coin(c) { if (!ac || ac.currentTime - lastCoin < .04) return; lastCoin = ac.currentTime; const L = LADDER[SPACE[place || 'spring'].key], k = Math.max(0, (c | 0) - 1), semi = k < L.length ? L[k] : L[L.length - 1 - [0, 2, 3, 1][k % 4]]; play(semi > 0 ? 'coin2' : 'coin', { gain: .34 - .006 * semi, rate: 2 ** ((semi > 0 ? semi - 12 : semi) / 12), pan: side(.2) }); },
     sfx(n, a, b) { if (ac) FX[n]?.(a, b); },
-    state(s) { const prev = state; state = s; since = performance.now(); if (!ac || !musicOn) return; const t = ac.currentTime;
-      if (s === 'play') { calm(); years = 0; bolt = low = false; season = ''; to(N.amb.sparks.gain, 0, .05); for (const [, v] of on) drop1(v, t, .06); on.clear(); FX.wind(); enter(zone, () => arrange(zone, t + WIND, .02, 0)); }      // two beats of ratchet, then the first bar
+    state(s) { const prev = state; state = s; since = performance.now(); if (dist && ac) { try { dist.s.stop(); } catch {} dist = null; near = 0; } if (!ac || !musicOn) { if (s === 'play') runs++; return; } const t = ac.currentTime;
+      if (s === 'play') { calm(); years = 0; runs++; first = true; bolt = low = false; season = ''; to(N.amb.sparks.gain, 0, .05); for (const [, v] of on) drop1(v, t, .06); on.clear(); FX.wind(); enter(zone, () => arrange(zone, t + WIND, .02, 0)); }      // two beats of ratchet, then the first bar
       else if (s === 'over') { calm(); low = false; for (const [, { s }] of on) { s.playbackRate.cancelScheduledValues(t); s.playbackRate.setValueAtTime(1, t); s.playbackRate.linearRampToValueAtTime(.02, t + 1.15); } to(N.lp.frequency, 260, .5); beds('over', .8); setTimeout(() => { if (state === 'over' && ac) enter('over', () => arrange('over', ac.currentTime + .02, .5, 0)); }, 1900); }      // the band runs down with him
       else if (prev !== s) { calm(); enter(s, () => arrange(s, t + .05, .3, 0)); } },
     pause(v) { paused = v; if (ac) v ? ac.suspend() : ac.resume(); },
-    toggleMute() { muted = !muted; try { localStorage.setItem('hikyaku-mute', muted ? '1' : '0'); } catch {} if (N) to(N.out.gain, muted ? 0 : .85, .02); return muted; },
+    toggleMute() { muted = !muted; try { localStorage.setItem('hikyaku-mute', muted ? '1' : '0'); } catch {} if (N) to(N.out.gain, muted ? 0 : OUT, .02); return muted; },
     update(dt, s) {
       now += dt; const z = s.zone || zone; if (!ac || !musicOn || paused) { zone = z; return; } const t = ac.currentTime, P = SPACE[place] || SPACE.title;
+      if (s.playing) horizon(s.S); const next = Math.floor((t + .14 - t0) / BAR); if (next > bar0) score(next);
       fast = s.playing ? Math.min(1, s.speed / 40) : .2; const w = (P.beds.air ?? 0) * fast * fast * .62; if (Math.abs(w - breeze) > .004) to(N.amb.air.gain, breeze = w, .2); passing(s.beside);
-      if (z !== zone) { const prev = zone; zone = z; if (s.playing) { if (z === 'gorge' && prev === 'vault') drop(); else { calm(); if (z === 'spring' && prev === 'neon') years++; const p = SPACE[z], w = nextBeat(); enter(z, () => arrange(z, w, p.fresh ? .02 : .05, p.fresh ? START[z] ?? 0 : -1)); if (z === 'torii') play('iki', { gain: .8, when: w, out: N.music }); else if (p.fresh && z !== 'vault' && z !== 'mill') play('ki', { gain: .42, when: w }); } } }
-      if (!s.playing) { life(s); return; }
+      if (z !== zone) { const prev = first ? '' : zone; zone = z;      /* the first frame of a run may lie somewhere else than the last one of the run before: that is no lap and no leap */ if (s.playing) { if (z === 'gorge' && prev === 'vault') drop(); else { calm(); if (z === 'spring' && prev === 'neon') years++; const p = SPACE[z], w = nextBeat(); enter(z, () => arrange(z, w, p.fresh ? .02 : .05, p.fresh ? START[z] ?? 0 : -1)); if (z === 'torii') { play('iki', { gain: .5, when: w, pan: -.1, out: N.music }); play('od', { gain: .6, when: w, out: N.music }); play('od', { gain: .28, rate: 1.02, when: w + .72, out: N.music }); } else if (z === 'castle') { play('ki', { gain: .3, when: w }); play('kaze', { gain: .5, when: w + 4 * BAR, pan: .25, out: N.music }); } else if (p.fresh && z !== 'vault' && z !== 'mill') play('ki', { gain: .42, when: w }); } } }
+      if (!s.playing) { life(s); return; } first = false;
       if (!!s.bolt !== bolt) { bolt = !!s.bolt; if (tension < 1) arrange(place, t + .02, .06); if (bolt && B.sparks && !N.amb.sparks.src) N.amb.sparks.src = loopSrc(B.sparks, N.amb.sparks, t); to(N.amb.sparks.gain, bolt ? .3 : 0, .1); }
       if (z === 'vault') { const eta = (INDOOR.S1 - s.S) / Math.max(4, s.speed); if (tension < 1 && eta < RISE + HUSH) climb(eta); if (tension === 1 && eta < HUSH) { tension = 2; hush(); } }
       const q = SEASON[z]; if (q !== season) { if (season) stampAt = now + .2; season = q; } if (stampAt && now > stampAt) { stampAt = 0; FX.stamp(); }
-      // the boats under him: the gangplank between two hulls every 18 m, timber and chains when they feel like it
-      planks += s.speed * .5 * dt; if (planks > 18) { planks -= 18; if (tension < 2) play('clack', { gain: .1, rate: rv(.08), pan: side(.4) }); } if (now > squeak) { squeak = now + 3 + Math.random() * 5; if (Math.random() < .5) timber(.14, rv(.1)); else play('chain', { gain: .12, rate: rv(.12), pan: side(.6) }); }
+      // the boats under him: his weight on the gangplank between two hulls, timber and chains when they feel like it
+      const h = hull(); if (h && h.id !== plank) { plank = h.id; if (tension < 2 && s.speed > 6) play('clack', { gain: .14, rate: rv(.08), pan: side(.4) }); } if (now > squeak) { squeak = now + 3 + Math.random() * 5; if (Math.random() < .5) timber(.14, rv(.1)); else play('chain', { gain: .12, rate: rv(.12), pan: side(.6) }); }
       if (z === 'torii') { const k = Math.floor((s.S - gates.s0) / gates.step); if (k !== gate) { gate = k; if (k >= 0 && s.S < gates.s1 && !soon('gate', .085)) play('gate', { gain: .3, rate: rv(.05) * (.8 + .4 * fast), pan: k & 1 ? .35 : -.35 }); } }
-      if (z === 'mill' && now - (last.struck ?? -9) > 2.6) { const b = (t - t0) / BAR, w = t0 + Math.ceil(b) * BAR; if (w - t < .09) { last.struck = now; play('struck', { gain: .42, when: w, pan: side() }); } }
+      if (z === 'mill' && now - (last.struck ?? -9) > 2.6) { const b = (t - t0) / BAR, w = t0 + Math.ceil(b) * BAR; if (w - t < .09) { last.struck = now; const x = side(); play('struck', { gain: .42, when: w, pan: x }); play('fuigo', { gain: .3, when: w + BEAT * 2, pan: x }); } }
       life(s);
     },
   };
-  // what happens by itself in a place: birds, bells, wind chimes; and a burst for every flash of the fireworks (weather.js)
+  // what happens by itself in a place: birds, bells, wind chimes; and a burst for every flash of the fireworks (weather.js): 80 to 250 m away, so it is heard a quarter to three quarters of a second after it is seen, the later the softer
   function life() {
-    const L = (SPACE[place] || SPACE.title).now; for (let i = 0; i < L.length; i++) if (now > (due.get(L[i][0]) ?? 1e9)) { const [n, , a, b, gain] = L[i]; due.set(n, now + a + Math.random() * (b - a)); if (tension < 2) play(n, { gain, rate: rv(.04), pan: side(.8) }); }
-    const f = ctx.mods.weather?.flash ?? 0; if (f > .9 && shine < .9) FX.shell(side(.7), place === 'neon' ? 0 : .8); shine = f;
+    const L = (SPACE[place] || SPACE.title).now; for (let i = 0; i < L.length; i++) if (now > (due.get(L[i][0]) ?? 1e9)) { const [n, , a, b, gain] = L[i]; due.set(n, now + a + Math.random() * (b - a)); if (tension > 1) continue; if (n === 'joya') FX.joya(); else play(n, { gain: gain * rv(.2), rate: rv(.04), pan: side(.8) }); }
+    const f = ctx.mods.weather?.flash ?? 0; if (f > .9 && shine < .9) { const d = 80 + Math.random() * 170; FX.shell(side(.7), (250 - d) / 170 * (place === 'neon' ? .8 : 1.3), d / 343); } shine = f;
   }
 }
 

@@ -226,7 +226,7 @@ export function finishMesh(mesh, { cast = true, dynamic = false, name } = {}) {
 
 // InstancedMesh from a list of Matrix4 (and optional THREE.Color[] linear tints)
 // A material that draws plain meshes and instances makes three.js look its program up again at every change between the two, and allocate each time: instances get a twin that shares uniforms and program
-const twin = m => { let t = m.userData.twin; if (!t && m.name === 'surface') { const u = m.uniforms; m.uniforms = {}; t = m.clone(); t.uniforms = m.uniforms = u; t.userData = {}; m.userData.twin = t; } return t || m; };
+const twin = m => { let t = m.userData.twin; if (!t && m.name === 'surface') { const u = m.uniforms, d = m.userData; m.uniforms = {}; m.userData = {}; t = m.clone(); t.uniforms = m.uniforms = u; m.userData = d; d.twin = t; } return t || m; };
 export function instanced(geometry, material, matrices, { colors, cast = true, name, vel, data } = {}) {
   const im = new THREE.InstancedMesh(geometry, twin(material), matrices.length);
   matrices.forEach((m, i) => im.setMatrixAt(i, m)); if (colors) colors.forEach((c, i) => im.setColorAt(i, c));

@@ -43,5 +43,5 @@ export function withAge(ctx, { name, gain = '1.,0.', pars = '', more = '', unifo
 let town = null, twin = null;
 export function townMaterial(ctx, inst = false) {
   town ||= withAge(ctx, { name: 'surface-town', gain: '1.,.92' }); if (!inst) return town;
-  if (!twin) { const u = town.uniforms; town.uniforms = {}; twin = town.clone(); twin.uniforms = town.uniforms = u; twin.userData = {}; } return twin;
+  if (!twin) { const u = town.uniforms, d = town.userData; town.uniforms = {}; town.userData = {}; twin = town.clone(); twin.uniforms = town.uniforms = u; town.userData = d; } return twin;
 }
