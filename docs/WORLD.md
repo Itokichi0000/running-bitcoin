@@ -4,9 +4,8 @@ The book of the world. Everybody who models, paints, writes or plays music for t
 Technical contracts: `ARCHITECTURE.md`. How it has to look: `LOOK.md`.
 
 ## Why this world exists
-The first version followed a train-roof runner in a New York-like city too closely. This one is **ours from the ground up**: another country, another hero, another vehicle, another light, other sounds, other jokes.
-What stays is only the format: one HTML file, no engine, no asset files, a photoreal endless runner with three lanes (change lane, jump, slide), very little on the screen.
-**Forbidden, because it would lead back:** trains, rails, tunnels with signals, hoodies, jeans, sneakers, taxis, brick tenements, skyscraper canyons, a constant golden hour, coin counters in the style of console runners.
+This game is **ours from the ground up**: its own country, hero, vehicle, light, sounds and jokes. The format is a familiar one: one HTML file, no engine, no asset files, a photoreal endless runner with three lanes (change lane, jump, slide), very little on the screen.
+**Never in here**, because other runners live there: railways, subways, graffiti, streetwear, modern big cities, a constant golden hour, coin counters in the style of console runners.
 
 ## The story in five sentences
 作者不詳のからくり師が、一体の人形を残した。名前は「壱（いち）」。背中の漆の箱には、いま刻まれたばかりの塊（ブロック）が入っている。
@@ -32,7 +31,7 @@ Every hull has a stern board with its name, written with a brush, ending in 丸 
 Between two chains there is open water. Whoever misses falls and **runs on the water** for a moment (water spider sandals, spray up to the knees) and has to jump back onto a roof.
 
 Obstacles, readable at 60 m in every light, always with a small warm light of their own:
-* **slide under** (`lintel`): a low cross-beam on two posts, with a row of lit paper lanterns / a thick twisted straw rope with paper tassels / a short shop curtain / a lacquered crossbar with gilt ends. Free height 1.2 m, solid from 1.2 to 1.95, posts up to 3.2.
+* **slide under** (`lintel`): a low cross-beam on two posts, with a row of lit paper lanterns / a rope curtain of many thin straw cords (縄のれん, the curtain of a tavern) / a short shop curtain / a lacquered crossbar with gilt ends. Free height 1.2 m, solid from 1.2 to 1.95, posts up to 3.2.
 * **jump over** (`cargo`): straw-wrapped sake barrels / rice bales / iron-bound money chests (千両箱) / a big drum on its side. 0.72 m high.
 Pickups: **稲妻太鼓** (a small thunder drum with crackling arcs: magnet and speed) · **鍵のお守り** (a brocade charm with a key: takes one hit; shows as a thin golden hemp-leaf lattice around him).
 
@@ -47,18 +46,18 @@ An oval gold koban, about 0.62 x 0.40 x 0.05 m in the world, hammered horizontal
 | 680–800 | **torii** 千の鳥居 | 夏, forest shade | Hundreds of vermilion gates stand in the water close behind each other, through a dark cedar forest. Shafts of light, moss, ferns, fireflies in the dark parts, stone lanterns. Rhythm! Black writing on the back of the posts: block numbers and names of donors. |
 | 800–940 | **mill** 採掘堂 | indoor | The great hall where blocks are dug: a cathedral of timber, water wheels 14 m tall on both sides, wooden and brass clockwork over the canal, belts, hammers that fall in time, sparks where a new block is struck, giant paper lanterns, one huge shaft of light through the roof lantern. |
 | 940–1060 | **vault** 大蔵 | indoor, cool light | Cold storage. White plaster vault, black lattice tiles, rows of stacked iron-bound chests behind bars, hanging keys, frost on the floor, breath of cold mist. In the middle a giant round storehouse door with stepped plaster edges stands open; one runs through it. |
-| 1060–1500 | **gorge** 紅葉の水道橋 | 秋, sunset | He leaps out into the open: the canal crosses a gorge on a wooden aqueduct, vermilion railings with bronze caps, water spilling over the edge. Forty metres below a river, on both sides cliffs with burning red and gold maples, waterfalls in the low sun, rope bridges, a lonely tea house, cranes in the air. Straight ahead a single great snow-capped volcano. The postcard of the game. |
+| 1060–1500 | **gorge** 紅葉の水路橋 | 秋, sunset | He leaps out into the open: the canal crosses a gorge on a wooden aqueduct, vermilion railings with bronze caps, water spilling over the edge. Forty metres below a river, on both sides cliffs with burning red and gold maples, waterfalls in the low sun, rope bridges, a lonely tea house, cranes in the air. Straight ahead a single great snow-capped volcano. The postcard of the game. |
 | 1500–1800 | **castle** 雪の城下 | 冬, blue hour | The moat of a castle: mighty walls of fitted boulders on both sides (10–14 m, with their beautiful curve), white watchtowers and long white walls with loopholes on top, pines wrapped for the winter, everything under thick snow, falling snow, warm light in hundreds of paper windows, the great keep on the axis, tier over tier, glowing. |
 | 1800–2040 | **neon** 電光横丁 | 年越し, night | New Year's Eve in the city of tomorrow, built by the same craftsmen: neon signs in brush letters, stacked wooden terraces and steel, giant LED screens with ink paintings that move, holographic koi between the buildings, drones carrying lanterns, wet reflections everywhere, fireworks over the water gate at the end. The gate (水門) is the lap line: behind it, spring again. |
 Every fourth lap is the **半減期** (halving): bells, the fireworks double. Every lap the difficulty adjustment makes it a little harder.
 
 ## Words
 Japanese first. The game speaks Japanese to Japanese browsers and plain English to all others; the things in the world (signs, boards, banners) are always Japanese, with Latin letters only where a real Japanese street would have them (₿, 24時間, BTC, OPEN).
-Shop names and boards, all invented: 中本屋 · 創世堂 · 半減庵 · 稲妻そば · 鍵屋又三郎 · 種言葉染物店 · 採掘湯 · 検証所 · 正直質店 · 両替 ₿ · 二十一万石 · 十分堂時計店 · 帳簿問屋 · 不変紙店 · 枝分かれ道 · 孤児塊供養 · 六度確認 · 水車組合 · 冷蔵庫番 · 難度調整中 · 手数料無用 · 本日の塊 九八一〇〇〇 · 信じるな、確かめよ · 鍵なくして銭なし · ちりも積もれば山となる · 果報は走って待て.
+Shop names and boards, all invented: 中本屋 · 創世堂 · 半減庵 · 稲妻そば · 鍵屋又三郎 · 種言葉染物店 · 採掘湯 · 検証所 · 正直質店 · 両替 ₿ · 二十一万石 · 十分堂時計店 · 帳簿問屋 · 不変紙店 · 枝分かれ道 · はぐれ塊 預かり所 · 六度確認 · 水車組合 · 冷蔵庫番 · 難易度調整中 · 手数料はお気持ち次第 · 本日の塊 九八一〇〇〇 · 信じるな、確かめよ · 鍵なくして銭なし · ちりも積もれば山となる · 果報は走って待て.
 Real written Japanese only: check every character, never mirror it, vertical text from top to bottom, right column first. No fake "Asian" letters. **Fonts:** `src/world/fonts.js`; after using a new character run `python3 tools/fonts.py`.
 
 ## Respect and law
 * No real company, shop, brand, person, temple, shrine, castle or festival by name or exact likeness. No imperial chrysanthemum, no hollyhock crest of the Tokugawa, no other real family crest: invent crests from coins, keys, chains, gears, waves, lightning. No national flag, no rising-sun rays.
-* The volcano is a mountain like Mt Fuji, never named. Gates and straw ropes are treated with respect: nobody breaks them, nothing is thrown at them; no gods or Buddhas as props.
+* The volcano is a mountain like Mt Fuji, never named. Gates and sacred straw ropes (しめ縄, 紙垂) are treated with respect: they hang high above everybody on the great gate and the New Year gate only, are never an obstacle, and carry no coin sign; no gods or Buddhas as props.
 * Nothing that belongs to a known film, manga or game (no bath house with a red bridge as in that film, no plumbers, no ninja schools, no demon hunters).
 * No price of bitcoin, no promise of profit, no advice to buy.

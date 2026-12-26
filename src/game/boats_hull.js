@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Procedural river boats. Boat space: x centred, y 0 = water, stern (towards the runner) at z = 0, bow at z = -CAR_LEN; the running surface is exactly BOAT.ROOF_Y.
+// Procedural river boats. Boat space: x centred, y 0 = water, stern (towards the runner) at z = 0, bow at z = -HULL_LEN; the running surface is exactly BOAT.ROOF_Y.
 //   body(kind, lod)   lod 0 near | 1 middle | 2 far: hull with strakes, stem and transom, decks, cabin, roof with rim and rafters, lanterns, gear. One merged mesh each
 //   link(lod)         between two hulls: gangplank flush with the roofs, four iron chains (two at roof level beside the plank, where he sees them), ropes        clutter(v): small things that lie at the edge of a roof
 //   proxy()           shadow caster
@@ -12,7 +12,7 @@ import { BOAT } from '../config.js';
 import { makeRng } from '../util.js';
 import { TS, ROWS } from './boats_mat.js';
 
-const R = BOAT.ROOF_Y, W = BOAT.WIDTH / 2, L = BOAT.CAR_LEN, GAP = BOAT.CAR_GAP, PI2 = Math.PI * 2;
+const R = BOAT.ROOF_Y, W = BOAT.WIDTH / 2, L = BOAT.HULL_LEN, GAP = BOAT.HULL_GAP, PI2 = Math.PI * 2;
 const CAB0 = -2.35, CAB1 = -14.65, CX = 1.27, FLOOR = 1.12, EAVE = 3.58;      // cabin from CAB0 to CAB1, half width, deck level, top of the walls
 
 // ---- helpers ---------------------------------------------------------------------------------------------------------------------

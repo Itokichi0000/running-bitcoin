@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// ZONE gorge, S 1060..1500: 紅葉の水道橋. He leaps out of the dark storehouse and the ground is gone: the canal crosses a gorge on a wooden aqueduct, forty metres above a river, maples burn on both sides,
+// ZONE gorge, S 1060..1500: 紅葉の水路橋. He leaps out of the dark storehouse and the ground is gone: the canal crosses a gorge on a wooden aqueduct, forty metres above a river, maples burn on both sides,
 // waterfalls stand in the low sun and straight ahead is the mountain.
 //   gorge_land.js      the shape of cliffs, hills, crags and river (numbers)      gorge_mat.js   rock, river, haze
 //   gorge_aqueduct.js  the trough, the railing, the trestle                       gorge_sets.js  bridges, tea house, pavilion, village

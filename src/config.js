@@ -10,10 +10,10 @@ export const LANES = [-LANE_W, 0, LANE_W];
 export const BOAT = {
   WIDTH: 3.05,        // width of the hull and of the roof
   ROOF_Y: 3.8,        // running surface of a boat roof (flat)
-  CAR_LEN: 17.2,      // length of one hull of a boat chain
-  CAR_GAP: 0.8,       // iron chain + gangplank between two hulls (runnable, no hole)
+  HULL_LEN: 17.2,      // length of one hull of a boat chain
+  HULL_GAP: 0.8,       // iron chain + gangplank between two hulls (runnable, no hole)
 };
-export const CAR_PITCH = BOAT.CAR_LEN + BOAT.CAR_GAP; // 18 m
+export const HULL_PITCH = BOAT.HULL_LEN + BOAT.HULL_GAP; // 18 m
 
 export const CANAL = {
   Y: 0,               // water level
@@ -31,7 +31,7 @@ export const ZONES = [
   { id: 'torii',   ja: '千の鳥居',     en: 'Thousand Gates',  s0: 680,  s1: 800,  season: '夏', sky: 'day' },     // vermilion gates through a dark cedar forest
   { id: 'mill',    ja: '採掘堂',       en: 'The Great Mill',  s0: 800,  s1: 940,  season: '夏', sky: 'day' },     // indoor: giant water wheels and clockwork that dig for blocks
   { id: 'vault',   ja: '大蔵',         en: 'Cold Storage',    s0: 940,  s1: 1060, season: '秋', sky: 'sunset' },  // indoor: storehouse corridor with a giant stepped plaster door
-  { id: 'gorge',   ja: '紅葉の水道橋', en: 'Maple Aqueduct',  s0: 1060, s1: 1500, season: '秋', sky: 'sunset' },  // the canal crosses a deep gorge, waterfalls, great snow mountain ahead
+  { id: 'gorge',   ja: '紅葉の水路橋', en: 'Maple Aqueduct',  s0: 1060, s1: 1500, season: '秋', sky: 'sunset' },  // the canal crosses a deep gorge, waterfalls, great snow mountain ahead
   { id: 'castle',  ja: '雪の城下',     en: 'Snow Castle',     s0: 1500, s1: 1800, season: '冬', sky: 'dusk' },    // stone walls left and right, white towers, falling snow, lit windows
   { id: 'neon',    ja: '電光横丁',     en: 'Lightning Alley', s0: 1800, s1: 2040, season: '年越し', sky: 'night' }, // New Year's Eve in the city of tomorrow: neon, screens, fireworks
 ];

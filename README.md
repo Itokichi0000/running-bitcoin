@@ -35,7 +35,7 @@
 | 680 m | 千の鳥居 Thousand Gates | forest shade |
 | 800 m | 採掘堂 The Great Mill | inside, one shaft of sun |
 | 940 m | 大蔵 Cold Storage | inside, cool |
-| 1,060 m | 紅葉の水道橋 Maple Aqueduct | autumn, sunset |
+| 1,060 m | 紅葉の水路橋 Maple Aqueduct | autumn, sunset |
 | 1,500 m | 雪の城下 Snow Castle | winter, blue hour |
 | 1,800 m | 電光横丁 Lightning Alley | New Year's Eve, night |
 

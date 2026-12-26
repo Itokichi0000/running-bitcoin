@@ -11,12 +11,12 @@
 //   lamps        { n, a: [x, y, z, r, g, b, size] } glows of this frame in the space of the boat frame, drawn by props.js
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
-import { BOAT, CAR_PITCH, CANAL, LOOP, zoneAt, waterHalf } from '../config.js';
+import { BOAT, HULL_PITCH, CANAL, LOOP, zoneAt, waterHalf } from '../config.js';
 import { makeRng, mod, clamp } from '../util.js';
 import { boatMaterials, Batch, KINDS, NAMES, ROWS } from './boats_mat.js';
 import { body, link, clutter, proxy } from './boats_hull.js';
 
-const LEN = BOAT.CAR_LEN, TURN = 1, FIRST = 2, LAST = 4, RIDE = 8;
+const LEN = BOAT.HULL_LEN, TURN = 1, FIRST = 2, LAST = 4, RIDE = 8;
 // how often each kind turns up in each zone: guest, bales, storehouse, barge, charcoal, fireworks
 const MIX = { spring: [5, 4, 2, 2, 1, 0], matsuri: [5, 3, 1, 2, 0, 2], torii: [3, 4, 1, 2, 2, 0], mill: [2, 5, 3, 0, 3, 0], vault: [2, 2, 6, 1, 1, 0], gorge: [4, 4, 1, 4, 1, 0], castle: [4, 2, 3, 2, 4, 0], neon: [5, 1, 1, 3, 1, 3] };
 // Boats of other people drift only where the channel is wide and open: from the castle over the lap line to the end of the festival, 1500 .. 2040 + 680
@@ -33,10 +33,10 @@ export default function build(ctx) {
 
   // one chain at (x, y, z) of the frame; v = velocity relative to the frame (m/s), camZ = camera z in frame space
   function emit(t, x, y, z, vx, vy, vz, camZ) {
-    const { cars, turn } = t; if (z - cars * CAR_PITCH > camZ + 12 || camZ - z > VIEW) return;
+    const { cars, turn } = t; if (z - cars * HULL_PITCH > camZ + 12 || camZ - z > VIEW) return;
     for (let i = 0; i < cars; i++) {
-      const cz = z - i * CAR_PITCH, d = camZ - cz; if (d < -CAR_PITCH - 12) continue; if (d > VIEW) break; const k = t.kinds[i], seed = t.seeds[i], num = t.nums[i], a = k + 8 * t.names[i], fl = turn | (i ? 0 : FIRST) | (i < cars - 1 ? 0 : LAST) | RIDE;
-      if (d < 430) bProx.add(x, y, cz, 0, 0, 0, 0, 0, 0, 0); if (d < -CAR_PITCH - 1) continue;
+      const cz = z - i * HULL_PITCH, d = camZ - cz; if (d < -HULL_PITCH - 12) continue; if (d > VIEW) break; const k = t.kinds[i], seed = t.seeds[i], num = t.nums[i], a = k + 8 * t.names[i], fl = turn | (i ? 0 : FIRST) | (i < cars - 1 ? 0 : LAST) | RIDE;
+      if (d < 430) bProx.add(x, y, cz, 0, 0, 0, 0, 0, 0, 0); if (d < -HULL_PITCH - 1) continue;
       const l = d < LOD0 ? 0 : d < LOD1 ? 1 : 2, b = bB[k][l]; turn ? b.addTurned(x, y, cz, LEN, vx, vy, vz, a, fl, seed, num) : b.add(x, y, cz, vx, vy, vz, a, fl, seed, num);
       if (i < cars - 1 && d < 300) bLink[d < LOD0 + 6 ? 0 : 1].add(x, y, cz, vx, vy, vz, a, fl & ~RIDE, seed, num);
       if (d < 60) { const h = t.things[i]; if (h < 5) { const c = bThing[h]; seed > .5 ? c.addTurned(x, y, cz, LEN, vx, vy, vz, a, RIDE | TURN, seed, num) : c.add(x, y, cz, vx, vy, vz, a, RIDE, seed, num); } }
@@ -56,7 +56,7 @@ export default function build(ctx) {
   const setup = (t, { cars = 3, line = 0, kind = 'tail', seed = 0, type } = {}) => { t.cars = cars; t.turn = kind === 'head' ? TURN : 0; t.seed = seed + line * 17; t.type = type; return t; };
   function acquire(o = {}) { const h = pool.pop() || new THREE.Object3D(); if (!h.userData.boat) h.userData.boat = blank(); h.name = 'boat'; h.visible = true; h.position.set(0, 0, 0); h.rotation.set(0, 0, 0); const t = setup(h.userData.boat, { ...o, cars: Math.min(64, o.cars ?? 3) }); t.fresh = true; h.userData.length = length(t.cars); active.push(h); return h; }
   function release(h) { h.removeFromParent(); const i = active.indexOf(h); if (i >= 0) { active[i] = active[active.length - 1]; active.pop(); pool.push(h); } }
-  const length = n => n * CAR_PITCH - BOAT.CAR_GAP;
+  const length = n => n * HULL_PITCH - BOAT.HULL_GAP;
 
   // --- boats of other people ------------------------------------------------------------
   // Their place is a function of our own place S alone, so every place on the ring always shows the same picture: near end N(S) = P + k (S - P), where P is the place at which we come level with

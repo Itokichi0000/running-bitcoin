@@ -2,7 +2,6 @@
 
 A photoreal endless runner through an original Japanese world, ONE self-contained `index.html` (double-click to play, zero network requests, everything procedural).
 **Read `docs/WORLD.md` first** (what the world is), then `docs/LOOK.md` (how it has to look). The picture must read as a photograph of a lavish film set, not as a "WebGL demo".
-The code base comes from an earlier city runner; its last state is kept outside the tree in `/tmp/claude-0/s/007051628167/scratchpad/old/` as a source of techniques (instancing pools, window shaders, people, trees). Take methods from there, never its content.
 
 ## Coordinates
 Metres. `+x` right, `+y` up, `-z` = direction of travel. `y = 0` = **water of the canal**. Distance `S = -worldZ mod LOOP` (ring of 2040 m, zones in `src/config.js`). Lanes at x = -3.7, 0, 3.7: chains of boats, roofs at y = 3.8.

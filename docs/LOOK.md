@@ -1,6 +1,6 @@
 # How it has to look
 
-Quality bar: **the realism and density of a current big-budget game**, frame by frame, at 60 fps in a browser. The clip that started this project (`.shots/ref/t*.jpg`) stays a yardstick for realism, light and density ONLY; nothing of its content, layout or colours may come back.
+Quality bar: **the realism and density of a current big-budget game**, frame by frame, at 60 fps in a browser.
 
 1. **Five lights, five moods**, never one yellow filter: *dawn* rose and pale gold in thin haze, cool shade; *day* deep blue sky, hard white sun, saturated festival colours, crisp shade; *sunset* red-gold low sun from ahead, violet shade, glowing leaves; *dusk* deep blue snow light against hundreds of small warm lights; *night* black-blue with neon and lanterns in wet reflections. Shade is always cooler than light.
 2. **Water is the second star.** It fills the gaps between the boats and both sides: a real mirror broken by ripples, darker and clearer when one looks down, bright towards the horizon, wakes and foam at the hulls, petals, leaves or snow on it, lanterns drawn out into long trembling streaks.

@@ -14,9 +14,9 @@
 // ---------------------------------------------------------------------------
 import { makeRng, mod } from '../util.js';
 import { T, runSpeed, rollSpeed } from './tuning.js';
-import { LANES, CAR_PITCH, BOAT, LOOP, ZONES } from '../config.js';
+import { LANES, HULL_PITCH, BOAT, LOOP, ZONES } from '../config.js';
 
-const LEN = n => n * CAR_PITCH - BOAT.CAR_GAP;
+const LEN = n => n * HULL_PITCH - BOAT.HULL_GAP;
 const TR = [0], DS = 10;                                       // table: metres of canal travelled when s metres of roof are behind him
 export function travel(s) { if (s <= 0) return s * (1 + T.ROLL0 / T.RUN0); const i = Math.floor(s / DS); while (TR.length <= i + 1) { const m = (TR.length - .5) * DS; TR.push(TR[TR.length - 1] + DS * (1 + rollSpeed(m) / runSpeed(m))); } return TR[i] + (TR[i + 1] - TR[i]) * (s / DS - i); }
 
@@ -114,7 +114,7 @@ export class Level {
   // filler boats on lanes that are not the golden path. cap: nothing may end later (a set piece needs the lane); c: calm stretch, wants long roofs
   _fill(l, upto, cap, c) {
     const r = this.rng; let guard = 0; while (this.end[l] < upto && guard++ < 9) { const st = STYLE[this.zoneAt(this.end[l] + 20)]; let s0 = this.end[l] + (st.lane === l ? r.range(40, 80) : r.chance(st.flank) ? r.range(4, 7) : r.range(18, 60)), n = st.lane === l ? 1 : r.int(1, 3);
-      if (c && s0 < c[1] - 20 && s0 + 60 > c[0]) { if (c[2] === l) { if (c[1] > upto) break; this.end[l] = c[1]; continue; } n = Math.max(2, Math.min(7, Math.ceil((c[1] - s0) / CAR_PITCH))); if (s0 > c[0] + 8) s0 = Math.max(this.end[l] + 4, c[0] + 2); }
+      if (c && s0 < c[1] - 20 && s0 + 60 > c[0]) { if (c[2] === l) { if (c[1] > upto) break; this.end[l] = c[1]; continue; } n = Math.max(2, Math.min(7, Math.ceil((c[1] - s0) / HULL_PITCH))); if (s0 > c[0] + 8) s0 = Math.max(this.end[l] + 4, c[0] + 2); }
       else if (!r.chance(st.full)) { const f = this._open(l, s0, s0 + LEN(n)); if (f > s0) { if (f > upto) break; this.end[l] = f; continue; } }      // both others lie there already: leave this lane open
       if (s0 > upto && s0 - upto > 30) break; while (n > 1 && s0 + LEN(n) > cap) n--; if (s0 + LEN(n) > cap) break; const t = this._boat(l, s0, n); this._sideObstacles(l, t.s0 + 8, t.s1 - 6); if (r.chance(n > 1 ? .5 : .25)) this._extra(l, t); }
   }
@@ -151,7 +151,7 @@ export class Level {
       this.path.push({ lane: g, a: from, b: s, sw: [s - half - 1, s + half] }, { lane: side, a: s, b: s + step, sw: [s + step - half - 1, s + step + half] }); from = s + step; s += step * 2; this.enter = from; if (g === 1 && open === undefined) side = 2 - side; if (s + step + half * 2 < b) this._row(LANES[g], from + half, s - half, v); }
   }
   // is there one roof on lane l over [a,b]? if the lane is still empty, lay one
-  _roof(l, a, b) { for (const t of this.boats) if (t.lane === l && t.s0 <= a && t.s1 >= b) return true; if (this.end[l] + 3.2 > a) return false; const s0 = Math.max(this.end[l] + 3.2, a - 9), n = Math.ceil((b - s0 + BOAT.CAR_GAP) / CAR_PITCH); if (n > 9) return false; this._boat(l, s0, n); return true; }
+  _roof(l, a, b) { for (const t of this.boats) if (t.lane === l && t.s0 <= a && t.s1 >= b) return true; if (this.end[l] + 3.2 > a) return false; const s0 = Math.max(this.end[l] + 3.2, a - 9), n = Math.ceil((b - s0 + BOAT.HULL_GAP) / HULL_PITCH); if (n > 9) return false; this._boat(l, s0, n); return true; }
 
   // --- coin figures. `n` counts beats of .165 s: a figure stretches with the speed, the coins in it keep their distance (GAP)
   _coin(x, y, s) { this.coins.push({ x, y, s, taken: false, extra: this.xtra }); }

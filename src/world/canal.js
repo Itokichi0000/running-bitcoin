@@ -17,7 +17,7 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { GeoBuilder } from '../gfx/geo.js';
-import { LOOP, LANES, CANAL, CAR_PITCH, BOAT, ZONES, waterHalf } from '../config.js';
+import { LOOP, LANES, CANAL, HULL_PITCH, BOAT, ZONES, waterHalf } from '../config.js';
 import { mod, clamp, lerp, smooth } from '../util.js';
 import { waveTile, foamTile } from '../gfx/water_waves.js';
 import { WATER_PARS, WATER_SURF } from '../gfx/water_glsl.js';
@@ -65,7 +65,7 @@ export default function build(ctx) {
   function boats(dt) {
     hd.fill(0); cols = 0; Z.x = Math.ceil(camera.position.z / 2) * 2 + 20; const g = ctx.mods.game, f = ctx.boatFrame.position.z, v = dt > 0 ? clamp(-ctx.boatVel.z / dt, 0, 16) : 8; if (v > .1 && dt > 0) speed = v;
     const L = g?.level?.boats; if (L) for (const t of L) row(t.lane + 1, f - t.s0, f - t.s1, speed);
-    const O = ctx.mods.boats?.outer; if (O) for (const o of O) { const lane = o.x < 0 ? 0 : 4; for (const t of o.boats || []) if (t.d < 480 && t.cars) { const z = camera.position.z - t.d; row(lane, z, z - (t.cars * CAR_PITCH - BOAT.CAR_GAP), clamp(Math.abs(t.v) || 8, 2, 14)); } }
+    const O = ctx.mods.boats?.outer; if (O) for (const o of O) { const lane = o.x < 0 ? 0 : 4; for (const t of o.boats || []) if (t.d < 480 && t.cars) { const z = camera.position.z - t.d; row(lane, z, z - (t.cars * HULL_PITCH - BOAT.HULL_GAP), clamp(Math.abs(t.v) || 8, 2, 14)); } }
     hull.needsUpdate = true;
   }
   let speed = 8, wet = 0; const prev = u.uCam0.value, last = new THREE.Vector3(NaN, 0, 0);

@@ -17,7 +17,7 @@ import { boatMaterials, Batch } from './boats_mat.js';
 import { NG, NC, lintel as lintelGeo, cargo as cargoGeo, coinNear, coinFar, pickup as pickupGeo, LINTEL_LAMPS, CARGO_LAMPS } from './props_geo.js';
 import { Fx } from './props_fx.js';
 
-const R = BOAT.ROOF_Y, NEAR = 16, FAR = 240, PITCH = BOAT.CAR_LEN + BOAT.CAR_GAP;
+const R = BOAT.ROOF_Y, NEAR = 16, FAR = 240, PITCH = BOAT.HULL_LEN + BOAT.HULL_GAP;
 export default function build(ctx) {
   const { boatFrame, camera, G } = ctx, M = boatMaterials(ctx);
   // --- obstacles -------------------------------------------------------------
@@ -63,7 +63,7 @@ export default function build(ctx) {
   const puff = (x, y, z, k, vz) => fx.spawn(2, x + rng.range(-.16, .16), y + rng.range(.02, .08), z + rng.range(-.1, .15), rng.range(-.7, .7), rng.range(.15, .6), vz + rng.range(-1, 1), rng.range(.35, .7), .10, rng.range(.30, .55) * (.6 + k * .6), rng(), rng(), snow, .20 + .24 * k, -.2, 2.2, rng.range(-1, 1));
   let snow = 0;      // 1 between the castle's snowed-in roofs: white powder instead of wood dust
   // iron under his feet? the hooks at both ends of a gangplank; the place comes from the chain he stands on
-  function onIron(p, z) { const l = ctx.mods.boats?.active; if (l) for (const o of l) { const q = o.position, d = q.z - z; if (Math.abs(q.x - p.x) < 1.6 && d > 0 && d < o.userData.length) { const m = d % PITCH; return m > BOAT.CAR_LEN - .25 || m < .12; } } return false; }
+  function onIron(p, z) { const l = ctx.mods.boats?.active; if (l) for (const o of l) { const q = o.position, d = q.z - z; if (Math.abs(q.x - p.x) < 1.6 && d > 0 && d < o.userData.length) { const m = d % PITCH; return m > BOAT.HULL_LEN - .25 || m < .12; } } return false; }
   // side -1 | 1: the way they fly off, 0: both
   function sparks(p, k = 1, side = 0) {
     const z = L(p); if (p.y < 1) return splash(p, k * .5); const iron = onIron(p, z), n = Math.floor(.6 + (iron ? 6 : 3) * k + rng()); for (let i = 0; i < n; i++) { const x = p.x + rng.range(-.05, .05), q = z + rng.range(-.05, .15), vx = side ? side * rng.range(.3, 2.2) : rng.range(-1.6, 1.6), vy = rng.range(.4, 2.2); iron ? fx.spawn(1, x, p.y + .02, q, vx, vy, rng.range(-13, -5), rng.range(.12, .34), .0055, .002, 30, 13, 3.0, 0, -13, 1.0) : chip(x, p.y + .02, q, vx, vy, rng.range(-12, -5), rng.range(.25, .5), .75); }
