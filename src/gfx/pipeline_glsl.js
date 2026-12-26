@@ -305,7 +305,7 @@ void main(){
     for (int i=0;i<4;i++){ ivec2 o = ivec2(i&1,i>>1); vec2 t = texelFetch(tVol,clamp(b+o,ivec2(0),ivec2(vs)-1),0).xy; float g = (o.x==1?f.x:1.-f.x)*(o.y==1?f.y:1.-f.y)*(max(1.-abs(t.y-z)/(min(t.y,z)*.15+.2),0.)+.002); s += t.x*g; w += g; }
     col += uSunColor*(s/w*uShaft*phase(dot(I,uSunDir))*(sky ? .35 : 1.)); }
 #endif
-  o0 = vec4(col.r+col.g+col.b < 1e6 ? col : ${BAD}, 1.);
+  o0 = vec4((floatBitsToUint(col.r+col.g+col.b)&0x7f800000u) != 0x7f800000u ? col : ${BAD}, 1.);      // asks the bits: a compiler that calculates 'fast' (Metal) may take any comparison with NaN as it likes
   vec3 mv = sky ? vec3(0.) : texelFetch(tV,p,0).xyz; vec4 pc = uPrevVP*vec4(wp-mv,1.), nc = uVPn*vec4(wp,1.);
   o1 = vec4(nc.xy/nc.w*.5-pc.xy/pc.w*.5, z, sky ? 4000. : texelFetch(tV,p,0).w < 0. ? -pc.w : pc.w);      // w: linear depth of the same point one frame ago, negative on the hero
 #ifdef RF_MV
@@ -443,7 +443,7 @@ void main(){ float s=0.,w=0.; vec2 wb=vec2(0.); for(int j=0;j<6;j++)for(int i=0;
   float L=exp2(s/w), e=clamp(pow(uAE.x/L,uAE.w),uAE.y,uAE.z); vec4 p=texelFetch(tP,ivec2(0),0);
   vec4 q=uVPn*vec4(uCam+uDiscDir*1000.,1.); vec2 u=q.xy/q.w*.5+.5; float v=0.; if(q.w>0.&&all(greaterThan(u,vec2(0.)))&&all(lessThan(u,vec2(1.)))){ for(int i=0;i<8;i++){ float a=float(i)*2.4; v+=step(1.,textureLod(tD,u+vec2(cos(a),sin(a)*1.78)*.004*sqrt(float(i)+.5),0.).r); } v/=8.; }
   else v=shadow1(uCam-vec3(0.,.4,0.))*.6;      // sun out of frame: does it hit the lens?
-  if(uReset>.5||!(p.x>0.)) { o=vec4(e,v,wb); return; } o=vec4(p.x*pow(e/p.x,1.-exp(-uDt*(e<p.x?3.2:1.9))), mix(p.y,v,1.-exp(-uDt*14.)), mix(p.zw,wb,1.-exp(-uDt*1.5))); }`;
+  if(uReset>.5||p.x<=0.||(floatBitsToUint(p.x)&0x7f800000u)==0x7f800000u) { o=vec4(e,v,wb); return; } o=vec4(p.x*pow(e/p.x,1.-exp(-uDt*(e<p.x?3.2:1.9))), mix(p.y,v,1.-exp(-uDt*14.)), mix(p.zw,wb,1.-exp(-uDt*1.5))); }`;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Depth of field, only where the lens is long (title, end of a run: see pipeline.js): what lies well behind the plane of the hero melts, lamps open into round discs. Gather over three and a half rings in the half-size picture of the bloom

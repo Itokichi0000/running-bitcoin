@@ -69,6 +69,8 @@ export async function pickQuality(params, gl) {
   const ext = gl.getExtension('WEBGL_debug_renderer_info'), nav = navigator, touch = nav.maxTouchPoints > 1, coarse = matchMedia('(pointer: coarse)').matches, side = Math.min(screen.width, screen.height);
   const small = /Android.*Mobile|iPhone|iPod|Windows Phone/i.test(nav.userAgent) || (coarse && touch && side < 600), slate = !small && (/Android|iPad/i.test(nav.userAgent) || (touch && /Mac/.test(nav.userAgent)));       // an iPad calls itself a Mac
   const info = { name: String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || ''), phone: small, tablet: slate, memory: nav.deviceMemory || 0, cores: nav.hardwareConcurrency || 0, maxTex: gl.getParameter(gl.MAX_TEXTURE_SIZE), px: Math.min(8.3, screen.width * screen.height * Math.min(devicePixelRatio || 1, 2) ** 2 / 1e6) }; if (!/SwiftShader|llvmpipe|Software/i.test(info.name)) info.flops = await gpuFlops(gl);
+  // Safari shows whole milliseconds and sees the end of the work late: the speed test says a tenth of the truth there (215 instead of 2100 on an Apple card). In the hand the name decides instead, AutoScale does the rest
+  if ((small || slate) && /Apple/.test(info.name) && !(info.flops > 1200)) info.flops = 0;
   const own = choice(), t = TIERS[own] ? own : guessTier(info), l = t !== own && learnt(info.name), k = fallen(l ? lower(t, l) : t, small || slate); return Object.assign(stretch(pick(k), info.flops, slate), { guess: info, chosen: k === own });
 }
 // A tab that dies while the world is built (memory) is loaded again by the browser, and would die again, for ever. So every start leaves a mark, and takes it away when the game has run for a while (survived() in main.js):

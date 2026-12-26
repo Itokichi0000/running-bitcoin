@@ -65,6 +65,7 @@ async function boot() {
   await painted();                                     // the loading screen of the page itself comes first
   const attr = { antialias: false, alpha: false, stencil: false, depth: false, powerPreference: 'high-performance', preserveDrawingBuffer: manual }, context = canvas.getContext('webgl2', attr);
   if (!context || !halfFloatTargets(context)) { window.__fatal = 'WebGL 2 missing'; message('nogl'); return; }
+  { const e = context.getExtension('WEBGL_provoking_vertex'); e?.provokingVertexWEBGL(e.FIRST_VERTEX_CONVENTION_WEBGL); }      // Metal and Direct3D take a flat value from the first corner of a triangle, GL from the last: with its own rule the driver need not turn every index buffer round again (Safari does that for every draw call of every frame, and takes a megabyte for each). All flat values here are the same at the three corners
   const renderer = new THREE.WebGLRenderer({ canvas, context, ...attr });
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping; renderer.autoClear = false; renderer.info.autoReset = false; renderer.setClearColor(0, 1);
   renderer.debug.checkShaderErrors = params.has('dev') || manual;
