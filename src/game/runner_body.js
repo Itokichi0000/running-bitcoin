@@ -132,7 +132,7 @@ export function buildBody(detail = 1) {
     rigid(fr, lathe([[-.1865, .0225], [-.187, .0275], [-.203, .0268], [-.204, .0225]], sg2), REG.LACQUER, { seed: 1 }); rigid(fr, lathe([[-.204, .0225], [-.2045, .0272], [-.215, .0272], [-.216, .0250], [-.2215, .0185]], sg2), REG.BRASS); rigid(hd, ball(.0190, 12, 7), REG.LACQUER, { ao: .75 });
   });
   // hip joint: a gear on a lacquered disc in each side vent of the jacket (turns with his steps)
-  acc.part('hipg'); if (!lo) both((s, k, mir) => { acc.g = GRP.TRUNK; rigid(B.hips, move(turn(lathe([[-.02, .048], [.0, .048], [.003, .045], [.0032, .02]], seg), 'yxz'), s * .147, -.004, .002), REG.LACQUER, { ao: .8, seed: 1 });
+  acc.part('hipg'); if (!lo) both((s, k, mir) => { acc.g = GRP.TRUNK; rigid(B.hips, mir(move(turn(lathe([[-.02, .048], [.0, .048], [.003, .045], [.0032, .02]], seg), 'yxz'), .147, -.004, .002)), REG.LACQUER, { ao: .8, seed: 1 });
     const g = join([plate(gearOutline(.036, 12), circle(.024, 48), .0030), plate(circle(.010, 10), null, .0052), ...[0, 1, 2].map(i => { const m = sbox(.0245, .0026, .0022), c = Math.cos(i * 1.0472), q = Math.sin(i * 1.0472); for (const A of [m.P, m.N]) for (let v = 0; v < A.length; v += 3) { const x = A[v], y = A[v + 1]; A[v] = x * c - y * q; A[v + 1] = x * q + y * c; } return m; })]);
     rigid(B.hipg, move(turn(g, 'zyx'), s * .1565, 0, 0), REG.BRASS, { ao: .92, k: 1 }); }); lap('limbs');
 

@@ -85,8 +85,9 @@ function layoutClouds(list = []) {
       else { const k = (i - nT + .5) / (NB - nT), s = k * 2 - 1; R = c.w * r.range(.26, .46) * (1 - .35 * Math.abs(s)); R = Math.min(R, H * .42); u = s * c.w * 1.18; y = c.base + R * r.range(.35, .8) + H * r.range(0, .30) * (1 - Math.abs(s)); d = r.range(-.5, .4) * c.w; }
       L.push([cx + rx * u + rz * d, y, cz + rz * u - rx * d, R]);
     }
+    // the billows stand out of the spheres by up to .6 of their width: a tighter bound cuts the cloud off along a straight wall
     let x0 = 0, y0 = 0, z0 = 0; for (const b of L) { x0 += b[0] / NB; y0 += b[1] / NB; z0 += b[2] / NB; } let R0 = 0; for (const b of L) R0 = Math.max(R0, Math.hypot(b[0] - x0, b[1] - y0, b[2] - z0) + b[3]);
-    bound.push(new THREE.Vector4(x0, y0, z0, R0 * 1.06)); par.push(new THREE.Vector4(c.base, c.w / 1.6, r.range(0, 9), r.range(0, 9))); for (const b of L) blobs.push(new THREE.Vector4(...b));
+    bound.push(new THREE.Vector4(x0, y0, z0, R0 + .60 * c.w / 1.6)); par.push(new THREE.Vector4(c.base, c.w / 1.6, r.range(0, 9), r.range(0, 9))); for (const b of L) blobs.push(new THREE.Vector4(...b));
   }
   while (par.length < NC) { bound.push(new THREE.Vector4()); par.push(new THREE.Vector4()); } while (blobs.length < NC * NB) blobs.push(new THREE.Vector4());
   return { blobs, bound, par, n: list.length };
