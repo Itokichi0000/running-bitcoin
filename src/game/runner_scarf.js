@@ -8,7 +8,7 @@
 //   stable   : fixed steps of 1/120 s, at most six per frame, every speed clamped; after a cut settle() starts from a straight line and runs one second
 import { B, BOX, SCARF } from './runner_rig.js';
 const N = SCARF.N, NP = N * 2, H = 1 / 120, { sin, cos, sqrt, max, min, abs } = Math;
-const BX = BOX.h[0] + .020, BY = BOX.h[1] + .020, BZ = BOX.h[2] + .020;
+const BX = BOX.h[0] + .020, BY = BOX.h[1] + .020, BZ = BOX.h[2] + .020, BAR_Y = BOX.h[1] - .006, BAR_Z = BOX.h[2] + .066;
 
 // where the first four points of each tail are pinned, in the frame of the chest
 const PINS = [1, -1].map(s => new Float64Array([s * .020, .200 + .008, .082 + .026, s * .024, .200 + .012, .082 - .014, s * .118, .200 + .020, .082 + .060, s * .128, .200 + .026, .082 + .004]));
@@ -19,7 +19,7 @@ function threads(L, odd) { const ij = [], d = [], link = (i, j, l, wi, k = 1) =>
 const THREADS = [0, 1].map(t => [0, 1].map(odd => threads(SCARF.SEG[t], odd)));
 
 export class Scarf {
-  constructor() { this.p = [0, 1].map(() => new Float64Array(NP * 3)); this.o = [0, 1].map(() => new Float64Array(NP * 3)); this.q = [0, 1].map(() => new Float64Array(NP * 3)); this.r = [0, 1].map(() => new Float64Array(NP * 3)); this.acc = 0; this.t = 0; this.w = new Float64Array(3); this.v = new Float64Array(3); this.a = new Float64Array(12); this.calm = 0; this.cold = true; this.lag = new Float64Array(3); }
+  constructor() { this.p = [0, 1].map(() => new Float64Array(NP * 3)); this.o = [0, 1].map(() => new Float64Array(NP * 3)); this.q = [0, 1].map(() => new Float64Array(NP * 3)); this.r = [0, 1].map(() => new Float64Array(NP * 3)); this.acc = 0; this.t = 0; this.w = new Float64Array(3); this.v = new Float64Array(3); this.a = new Float64Array(12); this.calm = 0; this.cold = true; this.lag = new Float64Array(3); this.fat = 0; this.lid = 0; this.bar = 0; }      // fat: half the thickness of what hangs there instead of cloth; lid: height of what lies on the box; bar: radius of what is tied across its upper back edge (runner.js)
   // the root of a tail: two points at the knot, two on their way over the shoulder (chest frame)
   _pins(fr, t) { const p = this.p[t], o = this.o[t], a = this.a, c = B.chest, P = PINS[t]; for (let i = 0; i < 12; i += 3) { a[0] = P[i]; a[1] = P[i + 1]; a[2] = P[i + 2]; turn(a, fr.q, c * 4, 1); for (let k = 0; k < 3; k++) { o[i + k] = p[i + k]; p[i + k] = a[k] + fr.p[c * 3 + k]; } } }
   settle(fr, st) { for (let t = 0; t < 2; t++) { this._pins(fr, t); const p = this.p[t], s = t ? -1 : 1, L = SCARF.SEG[t], air = min(1, (st.speed || 0) / 8); for (let i = 2; i < N; i++) for (let e = 0; e < 2; e++) { const q = (i * 2 + e) * 3, r = (2 + e) * 3; p[q] = p[r] + s * (i - 1) * L * .5; p[q + 1] = p[r + 1] - (i - 1) * L * .7 * (1 - air); p[q + 2] = p[r + 2] + (i - 1) * L * (.3 + .6 * air); } this.o[t].set(p); } this.v.fill(0); this.lag.fill(0); for (let i = 0; i < 150; i++) this._step(fr, st); for (let t = 0; t < 2; t++) this.q[t].set(this.p[t]); }
@@ -47,7 +47,8 @@ export class Scarf {
         // out of the solid things
         for (let q = 4; q < NP; q++) { const j = q * 3; // box, in its own frame
           const f = fr.q, cq = c * 4; a[0] = p[j] - fr.p[c * 3]; a[1] = p[j + 1] - fr.p[c * 3 + 1]; a[2] = p[j + 2] - fr.p[c * 3 + 2]; turn(a, f, cq, -1); let x = a[0] - BOX.c[0], y = a[1] - BOX.c[1], z = a[2] - BOX.c[2], hit = false;
-          const px = BX - Math.abs(x), py = BY - Math.abs(y), pz = BZ - z; if (px > 0 && py > 0 && pz > 0 && z > -BZ - .16) { hit = true; if (y > 0 && py < px && py < pz) y = BY; else if (pz < px * .7) z = BZ; else x = (x * s > -.05 ? s : -s) * BX; }     // leaves over the top, behind, or at its own side
+          const ux = BX + this.fat, uy = BY + (y > 0 ? this.lid : this.fat), uz = BZ + this.fat, px = ux - Math.abs(x), py = uy - Math.abs(y), pz = uz - z; if (px > 0 && py > 0 && pz > 0 && z > -BZ - .16) { hit = true; if (y > 0 && py < px && py < pz) y = uy; else if (pz < px * .7) z = uz; else x = (x * s > -.05 ? s : -s) * ux; }     // leaves over the top, behind, or at its own side
+          if (this.bar && abs(x) < .46) { const v = y - BAR_Y - x * .10, w = z - BAR_Z, r = this.bar + this.fat, l = v * v + w * w; if (l < r * r) { const f = r / sqrt(l + 1e-9); y += v * (f - 1); z += w * (f - 1); hit = true; } }      // the umbrella: round it
           x += BOX.c[0]; y += BOX.c[1]; z += BOX.c[2]; const r2 = x * x + z * z; if (y < .19 && y > -.4 && z < .10 && r2 < .0361) { const r = .19 / sqrt(r2 + 1e-9); x *= r; z *= r; hit = true; }      // trunk
           if (hit) { a[0] = x; a[1] = y; a[2] = z; turn(a, f, cq, 1); for (let k = 0; k < 3; k++) { p[j + k] = a[k] + fr.p[c * 3 + k]; o[j + k] += (p[j + k] - o[j + k]) * .25; } }
           const hb = B.head * 3, hx = p[j] - fr.p[hb], hz = p[j + 2] - fr.p[hb + 2], hy = p[j + 1] - fr.p[hb + 1], hr = hx * hx + hz * hz; if (hr < .0841 && hy > .060) p[j + 1] = fr.p[hb + 1] + .060;                                 // the hat is a lid above the cloth

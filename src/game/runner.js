@@ -2,13 +2,15 @@
 // The hero: 壱 (ICHI), a clockwork courier. Hat of sedge, lacquer box with golden seams on his back, vermilion scarf (docs/WORLD.md).
 //   runner_rig.js  joints, sizes of box / hat / scarf, FK        runner_body.js  the model (built in a worker, runner_load.js)      runner_mat.js   shading, golden seams, own light
 //   runner_anim.js all movement                                  runner_scarf.js cloth of the two tails                             runner_shadow.js contact shadow and warm light on the roof
-//   runner_acts.js what he does when somebody pokes him          runner_wear.js  his outfits
+//   runner_acts.js what he does when somebody pokes him          runner_wear.js  his colours
+//   runner_parts.js the things of the shop, runner_cuts.js its costumes (all modelled at the start, in the one mesh)              runner_compose.js which parts of the mesh an outfit draws
 //
 // ctx.mods.runner
 //   group                 origin = feet, faces -z. The game moves it, then calls update(dt, st)
 //   update(dt, st)        st = { state: 'idle'|'run'|'jump'|'fall'|'land'|'slide'|'hit'|'dead', phaseT, speed, vy, vel, lean, side, time, onBed (on the water), glow (charm 0..1), bolt (drum 0..1) }
 //   glow(k)               how bright the seams are: 0 = calm (they always breathe a little), 1 = full streak. up to 1.5 is allowed, glow(null) hands it back. Never called: he takes it himself from the coins in a row (game.player.combo, 24 = full)
 //   flash(k = 1)          the seams flare up and fade within about a second (a lap; also done by itself when the ring closes)
+//   rewind()              he winds himself up in the middle of a run (もうひと巻き): the key spins three times in .75 s, the seams go out and come back with a flare
 //   seek(S)               camera cut: no blending from the old pose, scarf settles, the place decides which jump comes next
 //   feet [2]              Vector4, right and left sole, world space. touch { hand, heel, side }: while he slides, the dragging toes, the heel of the front foot, and on which side the toes are (+1 right)
 //   height, cadence(speed) footsteps per second; anim.phase (0 = right foot comes down, .5 = left), anim.life (1..0 while the spring runs down), anim.jump (0 crane 1 stride 2 tuck 3 top)
@@ -21,7 +23,9 @@
 //   cue = (name, k, part) => {}   'cloth' 'clack' 'tick' 'coin' 'thump' 'creak' 'key', called in the moment it is seen. Little steps of a slow turn are 'clack' with k .16, teeth of the turning head 'tick' with k .15
 //   look(yaw, pitch)      where the head wants to go, radians in his own frame, like rotation.y / .x of three.js (+ = his left, up). look(null) lets go. lookAt(x, y, z): the same for a point in the world
 //   face(a, secs)         the whole figure turned by a (+ = counter-clockwise from above, PI: he looks at the camera behind him), modulo whole turns, always the short way. A change of more than .8 rad at once is a turn of its own (secs, or .3 s + .16 s per rad), smaller ones are followed at once. angle = where he stands now (-PI .. PI)
-//   wear(id, fast)        outfit (runner_wear.js LOOKS)
+//   dress(outfit, fast)   what he has on: { coat, head, box, side, neck, feet } as book.on() gives it (ids of book.js WEAR and goods.js GOODS, '' = nothing in this place, unknown = nothing). The colours fade, the parts change in the middle of it, while the band of light
+//                         passes over him; fast: at once. No buffer, texture or program is made: one list of triangles is written anew. outfit = what he wears or is changing into (a copy of what was given, complete)
+//   wear(id, fast)        only another coat
 //   debug(state, phaseT, o)   inspect: debug('run', .25) freezes that state at phaseT (for 'run' phaseT = cycle phase 0..1, for 'jump' 0 take-off .. 1 landing, o.lead -1 mirrors, o.jump 0..3 picks the variant),
 //                         debug('run', null) plays it, debug(null) returns control to the game. o: speed, vy, lean, side, wet, glow, at [x,y,z]
 // ---------------------------------------------------------------------------
@@ -36,9 +40,13 @@ import { Scarf } from './runner_scarf.js';
 import { BOAT, CANAL } from '../config.js';
 import { Animator, cadence } from './runner_anim.js';
 import { setWear, stepWear, seamLight } from './runner_wear.js';
+import { compose, longest, outfitOf } from './runner_compose.js';
+import { GETA_LIFT } from './runner_parts.js';
 
+const LID = { karakusa: .012 };      // so far the scarf keeps from the lid of the box when something lies on it (the pot stands in the middle, there it never comes)
 const SIDES = [['R', 0], ['L', 2]], sat = x => (x < 0 ? 0 : x > 1 ? 1 : x), wrap = a => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
-function toGeometry(b) { const g = new THREE.BufferGeometry(); for (const [n, a, s, norm] of b.attr) g.setAttribute(n, new THREE.BufferAttribute(a, s, norm)); g.setIndex(new THREE.BufferAttribute(b.index, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .95, .3), 2.2); g.boundingBox = new THREE.Box3(new THREE.Vector3(-1.4, -.3, -1.3), new THREE.Vector3(1.4, 2.5, 1.9)); return g; }
+// the index is as long as the longest outfit there can be, and stays: dress() writes into it (b.index is the list of everything that was modelled)
+function toGeometry(b) { const g = new THREE.BufferGeometry(); for (const [n, a, s, norm] of b.attr) g.setAttribute(n, new THREE.BufferAttribute(a, s, norm)); g.setIndex(new THREE.BufferAttribute(new b.index.constructor(longest(b) * 3), 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .95, .3), 2.2); g.boundingBox = new THREE.Box3(new THREE.Vector3(-1.4, -.3, -1.3), new THREE.Vector3(1.4, 2.5, 1.9)); return g; }
 // On the title somebody can turn him and pull at him: there the tails also stay out of his arms and legs. During the run this is the plain Scarf, number for number
 const LIMBS = [['arm', 'fore', .064], ['fore', 'hand', .050], ['thigh', 'shin', .082], ['shin', 'foot', .058]].flatMap(([a, b, r]) => ['R', 'L'].map(k => [B[a + k] * 3, B[b + k] * 3, r])); LIMBS.push([B.hips * 3, B.spine2 * 3, .150]);
 class Tails extends Scarf {
@@ -67,7 +75,13 @@ export default async function build(ctx) {
   const group = new THREE.Group(); group.name = 'runner'; group.add(mesh); ctx.scene.add(group);
   const anim = new Animator(), scarf = new Tails(), fr = new Frames(), u = mat.uniforms; const last = new THREE.Vector3(1e6, 0, 0); let dbg = null, psi = 0; const breeze = { state: 'idle', speed: 0, vy: 0 };
   // only the first shadow cascade ever contains him: the others (and the small parts in every shadow / mirror view) are skipped
-  const near = body.near * 3, far = body.far * 3; mesh.onBeforeRender = (r, s, cam) => { const S = ctx.shadows, o = cam.isOrthographicCamera; if (cam === ctx.camera || !(o || cam.isPerspectiveCamera)) body.geometry.setDrawRange(0, near); else body.geometry.setDrawRange(near, o && S && cam !== S.cams[0] ? 0 : far); };
+  let near = 0, far = 0; mesh.onBeforeRender = (r, s, cam) => { const S = ctx.shadows, o = cam.isOrthographicCamera; if (cam === ctx.camera || !(o || cam.isPerspectiveCamera)) body.geometry.setDrawRange(0, near); else body.geometry.setDrawRange(near, o && S && cam !== S.cams[0] ? 0 : far); };
+  // what he has on. sw.t: way through a change, at half of it the triangles are swapped; the fade of the colours (runner_wear.js) starts in the same moment and takes as long
+  const CHANGE = .5, sw = { on: outfitOf(), t: 1, due: false }, index = body.geometry.index, put_ = () => { sw.due = false; const c = compose(body, sw.on, index.array); near = c.near * 3; far = c.far * 3; index.needsUpdate = true; const koi = sw.on.neck === 'koi'; scarf.fat = koi ? .026 : 0; scarf.lid = Math.max(scarf.fat, LID[sw.on.box] || 0); scarf.bar = sw.on.box === 'kasa' ? .058 : 0; }; put_();
+  const same = (a, b) => { for (const k in a) if (a[k] !== b[k]) return false; return true; };
+  const dress = (o, fast = false) => { o = outfitOf(o); const was = sw.on; setWear(u, o.coat, fast); sw.on = o; if (fast) { sw.t = 1; put_(); return; } if (same(o, was)) return; sw.t = 0; sw.due = true; };
+  // only a thing has changed, not the coat: the band of light runs over him all the same
+  const change = (dt, fades) => { if (sw.t >= 1) return; sw.t = Math.min(1, sw.t + dt / CHANGE); if (sw.due && sw.t >= .5) put_(); const s = Math.sin(Math.PI * sw.t), h = u.uShim.value; h[0] = -.15 + 2.2 * sw.t; h[1] = sw.t < 1 ? s : 0; if (!fades) u.uGlow.value.w += .30 * s * s; };
   const contact = new ContactShadow(ctx, { a: u.uCapA, b: u.uCapB, box: u.uBox }), v3 = [0, 0, 0], A = u.uCapA.value, C = u.uCapB.value;
   const put = (v, b, x, y, z, r) => { fr.toWorld(b, x, y, z, v3); const p = group.position; v.set(v3[0] + p.x, v3[1] + p.y, v3[2] + p.z, r); };
   // body capsules for the analytic occlusion, world space
@@ -79,10 +93,10 @@ export default async function build(ctx) {
   // where the dragging toes and the front heel meet the roof while he slides (world), and on which side the toes are
   const touch = { hand: new THREE.Vector3(), heel: new THREE.Vector3(), side: 1 }, drag = (v, b, y, z) => { fr.toWorld(b, 0, y, z, v3); v.set(v3[0] + group.position.x, Math.max(v3[1] + group.position.y, u.uGround.value + .015), v3[2] + group.position.z); }, touchAt = () => { const right = anim.sside > 0; touch.side = anim.sside; drag(touch.hand, right ? B.footR : B.footL, -.04, -.18); drag(touch.heel, right ? B.footL : B.footR, -.10, .055); };
   // the light of the seams: a calm ember, brighter with every coin of a streak, a pulse with every footstep, a flare when a lap is done
-  const FILL = .5; let want = null, level = .3, flare = 0, still = FILL; const light = contact.mat.uniforms.uLight.value;
+  const FILL = .5; let want = null, level = .3, flare = 0, still = FILL, wound = 1; const light = contact.mat.uniforms.uLight.value;
   const shine = (dt, st) => {
     const life = anim.life, idle = st.state === 'idle' || st.state === 'dead', combo = ctx.mods.game?.player?.combo || 0, k = want ?? sat(combo / 24), goal = (st.k ?? (idle ? anim.spring * .45 + anim.gl : .20 + 1.10 * k)) ; level += (goal - level) * (st.frozen ? 1 : Math.min(1, dt * (goal > level ? 6 : 1.6))); flare *= Math.exp(-dt * 2.6);
-    const ph = idle ? (anim.clock * .45) % 1 : (anim.phase * 2 + .04) % 1; u.uGlow.value.set(level * life, (idle ? .22 : .30 + .75 * k) * life, ph, flare + anim.click * .10); u.uEyes.value = Math.pow(life, .7) * (1 + anim.ey); still += ((st.state === 'idle' ? FILL : 0) - still) * Math.min(1, dt * 2.2); u.uFill.value = .95 + 2.4 * (1 - life) + .45 * (1 - Math.cos(psi)) + still;      // out: the picture goes dark around him, a last soft light stays on him. Waiting on the title he is looked at for a long time, and when he turns round we see his side without sun: a little more
+    const ph = idle ? (anim.clock * .45) % 1 : (anim.phase * 2 + .04) % 1; if (anim.rw < 1) wound = anim.rw; else if (wound < 1) { wound = 1; flare = Math.max(flare, .8); } const dim = wound * wound; u.uGlow.value.set(level * life * dim, (idle ? .22 : .30 + .75 * k) * life * dim, ph, flare + anim.click * .10); u.uEyes.value = Math.pow(life, .7) * (1 + anim.ey); still += ((st.state === 'idle' ? FILL : 0) - still) * Math.min(1, dt * 2.2); u.uFill.value = .95 + 2.4 * (1 - life) + .45 * (1 - Math.cos(psi)) + still;      // out: the picture goes dark around him, a last soft light stays on him. Waiting on the title he is looked at for a long time, and when he turns round we see his side without sun: a little more
    
     const n = ctx.G.uNight.value, e = (u.uGlow.value.x * .8 + u.uGlow.value.y * (.25 + .35 * Math.exp(-ph * 5)) + flare * 3) * (.03 + .115 * n) + .035 * n * life; seamLight(u, e, light);
   };
@@ -90,6 +104,8 @@ export default async function build(ctx) {
   let sink = 0, sinkV = 0, was = ''; const float_ = (dt, st) => {
     const p = group.position, up = p.y > BOAT.ROOF_Y - .3; if (st.state !== was) { if (up && st.state === 'land') sinkV = -.52; else if (up && st.state === 'hit') sinkV = -.30; else if (up && st.state === 'slide' && was !== 'slide') sinkV -= .16; was = st.state; }
     for (let i = 0, n = Math.max(1, Math.ceil(dt * 120)), h = Math.min(dt, .05) / n; i < n; i++) { sinkV += (-158 * sink - 6.6 * sinkV) * h; sink += sinkV * h; } if (Math.abs(sink) + Math.abs(sinkV) < 2e-4) sink = sinkV = 0; const on = p.y < BOAT.ROOF_Y + .02 && up; if (on) p.y += sink; ctx.mods.boats?.press?.(p.x, p.z, sink); return up ? sink : 0; };
+  // on high clogs he stands 5.5 cm above the roof. Only the picture of him is lifted, in the frames, behind everything that moves him: jump, slide and hit stay what they are. When he lies there it goes down to nothing
+  let lift = 0; const raise = (dt, st) => { const goal = sw.on.feet === 'geta' && !sw.due && st.state !== 'dead' ? GETA_LIFT : 0; lift = st.frozen || Math.abs(goal - lift) < 1e-4 ? goal : lift + (goal - lift) * Math.min(1, dt * 11); if (lift) for (let i = 1; i < fr.p.length; i += 3) fr.p[i] += lift; };
   // where the camera is, seen from him
   const viewer = () => { const c = ctx.camera.position, p = group.position, dx = c.x - p.x, dz = c.z - p.z; anim.va = wrap(Math.atan2(-dx, -dz) - psi); anim.vp = Math.atan2(c.y - p.y - 1.45, Math.hypot(dx, dz)); };
   const step = (dt, st) => {
@@ -100,9 +116,9 @@ export default async function build(ctx) {
     if (anim.live) viewer(); anim.update(dt, st, fr);
     // everything up to the scarf is computed in his own frame; then the whole figure is turned at once, and what reads the frames afterwards (skin, capsules, box, feet, finger) needs to know nothing of it
     const turned = wrap(anim.psi - psi); psi = anim.psi; scarf.live = anim.live; scarf.pull = anim.pull; if (turned) scarf.swing(turned); let cs = st; if (anim.air > 0) { cs = breeze; breeze.speed = anim.air; }
-    const g = u.uGround.value = group.position.y > BOAT.ROOF_Y - 1.1 ? BOAT.ROOF_Y + sk : CANAL.BED_Y; if (anim.snapped) { anim.snapped = false; scarf.cold = true; } scarf.update(dt, cs, fr, g - group.position.y); if (psi) fr.spin(psi); skeleton.write(fr);
-    u.uSway.value.set(anim.sway[0], anim.sway[1], anim.sway[2], anim.clock); u.uWind.value = anim.wind; u.uAura.value.set(st.glow || 0, st.bolt || 0); shine(dt, st); stepWear(u, dt);
-    capsules(); boxAt(); contact.update(group.position, g, group.visible); if (st.state === 'slide') touchAt();
+    const g = u.uGround.value = group.position.y > BOAT.ROOF_Y - 1.1 ? BOAT.ROOF_Y + sk : CANAL.BED_Y; if (anim.snapped) { anim.snapped = false; scarf.cold = true; } scarf.update(dt, cs, fr, g - group.position.y - lift); if (psi) fr.spin(psi); raise(dt, st); skeleton.write(fr);
+    u.uSway.value.set(anim.sway[0], anim.sway[1], anim.sway[2], anim.clock); u.uWind.value = anim.wind; u.uAura.value.set(st.glow || 0, st.bolt || 0); shine(dt, st); const fades = u.uW.t < 1; stepWear(u, dt); change(dt, fades);
+    capsules(); if (lift) for (const f of contact.feet) f.y -= lift; boxAt(); contact.update(group.position, g, group.visible); if (st.state === 'slide') touchAt();
   };
   // where his stamps land, the boat gives way too
   anim.cue = (name, k, part) => { if (k >= .5 && (name === 'clack' || name === 'thump') && part !== 'arm' && part !== 'box') sinkV -= .30 * k; api.cue(name, k, part); };
@@ -119,11 +135,11 @@ export default async function build(ctx) {
   const api = {
     group, height: 1.8, touch, feet: [contact.feet[0], contact.feet[2]], mesh, anim, skeleton, scarf, body, cadence,   // cadence(speed) = footsteps/s; anim.phase: 0 = right foot touches down, .5 = left
     update(dt, st) { if (!dbg) step(dt, st); },
-    glow(k) { want = k === null || k === undefined ? null : Math.max(0, Math.min(1.5, k)); }, flash(k = 1) { flare = Math.max(flare, k); },
+    glow(k) { want = k === null || k === undefined ? null : Math.max(0, Math.min(1.5, k)); }, flash(k = 1) { flare = Math.max(flare, k); }, rewind() { anim.rw = 0; wound = 0; },
     hitTest(origin, dir) { return probe(origin, dir, 0) || probe(origin, dir, .038); },
     act(name, { side = 1, k = 1 } = {}) { viewer(); return anim.act(name, side, k); }, nudge(part, side, k) { viewer(); return anim.nudge(part, side, k); }, get acting() { return anim.a ? anim.a.name : ''; }, stopAct() { anim.stop(); }, cue() {},
     look(yaw, pitch) { anim.look(yaw, pitch); }, lookAt(x, y, z) { const h = B.head * 3, p = group.position, dx = x - p.x - fr.p[h], dy = y - p.y - fr.p[h + 1] - .08, dz = z - p.z - fr.p[h + 2]; anim.look(wrap(Math.atan2(-dx, -dz) - psi), Math.atan2(dy, Math.hypot(dx, dz))); },
-    face(a, secs) { anim.face(a, secs); }, get angle() { return wrap(psi); }, wear(id, fast) { setWear(u, id, fast); },
+    face(a, secs) { anim.face(a, secs); }, get angle() { return wrap(psi); }, dress, get outfit() { return sw.on; }, wear(id, fast) { dress({ ...sw.on, coat: id }, fast); },
     seek(S = 0) { if (anim.live) anim.calm(); psi = 0; anim.snap = true; anim.jumps = Math.round(S / 150); },     // camera cut: no blending from the old pose; the place decides which jump comes next
     shift() { if (ctx.mods.game?.state === 'play' && ctx.mods.game.player.s > 200) flare = 1; },      // the ring closes: a lap is done
     debug(state, phaseT = null, o = {}) { if (!state) { dbg = null; return; } dbg = { state, t: phaseT ?? 0, frozen: phaseT !== null, vel: new THREE.Vector3(o.vx ?? 0, 0, 0), st: { state, phaseT: 0, speed: o.speed ?? (state === 'idle' || state === 'dead' ? 0 : 15), vy: o.vy ?? 0, vel: null, lean: o.lean ?? 0, side: o.side ?? 0, time: 0, frozen: phaseT !== null, w: state === 'jump' && phaseT !== null ? phaseT : undefined, jump: o.jump, onBed: !!o.wet, k: o.glow, glow: o.charm, bolt: o.drum } }; dbg.st.vel = dbg.vel; if (state === 'jump') { anim.state = ''; anim.phase = o.lead < 0 ? .3 : .7; } if (o.at) group.position.set(...o.at); if (o.snap !== false) anim.snap = true; return `runner ${state} ${phaseT}`; },

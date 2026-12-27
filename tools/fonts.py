@@ -5,7 +5,7 @@
     python3 tools/fonts.py            # after adding Japanese text with a character that was never used before
 
 Every character in src/ (js, css, html, without the comments) plus kana, Latin letters, digits and punctuation goes into src/fonts/*.woff2.
-What is only written on the screen (src/ui/text.js) is set in two families there: long lines need no brush, and none of it needs the letters of posters, neon signs and LED boards. So those fonts only get
+What is only written on the screen (SCREEN) is set in two families there: long lines need no brush, and none of it needs the letters of posters, neon signs and LED boards. So those fonts only get
 what the world uses, and the brush gets the short strings (names, headings, what he says) on top. A character costs about 0.9 KB of the page less that way.
 The full fonts (SIL OFL 1.1) are fetched once from npm into .cache/fonts. tools/build.mjs warns about characters that are missing.
 """
@@ -25,7 +25,8 @@ FONTS = {  # output name: (cached file, npm package, path in the package)
 }
 BASE = ''.join(map(chr, [*range(0x20, 0x7f), *range(0x3041, 0x3097), *range(0x30a1, 0x30fd)])) + '、。・「」『』（）！？ー〜々〆〇…―×÷°→←↑↓○●◎△▲▽▼□■◇◆★☆♪※一二三四五六七八九十百千万億兆壱弐参零廿年月日時分秒春夏秋冬朝昼夕宵夜'
 
-BRUSH = 12  # strings of src/ui/text.js up to this length may stand in brush letters
+SCREEN = ('src/ui/text.js', 'src/ui/menu.js', 'src/game/goods.js', 'src/game/book.js')
+BRUSH = 12  # strings of these files up to this length may stand in brush letters
 
 
 def sources():
@@ -55,7 +56,7 @@ def main():
         chars, screen, short = set(BASE), set(), set()
         for f, t in sources():
             own = {c for c in t if 0xa0 < ord(c) < 0xffff}
-            if not f.endswith('src/ui/text.js'): chars |= own; continue
+            if not f.endswith(SCREEN): chars |= own; continue
             screen |= own; short |= {c for a, b, d in re.findall(r"'((?:[^'\\]|\\.)*)'|"+r'"((?:[^"\\]|\\.)*)"|`([^`]*)`', t) for q in [re.sub(r'\$\{[^}]*\}', '', a or b or d)] if len(q) <= BRUSH for c in q if c in own}
         world, chars = chars, chars | screen; text = ''.join(sorted(chars)); seen = os.path.join(OUT, 'glyphs.txt')
         if os.path.exists(seen) and '--force' not in sys.argv and set(open(seen, encoding='utf8').read()) >= chars - {'\n'}: print('nothing new,', len(text), 'characters'); return

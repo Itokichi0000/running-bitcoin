@@ -44,9 +44,10 @@
 - 休める場所では、高いところの小判や提灯に跳んで触れられます。提灯は一つにつき小判二枚です。
 - **稲妻太鼓**は小判を引きよせて足も速くなります（数秒間）。**鍵のお守り**は一度だけ身代わりになります。
 - 走り終えたら「画像を保存」で、最後の場面に走った距離と小判の枚数を入れた画像を残せます。どこにも送信しません。
+- 集めた小判は、走り終えると**銭箱**にたまります。タイトルの「支度」で、装束、持ち物、技と交換できます。気になるものを押すと、壱がその場で試着します。買うかどうかは、見てから決めてください。技は少しだけ助けになるもので、使わずに走った記録は別に残ります。買いものに使えるのは、走って集めた小判だけです。
 - 運河は一周 2,040 m。水門をくぐると次の年の春になり、四周ごとに半減期の花火が上がります。舟も流れているので、一周するあいだに屋根の上を走る距離は 1,300 m あまりです。
 
-*Jump what is low, slide under the beams, change boat before a chain ends or when something shuts the way completely. Six machines and creatures along the lap move into his way: swinging rice bales, a stamp of the mill, an iron grille, a chain that breaks, snow from a bridge, a paper dragon. Each announces itself about two seconds ahead with a light and a sound, and is explained the first time. Lanterns over the roofs may be touched in the jump for two coins each. A hit costs coins, more the further he gets; when he cannot pay, the spring has run down. The thunder drum pulls coins in and makes him faster for a few seconds, the key charm takes one hit for him. The canal is 2,040 m round. Behind the water gate the next year begins; every fourth is a halving. The boats drift too, so one lap is a little more than 1,300 m of running.*
+*Jump what is low, slide under the beams, change boat before a chain ends or when something shuts the way completely. Six machines and creatures along the lap move into his way: swinging rice bales, a stamp of the mill, an iron grille, a chain that breaks, snow from a bridge, a paper dragon. Each announces itself about two seconds ahead with a light and a sound, and is explained the first time. Lanterns over the roofs may be touched in the jump for two coins each. A hit costs coins, more the further he gets; when he cannot pay, the spring has run down. The thunder drum pulls coins in and makes him faster for a few seconds, the key charm takes one hit for him. After the run the coins go into his money box and buy clothes, things and small skills at the outfitter's on the title: press something and he tries it on, press the button and it is his. Only coins from running count, there is nothing to pay for with real money, and runs without skills keep their own record. The canal is 2,040 m round. Behind the water gate the next year begins; every fourth is a halving. The boats drift too, so one lap is a little more than 1,300 m of running.*
 
 ### 難易度 / The steps of the difficulty
 
@@ -116,12 +117,13 @@ The browser tests need Playwright with Chromium. They run on the software render
 | `node tests/scale.test.mjs` | choice of the tier, picture sizes on HiDPI and 4K screens, resolution control at 30 to 144 Hz, down to 500 ms per frame (simulated) |
 | `node tests/ramp.test.mjs`, `input.test.mjs` | how steep the way is, stretch by stretch, against the plan; swipes, keys and gamepad |
 | `node tests/title.test.mjs`, `game.test.mjs` | the title and the whole director without a browser: pokes, turning, places, the way back, records |
-| `node tests/menu.mjs [html] [--part doll,start]` | the title in the real page: poking him, starting from every state, mouse, fingers, keyboard and gamepad through every sheet, coats and places, blocked storage, the way back from pause and end panel, a run from each place, every word in both languages |
+| `node tests/shop.test.mjs`, `body.test.mjs` | the money box, prices, skills, old and broken books, two tabs; every outfit on the figure: parts, budgets, free view |
+| `node tests/menu.mjs [html] [--part doll,shop]` | the title in the real page: poking him, starting from every state, mouse, fingers, keyboard and gamepad through every sheet, coats and places, trying on and buying, what a run pays, blocked storage, the way back from pause and end panel, a run from each place, every word in both languages |
 | `node tests/play.mjs [html]` | plays the real page: title, run, the leap out of the halls, pause, spring run down, the picture to keep, start again |
 | `node tests/wrap.mjs [html]` | the end of the year (the ring closes), touch input |
 | `node tests/robust.mjs [html] [--part load,buttons]` | no WebGL 2, blocked storage, hidden tab, odd window sizes, buttons by keyboard, rest during the pause, graphics context lost while loading and during play |
-| `node tests/embed.mjs [html]` | `file://`, sandboxed frame with a strict content policy, no workers |
-| `node tests/limits.mjs [html] [--q low,mobile,medium]` | every shader against the limits of WebGL 2 and phones, feedback loops, shaders compiled too late, memory per tier (`--help` lists the options) |
+| `node tests/embed.mjs [html] [--one sandbox]` | `file://`, sandboxed frame with a strict content policy, no workers; what he has bought survives a reload without storage |
+| `node tests/limits.mjs [html] [--q low,mobile,medium]` | every shader against the limits of WebGL 2 and phones, feedback loops, shaders compiled too late, every outfit without anything new on the card, memory per tier (`--help` lists the options) |
 | `node tests/perf.mjs [html] [--boot]` | allocations and processor time per frame, profile of the loading time |
 | `node tests/audio.mjs`, `mix.mjs` | renders every sound and checks levels |
 
@@ -138,7 +140,7 @@ The browser tests need Playwright with Chromium. They run on the software render
 | `src/world/canal*.js`, `weather.js`, `horizon.js` | the water, mist, falls and floating lanterns; petals, leaves, snow and fireworks; mountains |
 | `src/world/spring.js`, `matsuri`, `torii`, `mill`, `vault`, `gorge`, `castle`, `neon` | the eight zones |
 | `src/world/index.js`, `pool.js`, `signs.js`, `fonts.js`, `indoor_light.js` | the ring, instance pools, the shared atlas of lettering, embedded fonts, the lamps inside the halls |
-| `src/game` | rules (`game.js`, `player.js`, `tuning.js`), the title as a stage (`title.js`), what the browser remembers and what opens when (`book.js`), settings (`settings.js`), level generator and autopilot, camera, input, 壱 (`runner*.js`; his acts `runner_acts.js`, his outfits `runner_wear.js`), boats (`boats*.js`), obstacles, coins and pickups (`props*.js`) |
+| `src/game` | rules (`game.js`, `player.js`, `tuning.js`), money box and shop (`book.js`, `goods.js`), the stage of the title (`title.js`), the title as a stage (`title.js`), what the browser remembers and what opens when (`book.js`), settings (`settings.js`), level generator and autopilot, camera, input, 壱 (`runner*.js`; his acts `runner_acts.js`, his outfits `runner_wear.js`), boats (`boats*.js`), obstacles, coins and pickups (`props*.js`) |
 | `src/ui`, `src/template.html` | words in both languages (`text.js`), seals, drawings, coin and brush ring (`art.js`), screen (`ui.js`, `style.css`), tags and sheets of the title (`menu.js`), the board of the settings (`board.js`), the title lanterns over the canal (`lanterns.js`) |
 | `src/audio` | synthesised music and effects |
 | `docs` | `WORLD.md` the world, `LOOK.md` how it has to look, `ARCHITECTURE.md` contracts between the modules |

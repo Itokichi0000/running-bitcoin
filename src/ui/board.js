@@ -11,14 +11,12 @@ import { CUT } from './art.js';
 import { JA, TOUCH, W, SETUP as S, kanji } from './text.js';
 
 const app = globalThis.RBNative, shakes = !!(app?.haptic || (TOUCH && navigator.vibrate)), VOL = ['music', 'sfx', 'amb'], tongue = v => (v === 'auto' ? /^ja/i.test(navigator.language || '') : v === 'ja');
-// without storage a language could not outlive the loading it needs
-const keeps = (() => { try { localStorage.setItem('hikyaku-try', '1'); localStorage.removeItem('hikyaku-try'); return true; } catch { return false; } })();
 const cord = k => `<div class="set"><p>${S[k]}</p><div class="rope"><input type="range" min="0" max="10" step="1" data-k="${k}" aria-label="${S[k]}"><i>${CUT.koban}</i></div><output aria-hidden="true"></output></div>`;
 const strip = (k, list) => `<div class="set"><p id="s-${k}">${S[k]}</p><div class="opts" role="radiogroup" aria-labelledby="s-${k}" data-set="${k}">${list.map(([v, name]) => `<button role="radio" data-v="${v}">${name}</button>`).join('')}</div></div>`;
 export const BOARD = `<section class="setup" hidden><div class="sheet" role="dialog" aria-label="${W.set}" tabindex="-1"><h2>${W.set}</h2><div class="rows"><div class="body">
   ${VOL.map(cord).join('')}<div class="set line"><button class="still"></button></div>
   <div class="set look"><p id="lk"><span>${W.look}</span><em></em></p><div class="opts" role="radiogroup" aria-labelledby="lk"></div></div>
-  ${strip('shake', [[true, S.strong], [false, S.gentle]])}${shakes ? strip('vibrate', [[true, W.on], [false, W.off]]) : ''}${TOUCH ? strip('swipe', S.much.map((q, i) => [i, q])) : ''}${keeps ? strip('lang', [['auto', W.auto], ['ja', '日本語'], ['en', 'English']]) : ''}
+  ${strip('shake', [[true, S.strong], [false, S.gentle]])}${shakes ? strip('vibrate', [[true, W.on], [false, W.off]]) : ''}${TOUCH ? strip('swipe', S.much.map((q, i) => [i, q])) : ''}${strip('lang', [['auto', W.auto], ['ja', '日本語'], ['en', 'English']])}
   <div class="set line two"><button class="reset">${S.reset}</button><button class="erase">${S.erase}</button></div><p class="fine">${S.here}</p><p class="fine">${S.rights}</p></div>
   <div class="foot"><button class="shut"><span>${W.close}</span>${TOUCH ? '' : '<kbd>Esc</kbd>'}</button><button class="switch" hidden>${W.switch}</button></div></div></div></section>`;
 
@@ -64,7 +62,8 @@ export function hang(ctx, root, { show, before, wiped }) {
   function open() {
     if (!box.hidden) return; before?.(); from = document.activeElement; keys = root.classList.contains('bykey') || !!from?.matches?.('button:focus-visible'); for (const e of under) e.inert = true; root.classList.add('set'); lang = SET.lang; want = own(); ask(false);
     if (ctx.tiers && !ctx.tiers.length) show(look, false); else if (!opts.children.length) opts.innerHTML = ['auto', ...(ctx.tiers || ['low', 'medium', 'high', 'ultra'])].map(k => `<button role="radio" data-k="${k}">${k === 'auto' ? W.auto : W.tier[k]}</button>`).join('');
-    paint(); says(); clearInterval(tock); tock = setInterval(says, 500); show(box, true); body.scrollTop = 0; more(); if (keys) aim(stops()[0]); else sheet.focus({ preventScroll: true }); sfx('open');
+    show($('.setup [data-set=lang]').parentNode, game()?.book?.keeps !== false); paint(); says(); clearInterval(tock);      // without storage a language could not outlive the loading it needs
+    tock = setInterval(says, 500); show(box, true); body.scrollTop = 0; more(); if (keys) aim(stops()[0]); else sheet.focus({ preventScroll: true }); sfx('open');
   }
   function close(quiet) { if (box.hidden) return false; clearInterval(tock); ask(false); show(box, false); for (const e of under) e.inert = false; root.classList.remove('set'); if (keys && !quiet && from?.isConnected) from.focus({ preventScroll: true }); else document.activeElement?.blur?.(); if (!quiet) sfx('close'); return true; }
   function key(a) {

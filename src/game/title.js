@@ -4,6 +4,10 @@
 // ctx.mods.game.stage  (for the menu, ui/menu.js)
 //   view(name)           'main' | 'wear' he turns round and faces us | 'place' from above, wide | 'book' a few steps further back, darker. .7 s, reduced motion: a cut. Which part of the window is free comes from ui.free()
 //   go(id)               he waits at another place of the ring from now on (book.js PLACES), wear(id) puts a coat on. Both are kept in the book; false when it is still shut
+//   try(outfit, view)    the outfitter's: he puts on what is not his yet and turns so that one sees it. outfit = complete (book.on() and what is being tried), view 'front' | 'back' (three quarters from behind). The book knows nothing of it
+//   untry(quiet)         he is back in what is his (book.on()); nothing happens when nothing was tried. quiet: at once and without a sound, a run begins
+//   dress(view)          something of his own was put on or taken off, the book knows it already     bought(view, kind)   he has just been given something: he shows it, and a koban falls out of his box
+//   say(key, now)        a line of ui/text.js SAYS on the slip beside his hat, on the bare title and at the outfitter's; now: even if another one still hangs there
 //   poke(part, side)     as if somebody had touched him there: 'hat' 'face' 'box' 'key' 'arm' 'leg' 'scarf' 'body'
 // for game.js:  on() does the title have the pointers and keys   ready() the page is up   update(dt) before the runner   frame(aspect) the framing of the title -> pose   leave() a run begins   reset() a cut to the title
 //               dim 0..1 how bright the picture is   lens 0..1 how soft the far end is   hurry: the crane shot may come down faster, somebody is waiting
@@ -13,9 +17,10 @@
 import * as THREE from 'three';
 import { BOAT, LOOP, LANES, ZONES, INDOOR, waterHalf } from '../config.js';
 import { mod, damp, clamp, sat, smooth, lerp } from '../util.js';
-import { framing, seen, CRANE } from './camera.js';
+import { framing, seen, CRANE, CLOSE } from './camera.js';
 import { Batch } from './boats_mat.js';
 import { PLACES } from './book.js';
+import { SLOTS } from './goods.js';
 
 const ROOF = BOAT.ROOF_Y, TAU = Math.PI * 2;
 // The boats still drift a little when the title comes up and come to rest DRIFT metres further on, with a slow surge of the water; there he waits for as long as you like. d(t) = metres since the title began
@@ -34,13 +39,13 @@ const ANSWER = { hat: ['bow', 'peek', 'step'], face: ['peek', 'wave', 'hop'], bo
 const FIRST = { hat: 'cloth', scarf: 'cloth', body: 'cloth', box: 'tick', key: 'key', arm: 'creak', leg: 'clack', face: 'tick' };      // what one hears the moment the finger touches
 const ALONE = ['wave', 'hop', 'bow', 'peek', 'step', 'wind', 'jog'], QUIET = ['peek', 'bow'];      // by himself, when nobody comes; with reduced motion only the small ones
 const LENS = { main: .36, book: .5, place: .12, wear: .55 };      // how soft the far end is (pipeline.js pp.lens): he stands out against it, but one still sees where he is, and the letters on the lanterns can be read
-const TURN = 8, HOLD = .16, WAIT = 14, SAY = 4, SHOW = .55;      // px until a touch is a drag, s until a finger that rests on him counts, s until he gets bored, s that a slip of paper stays, s that an act has at least before the next one cuts it off
+const TURN = 8, HOLD = .16, WAIT = 14, SAY = 4, SHOW = .55, BEHIND = .32;      // px until a touch is a drag, s until a finger that rests on him counts, s until he gets bored, s that a slip of paper stays, s that an act has at least before the next one cuts it off, the angle at which one sees his back and still a little of his face
 
 export class Stage {
   // go(S, open): puts the title there within one frame (game.js); travel(fn): the picture goes dark, fn is called, it comes back
   constructor(ctx, g, calm, travel, settle) {
     Object.assign(this, { ctx, g, calm, travel, settle, dim: 1, lens: LENS.main, hurry: false, live: false, name: 'main', pose: { x: 0, y: 0, dz: 0, pitch: 0, yaw: 0, fov: 45 }, from: {}, vt: 1, free: { x0: 0, y0: 0, x1: 1, y1: 1 }, polled: 0, ang: 0, owe: 0, vel: 0, let: 9, wound: 0, tick: 0, tickT: 0,
-      main: null, others: new Map(), pt: null, ptT: 0, neck: 1, idle: 0, next: WAIT, age: 0, hint: false, n: {}, part: '', last: '', acted: -9, taps: [], count: 0, sayT: 0, scene: -9, blown: -9, queue: [], greet: false, met: false, mets: 0, lamp: null, spot: SPOT.spring, S: 20, cur: '' });
+      main: null, others: new Map(), pt: null, ptT: 0, neck: 1, idle: 0, next: WAIT, age: 0, hint: false, n: {}, part: '', last: '', acted: -9, taps: [], count: 0, sayT: 0, scene: -9, blown: -9, queue: [], greet: false, met: false, mets: 0, lamp: null, spot: SPOT.spring, S: 20, cur: '', side: 'front', tried: false, back: false, snap: 0, near: 'all', close: CLOSE.all.slice() });
     this.o = new THREE.Vector3(); this.d = new THREE.Vector3(); this.q = new THREE.Vector3(); this.goal = { x: 0, y: 0, dz: 0, pitch: 0, yaw: 0, fov: 45 }; this.koban = [];
     // the koban that fall out of his box: the coins of the run (props.js), same shape, same material, so nothing has to be compiled for them. One draw call, only while one is in the air
     const c = ctx.boatFrame.getObjectByName('coins'); if (c) { this.batch = new Batch(c.geometry, c.material, 8, { cast: true, noMirror: true, name: 'title-koban' }); ctx.boatFrame.add(this.batch.mesh); }
@@ -56,8 +61,16 @@ export class Stage {
   wake() { this.idle = 0; this.next = WAIT; }
 
   // --- what the menu asks for --------------------------------------------------------------------------------------------------------
-  view(name) { if (name === this.name) return; this.queue.length = 0; const wear = this.name === 'wear' || name === 'wear'; this.name = name; Object.assign(this.from, this.pose); this.vt = this.calm() ? 1 : 0; this.polled = 0; if (this.calm()) this.poll(1); if (wear) { this.let = 9; this.vel = this.owe = 0; this.ang = this.home(); this.ctx.mods.runner?.face?.(this.ang, this.calm() ? .02 : .62); } this.hush(); this.wake(); }
-  home() { return Math.round((this.ang - (this.name === 'wear' ? Math.PI : 0)) / TAU) * TAU + (this.name === 'wear' ? Math.PI : 0); }
+  view(name) { if (name === this.name) return; this.queue.length = 0; const wear = this.name === 'wear' || name === 'wear'; this.name = name; Object.assign(this.from, this.pose); this.vt = this.calm() ? 1 : 0; this.polled = 0; if (this.calm()) this.poll(1); if (name !== 'wear') { this.side = 'front'; this.back = false; } this.near = 'all'; if (wear) this.turn(); this.hush(); this.wake(); }
+  // where he looks when nobody turns him: along the canal; at the outfitter's at us, or away from us when what he shows hangs on his back
+  home() { const h = this.name !== 'wear' ? 0 : this.side === 'back' ? (this.near === 'head' ? .14 : BEHIND) : Math.PI; return Math.round((this.ang - h) / TAU) * TAU + h; }
+  turn(side = this.side) { this.side = side === 'back' ? 'back' : 'front'; this.back = false; if (this.main?.turn) return; this.let = 9; this.vel = this.owe = this.wound = 0; this.ang = this.home(); this.ctx.mods.runner?.face?.(this.ang, this.calm() ? .02 : .62); }      // a hand that is turning him goes first
+  // the camera goes up to the place on him where something has just been put on, and back again when it is bought, or gone
+  focus(was, o) { const s = SLOTS.find(s => o[s] && o[s] !== was?.[s]); this.near = !s ? 'all' : s === 'head' || s === 'feet' ? s : 'back'; }
+  try(o, view) { const R = this.ctx.mods.runner, was = R?.outfit; this.tried = true; this.focus(was, o); R?.dress?.(o, this.calm()); this.sfx('doll cloth', .8, this.pan()); if (o.side === 'furin' && was?.side !== 'furin') this.sfx('furin', .5); if (o.feet === 'geta' && was?.feet !== 'geta') this.sfx('doll clack', .6, this.pan()); this.turn(view); this.wake(); }
+  untry(quiet) { this.near = 'all'; if (!this.tried) return; this.tried = false; this.ctx.mods.runner?.dress?.(this.g.book.on(), !!quiet || this.calm()); if (quiet) return; this.sfx('doll cloth', .5, this.pan()); this.back = true; }      // he turns round again in the next frame: until then it is known whether the sheet stays open
+  dress(view) { this.tried = false; this.near = 'all'; this.ctx.mods.runner?.dress?.(this.g.book.on(), this.calm()); this.sfx('doll cloth', .7, this.pan()); this.turn(view); this.wake(); this.act('present'); }
+  bought(view, kind) { this.near = 'all'; if (!this.tried) this.ctx.mods.runner?.dress?.(this.g.book.on(), true); this.tried = false; this.turn(view); this.wake(); this.act(kind === 'skill' ? 'hop' : 'present'); this.throw(); }      // what he has tried on he is wearing already, and other things may still be on trial
   wear(id) { const b = this.g.book, was = b.get('wear'); if (!b.set('wear', id)) return false; this.ctx.mods.runner?.wear?.(id); this.wake(); if (was !== id) this.act('present'); return true; }
   go(id) { const b = this.g.book; if (!b.open('place', id)) return false; const S = placeS(id), here = b.get('place') === id && Math.abs(this.S - S) < 1; b.set('place', id); this.wake(); if (!here) this.travel(() => this.settle(S, id)); return true; }
   // he has been put down somewhere: id = the place, or undefined for a spot that only the tools know
@@ -106,8 +119,8 @@ export class Stage {
     this.act(a, side); if (this.greet) this.hello(); else if (this.count % 3 === 0) this.say(a);
   }
   hello() { this.greet = false; this.say('hello', true); }
-  act(name, side = 0) { this.last = name; this.acted = this.g.time; return this.ctx.mods.runner?.act?.(name, { side, k: 1 }); }
-  say(key, now = false) { if (this.open || this.modal() || (!now && this.sayT > 0)) return; this.sayT = SAY; this.ctx.mods.ui?.says?.(key); }
+  act(name, side = 0) { this.last = name; this.acted = this.g.time; this.snap = name === 'present' && this.ctx.mods.runner?.outfit?.coat === 'shishi' ? .68 : 0; return this.ctx.mods.runner?.act?.(name, { side, k: 1 }); }
+  say(key, now = false) { if (this.g.state !== 'title' || (this.open && this.name !== 'wear') || this.modal() || (!now && this.sayT > 0)) return; this.sayT = SAY; this.ctx.mods.ui?.says?.(key); }
   hush() { if (this.sayT > 0) { this.sayT = 0; this.ctx.mods.ui?.says?.(null); } if (this.hint) { this.hint = false; this.ctx.mods.ui?.touchHint?.(false); } }
   // the moments of an act that make a noise
   cue(name, k = 1) {
@@ -151,7 +164,8 @@ export class Stage {
   // --- every frame of the title ----------------------------------------------------------------------------------------------------------------
   poll(dt) { if ((this.polled -= dt) <= 0) { this.polled = .1; const f = this.ctx.mods.ui?.free?.(); this.want = f && Math.min(1, f.x1) > f.x0 + .05 && Math.min(1, f.y1) > f.y0 + .05 ? { x0: Math.max(0, f.x0), y0: Math.max(0, f.y0), x1: Math.min(1, f.x1), y1: Math.min(1, f.y1) } : null; } const w = this.want, F = this.free, k = this.vt < .02 ? 1 : 1 - Math.exp(-9 * dt); F.x0 += ((w ? w.x0 : 0) - F.x0) * k; F.y0 += ((w ? w.y0 : 0) - F.y0) * k; F.x1 += ((w ? w.x1 : 1) - F.x1) * k; F.y1 += ((w ? w.y1 : 1) - F.y1) * k; }
   update(dt) {
-    const R = this.ctx.mods.runner, ui = this.ctx.mods.ui, P = this.P; this.toss(dt); this.lamp?.update(dt); if (!dt) return; this.age += dt; this.idle += dt; this.ptT -= dt; const p = this.main;
+    const R = this.ctx.mods.runner, ui = this.ctx.mods.ui, P = this.P; this.toss(dt); this.lamp?.update(dt); if (!dt) return; if (this.back) this.turn(this.name === 'wear' ? 'front' : this.side); if (this.snap > 0 && (this.snap -= dt) <= 0 && R?.acting === 'present') this.sfx('doll clack', 1, this.pan());      // the lion bites (runner_anim.js opens its jaw)
+    this.age += dt; this.idle += dt; this.ptT -= dt; const p = this.main;
     // a finger that rests on him counts without being lifted
     if (p && !p.turn && !p.done && !p.far && p.h && (p.t += dt) > HOLD) { p.done = true; this.poke(p.h.part, p.h.side); }
     // turning: the hand leads, then he runs on by himself with a rattle of the ratchet; after a while he remembers his work and turns back
@@ -171,18 +185,18 @@ export class Stage {
     if (this.idle > this.next && !p && this.name === 'main' && !this.modal() && !R?.acting && !this.ang && this.live) { const l = this.calm() ? QUIET : ALONE; let a; do a = l[Math.random() * l.length | 0]; while (a === this.last); this.act(a, Math.random() < .5 ? 1 : -1); this.next = this.idle + 13 + Math.random() * 8 + (this.calm() ? 20 : 0); }
     // the first visit: a small hint beside him, as soon as the camera has come down to him
     if (this.live && !this.hint && !this.g.book.d.touched && !this.open && !this.modal() && this.age > 3 && (this.g.crane > CRANE * .62)) { this.hint = true; ui?.touchHint?.(true); } if (this.sayT > 0) this.sayT -= dt;
-    this.poll(dt); this.vt = Math.min(1, this.vt + dt / .7); this.dim = damp(this.dim, this.name === 'book' ? .8 : 1, 6, dt); this.lens = damp(this.lens, LENS[this.name], 7, dt);
+    this.poll(dt); { const C = CLOSE[this.near], k = this.calm() ? 1 : 1 - Math.exp(-5.5 * dt); for (let i = 0; i < 4; i++) this.close[i] += (C[i] - this.close[i]) * k; } this.vt = Math.min(1, this.vt + dt / .7); this.dim = damp(this.dim, this.name === 'book' ? .8 : 1, 6, dt); this.lens = damp(this.lens, LENS[this.name], 7, dt);
   }
   // the framing, after everything has moved
   frame(aspect) {
-    const G = this.goal, q = this.pose; framing(this.name, this.spot, this.free, aspect, this.g.time, this.calm(), G); if (this.vt < 1) { const e = smooth(0, 1, this.vt); for (const k in q) q[k] = lerp(this.from[k], G[k], e); } else Object.assign(q, G);
+    const G = this.goal, q = this.pose; framing(this.name, this.spot, this.free, aspect, this.g.time, this.calm(), G, this.close); if (this.vt < 1) { const e = smooth(0, 1, this.vt); for (const k in q) q[k] = lerp(this.from[k], G[k], e); } else Object.assign(q, G);
     if ((this.sayT > 0 || this.hint) && this.g.crane > CRANE * .5) { const up = 1 - smooth(.4, CRANE, this.g.crane), p = this.shot ||= {}; Object.assign(p, q); p.y += 6 * up; p.dz += 7 * up; p.pitch -= 8 * up; const s = Math.sin(this.ang), k = Math.cos(this.ang), a = seen(p, s * -.06, 1.80, k * -.06, aspect), b = seen(p, .36, 1.80, 0, aspect), x = (a[0] * .5 + .5) * innerWidth; this.ctx.mods.ui?.sayAt?.(x, (.5 - a[1] * .5) * innerHeight, Math.max(6, (b[0] * .5 + .5) * innerWidth - x)); }
     return q;
   }
   // a run begins: he looks ahead at once, everything of the title is gone. The framing stays as it was, the camera of the run takes over from there
-  leave() { const R = this.ctx.mods.runner; this.queue.length = 0; this.hush(); this.drop(); this.koban.length = 0; if (this.batch) { this.batch.begin(); this.batch.end(); } this.ang = this.vel = this.owe = this.wound = 0; if (R) { R.stopAct?.(); R.look?.(null); R.face?.(0); } this.looks = this.faced = false; this.name = 'main'; }
+  leave() { const R = this.ctx.mods.runner; this.queue.length = 0; this.hush(); this.drop(); this.koban.length = 0; if (this.batch) { this.batch.begin(); this.batch.end(); } this.ang = this.vel = this.owe = this.wound = 0; if (R) { R.stopAct?.(); R.look?.(null); R.face?.(0); } this.looks = this.faced = this.back = false; this.side = 'front'; this.name = 'main'; }
   // a cut: the picture stands where it belongs without a move
-  cut() { const R = this.ctx.mods.runner; this.queue.length = 0; this.drop(); this.koban.length = 0; this.hush(); this.ang = this.home(); R?.face?.(this.ang, .02); this.let = 9; this.vt = 1; this.polled = 0; this.poll(0); R?.stopAct?.(); this.wake(); }
-  reset() { this.name = 'main'; this.age = 0; this.dim = 1; this.taps.length = 0; this.ang = 0; this.ctx.mods.runner?.look?.(null); this.cut(); }
+  cut() { const R = this.ctx.mods.runner; this.queue.length = 0; this.near = 'all'; this.close = CLOSE.all.slice(); this.drop(); this.koban.length = 0; this.hush(); this.ang = this.home(); R?.face?.(this.ang, .02); this.let = 9; this.vt = 1; this.polled = 0; this.poll(0); R?.stopAct?.(); this.wake(); }
+  reset() { this.name = 'main'; this.side = 'front'; this.tried = this.back = false; this.age = 0; this.dim = 1; this.taps.length = 0; this.ang = 0; this.ctx.mods.runner?.look?.(null); this.cut(); }
 }
 export const zoneId = S => ZONES.find(z => mod(S, LOOP) < z.s1).id;

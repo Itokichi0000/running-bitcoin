@@ -53,15 +53,15 @@ export function surfaceNets(sdf, lo, hi, h, mirror = false, slack = 1.25) {
     if (i > 0 && k > 0 && s !== (F[o + nx] < 0)) quad(id[o], id[o - nxy], id[o - nxy - 1], id[o - 1], !s);
     if (i > 0 && j > 0 && s !== (F[o + nxy] < 0)) quad(id[o], id[o - 1], id[o - 1 - nx], id[o - nx], !s); }
   const m = { P: Float32Array.from(V), I };
-  project(m, sdf, h); project(m, sdf, h * .5);
+  project(m, sdf, h, mirror); project(m, sdf, h * .5, mirror);
   if (mirror) { const n = V.length / 3, map = new Int32Array(n), P2 = [], N2 = []; let c = n; for (let i = 0; i < n; i++) { if (m.P[i * 3] <= 1e-6) { m.P[i * 3] = 0; m.N[i * 3] = 0; map[i] = i; } else { map[i] = c++; P2.push(-m.P[i * 3], m.P[i * 3 + 1], m.P[i * 3 + 2]); N2.push(-m.N[i * 3], m.N[i * 3 + 1], m.N[i * 3 + 2]); } }
     const cat = (a, b) => { const r = new Float32Array(a.length + b.length); r.set(a); r.set(b, a.length); return r; }; m.P = cat(m.P, P2); m.N = cat(m.N, N2); const L = I.length; for (let i = 0; i < L; i += 3) I.push(map[I[i]], map[I[i + 2]], map[I[i + 1]]); }
   return m;
 }
-// one Newton step to the surface; stores SDF normals
-function project(m, sdf, clampD) { const { P } = m, n = P.length, e = .002, N = m.N = new Float32Array(n); for (let i = 0; i < n; i += 3) { const x = P[i], y = P[i + 1], z = P[i + 2], d = sdf(x, y, z); let a = sdf(x + e, y, z) - d, b = sdf(x, y + e, z) - d, c = sdf(x, y, z + e) - d; const l = 1 / (Math.sqrt(a * a + b * b + c * c) + 1e-9); a *= l; b *= l; c *= l; const s = Math.max(-clampD, Math.min(clampD, d)); P[i] = x - a * s; P[i + 1] = y - b * s; P[i + 2] = z - c * s; N[i] = a; N[i + 1] = b; N[i + 2] = c; } }
-export function meshNormals(m) { const { P, I } = m, N = new Float32Array(P.length); for (let t = 0; t < I.length; t += 3) { const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; for (const q of [a, b, c]) { N[q] += x; N[q + 1] += y; N[q + 2] += z; } }
-  for (let i = 0; i < N.length; i += 3) { const l = 1 / (Math.hypot(N[i], N[i + 1], N[i + 2]) + 1e-20); N[i] *= l; N[i + 1] *= l; N[i + 2] *= l; } m.N = N; return m; }
+// one Newton step to the surface; stores SDF normals. In a mirrored shape the points of the middle stay in the middle (x 0): the two halves meet there, a point that leaves it opens a gap
+function project(m, sdf, clampD, mirror) { const { P } = m, n = P.length, e = .002, N = m.N = new Float32Array(n); for (let i = 0; i < n; i += 3) { const x = P[i], y = P[i + 1], z = P[i + 2], d = sdf(x, y, z); let a = mirror && x === 0 ? 0 : sdf(x + e, y, z) - d, b = sdf(x, y + e, z) - d, c = sdf(x, y, z + e) - d; const l = 1 / (Math.sqrt(a * a + b * b + c * c) + 1e-9); a *= l; b *= l; c *= l; const s = Math.max(-clampD, Math.min(clampD, d)); P[i] = x - a * s; P[i + 1] = y - b * s; P[i + 2] = z - c * s; N[i] = a; N[i + 1] = b; N[i + 2] = c; } }
+export function meshNormals(m) { const { P, I } = m, N = new Float32Array(P.length); for (let t = 0; t < I.length; t += 3) { const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; N[a] += x; N[a + 1] += y; N[a + 2] += z; N[b] += x; N[b + 1] += y; N[b + 2] += z; N[c] += x; N[c + 1] += y; N[c + 2] += z; }
+  for (let i = 0; i < N.length; i += 3) { const l = 1 / (Math.sqrt(N[i] * N[i] + N[i + 1] * N[i + 1] + N[i + 2] * N[i + 2]) + 1e-20); N[i] *= l; N[i + 1] *= l; N[i + 2] *= l; } m.N = N; return m; }
 // Move vertices along their normals; fn(x,y,z,nx,ny,nz,i) -> metres. Keeps the displacement in m.H.
 export function displace(m, fn) { const { P, N } = m, n = P.length / 3, H = m.H = new Float32Array(n); for (let i = 0; i < n; i++) { const j = i * 3, d = H[i] = fn(P[j], P[j + 1], P[j + 2], N[j], N[j + 1], N[j + 2], i); P[j] += N[j] * d; P[j + 1] += N[j + 1] * d; P[j + 2] += N[j + 2] * d; } return meshNormals(m); }
 // drop triangles for which keep(i) is false for all three corners
@@ -79,20 +79,29 @@ export class Folds {
 
 // ------------------------------------------------------------------------------------------------
 // Vertex accumulator
+const s16 = v => Math.round(Math.max(-1, Math.min(1, v)) * 32767), heavy = (a, b) => b[1] - a[1];
 export class Acc {
-  constructor() { this.p = []; this.n = []; this.l = []; this.c = []; this.m = []; this.si = []; this.sw = []; this.i = []; this.uv = []; this.W = []; this.g = 0; }      // g: body group of the vertices that follow (which limbs may shade them, see runner_mat.js)
-  get count() { return this.p.length / 3; }
-  w(b, v) { if (v > 1e-3) { for (const e of this.W) if (e[0] === b) { e[1] += v; return; } this.W.push([b, v]); } }
+  constructor() { this.p = []; this.i = []; this.W = []; this.nv = 0; this.room(24576); this.g = 0; this.kind = 128; this.P = []; }      // g: body group of the vertices that follow (which limbs may shade them, see runner_mat.js); kind: their aMat.z (128 = none; REG.PAINT and loose cloth read it); P: where the parts begin
+  // everything that follows belongs to the part `name` (runner_compose.js puts him together from them). A name may come more than once
+  part(name) { this.P.push([name, this.i.length / 3]); return this; }
+  // the triangles made since index i0 are dealt out to several parts: pick(a, b, c) (three vertex numbers) -> which of the names. No vertex moves
+  deal(i0, names, pick) { const L = names.map(() => []), I = this.i; for (let t = i0; t < I.length; t += 3) L[pick(I[t], I[t + 1], I[t + 2])].push(I[t], I[t + 1], I[t + 2]); I.length = i0; names.forEach((n, k) => { this.part(n); for (const v of L[k]) I.push(v); }); }
+  get count() { return this.nv; }
+  // typed arrays that double when they are full: lists of numbers grown one by one cost a third of the whole time in garbage (cold, in a worker)
+  room(n) { const k = (o, T, s) => { const a = new T(n * s); if (o) a.set(o); return a; }; this.cap = n; this.n = k(this.n, Int16Array, 3); this.l = k(this.l, Float32Array, 4); this.uv = k(this.uv, Float32Array, 2); this.c = k(this.c, Uint8Array, 4); this.m = k(this.m, Uint8Array, 4); this.si = k(this.si, Uint8Array, 4); this.sw = k(this.sw, Uint8Array, 4); }
+  w(b, v) { if (v > 1e-3) { const W = this.W; for (let i = 0; i < W.length; i++) if (W[i][0] === b) { W[i][1] += v; return; } W.push([b, v]); } }
   // region id, sRGB tint 0..255, ao 0..1, limb vec4, weights previously given through w()
   v(x, y, z, nx, ny, nz, reg, r, g, b, ao, lx, ly, lz, lw, u = 0, v = 0, seed = 0) {
-    this.p.push(x, y, z); this.n.push(nx, ny, nz); this.l.push(lx, ly, lz, lw); this.c.push(r, g, b, Math.max(0, Math.min(255, ao * 255))); this.m.push(reg, this.g, 128, seed); this.uv.push(u, v);
-    const W = this.W; W.sort((a, b) => b[1] - a[1]); W.length = Math.min(W.length, 4); let s = 0; for (const e of W) s += e[1]; for (let k = 0; k < 4; k++) { this.si.push(W[k] ? W[k][0] : 0); this.sw.push(W[k] ? W[k][1] / s : 0); } this.W = []; return this.count - 1;
+    if (this.nv === this.cap) this.room(this.cap * 2); const i = this.nv++, j = i * 3, q = i * 4, { n, l: L, c, m } = this; this.p.push(x, y, z); n[j] = s16(nx); n[j + 1] = s16(ny); n[j + 2] = s16(nz); L[q] = lx; L[q + 1] = ly; L[q + 2] = lz; L[q + 3] = lw; this.uv[i * 2] = u; this.uv[i * 2 + 1] = v;
+    c[q] = r; c[q + 1] = g; c[q + 2] = b; c[q + 3] = Math.max(0, Math.min(255, ao * 255)); m[q] = reg; m[q + 1] = this.g; m[q + 2] = this.kind; m[q + 3] = seed;
+    // the four strongest bones; what rounding leaves over goes to the first one
+    const W = this.W, { si, sw } = this; if (W.length > 1) W.sort(heavy); const k = Math.min(W.length, 4); let s = 0, t = 0; for (let e = 0; e < k; e++) s += W[e][1]; for (let e = 0; e < k; e++) { si[q + e] = W[e][0]; if (e) t += sw[q + e] = Math.round(W[e][1] / s * 255); } sw[q] = 255 - t; W.length = 0; return i;
   }
   mesh(m, fn) { const n = m.P.length / 3, map = new Int32Array(n).fill(-1); for (const q of m.I) { if (map[q] < 0) { map[q] = this.count; const j = q * 3; fn(this, m.P[j], m.P[j + 1], m.P[j + 2], m.N[j], m.N[j + 1], m.N[j + 2], q); } this.i.push(map[q]); } }
-  // everything as typed arrays: { attr: [name, array, itemSize, normalized][], index }
-  pack() { const attr = [], put = (n, a, s, norm = false) => attr.push([n, a, s, norm]), f = (n, a, s) => put(n, Float32Array.from(a), s); f('position', this.p, 3); const nn = new Int16Array(this.n.length); for (let i = 0; i < nn.length; i++) nn[i] = Math.round(Math.max(-1, Math.min(1, this.n[i])) * 32767); put('normal', nn, 3, true); f('aLimb', this.l, 4); f('uv', this.uv, 2);
-    put('aCol', Uint8Array.from(this.c), 4, true); put('aMat', Uint8Array.from(this.m), 4); put('skinIndex', Uint8Array.from(this.si), 4); const w = new Uint8Array(this.sw.length); for (let i = 0; i < w.length; i += 4) { let s = 0; for (let k = 1; k < 4; k++) s += w[i + k] = Math.round(this.sw[i + k] * 255); w[i] = 255 - s; } put('skinWeight', w, 4, true);
-    return { attr, index: this.count > 65535 ? Uint32Array.from(this.i) : Uint16Array.from(this.i) }; }
+  // everything as typed arrays: { attr: [name, array, itemSize, normalized][], index, parts: { name: [[first triangle, how many], ..] } }
+  pack() { const put = (n, a, s, norm = false) => [n, a.slice(0, this.nv * s), s, norm], attr = [put('position', Float32Array.from(this.p), 3), put('normal', this.n, 3, true), put('aLimb', this.l, 4), put('uv', this.uv, 2), put('aCol', this.c, 4, true), put('aMat', this.m, 4), put('skinIndex', this.si, 4), put('skinWeight', this.sw, 4, true)];
+    const parts = {}, end = this.i.length / 3; this.P.forEach(([n, a], k) => { const b = this.P[k + 1]?.[1] ?? end, l = parts[n] ||= [], z = l[l.length - 1]; if (z && z[0] + z[1] === a) z[1] += b - a; else if (b > a) l.push([a, b - a]); });
+    return { attr, parts, index: this.count > 65535 ? Uint32Array.from(this.i) : Uint16Array.from(this.i) }; }
 }
 
 // ------------------------------------------------------------------------------------------------

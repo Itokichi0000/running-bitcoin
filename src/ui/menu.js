@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // The menu of the title: wooden tags on a lacquered beam, as in the hall of a dispatch office, and the four things that lie behind them on paper. Words: text.js MENU GUIDE SAYS, drawings: art.js CUT, looks: style.css.
-//   着せ替え wear: his outfits     出発地 place: the ring of the canal     道中図鑑 book: a picture book to leaf through     飛脚帳 log: what the browser remembers
+//   支度 wear: the outfitter's, see below     出発地 place: the ring of the canal     道中図鑑 book: a picture book to leaf through     飛脚帳 log: what the browser remembers
 // What can be used and what is chosen is known by ctx.mods.game.book (game/book.js), what one sees of it is done by ctx.mods.game.stage (game/title.js). Here is only the DOM.
 // RACK, PANEL: pieces of the page for ui.js.  hang(ctx, root, tools) ->
 //   state(s)            title: the tags come down and swing once, everything else: whatever lies open is gone
@@ -8,12 +8,16 @@
 //   free()              { x0, y0, x1, y1 } in 0..1 of the window: what tags or paper leave of the picture. The numbers are kept until something changes, so it may be asked in every frame
 //   says(key)           he says something: a slip beside his hat.  touchHint(v): the slip that asks to be poked.  sayAt(x, y, r): where his hat is on the screen, r = half its width
 //   gust(k)             the tags swing in the wind.  bits(x, y, kind, k, still): something comes loose at this point of the window: petals, paper, leaves, snow, dust, rings on the water (k = half their width in px), the light of a lantern (also px)
+//   strip(o)            the button on the sheet at the end of a run: what is in the money box, what came in, what is within reach. shop(kind, id, keys): the sheet 支度 with that thing in sight. purse(): the book has been changed from outside
 //   news(list)          [{ kind, id }] has just opened: a small seal on the tag until somebody has looked, and the lines for the sheet at the end of a run
 // The paper lets the pointer through beside itself: whoever pokes the doll while he tries something on gets his answer
+// The outfitter's (支度): three shelves, clothes, things, skills (game/book.js WEAR, game/goods.js). Who presses a thing that is not his sees it on him at once (stage.try) and only then can press the button at the foot: two presses, no question.
+//   The button at the foot always says what it does: run (nothing is being tried), buy, or how much is lacking. What has only been tried comes off again: another shelf, another sheet, closed, the run begins. All rules about money are in the book, this file never counts
 // ---------------------------------------------------------------------------
-import { CUT, ICHI, CHAIN, ICON, coat, wood, seal } from './art.js';
-import { JA, TOUCH, W, MENU, GUIDE, SAYS, TITLE_EN, SUB_EN, num, kanji } from './text.js';
+import { CUT, WARE, ICHI, CHAIN, ICON, coat, wood, seal } from './art.js';
+import { JA, TOUCH, W, MENU, GUIDE, SAYS, DOES, TITLE_EN, SUB_EN, num, kanji } from './text.js';
 import { WEAR, PLACES } from '../game/book.js';
+import { GOODS, SKILLS } from '../game/goods.js';
 import { LOOKS } from '../game/runner_wear.js';
 import { STEPS, T } from '../game/tuning.js';
 import { clamp } from '../util.js';
@@ -23,6 +27,9 @@ const tag = (k, draw, extra = '') => `<button class="tag t-${k}" data-k="${k}">$
 export const RACK = `<nav class="rack" aria-label="${MENU.menu}"><div class="beam" aria-hidden="true">${JA ? '' : `<p><b>${TITLE_EN}</b><span>${SUB_EN}</span></p>`}<i></i></div>${tag('go', CUT.go, TOUCH ? '' : `<small><kbd>${W.space}</kbd></small>`)}${KINDS.map(k => tag(k, CUT[k])).join('')}</nav>`;
 export const PANEL = `<section class="panel" hidden><div class="sheet" role="dialog" tabindex="-1"><div class="tabs">${KINDS.map(k => `<button data-k="${k}" aria-label="${MENU[k]}" title="${MENU[k]}">${CUT[k]}</button>`).join('')}</div><h2></h2><div class="rows"><div class="body"></div>
   <div class="foot"><button class="shut">${W.close}</button><span class="leaf" hidden><button class="prev" aria-label="${MENU.prev}">${ICON.turn}</button><em></em><button class="next" aria-label="${MENU.next}">${ICON.turn}</button></span><button class="act">${ICON.key}<span>${W.go}</span></button></div></div></div></section><p class="say" hidden aria-live="polite"></p>`;
+
+// a koban as big as a letter
+const KB = '<i class="kb"></i>', few = v => (v < 1e5 ? num(v) : JA ? `${num(Math.floor(v / 1e4))}万` : `${num(Math.floor(v / 1e3))}k`);
 
 // --- the picture book: page by page. do: the keys, at: the place on the ring where it stands
 const PAGES = [{ k: 'ichi' }, { k: 'how' }, ['koban', 'drum', 'charm'], ['near', 'lamp', 'water'], ['beam', 'load', 'gap'], ['stack', 'roll', 'row'], ['top', 'kasa', 'sign'], ['swing', 'hammer', 'grille'], ['snap', 'snow', 'dragon'], { k: 'chain' }];
@@ -51,45 +58,133 @@ export function hang(ctx, root, { show, again }) {
   addEventListener('pointerdown', () => root.classList.remove('bykey'), true);
 
   // --- what lies open
-  function open(k, keys = by) {
-    if (!book() || k === cur) return; const was = cur; clearTimeout(bye); cur = k; by = keys; area = null; hush(); drop(); for (const x of [...fresh]) if (x.startsWith(k)) fresh.delete(x); marks();
+  function open(k, keys = by, thing) {
+    if (!book() || k === cur) return; const was = cur; undress(); if (thing) shelf = thing.kind; clearTimeout(bye); cur = k; by = keys; area = null; hush(); drop(); for (const x of [...fresh]) if (x.startsWith(k)) fresh.delete(x); marks();
     panel.dataset.k = k; panel.classList.remove('gone'); root.classList.add('board'); rack.inert = true; sheet.setAttribute('aria-label', MENU[k]); $('.panel h2').textContent = k === 'place' ? MENU.headPlace : k === 'log' ? MENU.headLog : MENU[k]; for (const e of $('.tabs').children) e.setAttribute('aria-current', e.dataset.k === k);
-    show(leaf, k === 'book'); draw[k](); show(panel, true); if (was) again(body, 'in'); body.scrollTop = 0; sfx(k === 'book' || was ? 'page' : 'open'); game()?.stage?.view?.(k === 'log' ? 'book' : k);
-    const aim = was ? $(`.tabs [data-k=${k}]`) : body.querySelector('[aria-pressed=true]') || (k === 'book' ? $('.panel .next') : $('.panel .shut')); (keys ? aim : sheet).focus({ preventScroll: true });
+    show(leaf, k === 'book'); act.className = 'act'; act.innerHTML = GO; draw[k](); show(panel, true); if (was) again(body, 'in'); body.scrollTop = 0; sfx(k === 'book' || was ? 'page' : 'open'); game()?.stage?.view?.(k === 'log' ? 'book' : k);
+    const it = thing && body.querySelector(`[data-id=${thing.id}]`), aim = it || (was ? $(`.tabs [data-k=${k}]`) : body.querySelector('[aria-pressed=true]') || (k === 'book' ? $('.panel .next') : $('.panel .shut'))); (keys ? aim : sheet).focus({ preventScroll: true }); if (it) { it.scrollIntoView({ block: 'center' }); tell(thing.id); more(); setTimeout(again, 350, it, 'point'); }
   }
-  function close(quiet) { if (!cur) return false; const k = cur; cur = ''; area = null; drop(); root.classList.remove('board'); rack.inert = false; panel.classList.add('gone'); clearTimeout(bye); bye = setTimeout(() => { if (!cur) show(panel, false); }, quiet ? 0 : 200); const e = rack.querySelector(`.t-${k}`); if (by) e.focus({ preventScroll: true }); else document.activeElement?.blur?.(); if (!quiet) { sfx('close'); game()?.stage?.view?.('main'); tags.forEach((q, i) => push(q, i % 2 ? -.9 : 1.1, 160 + i * 60)); } return true; }
+  function close(quiet) { if (!cur) return false; const k = cur; undress(quiet); cur = ''; area = null; drop(); root.classList.remove('board'); rack.inert = false; panel.classList.add('gone'); clearTimeout(bye); bye = setTimeout(() => { if (!cur) show(panel, false); }, quiet ? 0 : 200); const e = rack.querySelector(`.t-${k}`); if (by) e.focus({ preventScroll: true }); else document.activeElement?.blur?.(); if (!quiet) { sfx('close'); game()?.stage?.view?.('main'); tags.forEach((q, i) => push(q, i % 2 ? -.9 : 1.1, 160 + i * 60)); } return true; }
   panel.addEventListener('click', q => {
-    const e = q.target.closest('button'); if (!e) return; q.stopPropagation(); if (e.closest('.tabs')) return open(e.dataset.k, !q.detail); if (e.classList.contains('shut')) { by = by || !q.detail; return close(); } if (e.classList.contains('act')) return game()?.onInput?.('go');
+    const e = q.target.closest('button'); if (!e) return; q.stopPropagation(); if (e.closest('.tabs')) return open(e.dataset.k, !q.detail); if (e.classList.contains('shut')) { by = by || !q.detail; return close(); } if (e.classList.contains('act')) return press(!q.detail);
     if (q.detail && q.pointerType !== 'touch') sheet.focus({ preventScroll: true });      // a mouse leaves no focus behind (nobody would see it): Space after it starts the run and does not press the same button again
     if (e.closest('.leaf')) return turn(e.classList.contains('next') ? 1 : -1);
-    if (e.dataset.id) choose(cur, e.dataset.id, e);
+    if (e.dataset.shelf) return browse(e.dataset.shelf); if (e.dataset.use) return use(e.dataset.use); if (e.dataset.id) (cur === 'wear' ? take : choose)(e.dataset.id, e, !q.detail);
   });
   // Tab stays on the paper
   panel.addEventListener('keydown', e => { if (e.code !== 'Tab') return; const l = buttons(sheet), a = l[0], z = l[l.length - 1], d = document.activeElement; if (e.shiftKey && (d === a || d === sheet)) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && d === z) { e.preventDefault(); a.focus(); } });
   // the page forbids scrolling by touch as a whole (input.js); in a very small window the paper itself may be moved
   for (const k of ['touchmove', 'wheel']) body.addEventListener(k, e => e.stopPropagation(), { passive: true });
 
-  // --- outfits and places
-  const LIST = { wear: WEAR, place: PLACES }, bar = h => `<u class="bar"><i style="transform:scaleX(${Math.min(1, h.have / h.need).toFixed(3)})"></i></u>`, stamps = {}, stampOf = (s, px = 96) => { const c = seal(s, px, s.charCodeAt(0) % 17); stamps[s] ??= c.toDataURL('image/png'); return `<img class="seal" alt="" src="${stamps[s]}">`; };
-  const cell = (kind, q, pic) => { const h = book().how(kind, q.id), on = book().get(kind) === q.id, name = nameOf(q); return `<button data-id="${q.id}" class="${kind === 'wear' ? 'coat' : 'spot'}${h ? ' off' : ''}" aria-pressed="${on}" aria-label="${name}${h ? `, ${MENU.need[h.k](h.need)}` : ''}">${pic}<span><b>${name}</b>${h ? (h.k === 'seen' ? `<small>${MENU.need.seen()}</small>` : `<small>${MENU.need[h.k](h.need)}</small>${bar(h)}`) : kind === 'place' ? `<small class="here">${MENU.here}</small>` : ''}</span></button>`; };
-  const tell = (id, line) => { const kind = cur, h = book().how(kind, id), e = body.querySelector('.tell'); if (!e) return; const q = LIST[kind].find(x => x.id === id); e.innerHTML = `<b>${nameOf(q)}</b><span>${line ? `${line} ` : ''}${h ? MENU.long[h.k](h.have, h.need) : MENU.about[id]}</span>`; };
-  function choose(kind, id, e) {
-    if (!book().open(kind, id)) { sfx('shut'); if (!calm.matches) again(e, 'no'); return tell(id, JA ? `「${pick('locked')}」` : `“${pick('locked')}”`); }
-    const st = game()?.stage; if (kind === 'wear') st?.wear?.(id); else st?.go?.(id); book().set(kind, id); sfx('seal'); dress(); for (const b of body.querySelectorAll('[data-id]')) { const on = b === e; b.setAttribute('aria-pressed', on); if (on) again(b, 'hit'); } tell(id);
+  // --- the outfitter's
+  const act = $('.panel .act'), GO = act.innerHTML, SHELVES = ['wear', 'gear', 'skill'], STOCK = { wear: [...WEAR].sort((a, b) => (a.price || 0) - (b.price || 0)), gear: GOODS, skill: SKILLS }, NONE = ['#24344b', '#c23a24', '#171214'], picOf = id => coat(LOOKS[id]?.dots || NONE, id), stamps = {}, stampOf = (s, px = 96) => { const c = seal(s, px, s.charCodeAt(0) % 17); stamps[s] ??= c.toDataURL('image/png'); return `<img class="seal" alt="" src="${stamps[s]}">`; };
+  let shelf = 'wear', last = null, topic = '', tries = {}, dead = 0, busy = 0, bounced = false, told = 0, shown = 0, rolling = 0;      // last: the thing the button at the foot is about; topic: the one the lines above it are about; tries: place on him -> what he only tries on, newest last; dead: until then the button does nothing, because it has just changed its meaning under the finger (not when the sheet has just been opened); busy: a purchase is being wrapped up
+  const thing = (kind, id) => STOCK[kind].find(q => q.id === id), placeOf = (kind, id) => (kind === 'wear' ? 'coat' : thing(kind, id).slot), kindOf = place => (place === 'coat' ? 'wear' : 'gear'), viewOf = (kind, id) => thing(kind, id)?.view || 'front', price = (kind, id) => (book().price ? book().price(kind, id) : 0), level = id => book().level?.(id) || 0;
+  const outfit = () => ({ ...(book().on?.() || { coat: book().get('wear') }), ...tries }), stage = () => game()?.stage, step1 = (id, lv) => (lv > 0 ? thing('skill', id).v[lv - 1] : null), voice = (k, now = true) => { const s = stage(); s?.say ? s.say(k, now) : 0; return !say.hidden; };
+  // one cell of the shelf: a drawing that stands on the board, its name, and hanging from it a wooden tag with the price. What is his has a small seal instead, what he has on the big one
+  const label = (p, box) => `<span class="pt">${KB}${num(p)}</span>${p > box ? `<u class="bar"><i style="transform:scaleX(${Math.min(1, box / p).toFixed(3)})"></i></u>` : ''}`;
+  function ware(kind, q) {
+    const p = price(kind, q.id), place = placeOf(kind, q.id), box = book().d.box || 0, trying = tries[place] === q.id, on = outfit()[place] === q.id, name = nameOf(q);
+    return { c: `ware ${kind}${on ? ' on' : ''}${trying ? ' try' : ''}${p > box ? ' dear' : ''}`, on, say: `${name}, ${trying ? `${MENU.tried}, ` : ''}${p ? MENU.coin(p) : on ? MENU.on : MENU.his}`, h: `${kind === 'wear' ? picOf(q.id) : WARE[q.id]}<b class="nm">${name}</b><span class="tagline">${p ? label(p, box) : `<i class="mine${on ? ' not' : ''}">${MENU.his}</i>`}</span>${trying ? `<em class="tr">${MENU.tried}</em>` : on ? stampOf('着') : ''}` };
+  }
+  function lesson(q) {
+    const lv = level(q.id), p = price('skill', q.id), box = book().d.box || 0, a = step1(q.id, lv), b = lv < 3 ? step1(q.id, lv + 1) : null, on = last?.id === q.id;
+    return { c: `lesson${on ? ' on' : ''}${p > box ? ' dear' : ''}${lv && !uses(q.id) ? ' idle' : ''}`, on, say: `${nameOf(q)}, ${lv ? `${MENU.level(lv)}, ` : ''}${DOES[q.id](null, b ?? a)}, ${p ? MENU.coin(p) : MENU.full}`, h: `${WARE[q.id]}<span class="what"><b class="nm">${nameOf(q)}</b><i class="lv">${[1, 2, 3].map(n => `<i class="kb${n > lv ? ' nil' : ''}"></i>`).join('')}</i><small>${DOES[q.id](a, b)}</small></span><span class="tagline">${p ? label(p, box) : `<i class="mine">${MENU.full}</i>`}</span>` };
+  }
+  const uses = id => book().uses?.(id) !== false, made = q => (shelf === 'skill' ? lesson(q) : ware(shelf, q)), some = () => SKILLS.some(q => level(q.id)), asSwitch = (id, on, name) => `role="switch" aria-checked="${on}" data-use="${id}" aria-label="${name}"`, knob = on => `<i>${on ? W.on : W.off}</i>`;
+  // the whole shelf anew
+  function stock() {
+    const g = body.querySelector('.goods'), one = q => { const m = made(q); return `<button class="${m.c}" data-id="${q.id}" aria-pressed="${m.on}" aria-label="${m.say}">${m.h}</button>`; }; for (const e of body.querySelectorAll('.shelves button')) e.setAttribute('aria-selected', e.dataset.shelf === shelf);
+    g.className = `goods ${shelf}`; g.setAttribute('aria-label', MENU.shelf[shelf]); g.innerHTML = shelf === 'skill' ? `<div class="all"></div>${SKILLS.map(q => `<div class="row">${one(q)}<button class="sw" data-use="${q.id}"></button></div>`).join('')}` : STOCK[shelf].map(one).join('');
+    g.scrollTop = 0; g.onscroll = more; shown = book().d.box || 0; body.querySelector('.till b').textContent = num(shown); fresh.clear(); marks(); refresh();
+  }
+  // only what has changed; the buttons stay, and with them the focus
+  function refresh() {
+    if (cur !== 'wear') return; for (const e of body.querySelectorAll('.goods [data-id]')) { const m = made(thing(shelf, e.dataset.id)); if (e.now !== m.h) { e.innerHTML = e.now = m.h; } e.className = m.c; e.setAttribute('aria-pressed', m.on); e.setAttribute('aria-label', m.say); }
+    if (shelf === 'skill') {
+      const all = body.querySelector('.all'), on = uses('*'); if (!some()) all.innerHTML = `<p>${MENU.none}</p>`; else if (!all.querySelector('button')) all.innerHTML = `<button data-use="*"></button><p></p>`; const b = all.querySelector('button'); if (b) { b.outerHTML = `<button class="sw" ${asSwitch('*', on, MENU.use)}><b>${MENU.use}</b>${knob(on)}</button>`; all.lastChild.textContent = on ? MENU.none : MENU.plainly; }
+      for (const e of body.querySelectorAll('.row .sw')) { const id = e.dataset.use, v = uses(id); show(e, level(id) > 0); e.setAttribute('role', 'switch'); e.setAttribute('aria-checked', v); e.setAttribute('aria-label', `${nameOf(thing('skill', id))}: ${v ? W.on : W.off}`); e.innerHTML = knob(v); }
+    }
+    body.querySelector('.till').setAttribute('aria-label', `${MENU.till} ${MENU.coin(book().d.box || 0)}`); offer(); tell(last?.id || topic || (shelf === 'wear' ? book().get('wear') : shelf === 'gear' ? GOODS.find(q => outfit()[q.slot] === q.id)?.id : '')); more();
+  }
+  // the button at the foot. Whoever has just pressed something finds it asleep for a moment, so that a double tap never buys what was only to be tried
+  const now = () => { if (busy) return 'paid'; const p = last && price(last.kind, last.id); return !p ? 'go' : p > (book().d.box || 0) ? 'poor' : 'buy'; };
+  function offer() {
+    const k = now(), p = last && price(last.kind, last.id), lv = last?.kind === 'skill' ? level(last.id) : 0, h = k === 'go' ? GO : k === 'paid' ? `<span>${busy === 'skill' ? MENU.learnt : MENU.paid}</span>` : `<span>${k === 'poor' ? MENU.lack(p - (book().d.box || 0)) : MENU.pay[last.kind !== 'skill' ? 'wear' : lv ? 'raise' : 'teach'](p)}</span>${KB}`;
+    if (act.now !== h || act.dataset.do !== k) { if (act.dataset.do && (act.dataset.do !== k || k === 'buy')) dead = performance.now() + 400; act.now = h; act.innerHTML = h; } act.dataset.do = k; act.className = `act ${k}`; if (k === 'poor') act.setAttribute('aria-disabled', 'true'); else act.removeAttribute('aria-disabled');
+  }
+  function press(keys) {
+    if (cur !== 'wear') return game()?.onInput?.('go'); const k = now(), t = performance.now(); if (k === 'paid' || t < dead) return; if (k === 'go') return game()?.onInput?.('go');
+    if (k === 'poor') { sfx('shut'); if (!calm.matches) again(act, 'no'); if (!voice('poor')) tell(last.id, quote('poor')); return; } buy(last.kind, last.id, keys);
+  }
+  // he has it on now, or no longer. Without a stage (tests, tools) nothing is seen, the shelf works all the same
+  const wearNow = view => { const s = stage(); if (Object.keys(tries).length) s?.try?.(outfit(), view); else if (s?.dress) s.dress(view); else s?.untry?.(); };
+  function undress(quiet) { const any = Object.keys(tries).length; tries = {}; last = null; topic = ''; bounced = false; busy = 0; act.dataset.do = ''; act.now = ''; act.removeAttribute('aria-disabled'); if (any) stage()?.untry?.(quiet); }
+  const browse = k => { if (k === shelf) return; undress(); shelf = k; sfx('page'); stock(); again(body.querySelector('.goods'), 'in'); };
+  function use(id) { const was = document.activeElement?.dataset.use; book().use?.(id); sfx('tag', .8); refresh(); if (was === '*') body.querySelector('.all .sw')?.focus({ preventScroll: true }); }
+  // a press on something on the shelf
+  function take(id, e, keys) {
+    e.scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' }); const kind = shelf, b = book(), t = performance.now(); busy = 0; topic = id; if (kind === 'skill') { if (last?.id === id && keys && price(kind, id)) return act.focus({ preventScroll: true }); last = { kind, id }; sfx('tag', .8); return refresh(); }
+    const place = placeOf(kind, id), view = viewOf(kind, id), was = tries[place];
+    if (!price(kind, id)) {      // his: on with it. The thing he has on comes off (his clothes do not: he would stand there in nothing)
+      delete tries[place]; const off = kind === 'gear' && was === undefined && b.on()[place] === id; if (kind === 'wear') b.set('wear', id); else b.put(place, off ? '' : id); last = null; sfx('seal'); refresh(); if (!off) again(e, 'hit'); dress(); return wearNow(view);
+    }
+    if (was === id) {      // a second press: from the keyboard it leads to the button, with the finger it takes the thing off again
+      if (keys && !bounced) { bounced = true; return act.focus({ preventScroll: true }); } if (t - told < 400) return; delete tries[place]; const l = Object.keys(tries).pop(); last = l ? { kind: kindOf(l), id: tries[l] } : null; bounced = false; sfx('tag', .6); refresh(); return wearNow(view);
+    }
+    delete tries[place]; tries[place] = id; last = { kind, id }; bounced = false; told = t; b.want?.(kind, id); sfx('tag', .8); refresh(); wearNow(view); if (++said % 3 === 1) voice('price', false);
+  } let said = 0;
+  function buy(kind, id, keys) {
+    const b = book(), from = b.d.box || 0, e = body.querySelector(`[data-id=${id}]`), others = () => Object.keys(tries).length; if (!b.buy?.(kind, id)) { sfx('shut'); return refresh(); }
+    if (kind !== 'skill') delete tries[placeOf(kind, id)]; last = null; busy = kind; bounced = false; clearTimeout(rolling); const quick = calm.matches, mark = quick ? 0 : 560; if (!quick) fly(body.querySelector('.till svg'), e); roll(from, b.d.box, quick ? 0 : 520); setTimeout(() => sfx('buy'), quick ? 0 : 250); if (keys) e?.focus({ preventScroll: true });
+    if (quick) refresh(); else { offer(); setTimeout(() => refresh(), mark); } setTimeout(() => { if (cur === 'wear') { again(e, kind === 'skill' ? 'learn' : 'hit'); e?.scrollIntoView({ block: 'nearest', behavior: quick ? 'auto' : 'smooth' }); game()?.buzz?.('medium'); } }, mark); dress(); const v = kind === 'skill' ? 'front' : viewOf(kind, id); stage()?.bought?.(v, kind); if (kind !== 'skill') { if (others()) stage()?.try?.(outfit(), v); else if (!stage()?.bought) wearNow(v); } if (bag++ % 2 === 0) setTimeout(voice, mark + 250, 'bought');      // even if the line about the price tag still hangs there: whoever buys the first thing at once would never hear it
+    rolling = setTimeout(() => { busy = 0; refresh(); }, 1500);
+  } let bag = 0;
+  // six koban leave the money box one after the other, in a bow, and land where the thing is. Only transform and opacity move
+  function fly(a, z) {
+    if (!a || !z) return; const p = a.getBoundingClientRect(), q = (z.querySelector('.tagline') || z).getBoundingClientRect(), x = p.x + p.width / 2, y = p.y + p.height * .3, X = q.x + q.width / 2, Y = q.y + q.height / 2, up = Math.max(26, Math.abs(X - x) * .22);
+    for (let i = 0; i < 6; i++) { const c = document.createElement('i'), side = (i % 3 - 1) * 9; c.className = 'kb flying'; root.append(c); c.animate(Array.from({ length: 9 }, (_, n) => { const t = n / 8, h = 4 * t * (1 - t) * up; return { transform: `translate(${(x + (X - x) * t + side * Math.sin(t * 3.14)).toFixed(1)}px,${(y + (Y - y) * t * t - h).toFixed(1)}px) rotate(${Math.round(t * 400 + i * 50)}deg) scale(${(1.15 - .25 * t).toFixed(2)})`, opacity: n === 8 ? 0 : 1 }; }), { duration: 270, delay: i * 58, fill: 'both', easing: 'linear' }).onfinish = () => c.remove(); }
+  }
+  function roll(a, z, ms) { const e = body.querySelector('.till b'), t0 = performance.now(), f = () => { const k = ms ? Math.min(1, (performance.now() - t0) / ms) : 1; if (!e?.isConnected) return; e.textContent = num(Math.round(a + (z - a) * k * (2 - k))); if (k < 1) requestAnimationFrame(f); }; shown = z; f(); }
+  // is there more below?
+  const more = () => { const g = body.querySelector('.goods'); if (!g) return; g.classList.toggle('up', g.scrollTop > 3); g.classList.toggle('down', g.scrollTop + g.clientHeight < g.scrollHeight - 3); }; addEventListener('resize', more);
+  const quote = k => (JA ? `「${pick(k)}」` : `“${pick(k)}”`);
+  // the lines below the shelf: what it is; what he could do instead of paying; how it comes off again
+  function tell(id, line) {
+    const e = body.querySelector('.tell'); if (!e || !cur) return; if (cur === 'place') { const q = PLACES.find(x => x.id === id); e.innerHTML = `<b>${nameOf(q)}</b><span>${line ? `${line} ` : ''}${book().open('place', id) ? MENU.about[id] : MENU.wait}</span>`; return; }
+    const q = id && thing(shelf, id); if (!q) { e.innerHTML = `<span>${MENU.help[shelf] || ''}</span>`; return; } const p = price(shelf, id), h = shelf === 'wear' && p ? book().how('wear', id) : null, deed = h && MENU.deed[h.k]?.(h.have, h.need), off = shelf === 'gear' && !p && outfit()[q.slot] === id;
+    e.innerHTML = `<b>${nameOf(q)}</b><span>${line || MENU.about[id]}</span>${deed ? `<span class="or">${deed}</span>` : off ? `<span class="or">${MENU.again}</span>` : ''}`;
+  }
+
+  // --- the strip on the sheet at the end of a run: money box, what is in it, what came in, what is within reach
+  const called = r => { const q = nameOf(thing(r.kind, r.id)); return r.kind === 'wear' ? MENU.outfit(q) : r.kind === 'skill' ? MENU.skilled(q) : q; };
+  function strip({ earned, box = 0, reach }) {
+    const e = earned || { sum: 0, bonus: 0 }, first = book()?.once?.('first'), say = first ? MENU.first : !reach ? MENU.all : reach.lack ? MENU.reach(called(reach), reach.lack) : MENU.reach0(called(reach));
+    return `${WARE.till}<span class="sum"><b>${num(box)}</b>${KB}${e.sum ? `<i>+${num(e.sum - e.bonus)}</i>${e.bonus ? `<i class="ab" title="${nameOf(thing('skill', 'bonus'))}">+${num(e.bonus)}</i>` : ''}` : ''}</span><span class="to${!first && reach && !reach.lack ? ' ripe' : ''}">${say}</span>${ICON.turn}`;
+  }
+
+  // --- the places
+  const spot = (q, pic) => { const h = book().how('place', q.id), on = book().get('place') === q.id, name = nameOf(q); return `<button data-id="${q.id}" class="spot${h ? ' off' : ''}" aria-pressed="${on}" aria-label="${name}${h ? `, ${MENU.unseen}` : ''}">${pic}<span><b>${name}</b>${h ? `<small>${MENU.unseen}</small>` : `<small class="here">${MENU.here}</small>`}</span></button>`; };
+  function choose(id, e) {
+    if (!book().open('place', id)) { sfx('shut'); if (!calm.matches) again(e, 'no'); return tell(id, quote('locked')); }
+    stage()?.go?.(id); book().set('place', id); sfx('seal'); dress(); for (const b of body.querySelectorAll('[data-id]')) { const on = b === e; b.setAttribute('aria-pressed', on); if (on) again(b, 'hit'); } tell(id);
   }
   // looking at one with the mouse or the arrows: its line appears below, nothing changes yet
-  const look = q => { const e = q.target.closest?.('[data-id]'); if (e && cur) tell(e.dataset.id); }; body.addEventListener('focusin', look); body.addEventListener('pointerover', q => { if (q.pointerType === 'mouse') look(q); }); body.addEventListener('pointerleave', () => { if (LIST[cur]) tell(book().get(cur)); });
+  const look = q => { const e = q.target.closest?.('[data-id]'); if (e && cur) tell(e.dataset.id); }, back = () => { if (cur === 'place') tell(book().get('place')); else if (cur === 'wear') refresh(); }; body.addEventListener('focusin', look); body.addEventListener('pointerover', q => { if (q.pointerType === 'mouse') look(q); }); body.addEventListener('pointerleave', back);
   const SEASON = {}; for (const z of PLACES) SEASON[z.season] ??= z.id;
   const draw = {
-    wear() { body.innerHTML = `<div class="shelf">${WEAR.map(q => cell('wear', q, coat(LOOKS[q.id]?.dots || ['#24344b', '#c23a24', '#171214']) + stampOf('着'))).join('')}</div><p class="tell" aria-live="polite"></p>`; tell(book().get('wear')); },
+    wear() {
+      const b = book(); b.look?.(); last = null; body.innerHTML = `<div class="front"><h3 class="noren" aria-label="${MENU.wear}">${JA ? [...'お支度処'].map(c => `<i aria-hidden="true"><b>${c}</b></i>`).join('') : `<i></i><i></i><i></i><i></i><b>${MENU.wear}</b>`}</h3><p class="till">${WARE.till}<b></b>${KB}</p></div>
+        <div class="shelves" role="tablist" aria-label="${MENU.wear}">${SHELVES.map(k => `<button role="tab" data-shelf="${k}">${MENU.shelf[k]}</button>`).join('')}</div>${b.keeps === false ? `<p class="lost">${MENU.lost}</p>` : ''}<div class="goods" role="tabpanel"></div><p class="tell" aria-live="polite"></p>`; stock();
+    },
     // the ring as it is: four places down one side, four up the other, the canal behind them
-    place() { body.innerHTML = `<div class="ring8"><div class="canal"></div>${PLACES.map((q, i) => cell('place', q, `<i class="disc">${CUT[q.id]}${SEASON[q.season] === q.id ? stampOf(q.season) : ''}</i>`).replace('<button', `<button style="grid-area:${i < 4 ? i + 1 : 8 - i}/${(i < 4) === JA ? 2 : 1}" `).replace('class="spot', `class="${(i < 4) === JA ? 'r' : 'l'} spot`)).join('')}</div><p class="tell" aria-live="polite"></p>`; tell(book().get('place')); },
+    place() { body.innerHTML = `<div class="ring8"><div class="canal"></div>${PLACES.map((q, i) => spot(q, `<i class="disc">${CUT[q.id]}${SEASON[q.season] === q.id ? stampOf(q.season) : ''}</i>`).replace('<button', `<button style="grid-area:${i < 4 ? i + 1 : 8 - i}/${(i < 4) === JA ? 2 : 1}" `).replace('class="spot', `class="${(i < 4) === JA ? 'r' : 'l'} spot`)).join('')}</div><p class="tell" aria-live="polite"></p>`; tell(book().get('place')); },
     log() {
       const d = book().d, r = book().rec, row = (c, a, v, u = '') => `<div class="${c}"><dt>${a}</dt><dd><b>${v}</b>${u ? `<small>${u}</small>` : ''}</dd></div>`, step = JA ? kanji(Math.max(1, r.high || 1)) : Math.max(1, r.high || 1);
       if (!d.runs && !r.best) { body.innerHTML = `<div class="blank">${CUT.log}<p>${MENU.empty}</p></div>`; return; }
       const max = Math.max(...d.last.map(q => q.m), 1), top = Math.max(...d.last.map(q => q.m)); let hit = false;
-      body.innerHTML = `<dl>${row('big', W.best, num(r.best || 0), 'm')}${row('big', W.most, num(r.most || 0), W.piece)}${row('', MENU.top, step)}${row('', MENU.runs, num(d.runs), MENU.times)}${row('', MENU.metres, num(d.metres < 1e5 ? d.metres : Math.floor(d.metres / 1e3)), d.metres < 1e5 ? 'm' : 'km')}${row('', MENU.coins, num(d.coins), W.piece)}</dl>
-        ${d.metres ? `<p class="road">${MENU.road(d.metres)}</p>` : ''}<div class="two">${d.last.length ? `<div class="last"><h3>${MENU.last}</h3><ol>${d.last.map(q => { const b = !hit && q.m === top; hit ||= b; return `<li${b ? ' class="top"' : ''}><i style="transform:scaleY(${Math.max(.03, q.m / max).toFixed(3)})"></i><span>${num(q.m)}</span></li>`; }).join('')}</ol></div>` : ''}
+      body.innerHTML = `<dl>${row('big', W.best, num(r.best || 0), 'm')}${row('big', W.most, num(r.most || 0), W.piece)}${row('', MENU.top, step)}${row('', MENU.runs, num(d.runs), MENU.times)}${row('', MENU.metres, num(d.metres < 1e5 ? d.metres : Math.floor(d.metres / 1e3)), d.metres < 1e5 ? 'm' : 'km')}${row('', MENU.coins, num(d.coins), W.piece)}${d.plain && (d.plain < r.best || d.last.some(q => q.k)) ? row('', MENU.plain, num(d.plain), 'm') + row('', MENU.till, num(d.box || 0), W.piece) : ''}</dl>
+        ${d.metres ? `<p class="road">${MENU.road(d.metres)}</p>` : ''}<div class="two">${d.last.length ? `<div class="last"><h3>${MENU.last}</h3><ol>${d.last.map(q => { const b = !hit && q.m === top; hit ||= b; return `<li${b ? ' class="top"' : ''}><i style="transform:scaleY(${Math.max(.03, q.m / max).toFixed(3)})"></i><span>${num(q.m)}</span>${q.k ? `<em title="${MENU.kit}">技</em>` : ''}</li>`; }).join('')}</ol></div>` : ''}
         <div class="been"><h3>${MENU.seen}</h3><ul>${PLACES.map(q => `<li class="${d.seen.includes(q.id) ? '' : 'off'}" title="${nameOf(q)}">${CUT[q.id]}</li>`).join('')}</ul></div></div>`;
     },
     book() { body.innerHTML = '<div class="pages"></div>'; spread(); },
@@ -114,8 +209,10 @@ export function hang(ctx, root, { show, again }) {
   addEventListener('resize', () => { area = null; if (cur === 'book') { drop(); spread(); } });
 
   // --- going from thing to thing with four keys: the nearest one whose middle lies in that direction, and what stands in the same row or column first, however near something wide lies above or below it
-  const near = (l, e, a) => { const p = e.getBoundingClientRect(), flat = a === 'left' || a === 'right', s = a === 'left' || a === 'up' ? -1 : 1; let b = null, m = 1e9; for (const q of l) { if (q === e) continue; const r = q.getBoundingClientRect(), dx = (r.left + r.right - p.left - p.right) / 2, dy = (r.top + r.bottom - p.top - p.bottom) / 2, d = (flat ? dx : dy) * s; if (d < 6) continue; const gap = flat ? Math.max(r.top - p.bottom, p.top - r.bottom) : Math.max(r.left - p.right, p.left - r.right), k = d + (gap > -2 ? 1e4 + gap * 3 : 0) + Math.abs(flat ? dy : dx) * .3; if (k < m) { m = k; b = q; } } return b; };
-  function move(l, a, start) { root.classList.add('bykey'); const e = document.activeElement; if (!l.includes(e)) { (start || l[0])?.focus({ preventScroll: true }); return true; } const to = near(l, e, a); if (to) { to.focus({ preventScroll: true }); if (body.contains(to)) to.scrollIntoView({ block: 'nearest' }); } return true; }
+  const near = (l, e, a) => { const p = e.getBoundingClientRect(), flat = a === 'left' || a === 'right', s = a === 'left' || a === 'up' ? -1 : 1; let b = null, m = 1e9; for (const q of l) { if (q === e) continue; const r = q.getBoundingClientRect(), dx = (r.left + r.right - p.left - p.right) / 2, dy = (r.top + r.bottom - p.top - p.bottom) / 2, d = (flat ? dx : dy) * s; if (d < 6) continue; const gap = flat ? Math.max(r.top - p.bottom, p.top - r.bottom) : Math.max(r.left - p.right, p.left - r.right), k = d + (gap > -2 ? 1e4 + gap * 3 : 0) + (flat && (r.top >= p.bottom || r.bottom <= p.top) ? 120 : 0) + Math.abs(flat ? dy : dx) * .3; if (k < m) { m = k; b = q; } } return b; };
+  // at the outfitter's the things on the shelf come first, also those that have been scrolled away; sideways he stays in the row, and beyond its end there are only the tabs of the paper
+  const walk = (l, e, a) => { const g = cur === 'wear' && e.closest('.goods,.shelves,.foot'), flat = a === 'left' || a === 'right'; if (!g) return near(l, e, a); const p = e.getBoundingClientRect(), row = q => { const r = q.getBoundingClientRect(); return r.top < p.bottom && r.bottom > p.top; }; return near(l.filter(q => g.contains(q) && (!flat || row(q))), e, a) || near(l.filter(q => !g.contains(q) && (!flat || q.closest('.tabs'))), e, a); };
+  function move(l, a, start) { root.classList.add('bykey'); const e = document.activeElement; if (!l.includes(e)) { (start || l[0])?.focus({ preventScroll: true }); return true; } const to = walk(l, e, a); if (to) { to.focus({ preventScroll: true }); if (body.contains(to)) to.scrollIntoView({ block: 'nearest' }); } return true; }
   function key(a, layer) {
     const d = document.activeElement, l = layer ? buttons(layer) : cur ? buttons(sheet) : buttons(rack, $('.btns')), on = l.includes(d);
     if (a === 'ok') { if (!on) return false; root.classList.add('bykey'); d.click(); return true; }
@@ -127,10 +224,11 @@ export function hang(ctx, root, { show, again }) {
 
   // --- what he says. The slip hangs beside his hat, on the side where there is room or covers less; written across it hangs above him
   const turnOf = {}; let hs = 0, hint = false, sw = 0, sh = 0, sx = NaN, sy = NaN; const pick = k => { const l = SAYS[k]; if (!l) return ''; const i = turnOf[k] = ((turnOf[k] ?? Math.floor(Math.random() * l.length) - 1) + 1) % l.length; return l[i]; };
-  const lay = (text, c) => { say.className = `say ${c}`; say.innerHTML = `<span>${text}</span>`; show(say, true); again(say, 'up'); sw = say.offsetWidth; sh = say.offsetHeight; sx = sy = NaN; if (!say.style.transform) sayAt(innerWidth * .52, innerHeight * .46, innerHeight * .06); };
+  const over = () => (cur && upright() ? 68 : 8);      // below the round buttons while the sheet lies open
+  const lay = (text, c) => { say.className = `say ${c}`; say.innerHTML = `<span>${cur && JA && upright() ? text.replace('、', '、<br>') : text}</span>`; show(say, true); again(say, 'up'); sw = say.offsetWidth; sh = say.offsetHeight; sx = sy = NaN; if (!say.style.transform) sayAt(innerWidth * .52, innerHeight * .46, innerHeight * .06); };
   const hush = () => { clearTimeout(hs); hint = false; show(say, false); };
   function sayAt(x, y, r) {
-    if (say.hidden) return; const f = free(), W1 = innerWidth, g = Math.max(8, r * .28), a = Math.max(8, f.x0 * W1 + 6), b = Math.max(a + sw, Math.min(1, f.x1) * W1 - 6), q = x - r - g - sw, right = x + r + g + sw - b <= Math.max(0, a - q), X = JA ? clamp(right ? x + r + g : q, 8, W1 - sw - 8) : clamp(x - sw / 2, a, b - sw), Y = clamp(JA ? y - sh * .3 : y - r * .5 - g - sh, 8, innerHeight - sh - 8); if (Math.abs(X - sx) + Math.abs(Y - sy) < .4) return; sx = X; sy = Y; say.style.transform = `translate(${X.toFixed(1)}px,${Y.toFixed(1)}px)`; say.classList.toggle('lft', !right);
+    if (say.hidden) return; const f = free(), W1 = innerWidth, g = Math.max(8, r * .28), a = Math.max(8, f.x0 * W1 + 6), b = Math.max(a + sw, Math.min(1, f.x1) * W1 - 6), q = x - r - g - sw, right = x + r + g + sw - b <= Math.max(0, a - q), X = JA ? clamp(right ? x + r + g : q, 8, W1 - sw - 8) : clamp(x - sw / 2, a, b - sw), Y = clamp(JA ? y - sh * .3 : y - r * .5 - g - sh, over(), Math.max(over(), (cur ? f.y1 : 1) * innerHeight - sh - 6)); if (Math.abs(X - sx) + Math.abs(Y - sy) < .4) return; sx = X; sy = Y; say.style.transform = `translate(${X.toFixed(1)}px,${Y.toFixed(1)}px)`; say.classList.toggle('lft', !right);
   }
 
   // --- loose things: thrown out from the finger, then they flutter down. They lie below everything else of the page and are gone after two seconds
@@ -153,15 +251,23 @@ export function hang(ctx, root, { show, again }) {
     else area = upright() ? { x0: 0, y0: 0, x1, y1: rack.offsetTop / h } : { x0: (rack.offsetLeft + rack.offsetWidth) / w, y0: 0, x1, y1: 1 };
     return area;
   }
-  // the tags say how things stand: the first wears his colours, on the second is the season of the place where he waits
-  function dress() { const b = book(); if (!b) return; const w = LOOKS[b.get('wear')]?.dots, p = PLACES.find(q => q.id === b.get('place')), e = rack.querySelector('.t-place .wood'), k = `${w}${p.season}`; if (worn === k) return; worn = k; rack.querySelector('.t-wear .wood svg').outerHTML = coat(w); e.querySelector('.when')?.remove(); e.insertAdjacentHTML('beforeend', stampOf(p.season[0]).replace('"seal"', '"when"')); }
+  // the tags say how things stand: on the first hang his clothes and a slip with what is in the money box, on the second is the season of the place where he waits
+  function dress() {
+    const b = book(); if (!b) return; const id = b.get('wear'), p = PLACES.find(q => q.id === b.get('place')), e = rack.querySelector('.t-place .wood'), t = rack.querySelector('.t-wear .wood'), n = b.d.box || 0; let c = t.querySelector('.cash'); if (!c) { t.insertAdjacentHTML('beforeend', '<span class="cash"></span>'); c = t.lastChild; } c.innerHTML = `${KB}${few(n)}`; show(c, n > 0); t.parentNode.setAttribute('aria-label', `${MENU.wear}, ${MENU.till} ${MENU.coin(n)}`);
+    const k = `${id}${p.season}`; if (worn === k) return; worn = k; t.querySelector('svg').outerHTML = picOf(id); e.querySelector('.when')?.remove(); e.insertAdjacentHTML('beforeend', stampOf(p.season[0]).replace('"seal"', '"when"'));
+  }
   const marks = () => { for (const k of ['wear', 'place']) { const e = rack.querySelector(`.t-${k}`), on = [...fresh].some(x => x.startsWith(k)); if (!on) e.querySelector('.seal')?.remove(); else if (!e.querySelector('.seal')) e.insertAdjacentHTML('beforeend', stampOf('新')); } };
+  // the first time he could buy something, and later whenever his wish has come within reach: the seal on the tag. No window, no arrow. What there is to say about the money box he says once, when the camera has come down to him
+  let first = true, late = 0; function heavy() {
+    const b = book(), r = b?.reach?.(), ripe = r && !r.lack; clearTimeout(late); if (ripe && !b.d.told.includes('say:heavy')) fresh.add('wear:heavy'); if (ripe && b.d.wish === `${r.kind}:${r.id}` && glad !== b.d.wish) { glad = b.d.wish; fresh.add('wear:wish'); }
+    const word = b?.before && !b.d.told.includes('say:before') ? 'before' : ripe && !b.d.told.includes('say:heavy') ? 'heavy' : ''; if (word) { const f = n => { if (cur || $('.title').hidden) return; if (hint) { if (n) late = setTimeout(f, 3000, n - 1); return; } if (b.once(word)) { if (word === 'before') b.once('heavy'); voice(word); } }; late = setTimeout(f, first ? 6200 : 1800, 4); } first = false;
+  } let glad = '';
   return {
-    key, free, sayAt, open, close, bits, gust(k = 1) { tags.forEach((q, i) => push(q, k * (1 + (i % 3) * .3), i * 70)); },
-    get openNow() { return cur; }, forget() { fresh.clear(); marks(); dress(); },
-    state(s) { area = null; hush(); if (s !== 'title') { loose.textContent = ''; close(true); } else dress(); if (s === 'title' && !calm.matches) tags.forEach((q, i) => push(q, i % 2 ? -2.2 : 2.6, 700 + i * 90)); },
-    says(k) { if (cur || (hint && k === 'hello')) return; const t = pick(k); if (!t) return; clearTimeout(hs); hint = false; lay(t, 'his'); hs = setTimeout(hush, 1300 + t.length * (JA ? 130 : 55)); },
+    key, free, sayAt, open: (k, keys) => open(k, keys), close, bits, gust(k = 1) { tags.forEach((q, i) => push(q, k * (1 + (i % 3) * .3), i * 70)); },
+    get openNow() { return cur; }, forget() { fresh.clear(); glad = ''; marks(); dress(); }, strip, purse() { dress(); if (cur === 'wear') { if ((last && !price(last.kind, last.id)) || (Object.keys(tries).length && stage()?.tried === false)) undress(); body.querySelector('.till b').textContent = num(book().d.box || 0); refresh(); } else if (cur === 'log') draw.log(); }, shop(kind, id, keys) { open('wear', keys, id && { kind, id }); },
+    state(s) { area = null; hush(); clearTimeout(late); if (s !== 'title') { loose.textContent = ''; close(true); } else { heavy(); dress(); marks(); } if (s === 'title' && !calm.matches) tags.forEach((q, i) => push(q, i % 2 ? -2.2 : 2.6, 700 + i * 90)); },
+    says(k) { if ((cur && (cur !== 'wear' || free().x1 * innerWidth < 130)) || (hint && k === 'hello')) return; const t = pick(k); if (!t) return; clearTimeout(hs); hint = false; lay(t, 'his'); hs = setTimeout(hush, 1300 + t.length * (JA ? 130 : 55)); },
     touchHint(v) { if (!v) { if (hint) hush(); return; } if (hint || cur) return; clearTimeout(hs); hint = true; lay(MENU.touch, 'poke'); },
-    news(l = []) { for (const q of l) fresh.add(`${q.kind}:${q.id}`); marks(); return ['wear', 'place'].map(k => { const n = l.filter(q => q.kind === k).map(q => LIST[k].find(x => x.id === q.id)).filter(Boolean); return n.length ? `<p>${stampOf('新')}<span>${k === 'wear' ? MENU.newWear : MENU.newPlace}</span><b>${n.map(nameOf).join(JA ? '・' : ', ')}</b></p>` : ''; }).join(''); },
+    news(l = []) { for (const q of l) fresh.add(`${q.kind}:${q.id}`); marks(); return ['wear', 'place'].map(k => { const n = l.filter(q => q.kind === k).map(q => (k === 'wear' ? WEAR : PLACES).find(x => x.id === q.id)).filter(Boolean); return n.length ? `<p>${stampOf('新')}<span>${k === 'wear' ? MENU.newWear : MENU.newPlace}</span><b>${n.map(nameOf).join(JA ? '・' : ', ')}</b></p>` : ''; }).join(''); },
   };
 }

@@ -48,7 +48,7 @@ export default function build(ctx) {
     const P = hero(); let b = null, bd = 9; if (P) for (const o of active) { if (o.userData.hang < 0 || !o.parent || o.userData.cut) continue; const d = -o.position.z - P.s, q = Math.abs(o.position.x - P.x) > 2 ? 99 : d > 0 ? d * .4 : -d; if (d < 20 && d > -9 && q < bd) { b = o; bd = q; } }
     if (b !== hung) { if (hung) hung.geometry = geoG[hung.userData.hang]; hung = b; if (b) { const k = b.userData.hang; b.geometry = geoF[k]; hang.geometry = geoH[k]; sA = sW = 0; sD = 9; } } hang.visible = !!b && b.visible; if (!b) return;
     const d = -b.position.z - P.s; if (sD > .2 && d <= .2 && P.y < R + 1) sW = Math.min(13, 4.5 + P.speed * .30); sD = d; const n = Math.max(1, Math.ceil(dt / .008)), h = dt / n; for (let i = 0; i < n; i++) { sW += (-sA * 24 - sW * 1.5) * h; sA += sW * h; if (sA > 1.75) { sA = 1.75; sW *= -.2; } }
-    const a = sA + .028 * Math.sin(t * 2.3 + b.position.z) - .03, r = HANG[b.userData.hang]; hang.position.set(b.position.x, b.position.y + r * (1 - Math.cos(a)), b.position.z - r * Math.sin(a)); hang.rotation.set(a, 0, 0); hang.updateMatrix();      // turned about its rod hang.updateMatrixWorld(true);
+    const a = sA + .028 * Math.sin(t * 2.3 + b.position.z) - .03, r = HANG[b.userData.hang]; hang.position.set(b.position.x, b.position.y + r * (1 - Math.cos(a)), b.position.z - r * Math.sin(a)); hang.rotation.set(a, 0, 0); hang.updateMatrix(); hang.updateMatrixWorld(true);      // turned about its rod
   }
   function release(o) { o.removeFromParent(); if (o === hung) hung = null; const i = active.indexOf(o); if (i < 0) return; active[i] = active[active.length - 1]; active.pop(); pool.push(o); }
   // --- coins -------------------------------------------------------------------

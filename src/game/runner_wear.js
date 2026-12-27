@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// The wardrobe of ICHI (着せ替え): eight outfits as tables of colours. One material, one program, one array of uniforms (uW, a vec4 per slot): changing clothes is arithmetic on numbers, nothing is compiled or loaded.
+// The wardrobe of ICHI (着せ替え): thirteen outfits as tables of colours (the last five of them have a cut of their own as well, runner_cuts.js). One material, one program, one array of uniforms (uW, a vec4 per slot): changing clothes is arithmetic on numbers, nothing is compiled or loaded.
 // No THREE, no DOM: the menu reads LOOKS from here for its swatches, node can read it too.
 //   LOOKS[id]                ids of WEAR in book.js. dots: [jacket, scarf, lacquer] as '#rrggbb' for the menu, everything else overrides slots of SLOT ('shu' overrides nothing: that is him as he was built)
 //   wearUniforms()           the uniforms, put into the material by runner_mat.js: uW, uShim
@@ -96,6 +96,35 @@ export const LOOKS = {
     LA: L('#080a16'), LB: L('#3a2a86'), LC: L('#2a2270'), MA: [.48, .55, .72], MB: [.60, .70, .92], MH: [.85, .95, 1], MD: [.72, .78, 1], BP: [.0036, .0044, .0165], BF: L('#2b2080'), BG: L('#3b2c9c'), BE: L('#0c0a26'), BR: L('#1b1450'), BD: [.010, .026, .045], GA: [.52, .78, .92], GB: [.72, .70, .96], GT: [.14, .12, .34], GK: [.45, .85, .95],
     HA: [1, .10, .60, .55], HB: [.16, .84, 1], HS: [.24, .80, 1], HL: [.42, .56, 1], HR: [.48, .46, 1], EA: [.06, .55, 1], EB: [.38, .95, 1], EL: [.30, .75, 1], TS: [.13, .20, .46], TB: W(L('#2596b0'), .35), TR: L('#090c1c'),
     CA: L('#b8358e'), CB: L('#070a18'), CS: L('#b8358e'), CT: L('#39d8f0'), PA: L('#3a3f9a'), PB: L('#090d20'), GD: L('#090c1a'), GL: L('#232c50'), QD: L('#090d20'), QL: L('#1a2750'), QS: L('#3f90ac'), TW: [.30, .48, 1.7] },
+  // ---- the five of the shop that change his shape too (runner_cuts.js)
+  // straw cape: a moss-green work jacket, undyed wool, a box in brown lacquer: a man who has been walking in the rain
+  mino: { dots: ['#46502e', '#ddd0b2', '#5a341c'],
+    JA: L('#1c2413'), JB: L('#5c6a40'), JW: L('#d8cba4'), JS: W(L('#aeb08a'), .45), JC: L('#171c10'), JE: L('#cfc39c'),
+    SA: L('#cdbd98'), SH: L('#e2d6b8'), SV: [.70, .62, .52], SC: W(L('#6a4a2c'), 0), ST: [.70, .55, .34], SB: W(L('#a88c62'), .22),
+    LA: L('#170d07'), LB: L('#5a341c'), LC: L('#6b3a1e'), BP: [.0180, .0090, .0052], BF: L('#5c331b'), BG: L('#6e4022'), BE: L('#2a160a'), BR: L('#48260f'), HA: [1, .34, .040], HB: [1, .52, .13], TS: [.96, .82, .80], TB: L('#5c6438'), TR: L('#1c130b'),
+    CA: L('#8a6a3c'), CB: L('#1c2413'), CS: L('#8c6432'), PA: L('#7a5a34'), PB: L('#20180e'), GD: L('#12140d'), GL: L('#3e4430'), QD: L('#191f12'), QL: L('#47532f'), QS: L('#cdc29c'), TW: [.86, .84, .72] },
+  // student of the days of the first gas lamps: dark blue splash pattern, trousers of grey violet (leggings slots GD, GL: the hakama is sewn from them), white wool, a box like a bookcase
+  shosei: { dots: ['#26304c', '#efece2', '#54586f'],
+    JA: L('#0c1328'), JB: L('#33446c'), JW: L('#e4e2d8'), JS: W(L('#9fb0cc'), 0), JC: L('#f0ede2', .82), JE: L('#d8d4c6'), JP: W(L('#dfe6ee'), .74), JQ: [30.1, 1, .30, 3],
+    SA: L('#e6e1d3'), SH: L('#f6f2e8'), SV: [.70, .68, .70], SC: W(L('#2b3a62'), 0), ST: [.72, .64, .52], SB: W(L('#c9c6bc'), .25),
+    LA: L('#120b0a'), LB: L('#4a2820'), LC: L('#3a2430'), BP: [.0190, .0060, .0042], BF: L('#6a3322'), BG: L('#7c402b'), BE: L('#2c120b'), BR: L('#4e2216'), TS: [1.16, 1.18, 1.20], TB: L('#1c2747'), TR: L('#1c2747'),
+    CA: L('#2c2742'), CB: L('#e4e2d8'), CS: L('#6a5a86'), PA: L('#54486a'), PB: L('#1c1a2c'), GD: L('#26232a'), GL: L('#6e686f'), QD: L('#1c1b28'), QL: L('#45435a'), QS: L('#d8d8e0'), TW: [.62, .66, .95] },
+  // fire brigade: quilted cotton, black as a chimney, waves and drops in ash white, a scarf the colour of brick
+  hikeshi: { dots: ['#1f2226', '#a83a22', '#d8d4c8'],
+    JA: L('#0d0f12'), JB: L('#30353b'), JW: L('#dcd8cc'), JS: W(L('#8f8e86'), .26), JC: L('#8c2a18'), JE: L('#dcd8cc'), JP: W(L('#c9c5b8'), .70), JQ: [7.4, 0, .050, 5],
+    SA: L('#9c3420'), SH: L('#b84a30'), SV: [.70, .54, .48], SC: W(L('#e4dfd0'), 0), ST: [.58, .09, .03], SB: W(L('#6e2214'), .4),
+    LA: L('#0c0b0b'), LB: L('#5a2014'), LC: L('#8c2a18'), BP: [.0042, .0040, .0044], BF: L('#26282c'), BG: L('#33363b'), BE: L('#8c8a82'), BR: L('#4a1a10'), HA: [1, .25, .028], HB: [1, .43, .09], TB: L('#8c2a18'), TR: L('#0d0f12'),
+    CA: L('#8c2a18'), CB: L('#dcd8cc'), CS: L('#a83a22'), PA: L('#8c2a18'), PB: L('#121417'), GD: L('#0c0d10'), GL: L('#2c3035'), QD: L('#0f1114'), QL: L('#2f3338'), QS: L('#c8c4b8'), TW: [.70, .70, .72] },
+  // lion of the street dance: green cloth with white curls, vermilion lacquer, gold wherever there is room for it
+  shishi: { dots: ['#1c5a3c', '#e0a83a', '#b8261a'],
+    JA: L('#07281a'), JB: L('#1f6a45'), JW: L('#f0e8d2'), JS: W(L('#cfe0c8'), 0), JC: L('#a4231a'), JE: L('#e8b84a'), JP: W(L('#f2ecdc'), .92), JQ: [6.2, 0, .13, 6],
+    SA: L('#cf8f22'), SH: L('#e8b048'), SV: [.78, .58, .40], SC: W(L('#a4231a'), 0), ST: [.80, .42, .08], SB: W(L('#b0241a'), .30),
+    LA: L('#180605'), LB: L('#8c1c12'), LC: L('#b8261a'), BP: [.0300, .0028, .0020], BF: L('#c8932e'), BG: L('#dca844'), BE: L('#5a2a08'), BR: L('#6a1810'), GA: [1, .70, .28], GB: [1, .78, .36], TB: L('#1c5a3c'), TR: L('#a4231a'),
+    CA: L('#a4231a'), CB: L('#e8b84a'), CS: L('#e0a83a'), CT: L('#f2ecdc'), PA: L('#b8261a'), PB: L('#0c2f20'), GD: L('#160c0c'), GL: L('#4a2420'), QD: L('#0a2c1d'), QL: L('#226a48'), QS: L('#f0e8d2'), TW: [1.05, .62, .34] },
+  // without a stitch: what the master made before the tailor came. Pale cypress and brass, the old vermilion scarf
+  karakuri: { dots: ['#d6a466', '#c23a24', '#8a5226'],
+    LA: L('#241009'), LB: L('#8a2c14'), LC: L('#a83a1c'), MA: [.90, .64, .30], BP: L('#6e3d19'), BF: L('#c08e4a'), BG: L('#d2a35c'), BE: L('#4a260e'), BR: L('#c23a24'), HA: [1, .34, .040], HB: [1, .54, .14], TS: [1.10, 1.06, .98],
+    CA: L('#c23a24'), CB: L('#8a4a20'), CS: L('#c23a24'), PA: L('#8a4a20'), PB: L('#3a1c0c') },
 };
 
 // a look as one flat array in the order of the slots; made when it is first worn

@@ -27,6 +27,15 @@ A clockwork courier (飛脚) made by a master of the Edo period, 1.74 m tall, sl
 * **Eight outfits**, all of the same cut (looks only): 朱 as he was built · 藍 · 桜 · 松葉 · 雪 · 紅葉 · 墨金 · 電光. Jacket, scarf, box and hat band change together, one season or one craft each; the ₿ and the golden seams stay.
 Do not make him look like any known character: no ninja costume, no samurai armour, no green-black checker pattern, no red loincloth, no cat, no robot with a visor.
 
+### What he can wear: 支度 (the outfitter's)
+The koban of a run go into his **money box** (銭箱), and there they turn into things a craftsman of the canal could have made for him. No real money, no draw of lots, nothing that disappears again. Three shelves:
+* **装束, clothes.** Eight colours of the clothes he was built with, and five with a shape of their own: **蓑** a cape of rice straw for the rain · **書生** a student of the first years in which one wore a straw boater with it: dark hakama down to the ankles, pale sleeves · **火消** the thick quilted coat, hood and cuffs of a town fire brigade, with an invented mark, never the one of a real brigade · **獅子舞** the lion dancer: red lacquered head with a gilt jaw that claps, green cloth with white curls · **素からくり** nothing at all: the bare works, brass, cypress and springs.
+* **持ち物, things**, one in each place (head, box, side, neck, feet), and every one goes with every coat: 花笠 ひょっとこ · 番傘 風車 唐草の包み 盆栽 · 提灯 風鈴 · 鯉の襟巻 · 雪沓 高下駄.
+* **技, skills**, six, three steps each. They are small on purpose: they make a run longer by a little and never decide it. A run without them is kept as a record of its own (素走り).
+
+The back is the face, so what is new must be read from behind, 6 m away, at 30 m/s: a change of **outline** first (umbrella across the box, lion's mane, wide straw), one loud colour second, detail last. The ₿ on the box stays readable (唐草 has it on the cloth), nothing trips him up, and the scarf keeps flying, except where the carps are the scarf. What he wears makes its own small noise: clogs knock, straw rustles, the bell rings when he lands.
+He comments on all of it drily. He is a courier, not a doll to dress up, whatever he looks like.
+
 ## What he runs on: 舟の鎖 (chains of boats)
 Long wooden river boats, hull behind hull, coupled by a heavy **iron chain** and a gangplank. Flat plank roof at 3.8 m. All drift down the canal in his direction. Rows of paper lanterns under the eaves shine on the water.
 Kinds: 屋形船 (guest boat: paper windows, guests' shadows, red lanterns) · 俵船 (rice-bale freighter, straw and rope under a plank roof) · 蔵船 (floating storehouse: white plaster, black lattice tiles, iron shutters; "cold storage") · 御座船 (state barge: vermilion and black lacquer, gilt fittings) · 炭船 (charcoal boat: tar-black cedar, embers) · 花火船 (fireworks boat, rare). 

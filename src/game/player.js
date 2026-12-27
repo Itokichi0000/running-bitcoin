@@ -1,14 +1,16 @@
-// Runner physics — pure logic (no rendering), fixed small steps. Emits events: jump, land, slide, lane, bump, edge, hit (price, front), shield, dead (front, price), coin, pickup, near (type, coins), pass, smash (obstacle), touch (lantern, step in the row)
+// Runner physics — pure logic (no rendering), fixed small steps. Emits events: jump, land, slide, lane, bump, edge, hit (price, front), shield, dead (front, price), coin, pickup, near (type, coins), pass, smash (obstacle), touch (lantern, step in the row), rewind (price, front: he could not pay and has wound himself up again), spent (the charm he set out with is used up)
 // obstacles: 'lintel' slide under it, 'cargo' jump over it, 'wall' (the grille, a stack of barrels, a spinning top, an umbrella) closes the lane: only another lane helps. What kind of thing it is (o.kind, tuning.js STEPS) makes no difference here
 import { T, runSpeed, rollSpeed, hitCost, laneTime } from './tuning.js';
 import { LANES } from '../config.js';
+import { PLAIN } from './goods.js';
 
 // how much faster lightning makes him: less and less, because the further he gets, the closer the pauses between two obstacles are cut to his own speed
 const boost = s => 1.02 + .20 * Math.exp(-Math.max(0, s - 300) / 900);
 
 export class Player {
-  constructor(level, emit = () => {}) { this.level = level; this.emit = emit; this.reset(); }
-  reset() { Object.assign(this, { s: 0, x: LANES[1], y: T.ROOF, vy: 0, lane: 1, from: 1, laneT: 1, x0: 0, side: 0, state: 'run', stT: 0, slideT: 0, grounded: true, coyote: 0, buf: 0, bufA: null, coins: 0, taken: 0, inv: 0, slow: 0, dead: false, bolt: 0, shield: false, combo: 0, comboT: 0, hits: 0, onBed: false, speed: T.RUN0, roll: T.ROLL0, launch: 1, landV: 0, S: this.level.S0 ?? 0, rolled: 0, laneAge: 9, touched: 0, touchT: 0, wasLane: 1, wall: null, rise: 0 }); const at = this.level.at; if (at) { this.s = at; this.S = this.level.city(at); this.speed = runSpeed(at); this.roll = rollSpeed(at); } }
+  // kit: what he has learnt (goods.js kitOf). PLAIN: the player whose difficulty was approved. Set it before reset()
+  constructor(level, emit = () => {}) { this.level = level; this.emit = emit; this.kit = PLAIN; this.reset(); }
+  reset() { Object.assign(this, { s: 0, x: LANES[1], y: T.ROOF, vy: 0, lane: 1, from: 1, laneT: 1, x0: 0, side: 0, state: 'run', stT: 0, slideT: 0, grounded: true, coyote: 0, buf: 0, bufA: null, coins: this.kit.purse, taken: 0, inv: 0, slow: 0, dead: false, bolt: 0, shield: this.kit.charm > 0, gift: this.kit.charm, spare: this.kit.spare, combo: 0, comboT: 0, hits: 0, onBed: false, speed: T.RUN0, roll: T.ROLL0, launch: 1, landV: 0, S: this.level.S0 ?? 0, rolled: 0, laneAge: 9, touched: 0, touchT: 0, wasLane: 1, wall: null, rise: 0 }); const at = this.level.at; if (at) { this.s = at; this.S = this.level.city(at); this.speed = runSpeed(at); this.roll = rollSpeed(at); } }
   set(state) { if (this.state !== state) { this.state = state; this.stT = 0; } }
   // --- input: 'left' | 'right' | 'jump' | 'slide'
   input(a) { if (this.dead) return; if (a === 'left' || a === 'right') { const n = this.lane + (a === 'left' ? -1 : 1); if (n < 0 || n > 2) { this.emit('edge'); return; } this.from = this.wasLane = this.lane; this.laneAge = 0; this.lane = n; this.x0 = this.x; this.laneT = 0; this.side = a === 'left' ? -1 : 1; this.emit('lane', this.side); }
@@ -18,10 +20,13 @@ export class Player {
     else if (this.grounded) { this.buf = 0; this.slideT = T.SLIDE_T; this.state = ''; this.set('slide'); this.emit('slide'); } else { this.vy = Math.min(this.vy, -T.FASTFALL); this.buf = Math.max(this.buf, .05); }
   }
   laneAt(x) { return x < -1.85 ? 0 : x > 1.85 ? 2 : 1; }
+  // what the next hit costs him. gift: as far as this the charm of the start lasts (0: he has none, or a found one). spare: koban he goes on with when he winds himself up, -1: he cannot, or he has done it
+  cost(front) { return Math.max(1, Math.round(hitCost(this.s, front) * this.kit.oil)); }
   _lose(front) {
     if (this.inv > 0) return; this.hits++; this.combo = 0;
-    if (this.shield) { this.shield = false; this.inv = T.INVULN; this.emit('shield'); return; }
-    const n = hitCost(this.s, front); if (this.coins < n) { this.dead = true; this.speed *= .2; this.set('dead'); this.emit('dead', front, n); return; }      // knocked back: he sits down in front of what stopped him
+    if (this.shield) { this.shield = false; this.gift = 0; this.inv = T.INVULN; this.emit('shield'); return; }
+    const n = this.cost(front); if (this.coins < n && this.spare >= 0) { this.coins = this.spare; this.spare = -1; this.inv = T.INVULN + .7; this.slow = .5; this.slideT = 0; this.set('hit'); this.emit('rewind', n, front); return; }
+    if (this.coins < n) { this.dead = true; this.speed *= .2; this.set('dead'); this.emit('dead', front, n); return; }      // knocked back: he sits down in front of what stopped him
     this.coins -= n; this.inv = T.INVULN; this.slow = .5; this.slideT = 0; this.set('hit'); this.emit('hit', n, front);
   }
   // the front of a boat at s: whoever survives it goes up along it (never through it) and over the edge
@@ -32,6 +37,7 @@ export class Player {
     const L = this.level; this.stT += dt; const target = runSpeed(this.s) * (this.bolt > 0 ? boost(this.s) : 1); const way = this.launch = Math.min(1, this.launch + dt / T.LAUNCH); this.roll = rollSpeed(this.s) * way * way * (3 - 2 * way); if (!this.dead && L.city) this.roll += Math.max(-3, Math.min(3, (L.city(this.s) - this.S) * .6));      // the boats hurry or dawdle a little, so that the set pieces meet their place on the canal
     if (this.dead) { this.speed = Math.max(0, this.speed - 34 * dt); } else { this.slow = Math.max(0, this.slow - dt); this.speed += (target * (this.slow > 0 ? .55 : 1) - this.speed) * Math.min(1, dt * (this.slow > 0 ? 16 : 5)); }
     const ps = this.s, py = this.y; this.s += this.speed * dt; this.rolled += this.roll * dt; this.S += (this.speed + this.roll) * dt; this.inv = Math.max(0, this.inv - dt); this.bolt = Math.max(0, this.bolt - dt); this.coyote -= dt; this.laneAge += dt; this.buf -= dt; if (this.slideT > 0) { this.slideT -= dt; if (this.slideT <= 0 && this.state === 'slide') this.set('run'); }
+    if (this.gift && this.s > this.gift) { this.gift = 0; if (this.shield) { this.shield = false; this.emit('spent'); } }
     this.rise *= Math.exp(-dt * 15);      // the drawn figure follows a scramble over the edge a little later
     if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0) this.combo = 0; }
     // held at the front of a boat until his feet are (nearly) level with the roof, or he moves out of its way
@@ -58,6 +64,6 @@ export class Player {
     const cy = this.y + (this.slideT > 0 ? .55 : .95), mag = this.bolt > 0;
     for (const c of L.coins) { if (c.taken) continue; const ds = c.s - this.s; if (ds > (mag ? 16 : 1.4) || ds < -2.5) continue; if (mag && ds < 15) { const k = Math.min(1, dt * (9 + 90 / (2 + Math.abs(ds)))); c.x += (this.x - c.x) * k; c.y += (cy - c.y) * k; if (ds < 4) c.s += (this.s + .3 - c.s) * k; }
       if (Math.abs(ds) < 1.15 && Math.abs(c.x - this.x) < 1.25 && Math.abs(c.y - cy) < 1.35) { c.taken = true; this.coins++; this.taken++; this.combo++; this.comboT = 1.1; this.emit('coin', this.combo, c); } }
-    for (const p of L.pickups) { if (!p.taken && Math.abs(p.s - this.s) < 1.3 && Math.abs(p.x - this.x) < 1.4 && Math.abs(p.y - cy) < 1.7) { p.taken = true; if (p.type === 'bolt') this.bolt = 6.5; else this.shield = true; this.emit('pickup', p); } }
+    for (const p of L.pickups) { if (!p.taken && Math.abs(p.s - this.s) < 1.3 && Math.abs(p.x - this.x) < 1.4 && Math.abs(p.y - cy) < 1.7) { p.taken = true; if (p.type === 'bolt') this.bolt = this.kit.drum; else { this.shield = true; this.gift = 0; } this.emit('pickup', p); } }
   }
 }

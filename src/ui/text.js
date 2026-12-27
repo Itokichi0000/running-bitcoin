@@ -21,7 +21,7 @@ export const W = {
   why: (price, had) => t(`ぶつかると小判を${num(price)}枚落とすところ、${had ? `手元には${num(had)}枚しかなかった` : '手元に一枚もなかった'}。`, `That hit cost ${num(price)} coins and you had ${had ? num(had) : 'none'}.`),
   paused: t('ひと休み', 'Taking a break'), resume: t('続きを走る', 'Run on'), restart: t('はじめから', 'Start again'), sound: t('音', 'Sound'), full: t('全画面', 'Full screen'), pause: t('一時停止', 'Pause'), on: t('入', 'On'), off: t('切', 'Off'),
   low: t('ゼンマイが残り少ない', 'His spring is running low'), near: t('紙一重', 'Close call'), drum: t('稲妻太鼓', 'Thunder drum'), charm: t('鍵のお守り', 'Key charm'),
-  cost: t('ぶつかると小判を落とす。足りなければ、ゼンマイが切れる。', 'A hit costs coins. If you cannot pay, his spring runs down.'), beaten: t('最長記録を更新', 'Longest run so far'),
+  cost: t('ぶつかると小判を落とす。足りなければ、ゼンマイが切れる。', 'A hit costs coins. If you cannot pay, his spring runs down.'), beaten: t('最長記録を更新', 'Longest run so far'), rewind: t('もうひと巻き', 'One more turn'),
   // the choice of the picture (quality.js): low mobile medium high ultra; a phone has fewer of them
   look: t('画質', 'Picture'), auto: t('自動', 'Auto'), tier: TOUCH ? { low: t('軽い', 'Light'), mobile: t('標準', 'Standard'), medium: t('高', 'High'), high: t('最高', 'Best'), ultra: t('最高', 'Best') } : { low: t('軽い', 'Light'), mobile: t('軽い', 'Light'), medium: t('標準', 'Standard'), high: t('高', 'High'), ultra: t('最高', 'Best') },
   switch: t('読み込み直して切りかえる', 'Reload and switch'), close: t('とじる', 'Close'), wait: t('読み込んでいます', 'Loading'),
@@ -70,36 +70,53 @@ export const TROUBLE = {
 export const SETUP = {
   music: t('音楽', 'Music'), sfx: t('効果音', 'Effects'), amb: t('まわりの音', 'Surroundings'), still: t('音を消す', 'Mute all sound'), loud: t('音を出す', 'Sound on again'),
   shake: t('画面のゆれと光', 'Shake and flashes'), strong: t('強い', 'Strong'), gentle: t('おだやか', 'Gentle'), vibrate: t('振動', 'Vibration'), swipe: t('スワイプの感度', 'Swipe response'), much: [t('低い', 'Low'), t('ふつう', 'Normal'), t('高い', 'High')], lang: t('ことば', 'Language'),
-  reset: t('初期設定に戻す', 'Back to defaults'), erase: t('記録を消す', 'Erase records'), sure: t('ほんとうに消す', 'Yes, erase them'), gone: t('消しました', 'Erased'),
-  here: t('このゲームは、記録も設定もこの端末の中だけにしまいます。どこにも送りません。', 'Records and settings stay on this device. Nothing is sent anywhere.'),
+  reset: t('初期設定に戻す', 'Back to defaults'), erase: t('記録と買い物を消す', 'Erase everything'), sure: t('ほんとうに、全部消す', 'Yes, records and purchases'), gone: t('消しました', 'Erased'),
+  here: t('このゲームは、記録も小判も設定も、この端末の中だけにしまいます。どこにも送りません。', 'Records, coins and settings stay on this device. Nothing is sent anywhere.'),
   rights: `${t('権利表記　', 'Credits: ')}three.js © 2010-2026 three.js authors (MIT)${t('。書体　', '. Fonts: ')}Yuji Boku, Shippori Mincho B1, Dela Gothic One, Zen Kaku Gothic New, DotGothic16, Reggae One (SIL OFL 1.1)${t('。', '.')}`,
 };
 
 // --- the menu on the title (menu.js) -----------------------------------------------------------------------------------------------------------------
 export const MENU = {
-  menu: t('メニュー', 'Menu'), wear: t('着せ替え', 'Wardrobe'), place: t('出発地', 'Places'), book: t('道中図鑑', 'Field guide'), log: t('飛脚帳', 'Logbook'),
+  menu: t('メニュー', 'Menu'), wear: t('支度', 'Outfitter'), place: t('出発地', 'Places'), book: t('道中図鑑', 'Field guide'), log: t('飛脚帳', 'Logbook'),
   headPlace: t('出発地', 'Where he sets out'), headLog: t('飛脚帳', 'The courier’s logbook'), touch: t('つついてみて', 'Give him a poke'), fresh: '新',
-  newWear: t('新しい装束', 'New outfit'), newPlace: t('新しい出発地', 'New place to start'), on: t('着ている', 'wearing it'), here: t('ここから', 'starting here'), shut: t('まだ', 'not yet'),
-  // what something needs before it opens: short, for the shelf / in full, below it
-  need: { coins: n => t(`小判${num(n)}枚`, `${num(n)} coins`), runs: n => t(`${n}回走る`, `${n} runs`), best: n => t(`${num(n)}\u00a0m走る`, `${num(n)}\u00a0m run`), step: n => t(`難易度${kanji(n)}`, `Level ${n}`), seen: () => t('まだ行っていない', 'Not visited yet') },
-  long: {
-    coins: (h, n) => t(`小判を全部で${num(n)}枚。いま${num(h)}枚。`, `${num(n)} coins in all. ${num(h)} so far.`), runs: (h, n) => t(`${n}回走ること。いま${h}回。`, `Run ${n} times. ${h} so far.`),
-    best: (h, n) => t(`一度に${num(n)}\u00a0m走ること。${h ? `最長は${num(h)}\u00a0m。` : 'まだ走っていない。'}`, `Run ${num(n)}\u00a0m in one go. ${h ? `Longest so far: ${num(h)}\u00a0m.` : 'You have not run yet.'}`), step: (h, n) => t(`難易度${kanji(n)}まで進むこと。いまは${kanji(h)}まで。`, `Get as far as level ${n}. Highest so far: ${h}.`),
-    seen: () => t('一度通れば、次からここで待っている。', 'Run through it once, and next time he will wait for you there.'),
-  },
+  newWear: t('新しい装束', 'New outfit'), newPlace: t('新しい出発地', 'New place to start'), here: t('ここから', 'starting here'),
+  // a place opens when he has been there once
+  unseen: t('まだ行っていない', 'Not visited yet'), wait: t('一度通れば、次からここで待っている。', 'Run through it once, and next time he will wait for you there.'),
+  // the outfitter's: three shelves, the money box, one button that says what it does. pay = what stands on it before he pays, paid = after it
+  shelf: { wear: t('装束', 'Clothes'), gear: t('持ち物', 'Things'), skill: t('技', 'Skills') }, till: t('銭箱', 'Money box'), coin: n => t(`${num(n)}枚`, `${num(n)} coins`), on: t('着用中', 'he has it on'), tried: t('試着', 'Trying on'), his: t('済', 'Yours'), full: t('皆伝', 'Mastered'), level: n => t(`${n}段`, `level ${n}`),
+  pay: { wear: n => t(`${num(n)}枚で買う`, `Buy for ${num(n)}`), teach: n => t(`${num(n)}枚で覚える`, `Learn for ${num(n)}`), raise: n => t(`${num(n)}枚で磨く`, `Improve for ${num(n)}`) }, lack: n => t(`あと${num(n)}枚`, `${num(n)} more to go`), paid: t('お買い上げ', 'It is yours'), learnt: t('身につけた', 'He knows it now'),
+  // what stands below the shelf as long as nothing on it is meant
+  help: { gear: t('押すと試着。買うのは、気に入ってから。', 'Press to try it on. Pay when you like it.'), skill: t('一度覚えれば、忘れない。', 'Learn it once, and he never forgets.') },
+  again: t('もう一度押すと、外れる。', 'Press again to take it off.'), use: t('技を使う', 'Use skills'), plainly: t('技なしで走ると、素走り。記録は別に残る。', 'With skills off, the run goes down as a plain one.'), none: t('覚えた技は、走るたびに効く。', 'What he has learnt works in every run.'),
+  // the second way to a coat: what he would have to do for it, and how far he is
+  deed: { best: (h, n) => t(`一度に${num(n)}\u00a0m走れば、買わずに手に入る。${h ? `最長は${num(h)}\u00a0m。` : 'まだ走っていない。'}`, `Or run ${num(n)}\u00a0m in one go. ${h ? `Longest so far: ${num(h)}\u00a0m.` : 'You have not run yet.'}`), runs: (h, n) => t(`${n}回走れば、買わずに手に入る。いま${h}回。`, `Or run ${n} times. ${h} so far.`), step: (h, n) => t(`難易度${kanji(n)}まで進めば、買わずに手に入る。いまは${kanji(h)}。`, `Or get as far as level ${n}. Highest so far: ${h}.`) },
+  // the strip on the sheet at the end of a run
+  reach0: q => t(`${q}に手が届く`, `Within reach: ${q}`), reach: (q, n) => t(`${q}まで、あと${num(n)}枚`, `${q}: ${num(n)} more to go`), all: t('もう、欲しいものはない', 'Nothing left to want'), first: t('小判は銭箱にたまる。装束や持ち物が買える。', 'Your coins are saved up here. Spend them on clothes and gear.'), outfit: q => t(`装束「${q}」`, `${q} outfit`), skilled: q => t(`技「${q}」`, `Skill “${q}”`),
+  lost: t('この画面では、閉じると銭箱が空になる。', 'This window cannot save. Close it and the money box is empty.'),
   // one dry line for each outfit and each place
   about: {
     shu: t('作られた日から、この姿。', 'The way he was built.'), ai: t('洗うほど、いい色になる。', 'Better with every wash.'), sakura: t('花見の席では、よく見失う。', 'Hard to find at a picnic.'), matsu: t('雨の日でも様になる。', 'Looks good even in the rain.'),
     yuki: t('寒くはない。人形なので。', 'He is not cold. He is a doll.'), momiji: t('葉は落ちても、これは落ちない。', 'The leaves come down. This one stays on.'), sumi: t('直したところが、いちばん光る。', 'It shines where it was mended.'), denko: t('夜道に提灯がいらない。', 'No need for a lantern at night.'),
+    mino: t('雨が降ると、少しうれしい。', 'He rather hopes for rain.'), shosei: t('本は、一冊も入っていない。', 'Not one book in that box.'), hikeshi: t('半鐘より先に着く。', 'There before the bell.'), shishi: t('噛まれると、縁起がいい。', 'A bite brings good luck.'), karakuri: t('油のにおいがする。', 'Smells of oil.'),
+    kasa: t('開くと、飛ばされる。', 'If he opens it, he is gone.'), yukigutsu: t('足あとが、大きくなる。', 'Leaves larger footprints.'), hanagasa: t('蜂がついてくる。', 'Bees follow him.'), kazaguruma: t('止まると、止まる。', 'They stop when he does.'), furin: t('着地のたびに、夏。', 'Every landing sounds like summer.'), chochin: t('照らすのは、かかとばかり。', 'Lights his heels, mostly.'),
+    geta: t('背が二寸のびる。', 'Two inches taller.'), karakusa: t('泥棒ではありません。', 'He is not a burglar.'), hyottoko: t('うしろから、見られている。', 'It keeps an eye on you.'), koi: t('向かい風ほど、よく泳ぐ。', 'The stronger the wind, the better they swim.'), bonsai: t('水やりは、朝だけ。', 'Water in the morning only.'),
+    purse: t('旅は、懐のあたたかいうちに。', 'Better to set out with something in your pocket.'), drum: t('長く鳴るほど、よく集まる。', 'Beat it longer and they come longer.'), charm: t('危ないのは、家を出てすぐ。', 'Most accidents happen near home.'), oil: t('さびるより、差すほうが安い。', 'Oil is cheaper than rust.'), bonus: t('一枚も、数え落とさない。', 'Not one coin goes uncounted.'), spare: t('ゼンマイは、あきらめが悪い。', 'A spring does not know when to stop.'),
     spring: t('朝いちばんの舟が出る。', 'The first boats leave at dawn.'), matsuri: t('屋台の前では、足が遅くなる。', 'People slow down near the food stalls.'), torii: t('数えに行った人は、まだ戻らない。', 'The man who went to count them is not back yet.'), mill: t('水車が休むのを、だれも見たことがない。', 'Nobody has ever seen the wheels stop.'),
     vault: t('夏でも寒い。鍵は、持ち主の手に。', 'Cold even in summer. The owners keep the keys.'), gorge: t('下は見ないほうがいい。', 'Better not look down.'), castle: t('雪かきは、今日も終わらない。', 'They have been shovelling since morning.'), neon: t('毎晩が大晦日。', 'Every night is New Year’s Eve.'),
   },
   // the logbook
-  runs: t('走った回数', 'Runs'), metres: t('道のり', 'Distance run'), coins: t('集めた小判', 'All coins'), top: t('最高の難易度', 'Highest level'), last: t('近ごろの走り', 'Last runs'), seen: t('通った場所', 'Places he has seen'), times: t('回', ''),
+  runs: t('走った回数', 'Runs'), metres: t('道のり', 'Distance run'), coins: t('集めた小判', 'All coins'), top: t('最高の難易度', 'Highest level'), plain: t('素走りの最長', 'Best without skills'), kit: t('技あり', 'With skills'), last: t('近ごろの走り', 'Last runs'), seen: t('通った場所', 'Places he has seen'), times: t('回', ''),
   empty: t('まだ何も書いていない。<br>一度走れば、最初の一行が入る。', 'Nothing written here yet.<br>One run, and there will be.'),
   road: m => { const k = m / 492e3, far = Math.ceil(492 - m / 1000); return k < 1 ? t(`江戸から京まで、あと${far} km。`, `From Edo to Kyoto it would be another ${far} km.`) : t(`江戸から京まで、もう${Math.floor(k)}回走った。`, Math.floor(k) === 1 ? 'He could have run from Edo to Kyoto by now.' : `He could have run from Edo to Kyoto ${k < 3 ? 'twice' : `${Math.floor(k)} times`} by now.`); },
   // the picture book
   next: t('次のページ', 'Next page'), prev: t('前のページ', 'Previous page'), page: (a, n) => t(`${kanji(a)}／${kanji(n)}`, `${a} / ${n}`), from: n => t(`難易度${kanji(n)}から`, `From level ${n}`), how: t('遊び方', 'How to play'),
+};
+// What a skill does (game/goods.js SKILLS): a = how much of it now (null: not learnt yet), b = how much of it with the next step (null: there is none). 小判5→10枚
+const rise = (a, b, k = 1) => (a === null ? b * k : b === null ? a * k : `${a * k}→${b * k}`);
+export const DOES = {
+  purse: (a, b) => t(`小判${rise(a, b)}枚を持って出る`, `Sets out with ${rise(a, b)} coins`), drum: (a, b) => t(`稲妻太鼓が${rise(a, b)}秒長く鳴る`, `Thunder drum lasts ${rise(a, b)} s longer`), charm: (a, b) => t(`${rise(a, b)} mまで、お守り付き`, `Carries a charm for the first ${rise(a, b)} m`),
+  oil: (a, b) => t(`ぶつかって落とす小判が${rise(a, b)}％減る`, `A hit costs ${rise(a, b)}% less`), bonus: (a, b) => t(`銭箱に入る小判が${rise(a, b, .1)}割増える`, `${rise(a, b)}% more coins for the money box`),
+  spare: (a, b) => (!a && !b ? t('ゼンマイが切れても、一度だけ巻き直す', 'When his spring runs down, he winds it up again, once a run') : t(`一度だけ巻き直し、小判${rise(a, b)}枚で走り出す`, `Winds himself up again once a run and goes on with ${rise(a, b)} coins`)),
 };
 // What stands in the picture book (menu.js GUIDE says in which order, art.js CUT has the drawings): [name, what it does and what to do]
 export const GUIDE = {
@@ -108,7 +125,7 @@ export const GUIDE = {
   lane: [W.lane, TOUCH ? t('横にスワイプ。舟は三列ある。', 'Swipe sideways. There are three rows of boats.') : t('左右の矢印。舟は三列ある。', 'Left and right arrow. There are three rows of boats.')],
   jump: [W.jump, TOUCH ? t('上にスワイプ。タップでも跳べる。', 'Swipe up, or just tap.') : t('上の矢印。スペースでも跳べる。', 'Up arrow, or the space bar.')],
   slide: [W.slide, TOUCH ? t('下にスワイプ。空中なら、早く下りる。', 'Swipe down. In the air he comes down sooner.') : t('下の矢印。空中なら、早く下りる。', 'Down arrow. In the air he comes down sooner.')],
-  koban: [t('小判', 'Koban'), t('ぶつかったときの支払いに使う。多いほど長く走れる。', 'They pay for every hit. The more he has, the longer he runs.')],
+  koban: [t('小判', 'Koban'), t('ぶつかったときの支払いに使う。多いほど長く走れる。走り終えると、銭箱にたまる。', 'They pay for every hit. The more he has, the longer he runs. After the run they go into the money box.')],
   drum: [t('稲妻太鼓', 'Thunder drum'), t('小判のほうから寄ってくる。足も少し速くなる。', 'Coins come to him by themselves, and his feet get faster.')],
   charm: [t('鍵のお守り', 'Key charm'), t('一度だけ、身代わりになる。', 'Takes one hit for him.')],
   near: [t('紙一重', 'Close call'), v => t(`すれすれでよけると、小判${kanji(v)}枚。`, `Dodge at the last moment: ${v} coins.`)],
@@ -147,5 +164,10 @@ export const SAYS = {
   present: [t('似合いますか。', 'Does it suit me?'), t('いい布です。', 'Good cloth.'), t('袖が、少し長い。', 'The sleeves are long.')],
   tug: [t('それは襟巻です。', 'That is a scarf.'), t('首が。', 'My neck.'), t('ひっぱらないで。', 'Please do not pull.')],
   locked: [t('それは、まだ。', 'Not yet.'), t('そのうちに。', 'In good time.'), t('鍵がかかっています。', 'It is locked.')],
+  price: [t('値札が、付いたままです。', 'The price tag is still on.'), t('似合うなら、このままで。', 'If it suits me, I shall keep it on.')],
+  bought: [t('大事にします。', 'I shall take care of it.'), t('これで走れます。', 'Ready to run in it.')],
+  poor: [t('もう少し、走りましょう。', 'A little more running, then.')],
+  heavy: [t('銭箱が、重くなりました。', 'The money box is getting heavy.')],
+  before: [t('これまでの小判は、銭箱の中です。', 'Your old coins are in there too.')],
   coin: [t('預かりものです。', 'That is not mine.'), t('見なかったことに。', 'You saw nothing.'), t('あとで拾います。', 'I will get that later.')],
 };

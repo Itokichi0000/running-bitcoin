@@ -173,7 +173,7 @@ const PUSH = { hat: [1.0, 90, 0, 420, 60, 120, 0, 1.0, 3.2], face: [.4, 120, 60,
 const WIND = 15;                                                        // the title: every 15 s he winds himself up (6 turns of the key) and looks back over his shoulder once
 export class Animator {
   constructor() {
-    this.tgt = new Pose(); this.out = new Pose(); this.off = new Float64Array(NJ * 4); this.offP = new Float64Array(3); this.v = new Float64Array(NP); this.sway = [0, 0, 0]; this.sv = [0, 0, 0]; this.pv = [0, 0, 0]; this.pp = [0, 0, 0]; this.pa = [0, 0, 0]; this.loose = [0, 0, 0, 0]; this.lv = [0, 0, 0, 0]; this.tas = new Float64Array(8); this.clock = 0; this.wind = 0;
+    this.tgt = new Pose(); this.out = new Pose(); this.off = new Float64Array(NJ * 4); this.offP = new Float64Array(3); this.v = new Float64Array(NP); this.sway = [0, 0, 0]; this.sv = [0, 0, 0]; this.pv = [0, 0, 0]; this.pp = [0, 0, 0]; this.pa = [0, 0, 0]; this.loose = [0, 0, 0, 0]; this.lv = [0, 0, 0, 0]; this.tas = new Float64Array(8); this.jw = [0, 0]; this.ex = new Float64Array(3); this.rw = 1; this.clock = 0; this.wind = 0;
     this.state = ''; this.phase = .3; this.bt = 1; this.bd = .1; this.lead = 1; this.vy0 = 0; this.squash = 0; this.sqT = 0; this.fallV = 11; this.sside = 1; this.lean = 0; this.side = 0; this.snap = true; this.amp = 1; this.jump = 0; this.jumps = 0; this.deep = 0; this.sqA = 0; this.pw = new Float64Array(3);
     this.cue = null; this.w = new Float64Array(NA); this.w1 = new Float64Array(NA); this.w2 = new Float64Array(NA); this.w3 = new Float64Array(NA); this.X = new Float64Array(8); this.feet = [0, 1].map(() => ({ c: new Float64Array(6), n: new Float64Array(6), o: new Float64Array(6), yaw: 0, from: 0, u: 1, lift: 0 })); this.calm();
     this.wet = 0; this.gear = 0; this.key = 0; this.life = 1; this.spring = .6; this.click = 0;      // wet: on the water; gear, key: angles; life: 1 .. 0 when he is out; spring: how far he is wound up (0..1, title and first seconds); click: the last ticks
@@ -207,8 +207,9 @@ export class Animator {
     if (k > 1e-4) { Q[12] = Q[13] = Q[14] = 0; Q[15] = 1; for (let i = 0; i < NJ * 4; i += 4) { qslerp(Q, 16, Q, 12, this.off, i, k); qmul(o.q, i, Q, 16, p.q, i); } for (let i = 0; i < 3; i++) o.p[i] = p.p[i] + this.offP[i] * k; if (s === 'hit' || s === 'slide' || s === 'dead' || (this.live && s !== 'idle')) { groundLeg(o, 1); groundLeg(o, -1); } } else o.copy(p);      // a pose between two poses may dip a foot into the roof
     if (this.live) this.table(dt, s, o);
     // clockwork: always exactly in step, never blended
+    if (this.rw < 1 && dt > 0) { const a = 1 - this.rw; this.rw = Math.min(1, this.rw + dt / .75); this.key -= 3 * TAU * (a * a - (1 - this.rw) ** 2); }      // wound up in the middle of a run: the key spins three times round, the way he winds himself on the title, and runs out
     const G = this.gear; o.set(B.g0, G); o.set(B.g1, -G * R1 + .22); o.set(B.g2, -G * R2 + .44); o.set(B.key, 0, 0, this.key); o.set(B.hipg, -this.phase * TAU);
-    this.secondary(dt, st, o); fr.compute(o); if (this.live && this.w[A.HL]) { qrot(V, 0, fr.q, B.hat * 4, 0, this.w[A.HL] * .01, 0); for (let i = 0; i < 3; i++) fr.p[B.hat * 3 + i] += V[i]; }      // the hat leaves the head
+    this.secondary(dt, st, o); fr.ex.set(this.ex); fr.compute(o); if (this.live && this.w[A.HL]) { qrot(V, 0, fr.q, B.hat * 4, 0, this.w[A.HL] * .01, 0); for (let i = 0; i < 3; i++) fr.p[B.hat * 3 + i] += V[i]; fr.extras(); }      // the hat leaves the head
   }
   // gears and key: they run with his speed, tick over on the title, and run down when he is out
   turn(dt, st, s, T) {
@@ -320,6 +321,8 @@ export class Animator {
     const T = this.tas, beat = Math.min(1, run / 18) * k; for (let s = 0; s < 2; s++) { const j = s * 4, w = s ? 78 : 92, gx = (-.10 - .010 * run + .07 * sin(this.clock * 7.1 + s * 2) * this.wind - .12 * beat * sin(this.phase * TAU * 2 + s) + ay * .0016) * k - Math.min(.9, this.psiV * this.psiV * .02), gz = (.17 * beat * sin(this.phase * TAU + s * .8) - ax * .016 + .05 * sin(this.clock * 5.3 + s * 4) * this.wind) * k - Math.max(-.6, Math.min(.6, this.psiV * .045));
       for (let i = 0; i < n; i++) { T[j + 1] += ((gx - T[j]) * w - T[j + 1] * 4.2) * e; T[j] = Math.max(-1.1, Math.min(.04, T[j] + T[j + 1] * e)); T[j + 3] += ((gz - T[j + 2]) * w - T[j + 3] * 3.4) * e; T[j + 2] = Math.max(-.8, Math.min(.8, T[j + 2] + T[j + 3] * e)); } if (this.snapped || k === 0) { T[j] = gx; T[j + 2] = gz; T[j + 1] = T[j + 3] = 0; } o.set(s ? B.tasL : B.tasR, T[j], 0, T[j + 2]); }
     o.set(B.box, -(q[0] + X[6]), 0, q[1] + X[7]); o.set(B.hat, q[2], X[4], q[3]);
+    // what only some outfits have (it costs nothing to let it turn all the time). Pinwheels at the box: faster with his speed, against each other. Jaw of the lion: thrown open by a push from below, falls shut and claps once more; in 'present' it claps for the audience
+    const J = this.jw, X3 = this.ex, spin = (2 + .55 * run) * h * k; X3[0] = (X3[0] + spin) % TAU; X3[1] = (X3[1] - spin * .93) % TAU; const show = this.a === ACTS.present && this.at > .42 && this.at < .60 ? .46 : 0, jg = Math.max(0, ay - 6) * .012 * k + show; for (let s = 0; s < n; s++) { J[1] += ((jg - J[0]) * 460 - J[1] * 13) * e; J[0] += J[1] * e; if (J[0] < 0) { J[0] = 0; J[1] *= -.34; } else if (J[0] > .49) { J[0] = .49; J[1] = 0; } } if (this.snapped || (k === 0 && !show)) J[0] = J[1] = 0; X3[2] = J[0];
     this.cold = false;
   }
 }

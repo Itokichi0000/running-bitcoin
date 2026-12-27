@@ -46,6 +46,10 @@ const helper = (name, a, b, t = .5) => { IDX[name] = R.length; R.push({ name, pa
 for (const s of ['R', 'L']) { helper('sho' + s, 'clav' + s, 'arm' + s, .5); helper('elb' + s, 'arm' + s, 'fore' + s, .5); helper('wri' + s, 'fore' + s, 'hand' + s, .5); helper('hip' + s, 'hips', 'thigh' + s, .5); helper('knee' + s, 'thigh' + s, 'shin' + s, .5); helper('ank' + s, 'shin' + s, 'foot' + s, .5); }
 export const NF = R.length;                                        // everything after this is written by the cloth
 for (let t = 0; t < 2; t++) for (let i = 0; i < SCARF.N; i++) { IDX['sc' + t + '_' + i] = R.length; R.push({ name: 'sc' + t + '_' + i, parent: -3, o: [0, 0, 0] }); }
+// turning parts of the things and costumes of the shop. They stand behind all others, so that no number moves: name, parent, place in its frame, axis they turn about (0 x, 1 y, 2 z), lean of that axis (about z, about x). Frames.ex holds their angles
+export const PIN = [.188, .208, .150], JAW = [0, .118, .020], EX = [];      // pinwheels: right one, seen from the middle of the box; jaw of the lion: opens by + about x
+const extra = (name, parent, x, y, z, ax, rz = 0, rx = 0) => { IDX[name] = R.length; EX.push([R.length, IDX[parent], ax, rz, rx]); R.push({ name, parent: -4, o: [x, y, z] }); };
+extra('pinR', 'box', BOXO[0] + PIN[0], BOXO[1] + PIN[1], BOXO[2] + PIN[2], 2, -.10, .16); extra('pinL', 'box', BOXO[0] - PIN[0], BOXO[1] + PIN[1] - .014, BOXO[2] + PIN[2], 2, .10, .16); extra('jaw', 'hat', ...JAW, 0);
 export const B = IDX, NB = R.length, BONES = R;
 const PARENT = new Int16Array(R.map(b => b.parent)), OFF = new Float64Array(R.flatMap(b => b.o));
 
@@ -96,14 +100,15 @@ const NONE = {};
 
 // World transforms (model space) for all NB bones
 export class Frames {
-  constructor() { this.q = new Float64Array(NB * 4); this.p = new Float64Array(NB * 3); for (let i = 0; i < NB; i++) this.q[i * 4 + 3] = 1; }
+  constructor() { this.q = new Float64Array(NB * 4); this.p = new Float64Array(NB * 3); this.ex = new Float64Array(EX.length); for (let i = 0; i < NB; i++) this.q[i * 4 + 3] = 1; }
   fkRange(pose, from, to) {
     const { q, p } = this;
     for (let i = from; i < to; i++) { const a = PARENT[i]; if (a < 0) { q.set(pose.q.subarray(0, 4), 0); p[0] = pose.p[0]; p[1] = pose.p[1]; p[2] = pose.p[2]; continue; }
       qmul(q, i * 4, q, a * 4, pose.q, i * 4); qrot(p, i * 3, q, a * 4, OFF[i * 3], OFF[i * 3 + 1], OFF[i * 3 + 2]); p[i * 3] += p[a * 3]; p[i * 3 + 1] += p[a * 3 + 1]; p[i * 3 + 2] += p[a * 3 + 2]; }
   }
   helpers() { const { q, p } = this; for (const [i, a, b, t] of H) { qslerp(q, i * 4, q, a * 4, q, b * 4, t); p[i * 3] = p[b * 3]; p[i * 3 + 1] = p[b * 3 + 1]; p[i * 3 + 2] = p[b * 3 + 2]; } }
-  compute(pose) { this.fkRange(pose, 0, NJ); this.helpers(); return this; }
+  compute(pose) { this.fkRange(pose, 0, NJ); this.helpers(); this.extras(); return this; }
+  extras() { const { q, p } = this; for (let k = 0; k < EX.length; k++) { const [i, a, ax, rz, rx] = EX[k], j = i * 4; q[j] = q[a * 4]; q[j + 1] = q[a * 4 + 1]; q[j + 2] = q[a * 4 + 2]; q[j + 3] = q[a * 4 + 3]; if (rz) qaxis(q, j, 2, rz); if (rx) qaxis(q, j, 0, rx); if (this.ex[k]) qaxis(q, j, ax, this.ex[k]); qrot(p, i * 3, q, a * 4, OFF[i * 3], OFF[i * 3 + 1], OFF[i * 3 + 2]); p[i * 3] += p[a * 3]; p[i * 3 + 1] += p[a * 3 + 1]; p[i * 3 + 2] += p[a * 3 + 2]; } }
   // the whole figure, scarf too, turned by a about the vertical through his feet
   spin(a) { const { q, p } = this, s = Math.sin(a), c = Math.cos(a); T[4] = T[6] = 0; T[5] = Math.sin(a * .5); T[7] = Math.cos(a * .5); for (let i = 0; i < NB; i++) { qmul(q, i * 4, T, 4, q, i * 4); const x = p[i * 3], z = p[i * 3 + 2]; p[i * 3] = x * c + z * s; p[i * 3 + 2] = z * c - x * s; } return this; }
   // point given in the bone's own frame -> model space
