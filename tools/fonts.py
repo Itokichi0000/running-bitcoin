@@ -26,7 +26,7 @@ FONTS = {  # output name: (cached file, npm package, path in the package)
 BASE = ''.join(map(chr, [*range(0x20, 0x7f), *range(0x3041, 0x3097), *range(0x30a1, 0x30fd)])) + '、。・「」『』（）！？ー〜々〆〇…―×÷°→←↑↓○●◎△▲▽▼□■◇◆★☆♪※一二三四五六七八九十百千万億兆壱弐参零廿年月日時分秒春夏秋冬朝昼夕宵夜'
 
 SCREEN = ('src/ui/text.js', 'src/ui/menu.js', 'src/game/goods.js', 'src/game/book.js')
-BRUSH = 12  # strings of these files up to this length may stand in brush letters
+BRUSH = 14  # strings of these files up to this length may stand in brush letters
 
 
 def sources():

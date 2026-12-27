@@ -10,23 +10,23 @@ import { spawn, spawnSync } from 'node:child_process'; import { mkdtempSync, rmS
 const A = {}; const av = process.argv.slice(2); for (let i = 0; i < av.length; i++) if (av[i].startsWith('--')) { const k = av[i].slice(2); A[k] = av[i + 1] === undefined || av[i + 1].startsWith('--') ? true : av[++i]; }
 const TALL = A.as === 'tall', FPS = +(A.fps || 60), SC = +(A.scale || 1), CSS = TALL ? [450, 800] : [1280, 720], DPR = (TALL ? 2.4 : 1.5) * SC, out = resolve(A.out || '.shots/promo.mp4'), RATE = 48000, BAR = 1.5, EVERY = Math.max(1, +(A.every || 1));
 
-// --- what is shown. bars: length in bars of 1.5 s; S: place on the ring; at: metres that lie behind him (the later, the harder and faster); way: seed of the course; who: the courier, with his art; say: words on the picture, name: a large word in front of them
+// --- what is shown (the words: only characters of src/fonts/fude.woff2, the brush). bars: length in bars of 1.5 s; S: place on the ring; at: metres that lie behind him (the later, the harder and faster); way: seed of the course; who: the courier, with his art; say: words on the picture, name: a large word in front of them
 //     play: [seconds, what, with what]: 'loose' the autopilot lets go until an art has acted, 'left' 'right' 'jump' 'slide' a push of his own, 'click' a button of the page
 // (a courier is modelled by a worker, in real time: the film waits for him as soon as the smoke stands, see `due`)
 const pick = (t, id) => [t, 'click', `.goods [data-id=${id}]`], SHOTS = existsSync(String(A.shots)) ? JSON.parse(readFileSync(A.shots, 'utf8')) : [
   { title: 0, bars: 2 },
-  { start: true, bars: 3, say: ['からくり人形の飛脚が、', '舟の屋根を走る'] },
+  { start: true, bars: 3, say: ['からくり人形の飛脚が、', '舟から舟へ走る'] },
   { S: 420, at: 760, way: 1, bars: 3, say: ['左右に移る。跳ぶ。すべる。'] },
   { S: 60, at: 420, way: 14, bars: 2, say: ['小判を集めて、', '仲間を迎える'] },
   { title: 20, bars: 5, box: 24000, crane: 9, play: [[.02, 'click', '.t-wear'], pick(.8, 'chahakobi'), pick(2.2, 'tsugi'), pick(3.6, 'hako'), [5.1, 'click', '.panel .act']] },
-  { S: 470, at: 700, way: 24, bars: 2, who: 'chahakobi', name: '茶運び', say: ['小判が寄ってくる'] },
-  { S: 1290, at: 900, way: 21, bars: 2, who: 'hako', name: '箱', say: ['荷を砕いて、走り抜ける'], play: [[.3, 'loose']] },
+  { S: 470, at: 700, way: 24, bars: 2, who: 'chahakobi', name: '茶運び', say: ['小判がよってくる'] },
+  { S: 1290, at: 900, way: 21, bars: 2, who: 'hako', name: '箱', say: ['荷をくだいて、走りぬける'], play: [[.3, 'loose']] },
   { S: 690, at: 1300, way: 7, bars: 2, who: 'tomoshibi', name: 'ともしび', say: ['暗い道では、小判が二倍'] },
   { S: 1560, at: 1500, way: 7, bars: 2, who: 'ito', name: '糸切れ', say: ['空中で、もう一度跳ぶ'], play: [[.5, 'jump'], [.85, 'jump']] },
   { S: 860, at: 1500, way: 3, bars: 3, who: 'tokei', name: '和時計', say: ['寸前で、時がのびる'], play: [[.5, 'loose']] },
   { S: 1730, at: 1700, way: 9, bars: 2, who: 'tsugi', name: '継ぎはぎ', say: ['ぶつかっても、金で継ぐ'], play: [[.4, 'loose']] },
   { S: 950, at: 1700, bars: 5 },
-  { S: 1590, at: 3000, way: 3, bars: 2, say: ['進むほど、速く、むずかしく'] },
+  { S: 1590, at: 3000, way: 3, bars: 2, say: ['走るほど、速く、むずかしく'] },
   { S: 1830, at: 5200, way: 14, bars: 3 },
   { title: 1905, bars: 2, end: true },
 ];
