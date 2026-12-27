@@ -2,16 +2,16 @@
 // The screen: loading, title, what counts during the run, pause, end of the run, trouble messages. Words: text.js, drawings: art.js, looks: style.css.
 //   Three materials: paper = what is read (title slip, name of the place, result), black lacquer = what counts (purse, difficulty, hints, buttons), the vermilion seal = season and "now".
 //   Where words may stand during the run: the season, the difficulty and the name of the place hang in one column at the left edge; what happens to the coins and the drum stands beside and under the purse; a slip of paper (say) has the sky, one at a time; hints lie at the bottom.
-// Called by game.js:  state('title'|'play'|'over') zone(ZONES[i], quiet) coins(v, d, lost) near(v) power(bolt 0..1, shield, got) danger(on) step(n, kind) lap(n) mark('best'|'cost'|'rewind') hint(which|'now'|'done'|null) pause(on) over({...})
+// Called by game.js:  state('title'|'play'|'over') zone(ZONES[i], quiet) coins(v, d, lost) near(v) power(bolt 0..1, shield, got) art(id, 0..1 how far he is with it, on: it acts right now) did(id, koban) danger(on) step(n, kind) lap(n) mark('best'|'cost'|'rewind') hint(which|'now'|'done'|null) pause(on) over({...})
 // The board 設定 (sound, picture, language ..) is board.js: one sheet for the title, the pause and the end panel. While it, the pause or the end panel lies there, `modal` is true and key(a) belongs to it: game.js asks for the gamepad
 // The menu of the title (tags, wardrobe, places, picture book, logbook, and what he says when he is touched) is menu.js; its functions key free says sayAt touchHint gust hang on the api of this module, over() takes the things that have just opened as `news`, and `earned`, `box`, `reach` for the strip that leads to the outfitter's (menu.js strip)
 // Called by main.js:  message(id), window.__progress(p, name, ms), onReady();  by audio.js: mute(on)
 // ---------------------------------------------------------------------------
 import { prepareBody } from '../game/runner_load.js';
-import { koban, seal, ring, paper, keepsake, ICON, THING, RING_START } from './art.js';
+import { koban, seal, ring, paper, keepsake, ICON, ART, THING, RING_START } from './art.js';
 import { BOARD, hang as hangBoard } from './board.js';
 import { RACK, PANEL, hang as hangMenu } from './menu.js';
-import { JA, TOUCH, TITLE, SUB, TITLE_EN, W, MENU, NEW, TIPS, HINT, TROUBLE, num, kanji, lap as lapText } from './text.js';
+import { JA, TOUCH, TITLE, SUB, TITLE_EN, W, MENU, CAN, NEW, TIPS, HINT, TROUBLE, num, kanji, lap as lapText } from './text.js';
 
 // full-screen message for the cases where the game cannot go on; works without any of the rest
 export function message(id) {
@@ -25,7 +25,7 @@ const HTML = `
   <div class="hud" hidden>
     <div class="where" aria-hidden="true"><div class="season"></div><div class="level"><small>${W.level}</small><b></b></div><div class="place"><p></p></div></div>
     <div class="have"><div class="purse"><span class="koban"></span><b class="n">0</b><span class="low" title="${W.low}">${ICON.key}</span></div><u class="loss"></u><u class="gain"></u><u class="warn">${W.low}</u>
-    <div class="power"><div class="bolt" hidden>${ICON.drum}<b>${W.drum}</b><i><u></u></i></div><div class="charm" hidden>${ICON.charm}<b>${W.charm}</b></div></div></div>
+    <div class="power"><div class="art" hidden></div><div class="bolt" hidden>${ICON.drum}<b>${W.drum}</b><i><u></u></i></div><div class="charm" hidden>${ICON.charm}<b>${W.charm}</b></div></div></div>
   </div>
   <div class="toast" hidden role="status"></div>
   <div class="hint" hidden></div>
@@ -42,10 +42,10 @@ const HTML = `
   <section class="load"><div class="ring" role="progressbar" aria-label="${W.loading}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="veil"><i class="a"><u></u></i><i class="b"><u></u></i></div><p class="name" lang="ja">${TITLE}</p></div><p>${W.loading}</p><p class="tip"></p></section>`;
 
 export default function build(ctx) {
-  prepareBody(ctx.quality.name);      // first module of the boot: the hero is modelled in a worker from now on
+  prepareBody(ctx.quality.name, ctx.who);      // first module of the boot: the hero is modelled in a worker from now on
   const root = document.getElementById('ui'); root.innerHTML = HTML; root.classList.toggle('ja', JA); root.style.setProperty('--paper', `url(${paper()})`);
   const $ = s => root.querySelector(s), all = s => root.querySelectorAll(s), show = (e, v) => { if (typeof e === 'string') e = $(e); if (e.hidden === !v) return; e.hidden = !v; };
-  const n = $('.hud .n'), hud = $('.hud'), toast = $('.toast'), season = $('.season'), place = $('.place'), stick = $('.bolt i u'), level = $('.level'), game = () => ctx.mods.game; let last = 0, tt = 0, pt = 0, ht = 0, inked = '';
+  const n = $('.hud .n'), hud = $('.hud'), toast = $('.toast'), season = $('.season'), place = $('.place'), stick = $('.bolt i u'), level = $('.level'), game = () => ctx.mods.game; let last = 0, tt = 0, pt = 0, ht = 0, inked = '', skill = '', full1 = null, part1 = -1;
   $('.koban').append(koban(180)); level.lastChild.textContent = JA ? kanji(1) : 1; root.append($('.load'));
   { const r = $('.ring'); r.prepend(ring(Math.min(900, Math.round(r.getBoundingClientRect().width * Math.min(2, devicePixelRatio || 1)) || 480))); $('.veil').style.transform = `rotate(${RING_START}deg)`; }
   // The stroke is painted already; two half discs in the colour of the lacquer turn away from it, so the circle closes with the progress. They run on the compositor: each step says where it ends and
@@ -91,7 +91,7 @@ export default function build(ctx) {
     state(s) {
       if (s === 'title') { const m = $('.slip .mark'); if (!m.firstChild) m.append(stamp('壱', 150, 3)); }
       show('.title', s === 'title'); show(hud, s === 'play' || s === 'over'); show('.over', false); show('.btns', s !== 'over' && !ctx.manual); show('.btns .pause', s === 'play'); show('.btns .pict', s === 'title'); board.close(true); menu.state(s); root.classList.toggle('playing', s === 'play'); show('.hint', false); hud.classList.toggle('out', s === 'over');
-      if (s !== 'play') { show('.bolt', false); show('.charm', false); } hud.classList.remove('danger'); hush();
+      if (s !== 'play') { show('.bolt', false); show('.charm', false); api.art(''); } hud.classList.remove('danger'); hush();
     },
     // z = entry of ZONES: the season is stamped anew when it changes, the name of the place unrolls for a few seconds. quiet = just be right (stills)
     zone(z, quiet) {
@@ -104,6 +104,12 @@ export default function build(ctx) {
     near(v) { const g = $('.gain'); $('.loss').classList.remove('up'); g.textContent = `${W.near} +${v}`; pulse(g, 'up'); },
     // b = what is left of the drum, 0..1: a stick of incense that burns down. `got`: picked up just now, its name is shown for a moment
     power(b, s, got) { show('.bolt', b > 0); if (b > 0) stick.style.transform = `translateX(${((b - 1) * 100).toFixed(1)}%)`; show('.charm', s); if (got) again($(got === 'bolt' ? '.bolt' : '.charm'), 'new'); },
+    // the art of the courier who runs (goods.js ARTS, text.js CAN): the rim of its sign fills up until he can do it again. The name is shown at the start, and whenever it is ready again
+    art(id, k = 1, on = false) {
+      const e = $('.power .art'); if (skill !== id) { skill = id; show(e, !!id); if (!id) return; e.innerHTML = `<span class="sign">${ART[id]}</span><b>${CAN[id][0]}</b>`; full1 = null; part1 = -1; } if (!id) return;
+      const f = k >= 1; if (f !== full1) { e.classList.toggle('full', f); if (f) again(e, 'new'); full1 = f; } const p = Math.round(k * 50) * 2; if (p !== part1) { part1 = p; e.querySelector('.sign').style.setProperty('--p', p); } e.classList.toggle('acts', on);
+    },
+    did(id, v) { const g = $('.gain'); $('.loss').classList.remove('up'); g.textContent = `${CAN[id][0]}${v ? ` +${v}` : ''}`; pulse(g, 'up'); },
     danger(v) { hud.classList.toggle('danger', v); if (v) pulse($('.warn'), 'up'); },
     pause(v) { board.close(true); show('.paused', v); root.classList.toggle('resting', v); }, mute(m) { root.classList.toggle('muted', !!m); words(); },
     // n = the difficulty from now on (tuning.js STEPS). kind: what comes with it, null: only faster, undefined: just be right (start of a run, stills). The new number is struck into the tag like a stamp and glows as long as the slip hangs in the sky

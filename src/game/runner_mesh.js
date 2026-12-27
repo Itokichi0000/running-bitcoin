@@ -99,6 +99,9 @@ export class Acc {
   }
   mesh(m, fn) { const n = m.P.length / 3, map = new Int32Array(n).fill(-1); for (const q of m.I) { if (map[q] < 0) { map[q] = this.count; const j = q * 3; fn(this, m.P[j], m.P[j + 1], m.P[j + 2], m.N[j], m.N[j + 1], m.N[j + 2], q); } this.i.push(map[q]); } }
   // everything as typed arrays: { attr: [name, array, itemSize, normalized][], index, parts: { name: [[first triangle, how many], ..] } }
+  // only the triangles of the parts named (a set) stay, and only the vertices they need. Order and numbers stay as they were
+  keep(names) { const I = [], at = (k => this.P.map(([, f], i) => [this.P[i][0], f, i + 1 < this.P.length ? this.P[i + 1][1] : k]))(this.i.length / 3); for (const [n, f, t] of at) if (names.has(n)) for (let i = f * 3; i < t * 3; i++) I.push(this.i[i]);
+    const map = new Int32Array(this.nv).fill(-1); for (const v of I) map[v] = 0; let n = 0; const A = [[this.p, 3], [this.n, 3], [this.l, 4], [this.uv, 2], [this.c, 4], [this.m, 4], [this.si, 4], [this.sw, 4]]; for (let v = 0; v < this.nv; v++) { if (map[v] < 0) continue; if (n !== v) for (const [a, s] of A) for (let k = 0; k < s; k++) a[n * s + k] = a[v * s + k]; map[v] = n++; } this.nv = n; this.i = I.map(v => map[v]); this.P = [['skin', 0]]; return this; }
   pack() { const put = (n, a, s, norm = false) => [n, a.slice(0, this.nv * s), s, norm], attr = [put('position', Float32Array.from(this.p), 3), put('normal', this.n, 3, true), put('aLimb', this.l, 4), put('uv', this.uv, 2), put('aCol', this.c, 4, true), put('aMat', this.m, 4), put('skinIndex', this.si, 4), put('skinWeight', this.sw, 4, true)];
     const parts = {}, end = this.i.length / 3; this.P.forEach(([n, a], k) => { const b = this.P[k + 1]?.[1] ?? end, l = parts[n] ||= [], z = l[l.length - 1]; if (z && z[0] + z[1] === a) z[1] += b - a; else if (b > a) l.push([a, b - a]); });
     return { attr, parts, index: this.count > 65535 ? Uint32Array.from(this.i) : Uint16Array.from(this.i) }; }

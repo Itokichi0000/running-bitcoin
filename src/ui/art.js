@@ -89,6 +89,15 @@ export const THING = {
 
 // --- woodcuts of the menu (menu.js) -------------------------------------------------------------------------------------------------------------
 // The drawings of the picture book, of the places and of the wooden tags: viewBox 48, ink lines, below them a few flat colours that sit a hair beside the lines, as in a cheap print from the 1840s. d(colours, lines); t: thin lines
+// the signs of the arts under the purse (game/goods.js ARTS)
+export const ART = {
+  tray: I('<path d="M2.500 15.500h19M5 18.800h14"/><path d="M8.200 8h7.600v3.200a3.800 3.800 0 0 1-7.600 0Z"/><path d="M10 5.200c-1-1 .8-1.600 0-2.800M14 5.200c-1-1 .8-1.600 0-2.800"/>', 2),
+  ram: I('<path d="M2.500 7.500h9v9h-9ZM2.500 12h9M7 7.500v9"/><path d="M14.500 12h2M15 7l2-2.200M15 17l2 2.200M19 9.500l2.800-1M19 14.500l2.800 1"/>', 2),
+  lantern: I('<path d="M9 3h6M9 21h6"/><path d="M9 5.500h6c3.500 2.200 5 4.300 5 6.500s-1.500 4.300-5 6.500H9C5.500 16.300 4 14.200 4 12s1.500-4.300 5-6.500ZM4.800 9.300h14.400M4.800 14.700h14.400"/>', 1.9),
+  thread: I('<path d="M12 2v6M7 2v4.500M17 2v4.500" stroke-dasharray="2.200 1.800"/><path d="M4.500 20.500 12 13l7.500 7.500M4.500 14.500 12 7l7.500 7.500"/>', 2.1),
+  clock: I('<circle cx="12" cy="13" r="8"/><path d="M12 8.500V13l3.200 2M9 2.800h6M12 2.800V5"/>', 2),
+  mend: I('<path d="M3.500 9.500c0 6 3.300 10.500 8.500 10.500s8.500-4.500 8.500-10.500Z"/><path d="M13 9.500l-2.400 3.200 3 1.600-2.600 5.200M10.600 12.700 6.800 14"/>', 1.9),
+};
 const RD = '#c9472f', BL = '#5f7c96', ST = '#dcb469', GR = '#8da26c', PK = '#e9a5ab', WH = '#fffaf0';
 const d = (wash, ink, t = '', turn = 0) => `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${turn ? `<g transform="rotate(${turn} 24 24)">` : ''}<g class="w" stroke="none" transform="translate(.8 .7)">${wash}</g><path d="${ink}"/>${t ? `<path d="${t}" stroke-width="1"/>` : ''}${turn ? '</g>' : ''}</svg>`;
 const f = (c, p) => `<path fill="${c}" d="${p}"/>`, o = (x, y, r, ry = r) => `M${x - r} ${y}a${r} ${ry} 0 1 0 ${2 * r} 0a${r} ${ry} 0 1 0 ${-2 * r} 0Z`;

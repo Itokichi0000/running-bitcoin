@@ -32,13 +32,33 @@ export const SKILLS = [
   { id: 'spare', price: [900, 2200, 5000], v: [0, 10, 20], ja: 'もうひと巻き', en: 'One more turn' },     // once per run, when a hit cannot be paid: he goes on, with so many koban
 ];
 
+// The couriers (飛脚): seven clockwork men without a maker's name. Whoever is bought runs in place of ICHI, and each of the six has one art (芸) that nobody else can do (art; the numbers in ARTS, the rules in player.js). The clothes and the things are ICHI's, the skills are everybody's.
+// The figures themselves: cast/index.js, under the same ids
+export const WHO = [
+  { id: 'ichi', ja: '壱', en: 'Ichi' },
+  { id: 'chahakobi', price: 1500, art: 'tray', ja: '茶運び', en: 'Tea-bearer' },
+  { id: 'hako', price: 2500, art: 'ram', ja: '箱', en: 'Box' },
+  { id: 'tomoshibi', price: 4000, art: 'lantern', ja: 'ともしび', en: 'Lantern' },      // the lantern brings in the most by far (simulated: two thirds more koban a run)
+  { id: 'ito', price: 5500, art: 'thread', ja: '糸切れ', en: 'Cut Strings' },
+  { id: 'tokei', price: 7000, art: 'clock', ja: '和時計', en: 'Clock' },
+  { id: 'tsugi', price: 9000, art: 'mend', ja: '継ぎはぎ', en: 'Patchwork' },
+];
+export const ARTS = {
+  tray: { reach: 8, wide: 5.2 },            // お盆: koban as far ahead (m) and as far to the side float to him: his own lane and the one beside it
+  lantern: { n: 2 },                        // 夜道の灯: in dark places (config.js DARK) a koban counts as so many
+  ram: { s: 15, coins: 5 },                 // 体当たり: he runs through something low, unharmed, and so many koban fall out of it. Seconds until he can do it again
+  thread: { top: 3.45 },                    // 糸の名残: a second jump in the air, as high as this above the roof: just over a wall
+  clock: { s: 15, slow: .25, for: .28 },      // 刻をのばす: the moment before he runs into something passes at this fraction of the speed, for so many seconds of his own time at most. Seconds until the next one
+  mend: { coins: 200 },                     // 金継ぎ: a hit is mended with gold and costs nothing. Again after so many koban from the way
+};
+
 // What player.js runs with. PLAIN = the player whose difficulty was approved: whoever has learnt nothing, or has switched everything off, runs with exactly this object (a run "without skills" is recognised by it)
-export const PLAIN = Object.freeze({ purse: 0, drum: 6.5, charm: 0, oil: 1, spare: -1 });
+export const PLAIN = Object.freeze({ purse: 0, drum: 6.5, charm: 0, oil: 1, spare: -1, art: '' });
 const val = (id, lv) => { const n = Math.min(3, Math.max(0, Math.floor(+lv || 0))); return n ? SKILLS.find(s => s.id === id).v[n - 1] : null; };
-// lv: { purse: 0..3, drum: .., .. } -> the kit. 算盤 is not in it: a run with it alone is a plain one
-export function kitOf(lv = {}) {
-  const p = val('purse', lv.purse), d = val('drum', lv.drum), c = val('charm', lv.charm), o = val('oil', lv.oil), s = val('spare', lv.spare);
-  if (p === null && d === null && c === null && o === null && s === null) return PLAIN;
-  return Object.freeze({ purse: p ?? 0, drum: PLAIN.drum + (d ?? 0), charm: c ?? 0, oil: 1 - (o ?? 0) / 100, spare: s ?? -1 });
+// lv: { purse: 0..3, drum: .., .. }, who: id of the courier -> the kit. 算盤 is not in it: a run with it alone is a plain one
+export function kitOf(lv = {}, who = 'ichi') {
+  const p = val('purse', lv.purse), d = val('drum', lv.drum), c = val('charm', lv.charm), o = val('oil', lv.oil), s = val('spare', lv.spare), art = WHO.find(q => q.id === who)?.art ?? '';
+  if (!art && p === null && d === null && c === null && o === null && s === null) return PLAIN;
+  return Object.freeze({ purse: p ?? 0, drum: PLAIN.drum + (d ?? 0), charm: c ?? 0, oil: 1 - (o ?? 0) / 100, spare: s ?? -1, art });
 }
 export const bonusOf = lv => (val('bonus', lv) ?? 0) / 100;

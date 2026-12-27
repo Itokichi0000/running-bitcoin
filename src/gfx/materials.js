@@ -121,6 +121,9 @@ void surfLib(inout Surf s, int id, vec2 uvm, float bump){
   s.N = normalize(tbn(s.N, vRel, uvm)*tn);
   s.rough = n.z; s.ao *= mix(1., n.w, .85); s.metal = P.z;
 }
+#ifdef OWN_SHADE
+float gOwnShade = 0.;      // 1: this spot carries its own painted shade (the brow of the doll under the hair, cast/skins.js), the contact shadow of the high tiers stays away
+#endif
 ${pars}
 void main(){
   Surf s = surfInit();
@@ -137,6 +140,9 @@ void main(){
   bool fin = c.r+c.g+c.b < 1e6 && amb < 9.; oColor = fin ? vec4(clamp(c, vec3(0.), vec3(400.)), min(amb, 1.)) : ${BAD};      // both comparisons are false for NaN
   oNormal = vec4(octEnc(normalize(s.N)), s.rough, refl);
   oVel = vec4(vVel, packHue(gFa));
+#ifdef OWN_SHADE
+  oColor.a = max(oColor.a, gOwnShade);
+#endif
 #ifdef HERO
   oVel.w = -1.-oVel.w;      // tag for the motion blur: the hero stays readable
 #endif

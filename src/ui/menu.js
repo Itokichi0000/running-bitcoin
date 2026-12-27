@@ -11,13 +11,14 @@
 //   strip(o)            the button on the sheet at the end of a run: what is in the money box, what came in, what is within reach. shop(kind, id, keys): the sheet 支度 with that thing in sight. purse(): the book has been changed from outside
 //   news(list)          [{ kind, id }] has just opened: a small seal on the tag until somebody has looked, and the lines for the sheet at the end of a run
 // The paper lets the pointer through beside itself: whoever pokes the doll while he tries something on gets his answer
-// The outfitter's (支度): three shelves, clothes, things, skills (game/book.js WEAR, game/goods.js). Who presses a thing that is not his sees it on him at once (stage.try) and only then can press the button at the foot: two presses, no question.
+// The outfitter's (支度): four shelves, the couriers, clothes, things, skills (game/book.js WEAR, game/goods.js). Who presses a thing that is not his sees it on him at once (stage.try) and only then can press the button at the foot: two presses, no question.
 //   The button at the foot always says what it does: run (nothing is being tried), buy, or how much is lacking. What has only been tried comes off again: another shelf, another sheet, closed, the run begins. All rules about money are in the book, this file never counts
 // ---------------------------------------------------------------------------
 import { CUT, WARE, ICHI, CHAIN, ICON, coat, wood, seal } from './art.js';
-import { JA, TOUCH, W, MENU, GUIDE, SAYS, DOES, TITLE_EN, SUB_EN, num, kanji } from './text.js';
+import { FACE } from './faces.js';
+import { JA, TOUCH, W, MENU, GUIDE, SAYS, DOES, CAN, TITLE_EN, SUB_EN, num, kanji } from './text.js';
 import { WEAR, PLACES } from '../game/book.js';
-import { GOODS, SKILLS } from '../game/goods.js';
+import { GOODS, SKILLS, WHO } from '../game/goods.js';
 import { LOOKS } from '../game/runner_wear.js';
 import { STEPS, T } from '../game/tuning.js';
 import { clamp } from '../util.js';
@@ -77,21 +78,27 @@ export function hang(ctx, root, { show, again }) {
   for (const k of ['touchmove', 'wheel']) body.addEventListener(k, e => e.stopPropagation(), { passive: true });
 
   // --- the outfitter's
-  const act = $('.panel .act'), GO = act.innerHTML, SHELVES = ['wear', 'gear', 'skill'], STOCK = { wear: [...WEAR].sort((a, b) => (a.price || 0) - (b.price || 0)), gear: GOODS, skill: SKILLS }, NONE = ['#24344b', '#c23a24', '#171214'], picOf = id => coat(LOOKS[id]?.dots || NONE, id), stamps = {}, stampOf = (s, px = 96) => { const c = seal(s, px, s.charCodeAt(0) % 17); stamps[s] ??= c.toDataURL('image/png'); return `<img class="seal" alt="" src="${stamps[s]}">`; };
-  let shelf = 'wear', last = null, topic = '', tries = {}, dead = 0, busy = 0, bounced = false, told = 0, shown = 0, rolling = 0;      // last: the thing the button at the foot is about; topic: the one the lines above it are about; tries: place on him -> what he only tries on, newest last; dead: until then the button does nothing, because it has just changed its meaning under the finger (not when the sheet has just been opened); busy: a purchase is being wrapped up
-  const thing = (kind, id) => STOCK[kind].find(q => q.id === id), placeOf = (kind, id) => (kind === 'wear' ? 'coat' : thing(kind, id).slot), kindOf = place => (place === 'coat' ? 'wear' : 'gear'), viewOf = (kind, id) => thing(kind, id)?.view || 'front', price = (kind, id) => (book().price ? book().price(kind, id) : 0), level = id => book().level?.(id) || 0;
-  const outfit = () => ({ ...(book().on?.() || { coat: book().get('wear') }), ...tries }), stage = () => game()?.stage, step1 = (id, lv) => (lv > 0 ? thing('skill', id).v[lv - 1] : null), voice = (k, now = true) => { const s = stage(); s?.say ? s.say(k, now) : 0; return !say.hidden; };
+  const act = $('.panel .act'), GO = act.innerHTML, SHELVES = ['who', 'wear', 'gear', 'skill'], STOCK = { who: WHO, wear: [...WEAR].sort((a, b) => (a.price || 0) - (b.price || 0)), gear: GOODS, skill: SKILLS }, NONE = ['#24344b', '#c23a24', '#171214'], picOf = id => coat(LOOKS[id]?.dots || NONE, id), stamps = {}, stampOf = (s, px = 96) => { const c = seal(s, px, s.charCodeAt(0) % 17); stamps[s] ??= c.toDataURL('image/png'); return `<img class="seal" alt="" src="${stamps[s]}">`; };
+  let shelf = 'who', last = null, topic = '', tries = {}, dead = 0, busy = 0, bounced = false, told = 0, shown = 0, rolling = 0;      // last: the thing the button at the foot is about; topic: the one the lines above it are about; tries: place on him -> what he only tries on, newest last; dead: until then the button does nothing, because it has just changed its meaning under the finger (not when the sheet has just been opened); busy: a purchase is being wrapped up
+  const thing = (kind, id) => STOCK[kind].find(q => q.id === id), placeOf = (kind, id) => (kind === 'who' ? 'who' : kind === 'wear' ? 'coat' : thing(kind, id).slot), kindOf = place => (place === 'who' ? 'who' : place === 'coat' ? 'wear' : 'gear'), viewOf = (kind, id) => thing(kind, id)?.view || 'front', price = (kind, id) => (book().price ? book().price(kind, id) : 0), level = id => book().level?.(id) || 0;
+  // who: the courier who stands there. The clothes and the things are ICHI's: whoever looks at those sees him
+  const outfit = () => ({ ...(book().on?.() || { coat: book().get('wear') }), who: Object.keys(tries).some(k => k !== 'who') ? 'ichi' : book().get('who'), ...tries }), stage = () => game()?.stage, step1 = (id, lv) => (lv > 0 ? thing('skill', id).v[lv - 1] : null), voice = (k, now = true) => { const s = stage(); s?.say ? s.say(k, now) : 0; return !say.hidden; };
   // one cell of the shelf: a drawing that stands on the board, its name, and hanging from it a wooden tag with the price. What is his has a small seal instead, what he has on the big one
   const label = (p, box) => `<span class="pt">${KB}${num(p)}</span>${p > box ? `<u class="bar"><i style="transform:scaleX(${Math.min(1, box / p).toFixed(3)})"></i></u>` : ''}`;
   function ware(kind, q) {
-    const p = price(kind, q.id), place = placeOf(kind, q.id), box = book().d.box || 0, trying = tries[place] === q.id, on = outfit()[place] === q.id, name = nameOf(q);
+    const p = price(kind, q.id), place = placeOf(kind, q.id), box = book().d.box || 0, trying = tries[place] === q.id, on = outfit()[place] === q.id && outfit().who === 'ichi', name = nameOf(q);
     return { c: `ware ${kind}${on ? ' on' : ''}${trying ? ' try' : ''}${p > box ? ' dear' : ''}`, on, say: `${name}, ${trying ? `${MENU.tried}, ` : ''}${p ? MENU.coin(p) : on ? MENU.on : MENU.his}`, h: `${kind === 'wear' ? picOf(q.id) : WARE[q.id]}<b class="nm">${name}</b><span class="tagline">${p ? label(p, box) : `<i class="mine${on ? ' not' : ''}">${MENU.his}</i>`}</span>${trying ? `<em class="tr">${MENU.tried}</em>` : on ? stampOf('着') : ''}` };
+  }
+  // a courier: his face, what only he can do, his price
+  function mate(q) {
+    const p = price('who', q.id), box = book().d.box || 0, trying = tries.who === q.id, on = outfit().who === q.id, [art, what] = CAN[q.art || 'none'];
+    return { c: `mate${on ? ' on' : ''}${trying ? ' try' : ''}${p > box ? ' dear' : ''}`, on, say: `${nameOf(q)}, ${trying ? `${MENU.met}, ` : ''}${art ? `${art}: ` : ''}${what} ${p ? MENU.coin(p) : on ? MENU.runs1 : MENU.his}`, h: `<span class="face">${FACE[q.id]}${trying ? `<em class="tr">${MENU.met}</em>` : on ? stampOf('走') : ''}</span><b class="nm">${nameOf(q)}</b><i class="art">${art || MENU.plain1}</i><span class="tagline">${p ? label(p, box) : `<i class="mine${on ? ' not' : ''}">${MENU.his}</i>`}</span>` };
   }
   function lesson(q) {
     const lv = level(q.id), p = price('skill', q.id), box = book().d.box || 0, a = step1(q.id, lv), b = lv < 3 ? step1(q.id, lv + 1) : null, on = last?.id === q.id;
     return { c: `lesson${on ? ' on' : ''}${p > box ? ' dear' : ''}${lv && !uses(q.id) ? ' idle' : ''}`, on, say: `${nameOf(q)}, ${lv ? `${MENU.level(lv)}, ` : ''}${DOES[q.id](null, b ?? a)}, ${p ? MENU.coin(p) : MENU.full}`, h: `${WARE[q.id]}<span class="what"><b class="nm">${nameOf(q)}</b><i class="lv">${[1, 2, 3].map(n => `<i class="kb${n > lv ? ' nil' : ''}"></i>`).join('')}</i><small>${DOES[q.id](a, b)}</small></span><span class="tagline">${p ? label(p, box) : `<i class="mine">${MENU.full}</i>`}</span>` };
   }
-  const uses = id => book().uses?.(id) !== false, made = q => (shelf === 'skill' ? lesson(q) : ware(shelf, q)), some = () => SKILLS.some(q => level(q.id)), asSwitch = (id, on, name) => `role="switch" aria-checked="${on}" data-use="${id}" aria-label="${name}"`, knob = on => `<i>${on ? W.on : W.off}</i>`;
+  const uses = id => book().uses?.(id) !== false, made = q => (shelf === 'skill' ? lesson(q) : shelf === 'who' ? mate(q) : ware(shelf, q)), some = () => SKILLS.some(q => level(q.id)), asSwitch = (id, on, name) => `role="switch" aria-checked="${on}" data-use="${id}" aria-label="${name}"`, knob = on => `<i>${on ? W.on : W.off}</i>`;
   // the whole shelf anew
   function stock() {
     const g = body.querySelector('.goods'), one = q => { const m = made(q); return `<button class="${m.c}" data-id="${q.id}" aria-pressed="${m.on}" aria-label="${m.say}">${m.h}</button>`; }; for (const e of body.querySelectorAll('.shelves button')) e.setAttribute('aria-selected', e.dataset.shelf === shelf);
@@ -105,12 +112,12 @@ export function hang(ctx, root, { show, again }) {
       const all = body.querySelector('.all'), on = uses('*'); if (!some()) all.innerHTML = `<p>${MENU.none}</p>`; else if (!all.querySelector('button')) all.innerHTML = `<button data-use="*"></button><p></p>`; const b = all.querySelector('button'); if (b) { b.outerHTML = `<button class="sw" ${asSwitch('*', on, MENU.use)}><b>${MENU.use}</b>${knob(on)}</button>`; all.lastChild.textContent = on ? MENU.none : MENU.plainly; }
       for (const e of body.querySelectorAll('.row .sw')) { const id = e.dataset.use, v = uses(id); show(e, level(id) > 0); e.setAttribute('role', 'switch'); e.setAttribute('aria-checked', v); e.setAttribute('aria-label', `${nameOf(thing('skill', id))}: ${v ? W.on : W.off}`); e.innerHTML = knob(v); }
     }
-    body.querySelector('.till').setAttribute('aria-label', `${MENU.till} ${MENU.coin(book().d.box || 0)}`); offer(); tell(last?.id || topic || (shelf === 'wear' ? book().get('wear') : shelf === 'gear' ? GOODS.find(q => outfit()[q.slot] === q.id)?.id : '')); more();
+    body.querySelector('.till').setAttribute('aria-label', `${MENU.till} ${MENU.coin(book().d.box || 0)}`); offer(); tell(last?.id || topic || (shelf === 'who' ? outfit().who : shelf === 'wear' ? book().get('wear') : shelf === 'gear' ? GOODS.find(q => outfit()[q.slot] === q.id)?.id : '')); more();
   }
   // the button at the foot. Whoever has just pressed something finds it asleep for a moment, so that a double tap never buys what was only to be tried
   const now = () => { if (busy) return 'paid'; const p = last && price(last.kind, last.id); return !p ? 'go' : p > (book().d.box || 0) ? 'poor' : 'buy'; };
   function offer() {
-    const k = now(), p = last && price(last.kind, last.id), lv = last?.kind === 'skill' ? level(last.id) : 0, h = k === 'go' ? GO : k === 'paid' ? `<span>${busy === 'skill' ? MENU.learnt : MENU.paid}</span>` : `<span>${k === 'poor' ? MENU.lack(p - (book().d.box || 0)) : MENU.pay[last.kind !== 'skill' ? 'wear' : lv ? 'raise' : 'teach'](p)}</span>${KB}`;
+    const k = now(), p = last && price(last.kind, last.id), lv = last?.kind === 'skill' ? level(last.id) : 0, h = k === 'go' ? GO : k === 'paid' ? `<span>${busy === 'skill' ? MENU.learnt : busy === 'who' ? MENU.joined : MENU.paid}</span>` : `<span>${k === 'poor' ? MENU.lack(p - (book().d.box || 0)) : MENU.pay[last.kind === 'who' ? 'who' : last.kind !== 'skill' ? 'wear' : lv ? 'raise' : 'teach'](p)}</span>${KB}`;
     if (act.now !== h || act.dataset.do !== k) { if (act.dataset.do && (act.dataset.do !== k || k === 'buy')) dead = performance.now() + 400; act.now = h; act.innerHTML = h; } act.dataset.do = k; act.className = `act ${k}`; if (k === 'poor') act.setAttribute('aria-disabled', 'true'); else act.removeAttribute('aria-disabled');
   }
   function press(keys) {
@@ -127,17 +134,17 @@ export function hang(ctx, root, { show, again }) {
     e.scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' }); const kind = shelf, b = book(), t = performance.now(); busy = 0; topic = id; if (kind === 'skill') { if (last?.id === id && keys && price(kind, id)) return act.focus({ preventScroll: true }); last = { kind, id }; sfx('tag', .8); return refresh(); }
     const place = placeOf(kind, id), view = viewOf(kind, id), was = tries[place];
     if (!price(kind, id)) {      // his: on with it. The thing he has on comes off (his clothes do not: he would stand there in nothing)
-      delete tries[place]; const off = kind === 'gear' && was === undefined && b.on()[place] === id; if (kind === 'wear') b.set('wear', id); else b.put(place, off ? '' : id); last = null; sfx('seal'); refresh(); if (!off) again(e, 'hit'); dress(); return wearNow(view);
+      delete tries[place]; const off = kind === 'gear' && was === undefined && b.on()[place] === id && b.get('who') === 'ichi'; if (kind !== 'gear') b.set(kind, id); else b.put(place, off ? '' : id); last = null; sfx('seal'); refresh(); if (!off) again(e, 'hit'); dress(); return wearNow(view);
     }
     if (was === id) {      // a second press: from the keyboard it leads to the button, with the finger it takes the thing off again
       if (keys && !bounced) { bounced = true; return act.focus({ preventScroll: true }); } if (t - told < 400) return; delete tries[place]; const l = Object.keys(tries).pop(); last = l ? { kind: kindOf(l), id: tries[l] } : null; bounced = false; sfx('tag', .6); refresh(); return wearNow(view);
     }
-    delete tries[place]; tries[place] = id; last = { kind, id }; bounced = false; told = t; b.want?.(kind, id); sfx('tag', .8); refresh(); wearNow(view); if (++said % 3 === 1) voice('price', false);
+    delete tries[place]; tries[place] = id; last = { kind, id }; bounced = false; told = t; b.want?.(kind, id); sfx('tag', .8); refresh(); wearNow(view); if (kind !== 'who' && ++said % 3 === 1) voice('price', false);
   } let said = 0;
   function buy(kind, id, keys) {
     const b = book(), from = b.d.box || 0, e = body.querySelector(`[data-id=${id}]`), others = () => Object.keys(tries).length; if (!b.buy?.(kind, id)) { sfx('shut'); return refresh(); }
     if (kind !== 'skill') delete tries[placeOf(kind, id)]; last = null; busy = kind; bounced = false; clearTimeout(rolling); const quick = calm.matches, mark = quick ? 0 : 560; if (!quick) fly(body.querySelector('.till svg'), e); roll(from, b.d.box, quick ? 0 : 520); setTimeout(() => sfx('buy'), quick ? 0 : 250); if (keys) e?.focus({ preventScroll: true });
-    if (quick) refresh(); else { offer(); setTimeout(() => refresh(), mark); } setTimeout(() => { if (cur === 'wear') { again(e, kind === 'skill' ? 'learn' : 'hit'); e?.scrollIntoView({ block: 'nearest', behavior: quick ? 'auto' : 'smooth' }); game()?.buzz?.('medium'); } }, mark); dress(); const v = kind === 'skill' ? 'front' : viewOf(kind, id); stage()?.bought?.(v, kind); if (kind !== 'skill') { if (others()) stage()?.try?.(outfit(), v); else if (!stage()?.bought) wearNow(v); } if (bag++ % 2 === 0) setTimeout(voice, mark + 250, 'bought');      // even if the line about the price tag still hangs there: whoever buys the first thing at once would never hear it
+    if (quick) refresh(); else { offer(); setTimeout(() => refresh(), mark); } setTimeout(() => { if (cur === 'wear') { again(e, kind === 'skill' ? 'learn' : 'hit'); e?.scrollIntoView({ block: 'nearest', behavior: quick ? 'auto' : 'smooth' }); game()?.buzz?.('medium'); } }, mark); dress(); const v = kind === 'skill' ? 'front' : viewOf(kind, id); stage()?.bought?.(v, kind); if (kind !== 'skill') { if (others()) stage()?.try?.(outfit(), v); else if (!stage()?.bought) wearNow(v); } if (kind !== 'who' && bag++ % 2 === 0) setTimeout(voice, mark + 250, 'bought');      // even if the line about the price tag still hangs there: whoever buys the first thing at once would never hear it
     rolling = setTimeout(() => { busy = 0; refresh(); }, 1500);
   } let bag = 0;
   // six koban leave the money box one after the other, in a bow, and land where the thing is. Only transform and opacity move
@@ -152,12 +159,13 @@ export function hang(ctx, root, { show, again }) {
   // the lines below the shelf: what it is; what he could do instead of paying; how it comes off again
   function tell(id, line) {
     const e = body.querySelector('.tell'); if (!e || !cur) return; if (cur === 'place') { const q = PLACES.find(x => x.id === id); e.innerHTML = `<b>${nameOf(q)}</b><span>${line ? `${line} ` : ''}${book().open('place', id) ? MENU.about[id] : MENU.wait}</span>`; return; }
-    const q = id && thing(shelf, id); if (!q) { e.innerHTML = `<span>${MENU.help[shelf] || ''}</span>`; return; } const p = price(shelf, id), h = shelf === 'wear' && p ? book().how('wear', id) : null, deed = h && MENU.deed[h.k]?.(h.have, h.need), off = shelf === 'gear' && !p && outfit()[q.slot] === id;
+    const q = id && thing(shelf, id); if (!q) { e.innerHTML = `<span>${MENU.help[shelf] || ''}</span>`; return; } const p = price(shelf, id), h = shelf === 'wear' && p ? book().how('wear', id) : null, deed = h && MENU.deed[h.k]?.(h.have, h.need), off = shelf === 'gear' && !p && outfit()[q.slot] === id && outfit().who === 'ichi';
+    if (shelf === 'who') { const [art, what] = CAN[q.art || 'none']; e.innerHTML = `<b>${nameOf(q)}</b><span>${line || `${art ? `<i class="art">${art}</i>` : ''}${what}`}</span><span class="or">${MENU.about[id]}</span>`; return; }
     e.innerHTML = `<b>${nameOf(q)}</b><span>${line || MENU.about[id]}</span>${deed ? `<span class="or">${deed}</span>` : off ? `<span class="or">${MENU.again}</span>` : ''}`;
   }
 
   // --- the strip on the sheet at the end of a run: money box, what is in it, what came in, what is within reach
-  const called = r => { const q = nameOf(thing(r.kind, r.id)); return r.kind === 'wear' ? MENU.outfit(q) : r.kind === 'skill' ? MENU.skilled(q) : q; };
+  const called = r => { const q = nameOf(thing(r.kind, r.id)); return r.kind === 'who' ? MENU.mate(q) : r.kind === 'wear' ? MENU.outfit(q) : r.kind === 'skill' ? MENU.skilled(q) : q; };
   function strip({ earned, box = 0, reach }) {
     const e = earned || { sum: 0, bonus: 0 }, first = book()?.once?.('first'), say = first ? MENU.first : !reach ? MENU.all : reach.lack ? MENU.reach(called(reach), reach.lack) : MENU.reach0(called(reach));
     return `${WARE.till}<span class="sum"><b>${num(box)}</b>${KB}${e.sum ? `<i>+${num(e.sum - e.bonus)}</i>${e.bonus ? `<i class="ab" title="${nameOf(thing('skill', 'bonus'))}">+${num(e.bonus)}</i>` : ''}` : ''}</span><span class="to${!first && reach && !reach.lack ? ' ripe' : ''}">${say}</span>${ICON.turn}`;
@@ -253,8 +261,8 @@ export function hang(ctx, root, { show, again }) {
   }
   // the tags say how things stand: on the first hang his clothes and a slip with what is in the money box, on the second is the season of the place where he waits
   function dress() {
-    const b = book(); if (!b) return; const id = b.get('wear'), p = PLACES.find(q => q.id === b.get('place')), e = rack.querySelector('.t-place .wood'), t = rack.querySelector('.t-wear .wood'), n = b.d.box || 0; let c = t.querySelector('.cash'); if (!c) { t.insertAdjacentHTML('beforeend', '<span class="cash"></span>'); c = t.lastChild; } c.innerHTML = `${KB}${few(n)}`; show(c, n > 0); t.parentNode.setAttribute('aria-label', `${MENU.wear}, ${MENU.till} ${MENU.coin(n)}`);
-    const k = `${id}${p.season}`; if (worn === k) return; worn = k; t.querySelector('svg').outerHTML = picOf(id); e.querySelector('.when')?.remove(); e.insertAdjacentHTML('beforeend', stampOf(p.season[0]).replace('"seal"', '"when"'));
+    const b = book(); if (!b) return; const id = b.get('wear'), who = b.get('who'), p = PLACES.find(q => q.id === b.get('place')), e = rack.querySelector('.t-place .wood'), t = rack.querySelector('.t-wear .wood'), n = b.d.box || 0; let c = t.querySelector('.cash'); if (!c) { t.insertAdjacentHTML('beforeend', '<span class="cash"></span>'); c = t.lastChild; } c.innerHTML = `${KB}${few(n)}`; show(c, n > 0); t.parentNode.setAttribute('aria-label', `${MENU.wear}, ${MENU.till} ${MENU.coin(n)}`);
+    const k = `${who}${id}${p.season}`; if (worn === k) return; worn = k; t.querySelector('svg,.face').outerHTML = who === 'ichi' ? picOf(id) : `<span class="face">${FACE[who]}</span>`; e.querySelector('.when')?.remove(); e.insertAdjacentHTML('beforeend', stampOf(p.season[0]).replace('"seal"', '"when"'));
   }
   const marks = () => { for (const k of ['wear', 'place']) { const e = rack.querySelector(`.t-${k}`), on = [...fresh].some(x => x.startsWith(k)); if (!on) e.querySelector('.seal')?.remove(); else if (!e.querySelector('.seal')) e.insertAdjacentHTML('beforeend', stampOf('新')); } };
   // the first time he could buy something, and later whenever his wish has come within reach: the seal on the tag. No window, no arrow. What there is to say about the money box he says once, when the camera has come down to him

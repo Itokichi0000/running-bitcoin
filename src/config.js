@@ -37,6 +37,8 @@ export const ZONES = [
 ];
 export const LOOP = 2040;
 export const zone = id => ZONES.find(z => z.id === id);
+// where the light is so low that a lantern is worth something (goods.js ARTS)
+export const DARK = ['torii', 'mill', 'vault', 'castle', 'neon'], dark = S => { S = ((S % LOOP) + LOOP) % LOOP; return ZONES.some(z => S >= z.s0 && S < z.s1 && DARK.includes(z.id)); };
 export const zoneAt = S => ZONES.find(z => S < z.s1) || ZONES[0];
 // closed building: no sky, no sun, no weather. Box used by fog, probes and lamps
 export const INDOOR = { S0: 800, S1: 1060, HALF_W: 22, HEIGHT: 24 };

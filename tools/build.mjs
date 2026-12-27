@@ -1,5 +1,6 @@
 // Bundles src/main.js into ONE self-contained index.html (no network requests at runtime).
 //   node tools/build.mjs [--dev] [--out file.html]
+import { strip } from './glsl.mjs';
 import { build, transform } from 'esbuild';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve, relative } from 'node:path';
@@ -30,8 +31,7 @@ const glslMin = {
         catch (e) { console.warn(`!! SYNTAX ERROR in ${relative(root, args.path)} — using last good copy if any\n   ${String(e.message).split('\n').slice(0, 3).join('\n   ')}`); try { code = readFileSync(lg, 'utf8'); } catch { throw e; } }
         loaded.set(args.path, code); return { contents: code, loader: 'js' };
       }
-      code = code.replace(/\/\*\s*glsl\s*\*\/\s*`([\s\S]*?)`/g, (m, s) =>
-        '`' + s.replace(/\/\/[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\n\s+/g, '\n').replace(/\n{2,}/g, '\n') + '`');
+      code = strip(code);
       return { contents: code, loader: 'js' };
     });
   },
@@ -46,7 +46,7 @@ const run = () => build({
   entryPoints: [resolve(root, 'src/main.js')],
   bundle: true, write: false, format: 'iife', target: 'es2022',
   minify: !dev, legalComments: 'none', charset: 'utf8', logLevel: dev ? 'silent' : 'warning',
-  loader: { '.woff2': 'dataurl', '.css': 'text', '.html': 'text' },
+  loader: { '.woff2': 'dataurl', '.webp': 'dataurl', '.css': 'text', '.html': 'text' },
   plugins: [glslMin, workerText],
 });
 let res; for (let i = 0; ; i++) {

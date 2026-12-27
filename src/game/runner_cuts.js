@@ -5,6 +5,7 @@
 //   the weights decide what swings with what. Cloth has two sides where one can look into it, and a turned edge wherever it ends. Straw is made of blades, each one tilted over its neighbour, with ends of its own length.
 import { makeRng } from '../util.js';
 import { smin, smax, ell, chain, surfaceNets, st, curve, meshNormals, loftMesh, orient, mirrorX, move, turn, join, lathe, ball, rbox, plate, gearOutline, tube } from './runner_mesh.js';
+import { DES } from './who.js';
 import { B, NB, Pose, Frames, bindFrames, qmul, qrot } from './runner_rig.js';
 
 export const CUTS = {
@@ -26,7 +27,7 @@ function tailor(acc, pose) {
     W.l.length = 0; w(W, p[0], p[1], p[2]); const L = W.l; L.sort((a, b) => b[1] - a[1]); if (L.length > 4) L.length = 4; let s = 0; for (const e of L) s += e[1]; A.fill(0); for (const e of L) { const o_ = e[0] * 12, k = e[1] / s; for (let i = 0; i < 12; i++) A[i] += M[o_ + i] * k; acc.w(e[0], k); }
     const a = A[0], b = A[1], c = A[2], d = A[4], e = A[5], f = A[6], g = A[8], h = A[9], i = A[10], C0 = e * i - f * h, C1 = f * g - d * i, C2 = d * h - e * g, k = 1 / (a * C0 + b * C1 + c * C2), inv = (x, y, z) => [(C0 * x + (c * h - b * i) * y + (b * f - c * e) * z) * k, (C1 * x + (a * i - c * g) * y + (c * d - a * f) * z) * k, (C2 * x + (b * g - a * h) * y + (a * e - b * d) * z) * k];
     const P = inv(p[0] - A[3], p[1] - A[7], p[2] - A[11]), N = unit(inv(n[0], n[1], n[2])), t = o.t || W255, l = o.l || P, u = o.uv || [0, 0]; return acc.v(P[0], P[1], P[2], N[0], N[1], N[2], reg, t[0], t[1], t[2], o.ao ?? 1, l[0], l[1], l[2], l[3] ?? 0, u[0], u[1], o.sd ?? 0); };
-  put.F = F; return put;
+  put.F = F; put.pose = pose; return put;
 }
 // his trunk is a rounded box, not an ellipse: what lies on it has to stand off as far at the corners (runner_body.js tor())
 const boxy = a => 1 / (1 - 1.30 * (sin(a) * cos(a)) ** 2 * .30);
@@ -298,8 +299,11 @@ const NC = { capA: false, capB: false };
 // more points on a line, rounded (Catmull-Rom)
 const smooth = (p, k) => { const o = [], n = p.length; for (let i = 0; i < n - 1; i++) for (let q = 0; q < k; q++) { const t = q / k, g = d => p[max(0, min(n - 1, i + d))]; o.push([0, 1, 2].map(c => { const a = g(-1)[c], b = g(0)[c], e = g(1)[c], d = g(2)[c]; return .5 * (2 * b + (e - a) * t + (2 * a - 5 * b + 4 * e - d) * t * t + (3 * b - a - 3 * e + d) * t * t * t); })); } o.push(p[n - 1]); return o; };
 
+const standing = () => { const p = new Pose(); for (const s of [1, -1]) { p.arm(s, .07, .20, 0, .32); p.leg(s, 0, .03, 0, .02); } return p; };
+// what another courier is made of (cast/<id>.js build). with: costumes of the shop that he borrows parts of
+export function tailored(acc, K) { const put = tailor(acc, standing()); if (DES.with === 'karakuri') karakuri(acc, K); acc.kind = 128; DES.build(acc, K, put, tailor); acc.kind = 128; }
 export function buildCuts(acc, K) {
-  const stand = new Pose(); for (const s of [1, -1]) { stand.arm(s, .07, .20, 0, .32); stand.leg(s, 0, .03, 0, .02); } const put = tailor(acc, stand);
+  const put = tailor(acc, standing());
   mino(acc, K, put); acc.kind = 128;
   karakuri(acc, K); shishi(acc, K, put); shosei(acc, K, put);
 hikeshi(acc, K, put);

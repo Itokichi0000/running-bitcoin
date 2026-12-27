@@ -24,6 +24,7 @@ import { ChaseCam } from './camera.js';
 import { T, runSpeed, stepAt, STEPS } from './tuning.js';
 import { bindInput, buzz } from './input.js';
 import { SET } from './settings.js';
+import { ARTS } from './goods.js';
 import { Events } from './props_ev.js';
 import { titleLanterns } from '../ui/lanterns.js';
 import { Book } from './book.js';
@@ -91,12 +92,14 @@ export default function build(ctx) {
   function marks() { if (!g.beaten && g.best > 250 && P.s > g.best) { g.beaten = true; UI()?.mark?.('best'); A()?.sfx?.('lap'); } }
   // --- what the pickups look like on him (shapes in props.js): lightning at his feet, a shell of gold around the holder of a charm that bursts when it takes the blow.
   // These write into the effects of this very frame, so they come after props.postUpdate (order in modules.js)
+  // お盆 draws koban to him like the drum, only from nearer and more quietly
   let glow = 0, held = 0, broke = false;      // held: seconds since he took the charm. The gold lattice lies on him for a moment only and stays as a thin edge: at full strength for the whole run it made a man of wire out of him
   g.postUpdate = dt => {
     const X = mods.props, f = X?.fx, c = mods.runner?.feet; if (!f) return; if (g.paused) dt = 0;
     const has = P.shield && !P.dead && g.state === 'play', box = mods.runner?.mesh?.material?.uniforms?.uBox?.value; if (broke) { broke = false; X.shatter?.(worldPos()); } X.shield?.(worldPos(P.y - P.rise), has, dt); X.charm?.(box, has, g.time);
     // after a blow nothing can touch him for a moment. He stays in the picture all the time: his seams pulse, and the box that has been knocked loses sparks for a second
     if (P.inv > 0 && !P.dead && g.state === 'play' && dt > 0) { const w = Math.min(1, P.inv * 2); mods.runner?.flash?.((.35 + .65 * Math.max(0, Math.sin(P.inv * 19))) * w); if (box && P.inv > .4 && Math.random() < dt * 34) { const q = box[0], z = q.z - boatFrame.position.z; f.spawn(1, q.x + (Math.random() - .5) * .3, q.y - .1 + (Math.random() - .5) * .3, z + .2, (Math.random() - .5) * 2.4, .6 + Math.random() * 1.8, -P.speed * .72, .3 + Math.random() * .4, .009, .003, 24, 11, 2.6, 0, -9, 1); } }
+    if (P.kit.art === 'tray' && P.bolt <= 0 && !P.dead && g.state === 'play' && dt > 0) for (const o of level.coins) { const d = o.s - P.s; if (o.taken || d > ARTS.tray.reach || d < -.6) continue; const dx = P.x - o.x, dy = P.y + .95 - o.y, l = Math.hypot(dx, dy, d) || 1; if (Math.abs(dx) > .3 && Math.abs(dx) < ARTS.tray.wide) f.put(1, o.x - dx / l * .3, o.y - dy / l * .3, -o.s - d / l * .3, .016, dx / l * 20, dy / l * 20, d / l * 20, 0, 3.4, 2.0, .6, 0); }
     if (c && P.bolt > 0 && !P.dead) { const on = Math.min(1, P.bolt); X.magnet?.(c, on, P.grounded ? P.y : -9, dt, P.speed);
       // coins that are on their way to him leave a streak
       for (const o of level.coins) { const d = o.s - P.s; if (o.taken || d > 11 || d < -.6) continue; const dx = P.x - o.x, dy = P.y + .95 - o.y, l = Math.hypot(dx, dy, d) || 1; if (Math.abs(dx) > .25) f.put(1, o.x - dx / l * .3, o.y - dy / l * .3, -o.s - d / l * .3, .02, dx / l * 26, dy / l * 26, d / l * 26, 0, 5 * on, 3 * on, .8 * on, 0); } }
@@ -120,6 +123,12 @@ export default function build(ctx) {
     else if (e === 'hit' || e === 'shield' || e === 'dead' || e === 'rewind') { const hurt = e === 'hit' || e === 'rewind'; flash = soft() ? 0 : hurt ? .5 : .3; cam.shake = Math.max(cam.shake, .62); cam.hit(); stop = soft() ? 0 : .07; if (!soft()) slowmo = e === 'dead' ? .22 : .5; audio?.sfx?.(e, a); const n = hurt ? Math.min(14, a) : 0; if (n) { hitPos.copy(worldPos(P.y + 1.1)).z -= 1.9; fx?.burst?.(hitPos, runVel, n); }      // ahead of him: he stands dark against the flash and does not run into it before it has faded
       if (e === 'shield') broke = true; if (e === 'rewind') { UI()?.mark?.('rewind'); mods.runner?.rewind?.(); } if (e === 'hit' && !g.auto && !learned.has('cost')) { learn('cost'); UI()?.mark?.('cost'); } if (e === 'dead') { g.price = b; g.had = P.coins; } fx?.dust?.(worldPos(P.y + .8), 1); UI()?.coins?.(P.coins, -1, e === 'hit' ? a : 0); buzz(e === 'dead' ? 'over' : 'heavy'); if (e === 'dead') setState('over'); }
     else if (e === 'smash') fx?.smash?.(a, Math.max(12, P.speed));
+    // the arts of the couriers
+    else if (e === 'ram') { cam.shake = Math.max(cam.shake, .45); cam.punch(1.2); stop = soft() ? 0 : .045; audio?.sfx?.('ram'); fx?.sparkle?.(worldPos(P.y + .6), 3); fx?.dust?.(worldPos(), 1); UI()?.coins?.(P.coins, 1); UI()?.did?.('ram', a); buzz('heavy'); }
+    else if (e === 'thread') { audio?.sfx?.('thread'); cam.punch(.6); buzz('light'); const f = fx?.fx; if (f) for (let i = 0; i < 16; i++) { const k = i % 4, x = P.x + (k - 1.5) * .17, y = P.y + .9 + Math.random() * .7; f.spawn(1, x, y, -P.s + (Math.random() - .5) * .2, (k - 1.5) * .5, 7 + Math.random() * 6, -P.speed, .24 + Math.random() * .22, .011, .003, 15, 1.3, .8, 0, 0, 2); } }
+    else if (e === 'clock') { audio?.sfx?.('clock'); buzz('light'); slowmo = ARTS.clock.slow; thaw = 9; }
+    else if (e === 'mend') { audio?.sfx?.('mend'); cam.shake = Math.max(cam.shake, .4); cam.hit(); flash = soft() ? 0 : .22; stop = soft() ? 0 : .06; mods.runner?.flash?.(2.2); broke = true; fx?.sparkle?.(worldPos(P.y + 1.1), 3); fx?.dust?.(worldPos(P.y + .8), 1); UI()?.did?.('mend'); buzz('heavy'); }
+    else if (e === 'ready') audio?.sfx?.('ready', a);
     else if (e === 'spent') { fx?.sparkle?.(worldPos(P.y + 1.15).setZ(boatFrame.position.z - P.s + .3), 2); UI()?.power?.(P.bolt / P.kit.drum, false); }      // the charm he set out with has done its metres: a few sparks at the box, no word
     else if (e === 'touch') { audio?.sfx?.('touch', b); UI()?.coins?.(P.coins, 1); }
     else if (e === 'pickup') { audio?.sfx?.('pickup', a.type); fx?.sparkle?.(worldPos(a.y), 3); flash = soft() ? 0 : .18; cam.punch(1); UI()?.power?.(P.bolt / P.kit.drum, P.shield, a.type); }
@@ -131,7 +140,7 @@ export default function build(ctx) {
   let runs = false; function awake() { const v = g.state === 'play' && !g.paused; if (v === runs) return; runs = v; try { window.RBNative?.playing?.(v); } catch {} }
   g.buzz = buzz; g.forget = () => { g.best = g.most = 0; g.high = 1; learned.clear(); for (const k of ['best', 'most', 'step', 'learned']) try { localStorage.removeItem('hikyaku-' + k); } catch {} g.book.forget(); g.earned = null; g.paid = P.taken; g.dress(g.state !== 'title'); if (g.state === 'title') { const id = g.book.get('place'); if (Math.abs(stage.S - placeS(id)) > 1) going = () => settle(placeS(id), id); } };
   // clothes and things as the book has them. Tools look at him the way he was built
-  g.dress = fast => { const R = mods.runner, o = ctx.manual ? { coat: 'shu', head: '', box: '', side: '', neck: '', feet: '' } : g.book.on(); if (R?.dress) R.dress(o, fast); else R?.wear?.(o.coat, fast); };
+  g.dress = fast => stage.show(ctx.manual ? { coat: 'shu', head: '', box: '', side: '', neck: '', feet: '', who: ctx.who } : stage.own, fast);
   g.start = () => { if (g.state === 'play') return; if (g.state === 'over') finish(); g.scored = false; if (going) { going(); going = null; fade = .35; } A()?.unlock?.(); if (g.state === 'title') { stage.untry?.(true); stage.leave(); } P.kit = g.auto || ctx.manual ? PLAIN : g.book.kit(); g.paid = 0; g.earned = { sum: 0, bonus: 0 }; if (g.state === 'over') { if (!ctx.manual) g.dress(true); restart(++seed, g.best < 400); cam.reset(); cam.blend = 1; for (let i = 0; i < 60; i++) stepCam(1 / 60); fade = .25; dead = 0; slowmo = 1; ctx.pipeline.reset = true; } else { replan(); P.launch = T.MOOR / T.ROLL0; cam.blend = 0; } been.clear(); g.runs++; P.speed = 5; UI()?.coins?.(P.coins, 0); g.newBest = g.newMost = g.beaten = false; g.lap = 0; g.step = 1; UI()?.step?.(1); g.zi = -1; g.coach = opened && g.best < 700 && COACH.some(c => !learned.has(c[3])); lesson = meet = null; ease = 1; setState('play'); };
   // the title is planned for the spot where the boats come to rest. Whoever starts earlier: plan the set pieces again from where the run really starts. The opening (and its boats) stays
   function replan() { const S = mod(P.s - boatFrame.position.z, LOOP); rolled = 0; opened = taught; if (Math.abs(mod(S - level.S0 + LOOP / 2, LOOP) - LOOP / 2) < .5 && opened === level.opened) { P.reset(); return; } const old = new Map(level.boats.map(t => [t.id, t])), oldO = new Map(level.obstacles.map(o => [o.id, o])); level.pickups.forEach(dropPick); level.soft.forEach(dropSoft); level.reset(level.seed, S, { open: opened }); level.opened = opened; level.generate(AHEAD); for (const t of level.boats) { const q = old.get(t.id); if (q?.obj && q.s0 === t.s0 && q.lane === t.lane && q.cars === t.cars) { t.obj = q.obj; q.obj = null; } } for (const o of level.obstacles) { const q = oldO.get(o.id); if (q?.obj && q.s === o.s && q.x === o.x) { o.obj = q.obj; q.obj = null; } } old.forEach(dropBoat); oldO.forEach(dropObst); P.reset(); }
@@ -197,16 +206,16 @@ export default function build(ctx) {
   }
 
   // --- main tick ------------------------------------------------------------------------------------------------------------
-  let lastX = 0, lastY = 0, lastZ = 0; g.time = 0;
+  let lastX = 0, lastY = 0, lastZ = 0, hold = 0; g.time = 0;      // hold: time stands nearly still (刻をのばす), the colours go with it
   g.update = (dt, time) => {
-    if (g.paused) dt = 0; g.time += dt; g.stateT += dt; st.time = g.time; const real = dt; slowmo = damp(slowmo, g.state === 'over' ? 1 : ease, g.state === 'over' ? 1.6 : thaw, real); if (slowmo > .97) thaw = 7; dt *= slowmo; if (stop > 0) { stop -= real; dt *= .06; }
+    if (g.paused) dt = 0; g.time += dt; g.stateT += dt; st.time = g.time; const real = dt; slowmo = damp(slowmo, g.state === 'over' ? 1 : ease, g.state === 'over' ? 1.6 : thaw, real); if (slowmo > .97) thaw = 7; if (P.tick > 0 && g.state === 'play') slowmo = Math.min(slowmo, ARTS.clock.slow); hold = damp(hold, P.tick > 0 && g.state === 'play' ? 1 : 0, P.tick > 0 ? 26 : 6, real); dt *= slowmo; if (stop > 0) { stop -= real; dt *= .06; }
     const pz0 = boatFrame.position.z - P.s;
     if (g.state === 'play' || g.state === 'over') { if (cam.blend < 1) cam.blend = Math.min(1, cam.blend + real / 1.15);
       // whole steps of 1/120 s and one short one for the rest: the runner is exactly where the clock says at 30, 60, 75, 120 or 144 Hz, without judder
       for (let left = Math.min(dt, .1), n = 0; left > 1e-6 && n < 16; n++) { const h = Math.min(left, STEP); left -= h; if (g.auto && !P.dead) bot.update(P, level); P.step(h); } if (g.auto) g.paid = P.taken; }      // what the autopilot collects is nobody's
     else { moored += dt; P.rolled = drift(moored, calm.matches); g.crane += stage.hurry ? real * 4 : real; }
     ctx.moveBoatFrame(boatFrame.position.z - (P.rolled - rolled)); rolled = P.rolled; sync(); g.dist = P.s;
-    if (g.state === 'title') stage.update(real); else if (stage.dim < 1) stage.dim = Math.min(1, stage.dim + real);
+    if (g.state === 'title') stage.update(real); else if (stage.dim < 1) stage.dim = Math.min(1, stage.dim + real); stage.smoke(real);
     // runner
     const rz = boatFrame.position.z - P.s, inv = dt > 1e-6 ? 1 / dt : 0; const x = P.x, y = P.y; runVel.set((x - lastX) * inv, (y - lastY) * inv, (rz - pz0) * inv); if (Math.abs(runVel.x) > 60) runVel.x = 0; if (Math.abs(runVel.y) > 60) runVel.y = 0; view.vx = runVel.x; lastX = x; lastY = y;
     const R = mods.runner; st.state = g.state === 'title' ? 'idle' : P.state; st.phaseT = g.state === 'title' ? g.time : P.stT; st.speed = g.state === 'title' ? 0 : P.speed; st.vy = P.vy; st.lean = damp(st.lean, clamp(runVel.x / 14, -1, 1), 14, dt); st.side = P.laneT < 1 ? P.side : 0; st.inv = P.inv; st.onBed = P.onBed; held = P.shield && !P.dead ? held + real : 0; glow = damp(glow, held <= 0 ? 0 : held < .6 ? .6 : .07, 5, real); st.glow = glow; st.bolt = P.bolt > 0 ? Math.min(1, P.bolt * 1.5) * .5 : 0;
@@ -216,10 +225,10 @@ export default function build(ctx) {
     if (P.slideT > 0 && P.grounded) { slideFx -= dt; if (slideFx <= 0 && P.stT > .1) { slideFx = .055; const c = R?.touch, f = mods.props; if (c && f?.sparks) { heel = !heel; f.sparks(heel ? c.heel : c.hand, heel ? .5 : .2, heel ? -c.side : c.side); if (heel) f.dust(c.heel, .34); } } }      // a few sparks, at the heel and at the hand that touch the roof
     mods.props?.coins?.(level.coins, g.time);
     // screen
-    flash = Math.max(0, flash - real * 2.6); dead = damp(dead, g.state === 'over' ? 1 : 0, g.state === 'over' ? 2.2 : 8, real); const pp = ctx.pipeline.pp; pp.lens = g.state === 'over' ? 1 : stage.lens; pp.flash = flash * .22; pp.dead = dead * .5; pp.sat = 1 + (P.bolt > 0 ? .1 : 0); pp.blur = 1 + (P.bolt > 0 ? .4 : 0); if (going) { fade = Math.max(0, fade - real * 5); if (!fade) { const f = going; going = null; f(); } } else fade = Math.min(1, fade + real * 3.6); pp.tint.setScalar(fade * fade * (3 - 2 * fade) * stage.dim);
+    flash = Math.max(0, flash - real * 2.6); dead = damp(dead, g.state === 'over' ? 1 : 0, g.state === 'over' ? 2.2 : 8, real); const pp = ctx.pipeline.pp; pp.lens = g.state === 'over' ? 1 : stage.lens; pp.flash = flash * .22; pp.dead = dead * .5; pp.sat = 1 + (P.bolt > 0 ? .1 : 0) - .55 * hold; pp.blur = 1 + (P.bolt > 0 ? .4 : 0); if (going) { fade = Math.max(0, fade - real * 5); if (!fade) { const f = going; going = null; f(); } } else fade = Math.min(1, fade + real * 3.6); pp.tint.setScalar(fade * fade * (3 - 2 * fade) * stage.dim);
     if (g.state === 'over' && g.stateT > REST) finish(); if (g.state !== 'over') g.scored = false;
     // messages by place, warning when the next hit cannot be paid, hints, milestones
-    const cs = mod(-rz, LOOP), zi = zoneOf(cs); if (g.state === 'play') { if (zi !== g.zi) { g.zi = zi; been.add(ZONES[zi].id); UI()?.zone?.(ZONES[zi]); } UI()?.power?.(P.bolt / P.kit.drum, P.shield); const low = P.s > 90 && !P.shield && P.spare < 0 && P.coins < P.cost(); if (low !== danger) UI()?.danger?.(danger = low); climb(); if (!g.auto) { teach(); marks(); } }
+    const cs = mod(-rz, LOOP), zi = zoneOf(cs); if (g.state === 'play') { if (zi !== g.zi) { g.zi = zi; been.add(ZONES[zi].id); UI()?.zone?.(ZONES[zi]); } UI()?.power?.(P.bolt / P.kit.drum, P.shield); UI()?.art?.(P.kit.art, P.art, P.tick > 0); const low = P.s > 90 && !P.shield && !(P.kit.art === 'mend' && P.art >= 1) && P.spare < 0 && P.coins < P.cost(); if (low !== danger) UI()?.danger?.(danger = low); climb(); if (!g.auto) { teach(); marks(); } }
     A()?.update?.(real, { S: cs, zone: ZONES[zi]?.id, speed: P.speed + P.roll, playing: g.state === 'play', dead: P.dead, bolt: P.bolt > 0, dist: P.s, step: g.step, beside: beside() });
     frameCamera(real);
   };
@@ -229,7 +238,7 @@ export default function build(ctx) {
   g.book = new Book(g); const stage = g.stage = new Stage(ctx, g, () => calm.matches, f => { going = f; }, settle); stage.lamp = titleLanterns(ctx);
   { const id = ctx.manual ? 'spring' : g.book.get('place'); g.dress(true); settle(placeS(id), id); }
   // a second tab has been shopping, or has emptied the book
-  const refresh = () => { const was = JSON.stringify(g.book.on()); g.book.look(); if (g.state !== 'title') return; if (JSON.stringify(g.book.on()) !== was) { stage.tried = false; g.dress(); } UI()?.purse?.(); };      // what he was only trying on comes off with it (menu.js purse)
+  const refresh = () => { const was = JSON.stringify(stage.own); g.book.look(); if (g.state !== 'title') return; if (JSON.stringify(stage.own) !== was) { stage.tried = false; g.dress(); } UI()?.purse?.(); };      // what he was only trying on comes off with it (menu.js purse)
   if (!ctx.manual) { bindInput(ctx, g.onInput, stage); document.addEventListener('visibilitychange', () => { if (document.hidden) { stash(); g.togglePause(true); } else refresh(); }); addEventListener('pagehide', stash); if (!g.book.keeps) addEventListener('beforeunload', stash); addEventListener('storage', e => { if (!e.key || e.key === 'hikyaku-book') refresh(); }); addEventListener('blur', () => g.state === 'play' && g.togglePause(true)); }
   return g;
 }

@@ -1,6 +1,7 @@
 // Every word on the screen, Japanese and English side by side. Japanese browsers get Japanese, all others plain English, unless he has chosen one himself (settings.js). Tone: a person who tells you what you need, nothing more.
 // The things in the world (signs, boards) are always Japanese and live with their builders, not here. After a new character: python3 tools/fonts.py
 import { ja } from '../game/settings.js';
+import { ARTS } from '../game/goods.js';
 export const JA = ja();
 export const TOUCH = matchMedia('(pointer: coarse)').matches;
 const t = (ja, en) => (JA ? ja : en);
@@ -82,19 +83,21 @@ export const MENU = {
   newWear: t('新しい装束', 'New outfit'), newPlace: t('新しい出発地', 'New place to start'), here: t('ここから', 'starting here'),
   // a place opens when he has been there once
   unseen: t('まだ行っていない', 'Not visited yet'), wait: t('一度通れば、次からここで待っている。', 'Run through it once, and next time he will wait for you there.'),
-  // the outfitter's: three shelves, the money box, one button that says what it does. pay = what stands on it before he pays, paid = after it
-  shelf: { wear: t('装束', 'Clothes'), gear: t('持ち物', 'Things'), skill: t('技', 'Skills') }, till: t('銭箱', 'Money box'), coin: n => t(`${num(n)}枚`, `${num(n)} coins`), on: t('着用中', 'he has it on'), tried: t('試着', 'Trying on'), his: t('済', 'Yours'), full: t('皆伝', 'Mastered'), level: n => t(`${n}段`, `level ${n}`),
-  pay: { wear: n => t(`${num(n)}枚で買う`, `Buy for ${num(n)}`), teach: n => t(`${num(n)}枚で覚える`, `Learn for ${num(n)}`), raise: n => t(`${num(n)}枚で磨く`, `Improve for ${num(n)}`) }, lack: n => t(`あと${num(n)}枚`, `${num(n)} more to go`), paid: t('お買い上げ', 'It is yours'), learnt: t('身につけた', 'He knows it now'),
+  // the outfitter's: four shelves, the money box, one button that says what it does. pay = what stands on it before he pays, paid = after it
+  shelf: { who: t('飛脚', 'Couriers'), wear: t('装束', 'Clothes'), gear: t('持ち物', 'Things'), skill: t('技', 'Skills') }, till: t('銭箱', 'Money box'), coin: n => t(`${num(n)}枚`, `${num(n)} coins`), on: t('着用中', 'he has it on'), tried: t('試着', 'Trying on'), his: t('済', 'Yours'), met: t('お目見え', 'Meet'), runs1: t('走る番', 'runs now'), plain1: t('着せ替え', 'Dresses up'), full: t('皆伝', 'Mastered'), level: n => t(`${n}段`, `level ${n}`),
+  pay: { who: n => t(`${num(n)}枚で迎える`, `Hire for ${num(n)}`), wear: n => t(`${num(n)}枚で買う`, `Buy for ${num(n)}`), teach: n => t(`${num(n)}枚で覚える`, `Learn for ${num(n)}`), raise: n => t(`${num(n)}枚で磨く`, `Improve for ${num(n)}`) }, lack: n => t(`あと${num(n)}枚`, `${num(n)} more to go`), paid: t('お買い上げ', 'It is yours'), learnt: t('身につけた', 'He knows it now'), joined: t('仲間入り', 'Welcome aboard'),
   // what stands below the shelf as long as nothing on it is meant
   help: { gear: t('押すと試着。買うのは、気に入ってから。', 'Press to try it on. Pay when you like it.'), skill: t('一度覚えれば、忘れない。', 'Learn it once, and he never forgets.') },
   again: t('もう一度押すと、外れる。', 'Press again to take it off.'), use: t('技を使う', 'Use skills'), plainly: t('技なしで走ると、素走り。記録は別に残る。', 'With skills off, the run goes down as a plain one.'), none: t('覚えた技は、走るたびに効く。', 'What he has learnt works in every run.'),
   // the second way to a coat: what he would have to do for it, and how far he is
   deed: { best: (h, n) => t(`一度に${num(n)}\u00a0m走れば、買わずに手に入る。${h ? `最長は${num(h)}\u00a0m。` : 'まだ走っていない。'}`, `Or run ${num(n)}\u00a0m in one go. ${h ? `Longest so far: ${num(h)}\u00a0m.` : 'You have not run yet.'}`), runs: (h, n) => t(`${n}回走れば、買わずに手に入る。いま${h}回。`, `Or run ${n} times. ${h} so far.`), step: (h, n) => t(`難易度${kanji(n)}まで進めば、買わずに手に入る。いまは${kanji(h)}。`, `Or get as far as level ${n}. Highest so far: ${h}.`) },
   // the strip on the sheet at the end of a run
-  reach0: q => t(`${q}に手が届く`, `Within reach: ${q}`), reach: (q, n) => t(`${q}まで、あと${num(n)}枚`, `${q}: ${num(n)} more to go`), all: t('もう、欲しいものはない', 'Nothing left to want'), first: t('小判は銭箱にたまる。装束や持ち物が買える。', 'Your coins are saved up here. Spend them on clothes and gear.'), outfit: q => t(`装束「${q}」`, `${q} outfit`), skilled: q => t(`技「${q}」`, `Skill “${q}”`),
+  reach0: q => t(`${q}に手が届く`, `Within reach: ${q}`), reach: (q, n) => t(`${q}まで、あと${num(n)}枚`, `${q}: ${num(n)} more to go`), all: t('もう、欲しいものはない', 'Nothing left to want'), first: t('小判は銭箱にたまる。装束や持ち物が買える。', 'Your coins are saved up here. Spend them on clothes and gear.'), mate: q => t(`飛脚「${q}」`, `Courier “${q}”`), outfit: q => t(`装束「${q}」`, `${q} outfit`), skilled: q => t(`技「${q}」`, `Skill “${q}”`),
   lost: t('この画面では、閉じると銭箱が空になる。', 'This window cannot save. Close it and the money box is empty.'),
   // one dry line for each outfit and each place
   about: {
+    ichi: t('最初の一体。装束と持ち物は、壱だけのもの。', 'The first of them. Only Ichi wears the clothes and the things.'), chahakobi: t('お茶をこぼしたことは、一度もない。', 'Never spilled a drop.'), hako: t('中身を聞くと、ふたが閉まる。', 'Ask what is inside, and the lid shuts.'), tomoshibi: t('油が切れる前に、着く。', 'Always there before the oil runs out.'),
+    ito: t('もう、だれにも引かれていない。', 'Nobody pulls the strings now.'), tokei: t('遅れたことはない。進むことは、ある。', 'Never late. Sometimes early.'), tsugi: t('壊れた数だけ、光っている。', 'One bright line for every time it broke.'),
     shu: t('作られた日から、この姿。', 'The way he was built.'), ai: t('洗うほど、いい色になる。', 'Better with every wash.'), sakura: t('花見の席では、よく見失う。', 'Hard to find at a picnic.'), matsu: t('雨の日でも様になる。', 'Looks good even in the rain.'),
     yuki: t('寒くはない。人形なので。', 'He is not cold. He is a doll.'), momiji: t('葉は落ちても、これは落ちない。', 'The leaves come down. This one stays on.'), sumi: t('直したところが、いちばん光る。', 'It shines where it was mended.'), denko: t('夜道に提灯がいらない。', 'No need for a lantern at night.'),
     mino: t('雨が降ると、少しうれしい。', 'He rather hopes for rain.'), shosei: t('本は、一冊も入っていない。', 'Not one book in that box.'), hikeshi: t('半鐘より先に着く。', 'There before the bell.'), shishi: t('噛まれると、縁起がいい。', 'A bite brings good luck.'), karakuri: t('油のにおいがする。', 'Smells of oil.'),
@@ -117,6 +120,16 @@ export const DOES = {
   purse: (a, b) => t(`小判${rise(a, b)}枚を持って出る`, `Sets out with ${rise(a, b)} coins`), drum: (a, b) => t(`稲妻太鼓が${rise(a, b)}秒長く鳴る`, `Thunder drum lasts ${rise(a, b)} s longer`), charm: (a, b) => t(`${rise(a, b)} mまで、お守り付き`, `Carries a charm for the first ${rise(a, b)} m`),
   oil: (a, b) => t(`ぶつかって落とす小判が${rise(a, b)}％減る`, `A hit costs ${rise(a, b)}% less`), bonus: (a, b) => t(`銭箱に入る小判が${rise(a, b, .1)}割増える`, `${rise(a, b)}% more coins for the money box`),
   spare: (a, b) => (!a && !b ? t('ゼンマイが切れても、一度だけ巻き直す', 'When his spring runs down, he winds it up again, once a run') : t(`一度だけ巻き直し、小判${rise(a, b)}枚で走り出す`, `Winds himself up again once a run and goes on with ${rise(a, b)} coins`)),
+};
+// What only one of the couriers can do (goods.js ARTS): [name, what it does]. The name also stands under the purse while it counts
+export const CAN = {
+  none: ['', t('芸はないが、装束と持ち物で着せ替えができる。', 'No trick of his own, but he takes every outfit and every thing.')],
+  tray: [t('お盆', 'Tea tray'), t('隣の舟の小判まで、寄ってくる。', 'Coins from the next boat come over too.')],
+  ram: [t('体当たり', 'Ram'), t(`低い荷を一つ砕いて、走り抜ける。${ARTS.ram.s}秒でまた使える。`, `Runs right through one low load. Ready again after ${ARTS.ram.s} s.`)],
+  lantern: [t('夜道の灯', 'Night light'), t('暗い場所では、小判一枚が二枚になる。', 'In dark places every coin counts twice.')],
+  thread: [t('糸の名残', 'Last thread'), t('空中で、もう一度跳べる。高い壁も越える。', 'Jumps once more in the air, even over a wall.')],
+  clock: [t('刻をのばす', 'Slow time'), t(`ぶつかる寸前、時がゆっくり流れる。${ARTS.clock.s}秒でまた使える。`, `Time slows down just before a crash. Ready again after ${ARTS.clock.s} s.`)],
+  mend: [t('金継ぎ', 'Golden mend'), t(`ぶつかっても、小判を落とさない。${ARTS.mend.coins}枚集めるとまた使える。`, `A hit costs nothing. Ready again after ${ARTS.mend.coins} coins.`)],
 };
 // What stands in the picture book (menu.js GUIDE says in which order, art.js CUT has the drawings): [name, what it does and what to do]
 export const GUIDE = {
@@ -150,6 +163,13 @@ export const GUIDE = {
 };
 // What he says when he is touched, by the act he answers with (game/title.js): a polite doll with a dry spring. One after the other, never the same twice in a row
 export const SAYS = {
+  // the others introduce themselves (title.js say)
+  chahakobi: [t('お茶を、どうぞ。', 'Tea?'), t('足もとに、お気をつけて。', 'Mind your step.'), t('冷めないうちに、着きます。', 'There before it gets cold.')],
+  hako: [t('ぶつかるのは、得意です。', 'Bumping into things is what I do.'), t('中は、見ないで。', 'No peeking.'), t('丈夫が、取り柄です。', 'Built to last.')],
+  tomoshibi: [t('暗い道は、お任せを。', 'Leave the dark to me.'), t('まぶしかったら、すみません。', 'Sorry if I am too bright.'), t('風は、少し苦手です。', 'Not fond of wind.')],
+  ito: [t('糸は、もう切れています。', 'The strings are cut.'), t('自分の足で、立っています。', 'Standing on my own two feet.'), t('だれも、操っていません。', 'Nobody is moving me.')],
+  tokei: [t('定刻です。', 'Right on time.'), t('お時間です。', 'It is time.'), t('急がなくても、間に合います。', 'No hurry. We will make it.')],
+  tsugi: [t('まだ、直せます。', 'It can be mended.'), t('いろいろな所から、来ました。', 'I come from all over.'), t('継ぎ目は、自慢です。', 'I am proud of the seams.')],
   hello: [t('お届け先は、どちらで。', 'Where to?'), t('壱と申します。', 'Ichi. Courier.'), t('お待ちしておりました。', 'I have been waiting.')],
   bow: [t('これはどうも。', 'Much obliged.'), t('ごひいきに。', 'At your service.'), t('笠のままで失礼。', 'Pardon the hat.')],
   peek: [t('お呼びで。', 'You called?'), t('何か、ついていますか。', 'Something on my face?'), t('……はい。', '... Yes?')],

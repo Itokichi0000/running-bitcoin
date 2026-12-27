@@ -20,6 +20,8 @@ import { loadFonts } from './world/fonts.js';
 import { World } from './world/index.js';
 import { diet } from './world/pool.js';
 import { MODULES } from './modules.js';
+import { courier } from './game/book.js';
+import { WHO } from './game/goods.js';
 import { message } from './ui/ui.js';
 import { cost as placeCost, memory, report } from './gfx/cost.js';
 import { mod, DEG } from './util.js';
@@ -77,7 +79,7 @@ async function boot() {
   const scene = new THREE.Scene(), fxScene = new THREE.Scene(); scene.matrixAutoUpdate = fxScene.matrixAutoUpdate = false;
   const camera = new THREE.PerspectiveCamera(CAM.FOV, 16 / 9, CAM.NEAR, CAM.FAR);
   const mats = createMaterials();
-  const ctx = { tiers: offers(quality), renderer, scene, fxScene, camera, G, mats, SURF, quality, params, manual, THREE, mods: {} };
+  const ctx = { tiers: offers(quality), renderer, scene, fxScene, camera, G, mats, SURF, quality, params, manual, THREE, mods: {}, who: manual ? WHO.find(q => q.id === params.get('who'))?.id || 'ichi' : courier() };      // who: the courier who is there from the start
   // The three lanes (boats, obstacles, coins) live in a frame that itself drifts down the canal.
   const boatFrame = ctx.boatFrame = new THREE.Group(); boatFrame.name = 'boatFrame'; boatFrame.matrixAutoUpdate = false; scene.add(boatFrame);
   const boatVel = ctx.boatVel = mats.boat.uniforms.uVel.value;      // world displacement of the frame during this tick

@@ -4,7 +4,8 @@
 // ctx.mods.game.stage  (for the menu, ui/menu.js)
 //   view(name)           'main' | 'wear' he turns round and faces us | 'place' from above, wide | 'book' a few steps further back, darker. .7 s, reduced motion: a cut. Which part of the window is free comes from ui.free()
 //   go(id)               he waits at another place of the ring from now on (book.js PLACES), wear(id) puts a coat on. Both are kept in the book; false when it is still shut
-//   try(outfit, view)    the outfitter's: he puts on what is not his yet and turns so that one sees it. outfit = complete (book.on() and what is being tried), view 'front' | 'back' (three quarters from behind). The book knows nothing of it
+//   show(outfit, fast)   whoever has to stand there stands there, dressed like this: the only door to runner.dress and runner.become. outfit = book.on() and who: another courier comes out of a puff of smoke (fast: without it), also in the middle of a run
+//   try(outfit, view)    the outfitter's: he puts on what is not his yet and turns so that one sees it. outfit = complete (own and what is being tried), view 'front' | 'back' (three quarters from behind). The book knows nothing of it
 //   untry(quiet)         he is back in what is his (book.on()); nothing happens when nothing was tried. quiet: at once and without a sound, a run begins
 //   dress(view)          something of his own was put on or taken off, the book knows it already     bought(view, kind)   he has just been given something: he shows it, and a koban falls out of his box
 //   say(key, now)        a line of ui/text.js SAYS on the slip beside his hat, on the bare title and at the outfitter's; now: even if another one still hangs there
@@ -67,10 +68,26 @@ export class Stage {
   turn(side = this.side) { this.side = side === 'back' ? 'back' : 'front'; this.back = false; if (this.main?.turn) return; this.let = 9; this.vel = this.owe = this.wound = 0; this.ang = this.home(); this.ctx.mods.runner?.face?.(this.ang, this.calm() ? .02 : .62); }      // a hand that is turning him goes first
   // the camera goes up to the place on him where something has just been put on, and back again when it is bought, or gone
   focus(was, o) { const s = SLOTS.find(s => o[s] && o[s] !== was?.[s]); this.near = !s ? 'all' : s === 'head' || s === 'feet' ? s : 'back'; }
-  try(o, view) { const R = this.ctx.mods.runner, was = R?.outfit; this.tried = true; this.focus(was, o); R?.dress?.(o, this.calm()); this.sfx('doll cloth', .8, this.pan()); if (o.side === 'furin' && was?.side !== 'furin') this.sfx('furin', .5); if (o.feet === 'geta' && was?.feet !== 'geta') this.sfx('doll clack', .6, this.pan()); this.turn(view); this.wake(); }
-  untry(quiet) { this.near = 'all'; if (!this.tried) return; this.tried = false; this.ctx.mods.runner?.dress?.(this.g.book.on(), !!quiet || this.calm()); if (quiet) return; this.sfx('doll cloth', .5, this.pan()); this.back = true; }      // he turns round again in the next frame: until then it is known whether the sheet stays open
-  dress(view) { this.tried = false; this.near = 'all'; this.ctx.mods.runner?.dress?.(this.g.book.on(), this.calm()); this.sfx('doll cloth', .7, this.pan()); this.turn(view); this.wake(); this.act('present'); }
-  bought(view, kind) { this.near = 'all'; if (!this.tried) this.ctx.mods.runner?.dress?.(this.g.book.on(), true); this.tried = false; this.turn(view); this.wake(); this.act(kind === 'skill' ? 'hop' : 'present'); this.throw(); }      // what he has tried on he is wearing already, and other things may still be on trial
+  // what the book says he looks like, and who he is
+  get own() { const b = this.g.book; return { ...b.on(), who: b.get('who') }; }
+  // どろん. The smoke is there at once; as soon as it is thick the one who is ready in it takes the place of the other. If he is not ready by then (a slow phone models him for half a second) the smoke stands and waits for him
+  // fast: the clothes at once; still: the courier without smoke
+  show({ who: id = 'ichi', ...o }, fast = false, then, still = fast) {
+    const R = this.ctx.mods.runner; R?.dress?.(o, fast); if (!R?.become || (this.due ?? R.who) === id) return false; const n = this.swaps = (this.swaps || 0) + 1, was = this.fog; this.due = id;
+    const fog = this.fog = { t: was && !was.done ? was.t : 0, k: 0, still, done: false, open: null }, gate = still ? null : new Promise(r => { fog.open = r; }); was?.open?.(); if (!still && !fog.t) this.sfx('doron', 1, this.pan());
+    R.become(id, gate).then(ok => { if (n !== this.swaps) return; this.due = null; fog.done = true; fog.t = 0; if (!ok) return; if (!still) this.sfx('doron', .5, this.pan()); if (this.on()) { this.last = ''; this.turn(); then?.(); } }, () => { if (n === this.swaps) { this.due = null; fog.done = true; } }); return true;
+  }
+  // called in every frame, whatever the game does. In a run the smoke stays behind him like everything else
+  smoke(dt) {
+    const s = this.fog, f = this.ctx.mods.props?.fx; if (!s || s.still) return; s.t += dt; if (s.t > .16) s.open?.(); if (s.done && s.t > .10) { this.fog = null; return; } if (!f || !dt) return; if (!s.done && s.t > 2.5) return;
+    const P = this.P, run = this.g.state === 'play' ? P.speed : 0, x = P.x, y = P.y, z = -P.s, few = this.calm() ? .5 : 1; for (s.k += dt * (s.t < .16 ? 520 : 150) * few; s.k > 1; s.k--) { const a = Math.random() * TAU, h = Math.random(), r = .12 + Math.random() * .34, v = .25 + Math.random() * .9; f.spawn(2, x + Math.cos(a) * r, y + .1 + h * 1.65, z + Math.sin(a) * r, Math.cos(a) * v, .15 + Math.random() * .5, Math.sin(a) * v - run, .55 + Math.random() * .5, .34, .80 + Math.random() * .3, Math.random(), Math.random(), 1, 1.5, .25, 2.4, Math.random() * 2 - 1); }
+  }
+  try(o, view) {
+    const R = this.ctx.mods.runner, was = R?.outfit; this.tried = true; if (this.show(o, this.calm(), () => { this.act('bow'); this.say('hello', true); })) { this.near = 'all'; this.turn(view); this.wake(); return; }
+    this.focus(was, o); this.sfx('doll cloth', .8, this.pan()); if (o.side === 'furin' && was?.side !== 'furin') this.sfx('furin', .5); if (o.feet === 'geta' && was?.feet !== 'geta') this.sfx('doll clack', .6, this.pan()); this.turn(view); this.wake(); }
+  untry(quiet) { this.near = 'all'; if (!this.tried) return; this.tried = false; const other = this.show(this.own, !!quiet || this.calm(), null, this.calm()); if (quiet) return; if (!other) this.sfx('doll cloth', .5, this.pan()); this.back = true; }      // he turns round again in the next frame: until then it is known whether the sheet stays open
+  dress(view) { this.tried = false; this.near = 'all'; const other = this.show(this.own, this.calm(), () => this.act('present')); this.turn(view); this.wake(); if (!other) { this.sfx('doll cloth', .7, this.pan()); this.act('present'); } }
+  bought(view, kind) { this.near = 'all'; if (!this.tried || kind === 'who') this.show(this.own, true); this.tried = false; this.turn(view); this.wake(); this.act(kind === 'skill' || kind === 'who' ? 'hop' : 'present'); this.throw(); if (kind === 'who') this.say('hello', true); }      // what he has tried on he is wearing already, and other things may still be on trial
   wear(id) { const b = this.g.book, was = b.get('wear'); if (!b.set('wear', id)) return false; this.ctx.mods.runner?.wear?.(id); this.wake(); if (was !== id) this.act('present'); return true; }
   go(id) { const b = this.g.book; if (!b.open('place', id)) return false; const S = placeS(id), here = b.get('place') === id && Math.abs(this.S - S) < 1; b.set('place', id); this.wake(); if (!here) this.travel(() => this.settle(S, id)); return true; }
   // he has been put down somewhere: id = the place, or undefined for a spot that only the tools know
@@ -119,8 +136,8 @@ export class Stage {
     this.act(a, side); if (this.greet) this.hello(); else if (this.count % 3 === 0) this.say(a);
   }
   hello() { this.greet = false; this.say('hello', true); }
-  act(name, side = 0) { this.last = name; this.acted = this.g.time; this.snap = name === 'present' && this.ctx.mods.runner?.outfit?.coat === 'shishi' ? .68 : 0; return this.ctx.mods.runner?.act?.(name, { side, k: 1 }); }
-  say(key, now = false) { if (this.g.state !== 'title' || (this.open && this.name !== 'wear') || this.modal() || (!now && this.sayT > 0)) return; this.sayT = SAY; this.ctx.mods.ui?.says?.(key); }
+  act(name, side = 0) { this.last = name; this.acted = this.g.time; this.snap = name === 'present' && (this.ctx.mods.runner?.who ?? 'ichi') === 'ichi' && this.ctx.mods.runner?.outfit?.coat === 'shishi' ? .68 : 0; return this.ctx.mods.runner?.act?.(name, { side, k: 1 }); }
+  say(key, now = false) { const who = this.ctx.mods.runner?.who; if (who && who !== 'ichi' && /^(hello|bow|present|tug)$/.test(key)) key = who; if (this.g.state !== 'title' || (this.open && this.name !== 'wear') || this.modal() || (!now && this.sayT > 0)) return; this.sayT = SAY; this.ctx.mods.ui?.says?.(key); }
   hush() { if (this.sayT > 0) { this.sayT = 0; this.ctx.mods.ui?.says?.(null); } if (this.hint) { this.hint = false; this.ctx.mods.ui?.touchHint?.(false); } }
   // the moments of an act that make a noise
   cue(name, k = 1) {

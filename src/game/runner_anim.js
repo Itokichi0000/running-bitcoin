@@ -6,9 +6,10 @@
 //   gears, key, glow of the box (glow: 0..1) and eyes run down with him when he is out
 //   play : the title as a toy ("live"): acts from runner_acts.js, the head that follows a finger, the turntable under his feet. Nothing of it is computed before somebody has touched him, and .3 s after
 //          the start of a run it is all gone: up to there and from there on every number is the same as if it did not exist
-import { Pose, Frames, B, LEG, ARM, HIP_Y, HAT, GEARS, qmul, qrot, qslerp, qaxis, NJ } from './runner_rig.js';
+import { Pose, Frames, B, EX, LEG, ARM, HIP_Y, HAT, GEARS, qmul, qrot, qslerp, qaxis, NJ } from './runner_rig.js';
 import { curve } from './runner_mesh.js';
 import { ACTS, A, NA, take, mirror } from './runner_acts.js';
+import { DES, onUse } from './who.js';
 const D = Math.PI / 180, TAU = Math.PI * 2, sat = x => (x < 0 ? 0 : x > 1 ? 1 : x), ss = (a, b, x) => { x = sat((x - a) / (b - a)); return x * x * (3 - 2 * x); }, { cos, sin } = Math;
 
 // ---------------------------------------------------------------- parameter vector
@@ -72,12 +73,14 @@ function armSolve(p, s, tx, ty, tz, px, py, pz, fx, fy, fz, nx, ny, nz, w) {
   basisQuat(Q, 8, ax, ay, az, Yx, Yy, Yz, ay * Yz - az * Yy, az * Yx - ax * Yz, ax * Yy - ay * Yx); conj(Q, 4, Q, 0); qmul(Q, 12, Q, 4, Q, 8); qslerp(q, ha * 4, q, ha * 4, Q, 12, w);
 }
 const P0 = [0, 0, 0], P1 = [0, 0, 0], P2 = [0, 0, 0], P3 = [0, 0, 0];
-// a hand laid on the crown of the hat, fingers forward and in, palm down
-function hatHand(p, s, w) { if (w < .01) return; FK.fkRange(p, 0, NJ); const h = B.head; FK.toWorld(h, s * .165, HAT.y + .092, .058, P0); const dir = (x, y, z, o) => { qrot(o, 0, FK.q, h * 4, x, y, z); return o; }; dir(s, .10, .45, P1); dir(-s * .72, .16, -.62, P2); dir(-s * .34, -1, .10, P3); armSolve(p, s, P0[0], P0[1], P0[2], P1[0], P1[1], P1[2], P2[0], P2[1], P2[2], P3[0], P3[1], P3[2], w); p.fingers(s, .22, .30, .5, .25); }
+// a hand laid on the crown of the hat, fingers forward and in, palm down. Whoever has another head has another hold (who.js grip)
+const GRIP = { p: [.165, HAT.y + .092, .058], pole: [1, .10, .45], f: [-.72, .16, -.62], n: [-.34, -1, .10], c: [.22, .30, .5, .25] };
+function hatHand(p, s, w) { if (w < .01) return; const G = DES.grip || GRIP, c = G.c; FK.fkRange(p, 0, NJ); const h = B.head * 4, dir = (v, o) => qrot(o, 0, FK.q, h, s * v[0], v[1], v[2]); FK.toWorld(B.head, s * G.p[0], G.p[1], G.p[2], P0); dir(G.pole, P1); dir(G.f, P2); dir(G.n, P3); armSolve(p, s, P0[0], P0[1], P0[2], P1[0], P1[1], P1[2], P2[0], P2[1], P2[2], P3[0], P3[1], P3[2], w); p.fingers(s, c[0], c[1], c[2], c[3]); }
 // kneeling: no knee may sink into the roof
 function liftKnees(p) { FK.fkRange(p, 0, NJ); const lo = Math.min(FK.p[B.shinR * 3 + 1], FK.p[B.shinL * 3 + 1]) - .043; if (lo < 0) p.p[1] -= lo; }
 // a hand at the key in his back; tw = how far the key is turned in this grip (rad)
-function keyHand(p, s, w, tw) { if (w < .01) return; FK.fkRange(p, 0, NJ); const h = B.hips, c = cos(tw), n = sin(tw); FK.toWorld(h, s * (.158 + .012 * c), -.020 - s * .035 * n, .188, P0); qrot(P1, 0, FK.q, h * 4, s, .35, .35); qrot(P2, 0, FK.q, h * 4, -s, -.10 + .35 * n * s, .10); qrot(P3, 0, FK.q, h * 4, s * .10, -.55, -1); armSolve(p, s, P0[0], P0[1], P0[2], P1[0], P1[1], P1[2], P2[0], P2[1], P2[2], P3[0], P3[1], P3[2], w); p.fingers(s, .35 + .75 * w, .5 + .6 * w, 0, .75); }
+const REACH = [-.020, .188];
+function keyHand(p, s, w, tw) { if (w < .01) return; FK.fkRange(p, 0, NJ); const h = B.hips, c = cos(tw), n = sin(tw); const r = DES.reach || REACH; FK.toWorld(h, s * (.158 + .012 * c), r[0] - s * .035 * n, r[1], P0); qrot(P1, 0, FK.q, h * 4, s, .35, .35); qrot(P2, 0, FK.q, h * 4, -s, -.10 + .35 * n * s, .10); qrot(P3, 0, FK.q, h * 4, s * .10, -.55, -1); armSolve(p, s, P0[0], P0[1], P0[2], P1[0], P1[1], P1[2], P2[0], P2[1], P2[2], P3[0], P3[1], P3[2], w); p.fingers(s, .35 + .75 * w, .5 + .6 * w, 0, .75); }
 // more holds for the acts (runner_acts.js): both sides of the box (it takes the hands along when it tips), the scarf at his throat, the hip, and a free point beside the chest
 const HOLD = { // bone, wrist, elbow points to, fingers, palm; curl of the fingers. All for the right hand
   J: [B.box, [.218, -.268, .012], [1, -.05, -.20], [-.02, .22, 1], [-1, 0, 0], .06, .10, .6], K: [B.chest, [.098, .092, -.182], [1, -.70, .05], [-.42, .88, .24], [-.35, .10, 1], .95, .9, 0], L: [B.hips, [.222, .085, -.030], [1, .10, .55], [-.30, -.80, -.55], [-1, .10, .10], 1.1, 1.2, 0] };
@@ -173,7 +176,7 @@ const PUSH = { hat: [1.0, 90, 0, 420, 60, 120, 0, 1.0, 3.2], face: [.4, 120, 60,
 const WIND = 15;                                                        // the title: every 15 s he winds himself up (6 turns of the key) and looks back over his shoulder once
 export class Animator {
   constructor() {
-    this.tgt = new Pose(); this.out = new Pose(); this.off = new Float64Array(NJ * 4); this.offP = new Float64Array(3); this.v = new Float64Array(NP); this.sway = [0, 0, 0]; this.sv = [0, 0, 0]; this.pv = [0, 0, 0]; this.pp = [0, 0, 0]; this.pa = [0, 0, 0]; this.loose = [0, 0, 0, 0]; this.lv = [0, 0, 0, 0]; this.tas = new Float64Array(8); this.jw = [0, 0]; this.ex = new Float64Array(3); this.rw = 1; this.clock = 0; this.wind = 0;
+    this.tgt = new Pose(); this.out = new Pose(); this.off = new Float64Array(NJ * 4); this.offP = new Float64Array(3); this.v = new Float64Array(NP); this.sway = [0, 0, 0]; this.sv = [0, 0, 0]; this.pv = [0, 0, 0]; this.pp = [0, 0, 0]; this.pa = [0, 0, 0]; this.loose = [0, 0, 0, 0]; this.lv = [0, 0, 0, 0]; this.tas = new Float64Array(8); this.jw = [0, 0]; this.ex = new Float64Array(EX.length); this.rw = 1; this.clock = 0; this.wind = 0;
     this.state = ''; this.phase = .3; this.bt = 1; this.bd = .1; this.lead = 1; this.vy0 = 0; this.squash = 0; this.sqT = 0; this.fallV = 11; this.sside = 1; this.lean = 0; this.side = 0; this.snap = true; this.amp = 1; this.jump = 0; this.jumps = 0; this.deep = 0; this.sqA = 0; this.pw = new Float64Array(3);
     this.cue = null; this.w = new Float64Array(NA); this.w1 = new Float64Array(NA); this.w2 = new Float64Array(NA); this.w3 = new Float64Array(NA); this.X = new Float64Array(8); this.feet = [0, 1].map(() => ({ c: new Float64Array(6), n: new Float64Array(6), o: new Float64Array(6), yaw: 0, from: 0, u: 1, lift: 0 })); this.calm();
     this.wet = 0; this.gear = 0; this.key = 0; this.life = 1; this.spring = .6; this.click = 0;      // wet: on the water; gear, key: angles; life: 1 .. 0 when he is out; spring: how far he is wound up (0..1, title and first seconds); click: the last ticks
@@ -195,7 +198,7 @@ export class Animator {
     else if (s === 'jump') { const w = st.w !== undefined ? st.w : this.vy0 > .5 ? Math.min(1.15, (1 - st.vy / this.vy0) * .5) : T / .8; JUMPS[this.jump].sample(w, v); if (this.lead < 0) mirrorParams(v); v[5] += this.lean * 9; v[4] -= this.lean * 8; apply(v, p); this.phase = this.lead > 0 ? .93 : .43; }
     else if (s === 'fall') { // legs pedal in the air, arms out, the hat held by one hand
       JUMPS[2].sample(.72 + .1 * sin(T * 5), v); if (this.lead < 0) mirrorParams(v); const a = T * 12, g = ss(0, .25, T); v[12] += g * 16 * sin(a); v[13] += g * (18 + 10 * cos(a)); v[21] += g * 10 * sin(a + 2); v[30] += g * 22 * sin(a * .7); v[33] += g * 16 * cos(a * .7); v[36] -= g * 22 * sin(a * .7); v[39] -= g * 14 * cos(a * .7); v[this.lead > 0 ? 43 : 42] = Math.max(v[this.lead > 0 ? 43 : 42], g); v[9] += g * 4; v[5] += this.lean * 9; apply(v, p); }
-    else if (s === 'slide') { SLIDE.sample(Math.min(T, 1), v); if (this.sside < 0) mirrorParams(v); const j = ss(.1, .3, T); const rt = j * (.35 + .65 * Math.exp(-T * 3)); v[0] += .0060 * rt * sin(this.clock * 57); v[5] += this.lean * 8 + rt * 1.3 * sin(this.clock * 31); v[6] += rt * 1.2 * sin(this.clock * 47); const o = this.sside > 0 ? 21 : 12; v[o] += j * 3 * sin(this.clock * 8.3); v[o + 1] += j * 4 * sin(this.clock * 6.1 + 1); apply(v, p); liftKnees(p); }
+    else if (s === 'slide') { SLIDE.sample(Math.min(T, 1), v); if (this.sside < 0) mirrorParams(v); if (DES.nod) { const k = Math.min(1, T * 6); v[9] += DES.nod * k; v[6] -= DES.unbend * k; } const j = ss(.1, .3, T); const rt = j * (.35 + .65 * Math.exp(-T * 3)); v[0] += .0060 * rt * sin(this.clock * 57); v[5] += this.lean * 8 + rt * 1.3 * sin(this.clock * 31); v[6] += rt * 1.2 * sin(this.clock * 47); const o = this.sside > 0 ? 21 : 12; v[o] += j * 3 * sin(this.clock * 8.3); v[o + 1] += j * 4 * sin(this.clock * 6.1 + 1); apply(v, p); liftKnees(p); }
     else if (s === 'hit') { HIT.sample(T, v); v[5] += this.lean * 8; apply(v, p); }
     else if (s === 'dead') { // the movement comes in clicks that get slower; two last ticks when he already sits
       const r = 5.2 - Math.min(T, 2.6) * 1.1, q = T + .11 / r * sin(T * r * TAU); DEAD.sample(q, v); const k = (t, w) => Math.exp(-(((T - t) / w) ** 2)); this.click = k(3.05, .035) + .7 * k(3.75, .04); v[9] -= this.click * 5; v[11] += this.click * 3; v[21] += this.click * 5; v[24] += this.click * 5; apply(v, p); liftKnees(p); }
@@ -209,7 +212,8 @@ export class Animator {
     // clockwork: always exactly in step, never blended
     if (this.rw < 1 && dt > 0) { const a = 1 - this.rw; this.rw = Math.min(1, this.rw + dt / .75); this.key -= 3 * TAU * (a * a - (1 - this.rw) ** 2); }      // wound up in the middle of a run: the key spins three times round, the way he winds himself on the title, and runs out
     const G = this.gear; o.set(B.g0, G); o.set(B.g1, -G * R1 + .22); o.set(B.g2, -G * R2 + .44); o.set(B.key, 0, 0, this.key); o.set(B.hipg, -this.phase * TAU);
-    this.secondary(dt, st, o); fr.ex.set(this.ex); fr.compute(o); if (this.live && this.w[A.HL]) { qrot(V, 0, fr.q, B.hat * 4, 0, this.w[A.HL] * .01, 0); for (let i = 0; i < 3; i++) fr.p[B.hat * 3 + i] += V[i]; fr.extras(); }      // the hat leaves the head
+    this.secondary(dt, st, o); fr.ex.set(this.ex); fr.compute(o); if (DES.bail) { const y = DES.bail, h = B.hat * 3; qrot(V, 0, fr.q, B.head * 4, 0, y, 0); fr.p[h] += V[0]; fr.p[h + 1] += V[1]; fr.p[h + 2] += V[2]; qrot(V, 0, fr.q, B.hat * 4, 0, y, 0); fr.p[h] -= V[0]; fr.p[h + 1] -= V[1]; fr.p[h + 2] -= V[2]; fr.extras(); }      // a bail instead of a hat: it swings round its two pins and never leaves them
+    else if (this.live && this.w[A.HL]) { qrot(V, 0, fr.q, B.hat * 4, 0, this.w[A.HL] * .01, 0); for (let i = 0; i < 3; i++) fr.p[B.hat * 3 + i] += V[i]; fr.extras(); }      // the hat leaves the head
   }
   // gears and key: they run with his speed, tick over on the title, and run down when he is out
   turn(dt, st, s, T) {
@@ -225,7 +229,7 @@ export class Animator {
     v.fill(0); v[0] = RUN_Y + (1 - amp) * .022 + wet * .022 - BOB * (.4 + .6 * amp) * cos(TAU * (2 * c0 - F0)) - sq * .200 - dp * .200; v[1] = lean * .05 - .009 * drop; v[2] = .012 + sq * .06; v[3] = 4.5 + 3.5 * amp + sq * 12 - wet * 2; v[4] = 7 * sw * A - lean * 15; v[5] = -3 * drop * A + lean * 16 + dp * this.lead * 5;
     v[6] = 3.5 + 3 * amp + 1.6 * cos(TAU * 2 * (ph - .12)) + sq * 12; v[7] = -15 * sw * A + lean * 6; v[8] = 3 * drop * A - lean * 5; v[9] = 4 + sq * 4; v[10] = -lean * 8; v[11] = lean * 5;                     // the trunk works against the hips; the head does not take part
     for (const s of [1, -1]) { const o = s > 0 ? 12 : 21, c = -s * sw, d = -s * sw2, hold = s > 0 ? 1 : .72;                             // c = +1: this arm fully forward. The left hand stays nearer to the strap
-      v[o] = (4 + 25 * c * A * hold) - sq * 16; v[o + 1] = 15 + 5 * sat(-c * .5 + .5) + 2.5 * s * lean * 4 + sq * 28 + wet * 26; v[o + 2] = 16 + 7 * c; v[o + 3] = (97 + 9 * c - 7 * d) * (.62 + .38 * amp) * (1 - .34 * sq) * (1 - .30 * wet); v[o + 4] = 0; v[o + 5] = 8 + 6 * c; v[o + 6] = 6 + 5 * d; v[o + 7] = 56 - 6 * c - wet * 26; v[o + 8] = .08 + wet * .5;
+      v[o] = (4 + 25 * c * A * hold) - sq * 16; v[o + 1] = 15 + 5 * sat(-c * .5 + .5) + 2.5 * s * lean * 4 + sq * 28 + wet * 26; v[o + 2] = 16 + 7 * c; v[o + 3] = (97 + 9 * c - 7 * d) * (.62 + .38 * amp) * (1 - .34 * sq) * (1 - .30 * wet); v[o + 4] = 0; v[o + 5] = 8 + 6 * c; v[o + 6] = 6 + 5 * d; v[o + 7] = 56 - 6 * c - wet * 26; v[o + 8] = .08 + wet * .5; if (DES.run) { v[o + 1] += DES.run.abd * (1 - dp); v[o + 2] += DES.run.tw * (1 - dp); }
       if (dp > .01) { const hi = s === -this.lead, k = dp * dp * (3 - 2 * dp), to = hi ? LANDHI : LANDLO; for (let i = 0; i < 9; i++) v[o + i] += (to[i] - v[o + i]) * k; } }      // one arm forward for balance, the other low and wide
     apply(v, p, false);
     for (const s of [1, -1]) { const q = g(s > 0 ? ph : ph + .5); const t = footPath(q, f, amp), stn = q < f, u = stn ? 0 : sin(Math.PI * (q - f) / (1 - f)); const x = s * (.090 + .004 * amp + dp * .040 + wet * .022) + v[1] * .4 - lean * .10 + s * lean * .02; legIK(p, s, x + s * .024 * u, Math.max(t[0] - sq * .05 * (stn ? 0 : 1) + wet * .085 * u, LEG.ANKLE_Y - .004), t[1] - wet * .05 * u, t[2] - wet * .25 * u, -.05 + lean * s * .12, t[3], .10 + Math.max(0, s * lean) * .1 + wet * .28 + dp * dp * .72); }
@@ -320,11 +324,11 @@ export class Animator {
     // tassels: two pendulums of 12 cm (about 9 rad/s) on the box. The wake draws them out backwards, every step and every change of lanes sets them swinging; the left one is a little lazier, so they never swing in step
     const T = this.tas, beat = Math.min(1, run / 18) * k; for (let s = 0; s < 2; s++) { const j = s * 4, w = s ? 78 : 92, gx = (-.10 - .010 * run + .07 * sin(this.clock * 7.1 + s * 2) * this.wind - .12 * beat * sin(this.phase * TAU * 2 + s) + ay * .0016) * k - Math.min(.9, this.psiV * this.psiV * .02), gz = (.17 * beat * sin(this.phase * TAU + s * .8) - ax * .016 + .05 * sin(this.clock * 5.3 + s * 4) * this.wind) * k - Math.max(-.6, Math.min(.6, this.psiV * .045));
       for (let i = 0; i < n; i++) { T[j + 1] += ((gx - T[j]) * w - T[j + 1] * 4.2) * e; T[j] = Math.max(-1.1, Math.min(.04, T[j] + T[j + 1] * e)); T[j + 3] += ((gz - T[j + 2]) * w - T[j + 3] * 3.4) * e; T[j + 2] = Math.max(-.8, Math.min(.8, T[j + 2] + T[j + 3] * e)); } if (this.snapped || k === 0) { T[j] = gx; T[j + 2] = gz; T[j + 1] = T[j + 3] = 0; } o.set(s ? B.tasL : B.tasR, T[j], 0, T[j + 2]); }
-    o.set(B.box, -(q[0] + X[6]), 0, q[1] + X[7]); o.set(B.hat, q[2], X[4], q[3]);
+    const f = DES.swing ?? 1; o.set(B.box, -(q[0] * f + X[6]), 0, q[1] * f + X[7]); if (DES.bail) o.set(B.hat, 2.2 * q[2], 0, 0); else o.set(B.hat, q[2], X[4], q[3]);
     // what only some outfits have (it costs nothing to let it turn all the time). Pinwheels at the box: faster with his speed, against each other. Jaw of the lion: thrown open by a push from below, falls shut and claps once more; in 'present' it claps for the audience
-    const J = this.jw, X3 = this.ex, spin = (2 + .55 * run) * h * k; X3[0] = (X3[0] + spin) % TAU; X3[1] = (X3[1] - spin * .93) % TAU; const show = this.a === ACTS.present && this.at > .42 && this.at < .60 ? .46 : 0, jg = Math.max(0, ay - 6) * .012 * k + show; for (let s = 0; s < n; s++) { J[1] += ((jg - J[0]) * 460 - J[1] * 13) * e; J[0] += J[1] * e; if (J[0] < 0) { J[0] = 0; J[1] *= -.34; } else if (J[0] > .49) { J[0] = .49; J[1] = 0; } } if (this.snapped || (k === 0 && !show)) J[0] = J[1] = 0; X3[2] = J[0];
+    const J = this.jw, X3 = this.ex, spin = (2 + .55 * run) * h * k; X3[0] = (X3[0] + spin) % TAU; X3[1] = (X3[1] - spin * .93) % TAU; const show = this.a === ACTS.present && this.at > .42 && this.at < .60 ? .46 : 0, jg = Math.max(0, ay - 6) * .012 * k + show; for (let s = 0; s < n; s++) { J[1] += ((jg - J[0]) * 460 - J[1] * 13) * e; J[0] += J[1] * e; if (J[0] < 0) { J[0] = 0; J[1] *= -.34; } else if (J[0] > .49) { J[0] = .49; J[1] = 0; } } if (this.snapped || (k === 0 && !show)) J[0] = J[1] = 0; X3[2] = J[0]; DES.turn?.(this, X3, run, dt);
     this.cold = false;
   }
 }
 const L_K = [620, 520, 900, 760], L_D = [15, 13, 20, 18], L_LIM = [.10, .075, .075, .06];      // box swing, box roll, hat nod, hat tilt: stiffness, damping, furthest angle (rad; the roll goes as far to one side as to the other)
-const IDLE = vec({ RA: 11, LA: 10, RT: 14, LT: 14, RE: 20, LE: 16, RC: 34, LC: 38, RP: 10, LP: 10, RW: 4, LW: 4 });
+const REST_ = { RA: 11, LA: 10, RT: 14, LT: 14, RE: 20, LE: 16, RC: 34, LC: 38, RP: 10, LP: 10, RW: 4, LW: 4 }; let IDLE = null; onUse(d => { IDLE = vec({ ...REST_, ...d.stand }); });

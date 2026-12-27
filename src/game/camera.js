@@ -49,7 +49,7 @@ export class ChaseCam {
     const lowOk = run && o.low > 0 && !o.over && o.clear > 1.5 && h > -.5; spring(this.hero, lowOk ? o.low : 0, lowOk ? 2.6 : 5.5, dt); const d = sat(this.duck[0]), r = sat(this.hero[0]) * (1 - d); spring(this.end, run ? 0 : 1, 4.2, dt); const z = sat(this.end[0]);
     const mix = i => { const a = lerp(RUN[0][i], RUN[1][i], port), b = lerp(DUCK[0][i], DUCK[1][i], port), c = lerp(HERO[0][i], HERO[1][i], port), m = a + (b - a) * d + (c - a) * r; return m + (lerp(DEAD[0][i], DEAD[1][i], port) - m) * z; };
     // follow: a good half of a jump; most of a fall into the water. On the way down it hurries, or his feet would leave the picture on landing. When he goes up the front of a boat it is over the edge before he is
-    const goalY = h > 0 ? Math.max(0, h * lerp(.62, .45, d) + P.vy * (P.vy < 0 ? .05 : .03)) : h * .86; spring(this.sy, goalY, h > 0 || P.y > ROOF - .1 ? (P.vy > 0 ? 13 : 19) : P.vy > 2 ? 15 : 7, dt);
+    const goalY = h > 0 ? Math.max(0, (Math.min(h, 2) + .55 * Math.max(0, h - 2)) * lerp(.62, .45, d) + P.vy * (P.vy < 0 ? .05 : .03)) : h * .86; spring(this.sy, goalY, h > 0 || P.y > ROOF - .1 ? (P.vy > 0 ? 13 : 19) : P.vy > 2 ? 15 : 7, dt);
     spring(this.sx, P.x * lerp(.96, .9, port) + clamp(o.vx * .018, -.4, .4), lerp(11, 16, port), dt);
     // leaning into a lane change: look where he is going, roll with him
     spring(this.yaw, clamp(-o.vx * .16, -2.6, 2.6) * calm, 10, dt); loose(this.roll, clamp(-o.vx * .17, -2.7, 2.7) * calm, 11, .52, dt); if (this.laneT < .8 && P.laneT >= .8 && P.grounded) this.dipV -= .62; this.laneT = P.laneT ?? 1;      // he catches himself on the outer foot: the picture leans in, swings back past level and gives a little under the step

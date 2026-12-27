@@ -143,13 +143,14 @@ export class Lamps {
   }
 
   // --- every frame: which of the moving ones count. No allocation -----------------------------------------------------------------
-  _near(x, y, z, r, g, b, s, camZ, far) {
-    const ahead = camZ - z; if (ahead < -3 || ahead > far) return; const d = Math.abs(ahead - 5) + Math.abs(x) * .3, M = this.mv, K = this.K; if (d >= M[K].d) return; let i = K; const o = M[K]; while (i > 0 && M[i - 1].d > d) { M[i] = M[i - 1]; i--; } M[i] = o; o.d = d; o.x = x; o.y = y; o.z = z; o.r = r; o.g = g; o.b = b; o.s = s;
+  _near(x, y, z, r, g, b, s, camZ, far, mine = false) {
+    const ahead = camZ - z; if (!mine && (ahead < -3 || ahead > far)) return; const d = mine ? 0 : Math.abs(ahead - 5) + Math.abs(x) * .3, M = this.mv, K = this.K; if (d >= M[K].d) return; let i = K; const o = M[K]; while (i > 0 && M[i - 1].d > d) { M[i] = M[i - 1]; i--; } M[i] = o; o.d = d; o.x = x; o.y = y; o.z = z; o.r = r; o.g = g; o.b = b; o.s = s;
   }
   update() {
     const ctx = this.ctx; if (!ctx) return; const q = ctx.quality, N = G.uLampN.value, n = q.lamps | 0; if (!n) { N.set(0, 0, 0, 0); return; } const camZ = ctx.camera.position.z, K = this.K = Math.min(MAX_MOVE, q.lampsM | 0), S = ((-camZ % LOOP) + LOOP) % LOOP, L = G.uLamp.value, hall = S > INDOOR.S0 - 40 && S < INDOOR.S1, k = hall ? 1 : Math.min(1, Math.max(0, (L - .12) / .2)), lite = ctx.pipeline?.lite | 0;      // lite: a slow machine only gets the lamps close by
     N.set(k > 0 ? n + (q.deck && !lite ? .5 : 0) : 0, (q.lampFar || 70) * [1, .7, .5][lite], this.gain * k, 0); if (k <= 0) return; const M = this.mv; for (let i = 0; i <= K; i++) M[i].d = 1e9;
     const f = ctx.boatFrame, z0 = f.position.z, b = ctx.mods.boats?.lamps, far = 42; if (b) for (let i = 0; i < b.n; i++) { const o = i * 7, A = b.a; this._near(A[o] + f.position.x, A[o + 1], A[o + 2] + z0, A[o + 3] * .8, A[o + 4] * .8, A[o + 5] * .8, .14, camZ, far); }
+    { const me = ctx.mods.runner?.lamp; if (me && me[3] > 0) this._near(me[0], me[1], me[2], me[3], me[4], me[5], me[6], camZ, far, true); }      // the lantern that runs (cast/tomoshibi.js)
     const F = f.children; for (let j = 0; j < F.length; j++) { const c = F[j], l = c.userData.lamps; if (!l || !c.visible) continue; const p = c.position; for (let i = 0; i < l.length; i++) { const a = l[i], h = a[3] + a[4] + a[5]; this._near(p.x + a[0], p.y + a[1], p.z + a[2] + z0, a[3] * 1.1 * L, a[4] * 1.1 * L, a[5] * 1.1 * L, h > 0 ? .13 : 0, camZ, far); } }
     // the last place fades with the distance to the one that did not get in, so nobody pops
     const end = Math.min(far - 3, M[K].d); let c = 0; for (let i = 0; i < K; i++) { const o = M[i]; if (o.d >= 1e8) break; const w = Math.min(1, Math.max(0, (end - o.d) / 4)); if (w <= 0) break; const U = G.uLampM.value, R = 6.5; U[c * 2].set(o.x, o.y, o.z, 1 / (R * R)); U[c * 2 + 1].set(o.r * w, o.g * w, o.b * w, o.s); c++; } N.w = c;

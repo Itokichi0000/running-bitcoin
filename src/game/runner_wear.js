@@ -8,6 +8,7 @@
 //   seamLight(u, e, out)     colour of the light that his box throws on other things (roof, neighbours) at strength e: out.set(r, g, b). shu: (1, .46, .12)
 //   wearing(u)               the id he wears or is changing into
 // ---------------------------------------------------------------------------
+import { DES } from './who.js';
 const FADE = .5;
 // '#rrggbb' as one sees it -> linear light; k makes it brighter or darker
 const L = (hex, k = 1) => [1, 3, 5].map(i => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return k * (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); });
@@ -127,13 +128,14 @@ export const LOOKS = {
     CA: L('#c23a24'), CB: L('#8a4a20'), CS: L('#c23a24'), PA: L('#8a4a20'), PB: L('#3a1c0c') },
 };
 
-// a look as one flat array in the order of the slots; made when it is first worn
-const flat = id => { const q = LOOKS[id]; if (q.flat) return q.flat; const a = new Float32Array(N * 4); NAMES.forEach((n, i) => { const v = q[n], s = SLOT[n]; for (let k = 0; k < 4; k++) a[i * 4 + k] = v?.[k] ?? s[k]; }); Object.defineProperty(q, 'flat', { value: a }); return a; };      // not enumerable: who walks over LOOKS sees only what stands in the tables
+// a look as one flat array in the order of the slots; made when it is first worn. OWN: the colours of another courier (who.js look), he has only these
+const OWN = 'own', TABLE = new WeakMap(), look = (id, d = DES) => { if (id !== OWN) return LOOKS[id]; let q = TABLE.get(d); if (!q) TABLE.set(d, q = d.look?.(L, W, SILVER) || {}); return q; };
+const flat = (id, d) => { const q = look(id, d); if (q.flat) return q.flat; const a = new Float32Array(N * 4); NAMES.forEach((n, i) => { const v = q[n], s = SLOT[n]; for (let k = 0; k < 4; k++) a[i * 4 + k] = v?.[k] ?? s[k]; }); Object.defineProperty(q, 'flat', { value: a }); return a; };      // not enumerable: who walks over LOOKS sees only what stands in the tables
 
-export function wearUniforms() { const uW = { value: flat('shu').slice() }; uW.id = 'shu'; uW.t = 1; uW.from = new Float32Array(N * 4); return { uW, uShim: { value: [0, 0] } }; }
+export function wearUniforms(d = DES) { const id = d.id === 'ichi' ? 'shu' : OWN, uW = { value: flat(id, d).slice() }; uW.id = id; uW.t = 1; uW.from = new Float32Array(N * 4); return { uW, uShim: { value: [0, 0] } }; }
 export const wearing = u => u.uW.id;
 export function setWear(u, id, fast = false) {
-  const w = u.uW; if (!Object.hasOwn(LOOKS, id)) id = 'shu'; if (id === w.id && !(fast && w.t < 1)) return; w.id = id;
+  const w = u.uW; if (w.id === OWN) return; if (!Object.hasOwn(LOOKS, id)) id = 'shu'; if (id === w.id && !(fast && w.t < 1)) return; w.id = id;
   if (fast) { w.t = 1; w.value.set(flat(id)); u.uShim.value[1] = 0; } else { w.from.set(w.value); w.t = 0; }
 }
 export function stepWear(u, dt) {

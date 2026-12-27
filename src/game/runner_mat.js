@@ -8,6 +8,8 @@ import { bitcoinB } from '../world/signs.js';
 import { HEM, HATN } from './runner_body.js';
 import { WEAR_GLSL, wearUniforms } from './runner_wear.js';
 import { BOX, SCARF } from './runner_rig.js';
+import { DES } from './who.js';
+import { SKINS } from './cast/skins.js';
 
 // The box unfolded (metres): left side | back | right side in a row, the lid above the back.
 //   R = gold (the ₿ and the seams), G = soft glow close round the seams, B/R = way: 0 the ₿ itself, .15 where a seam leaves it .. 1 at its end: the pulse runs along it, A = height of the raised gold: rises over BEVEL from every edge
@@ -319,8 +321,19 @@ const SURF = /* glsl */`
 // folds that run down the cloth from the knot, two sizes of them that wander and meet: thin cloth never flies flat. x height (m), y slope across. The same function bends the cloth and darkens the valleys
 const FOLDH = /* glsl */`vec2 foldH(float u, float s, float t, float k, float w){ float A = .0088*(1.-.35*t), a = u*5.2+1.2*sin(s*4.3-w*2.3+k)+k, b = u*11.3-1.6*sin(s*7.1-w*3.1+k*2.)+2., m = .62+.38*sin(s*9.-w*5.+u*2.); return vec2(A*(sin(a)+.46*m*sin(b)), A*(cos(a)*5.2+.46*m*cos(b)*11.3)); }`, W_ = SCARF.W.toFixed(3);
 
-export function runnerMaterial(ctx, skeleton) {
-  const V4 = () => new THREE.Vector4(), V3 = (...a) => new THREE.Vector3(...a), caps = () => ({ value: Array.from({ length: 10 }, V4) });
-  const u = { uSeam: { value: seamTexture({ high: 2400, ultra: 2400 }[ctx.quality.name] ?? 1600) }, uPrevBones: { value: skeleton.prev }, uWind: { value: 0 }, uSway: { value: V4() }, uGround: { value: 0 }, uFill: { value: .95 }, uAura: { value: new THREE.Vector2() }, uGlow: { value: V4() }, uEyes: { value: 1 }, uBox: { value: [V3(), V3(1, 0, 0), V3(0, 1, 0), V3(0, 0, 1)] }, uCapA: caps(), uCapB: caps(), ...wearUniforms() };
-  return ctx.mats.make({ name: 'runner', uniforms: u, defines: ctx.quality.lean ? { LEAN: 1 } : {}, vertexPars: VPARS.replace('FOLDH', FOLDH), vertexDeform: VDEF.replace(/SCW/g, W_), fragmentPars: FPARS.replace('FOLDH', FOLDH).replace('WEAR_GLSL', WEAR_GLSL).replace('PAINT_GLSL', PAINT), surf: SURF });
+// the finished texts for courier d (who.js): ICHI's, with the changes of cast/skins.js
+export function patch(t, list) {
+  const cuts = list.map(p => { if (!p[0]) return [t.length, t.length, p[1]]; const a = t.indexOf(p[0]); let e = a + p[0].length; if (a < 0 || t.indexOf(p[0], a + 1) >= 0) throw new Error(`shading: "${p[0]}" is not there once`); if (p.length === 2) return [a, e, p[1]]; const b = t.indexOf(p[1], e); if (b < 0) throw new Error(`shading: no "${p[1]}"`); e = b + p[1].length; return [p[3] ? e : a, e, p[2]]; }).sort((x, y) => x[0] - y[0]);
+  let o = '', at = 0; for (const [a, e, s] of cuts) { if (a < at) throw new Error('shading: two changes overlap'); o += t.slice(at, a) + s; at = e; } return o + t.slice(at);
+}
+export function shader(d = DES) {
+  const T = { vpars: VPARS.replace('FOLDH', FOLDH), vdef: VDEF.replace(/SCW/g, W_), fpars: FPARS.replace('FOLDH', FOLDH).replace('WEAR_GLSL', WEAR_GLSL).replace('PAINT_GLSL', PAINT), surf: SURF }, S = SKINS[d.id]; if (S) for (const k in T) if (S[k]) T[k] = patch(T[k], S[k]); return T;
+}
+// d: whose material (he need not be the one who runs now). keep: uniforms of the material before, the ones every courier has stay the same objects
+const V4 = () => new THREE.Vector4(), V3 = (...a) => new THREE.Vector3(...a), caps = () => ({ value: Array.from({ length: 10 }, V4) }); let seam = null;
+export function runnerMaterial(ctx, d = DES, keep = null) {
+  const S = SKINS[d.id], T = shader(d); seam ||= seamTexture({ high: 2400, ultra: 2400 }[ctx.quality.name] ?? 1600);
+  const u = { uSeam: { value: seam }, uWind: { value: 0 }, uSway: { value: V4() }, uGround: { value: 0 }, uFill: { value: .95 }, uAura: { value: new THREE.Vector2() }, uGlow: { value: V4() }, uEyes: { value: 1 }, uBox: { value: [V3(), V3(1, 0, 0), V3(0, 1, 0), V3(0, 0, 1)] }, uCapA: caps(), uCapB: caps() };
+  if (keep) for (const k in u) u[k] = keep[k]; if (keep) u.uVel = keep.uVel; Object.assign(u, { uPrevBones: { value: null } }, wearUniforms(d), S?.uniforms?.());
+  return ctx.mats.make({ name: 'runner', uniforms: u, defines: { ...(ctx.quality.lean && { LEAN: 1 }), ...S?.defines }, vertexPars: T.vpars, vertexDeform: T.vdef, fragmentPars: T.fpars, surf: T.surf });
 }

@@ -4,6 +4,7 @@
 // The mesh is modelled in the BIND pose (half-flexed limbs = the middle of the range used while running, which halves skinning errors of his clothes; wood, lacquer and brass are rigid on their bone).
 // Beside the joints there are turning parts (gears, key: set every frame by the animator) and the two tails of the scarf (written by the cloth, runner_scarf.js).
 
+import { DES, onUse } from './who.js';
 const R = [], IDX = {};
 const bone = (name, parent, x, y, z) => { IDX[name] = R.length; R.push({ name, parent: parent === null ? -1 : IDX[parent], o: [x, y, z] }); };
 export const LEG = { THIGH: .432, SHIN: .418, HIP_X: .088, ANKLE_Y: .110 };
@@ -20,7 +21,7 @@ export const THUMB = { p: [-.010, -.026, -.030], l: .080, r: .0100 };
 export const BOX = { c: [0, -.035, .224], h: [.180, .200, .120], lid: .130, pivot: [0, .128, .100] };      // pivot: where the straps hold it (chest frame). It rattles and swings about this point: bone 'box'
 export const BOXO = BOX.c.map((v, i) => v - BOX.pivot[i]);          // centre of the box in the frame of its own bone
 export const HAT = { y: .112, z: -.004, R: .262, H: .128 };          // rim plane above the head joint, radius, height
-export const SCARF = { N: 15, W: .112, SEG: [.104, .086] };          // two tails (right long, left short): bones along, width, spacing
+export const SCARF = { N: 15, W: .112, SEG: [.104, .086], WT: [.112, .112], mantle: 0 }, SCARF0 = { ...SCARF };          // two tails (right long, left short): bones along, width (of the things of the shop, and of either tail), spacing; mantle 1: the left one is half a coat
 
 bone('hips', null, 0, HIP_Y, 0);
 bone('spine1', 'hips', 0, .085, .010); bone('spine2', 'spine1', 0, .105, .004); bone('chest', 'spine2', 0, .110, .002);
@@ -36,7 +37,7 @@ for (const [s, k] of [['R', 1], ['L', -1]]) {
 export const GEARS = [{ y: -.022, z: .014, r: .055, n: 22 }, { y: .050, z: -.036, r: .035, n: 14 }, { y: .038, z: .062, r: .025, n: 10 }];      // in the box frame
 bone('box', 'chest', ...BOX.pivot); bone('hat', 'head', 0, 0, 0);        // both hang loose: small rotations by springs, Animator.secondary()
 GEARS.forEach((g, i) => bone('g' + i, 'box', 0, BOXO[1] + g.y, BOXO[2] + g.z));
-bone('key', 'hips', 0, -.012, .128); bone('hipg', 'hips', 0, -.004, .002);
+export const KEY = [0, -.012, .128]; bone('key', 'hips', ...KEY); bone('hipg', 'hips', 0, -.004, .002);
 export const TASSEL = [.160, .118, BOX.h[2] + .011];              // where the cord is knotted to the box, right side (box frame): a tassel swings below it
 bone('tasR', 'box', BOXO[0] + TASSEL[0], BOXO[1] + TASSEL[1], BOXO[2] + TASSEL[2]); bone('tasL', 'box', BOXO[0] - TASSEL[0], BOXO[1] + TASSEL[1], BOXO[2] + TASSEL[2]);
 export const NJ = R.length;                                        // animated joints
@@ -50,8 +51,13 @@ for (let t = 0; t < 2; t++) for (let i = 0; i < SCARF.N; i++) { IDX['sc' + t + '
 export const PIN = [.188, .208, .150], JAW = [0, .118, .020], EX = [];      // pinwheels: right one, seen from the middle of the box; jaw of the lion: opens by + about x
 const extra = (name, parent, x, y, z, ax, rz = 0, rx = 0) => { IDX[name] = R.length; EX.push([R.length, IDX[parent], ax, rz, rx]); R.push({ name, parent: -4, o: [x, y, z] }); };
 extra('pinR', 'box', BOXO[0] + PIN[0], BOXO[1] + PIN[1], BOXO[2] + PIN[2], 2, -.10, .16); extra('pinL', 'box', BOXO[0] - PIN[0], BOXO[1] + PIN[1] - .014, BOXO[2] + PIN[2], 2, .10, .16); extra('jaw', 'hat', ...JAW, 0);
-export const B = IDX, NB = R.length, BONES = R;
-const PARENT = new Int16Array(R.map(b => b.parent)), OFF = new Float64Array(R.flatMap(b => b.o));
+export const B = IDX, BONES = R; export let NB = 0; let PARENT = null, OFF = null;
+// another courier: the joints stay, his own turning parts and the bones of his cloth stand behind them (parent -5)
+const OWN = R.length, TURN = EX.length;
+onUse(d => {
+  for (const b of R.splice(OWN)) delete IDX[b.name]; EX.length = TURN; Object.assign(SCARF, SCARF0, d.scarf); R[IDX.key].o = d.key || KEY;
+  for (const b of d.bones || []) extra(b.name, b.parent, ...b.at, b.ax, b.rz, b.rx); for (const name of d.loose || []) { IDX[name] = R.length; R.push({ name, parent: -5, o: [0, 0, 0] }); }
+  NB = R.length; PARENT = new Int16Array(R.map(b => b.parent)); OFF = new Float64Array(R.flatMap(b => b.o)); });
 
 // --- quaternion helpers on flat arrays (x,y,z,w) ------------------------------------------------
 export function qmul(o, oi, a, ai, b, bi) {
@@ -124,4 +130,4 @@ export function bindPose() {
   for (const s of [1, -1]) { p.arm(s, BIND.armFlex, BIND.armAbd, 0, BIND.elbow); p.fingers(s, .42, .55, 0, .4); p.leg(s, BIND.thigh, BIND.thighAbd, 0, BIND.knee, 0, 0); }
   return p;
 }
-export const bindFrames = () => new Frames().compute(bindPose()).bindScarf();
+export const bindFrames = () => { const f = new Frames().compute(bindPose()).bindScarf(); DES.bind?.(f); return f; };

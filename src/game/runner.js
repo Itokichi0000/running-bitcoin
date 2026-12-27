@@ -37,6 +37,9 @@ import { Frames, B, BOX, BOXO, HAT, qrot } from './runner_rig.js';
 import { RunnerSkeleton } from './runner_skeleton.js';
 import { ContactShadow } from './runner_shadow.js';
 import { Scarf } from './runner_scarf.js';
+import { MORPH } from './runner_morph.js';
+import { DES, use } from './who.js';
+import { CAST, become } from './cast/index.js';
 import { BOAT, CANAL } from '../config.js';
 import { Animator, cadence } from './runner_anim.js';
 import { setWear, stepWear, seamLight } from './runner_wear.js';
@@ -51,8 +54,6 @@ function toGeometry(b) { const g = new THREE.BufferGeometry(); for (const [n, a,
 const LIMBS = [['arm', 'fore', .064], ['fore', 'hand', .050], ['thigh', 'shin', .082], ['shin', 'foot', .058]].flatMap(([a, b, r]) => ['R', 'L'].map(k => [B[a + k] * 3, B[b + k] * 3, r])); LIMBS.push([B.hips * 3, B.spine2 * 3, .150]);
 class Tails extends Scarf {
   constructor() { super(); this.live = false; this.pull = 0; }
-  // he has turned by a: the cloth stays where it is in the world, seen from him it goes the other way round. Points of this step, of the last one and of the picture before
-  swing(a) { a = Math.max(-.30, Math.min(.30, a)); const c = Math.cos(a), s = Math.sin(a); for (const L of [this.p, this.o, this.q]) for (const p of L) for (let i = 0; i < p.length; i += 3) { const x = p[i], z = p[i + 2]; p[i] = x * c - z * s; p[i + 2] = z * c + x * s; } }
   _step(fr, st) {
     super._step(fr, st); if (!this.live) return; const F = fr.p, k = this.pull;
     for (let t = 0; t < 2; t++) { const p = this.p[t], o = this.o[t], n = p.length / 3;
@@ -69,27 +70,32 @@ for (const [k, s] of [['R', 1], ['L', -1]]) TOUCH.push(['arm', s, B['arm' + k], 
 for (const t of [0, 1]) for (let i = 1; i < 14; i += 2) TOUCH.push(['scarf', t ? -1 : 1, B[`sc${t}_${i}`], [0, 0, 0], B[`sc${t}_${Math.min(14, i + 2)}`], [0, 0, 0], .040]);
 
 export default async function build(ctx) {
-  const body = await prepareBody(ctx.quality.name); body.geometry ||= toGeometry(body); const skeleton = new RunnerSkeleton(), mat = runnerMaterial(ctx, skeleton);
-  const mesh = new THREE.SkinnedMesh(body.geometry, mat); mesh.bindMode = 'detached'; mesh.bind(skeleton, new THREE.Matrix4()); mesh.frustumCulled = false;
-  mesh.boundingSphere = body.geometry.boundingSphere; mesh.boundingBox = body.geometry.boundingBox; finishMesh(mesh, { dynamic: true, name: 'runner' });
+  // Everything that belongs to the one courier who is there (who.js); figure() makes it, become() exchanges it. The mesh, its place in the world and what the others hold of it stay
+  let body, skeleton, mat, u, anim, scarf, fr, index, last_ = 0; const still_ = new THREE.Matrix4();
+  become(ctx.who); body = await prepareBody(ctx.quality.name, DES.id); mat = runnerMaterial(ctx);
+  const mesh = new THREE.SkinnedMesh(toGeometry(body), mat); mesh.bindMode = 'detached'; mesh.frustumCulled = false;
+  finishMesh(mesh, { dynamic: true, name: 'runner' });
   const group = new THREE.Group(); group.name = 'runner'; group.add(mesh); ctx.scene.add(group);
-  const anim = new Animator(), scarf = new Tails(), fr = new Frames(), u = mat.uniforms; const last = new THREE.Vector3(1e6, 0, 0); let dbg = null, psi = 0; const breeze = { state: 'idle', speed: 0, vy: 0 };
+  const figure = () => { u = mat.uniforms; skeleton = new RunnerSkeleton(); u.uPrevBones.value = skeleton.prev; mesh.bind(skeleton, still_); mesh.boundingSphere = mesh.geometry.boundingSphere; mesh.boundingBox = mesh.geometry.boundingBox; index = mesh.geometry.index; anim = new Animator(); scarf = DES.cloth ? DES.cloth() : new Tails(); fr = new Frames(); };
+  figure(); const last = new THREE.Vector3(1e6, 0, 0); let dbg = null, psi = 0; const breeze = { state: 'idle', speed: 0, vy: 0 };
   // only the first shadow cascade ever contains him: the others (and the small parts in every shadow / mirror view) are skipped
-  let near = 0, far = 0; mesh.onBeforeRender = (r, s, cam) => { const S = ctx.shadows, o = cam.isOrthographicCamera; if (cam === ctx.camera || !(o || cam.isPerspectiveCamera)) body.geometry.setDrawRange(0, near); else body.geometry.setDrawRange(near, o && S && cam !== S.cams[0] ? 0 : far); };
+  let near = 0, far = 0; mesh.onBeforeRender = (r, s, cam) => { const S = ctx.shadows, o = cam.isOrthographicCamera; if (cam === ctx.camera || !(o || cam.isPerspectiveCamera)) mesh.geometry.setDrawRange(0, near); else mesh.geometry.setDrawRange(near, o && S && cam !== S.cams[0] ? 0 : far); };
   // what he has on. sw.t: way through a change, at half of it the triangles are swapped; the fade of the colours (runner_wear.js) starts in the same moment and takes as long
-  const CHANGE = .5, sw = { on: outfitOf(), t: 1, due: false }, index = body.geometry.index, put_ = () => { sw.due = false; const c = compose(body, sw.on, index.array); near = c.near * 3; far = c.far * 3; index.needsUpdate = true; const koi = sw.on.neck === 'koi'; scarf.fat = koi ? .026 : 0; scarf.lid = Math.max(scarf.fat, LID[sw.on.box] || 0); scarf.bar = sw.on.box === 'kasa' ? .058 : 0; }; put_();
+  const CHANGE = .5, sw = { on: outfitOf(), t: 1, due: false }, put_ = () => { sw.due = false; const c = compose(body, sw.on, index.array); near = c.near * 3; far = c.far * 3; index.needsUpdate = true; const koi = sw.on.neck === 'koi'; scarf.fat = koi ? .026 : 0; scarf.lid = Math.max(scarf.fat, LID[sw.on.box] || 0); scarf.bar = sw.on.box === 'kasa' ? .058 : 0; }; put_();
   const same = (a, b) => { for (const k in a) if (a[k] !== b[k]) return false; return true; };
-  const dress = (o, fast = false) => { o = outfitOf(o); const was = sw.on; setWear(u, o.coat, fast); sw.on = o; if (fast) { sw.t = 1; put_(); return; } if (same(o, was)) return; sw.t = 0; sw.due = true; };
+  // clothes and things are ICHI's (his). While somebody else stands there they wait for him
+  let his = sw.on; const dress = (o, fast = false) => { o = his = outfitOf(o); if (DES.id !== 'ichi') return; const was = sw.on; setWear(u, o.coat, fast); sw.on = o; if (fast) { sw.t = 1; put_(); return; } if (same(o, was)) return; sw.t = 0; sw.due = true; };
   // only a thing has changed, not the coat: the band of light runs over him all the same
   const change = (dt, fades) => { if (sw.t >= 1) return; sw.t = Math.min(1, sw.t + dt / CHANGE); if (sw.due && sw.t >= .5) put_(); const s = Math.sin(Math.PI * sw.t), h = u.uShim.value; h[0] = -.15 + 2.2 * sw.t; h[1] = sw.t < 1 ? s : 0; if (!fades) u.uGlow.value.w += .30 * s * s; };
   const contact = new ContactShadow(ctx, { a: u.uCapA, b: u.uCapB, box: u.uBox }), v3 = [0, 0, 0], A = u.uCapA.value, C = u.uCapB.value;
-  const put = (v, b, x, y, z, r) => { fr.toWorld(b, x, y, z, v3); const p = group.position; v.set(v3[0] + p.x, v3[1] + p.y, v3[2] + p.z, r); };
+  // (another courier: the capsules are as long and as thick as his bones)
+  const put = (v, b, x, y, z, r) => { if (MORPH) { const S = MORPH.S, i = b * 3; x *= S[i]; y *= S[i + 1]; z *= S[i + 2]; r *= S[i]; } fr.toWorld(b, x, y, z, v3); const p = group.position; v.set(v3[0] + p.x, v3[1] + p.y, v3[2] + p.z, r); };
   // body capsules for the analytic occlusion, world space
   const capsules = () => { put(A[0], B.head, 0, .06, 0, .10); put(C[0], B.head, 0, .16, 0, .13); put(A[1], B.hips, 0, .0, 0, .135); put(C[1], B.chest, 0, .08, .02, .145);
     for (const [k, i] of SIDES) { put(A[2 + i], B['arm' + k], 0, 0, 0, .062); put(C[2 + i], B['fore' + k], 0, 0, 0, .052); A[3 + i].copy(C[2 + i]); put(C[3 + i], B['hand' + k], 0, -.10, 0, .034); put(A[6 + i], B['thigh' + k], 0, 0, 0, .078); put(C[6 + i], B['shin' + k], 0, 0, 0, .050); A[7 + i].copy(C[6 + i]); put(C[7 + i], B['foot' + k], 0, 0, 0, .036);
       put(contact.feet[i], B['foot' + k], 0, -.075, .045, .040); put(contact.feet[i + 1], B['toe' + k], 0, .008, -.035, .038); } };
   // where the box is (world): its light falls on everything around
-  const boxAt = () => { const V = u.uBox.value, q = fr.q, c = B.box * 4, g = group.position; fr.toWorld(B.box, BOXO[0], BOXO[1], BOXO[2], v3); V[0].set(v3[0] + g.x, v3[1] + g.y, v3[2] + g.z); for (let i = 0; i < 3; i++) { qrot(v3, 0, q, c, i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0); V[i + 1].set(v3[0], v3[1], v3[2]); } };
+  const boxAt = () => { const V = u.uBox.value, q = fr.q, c = B.box * 4, g = group.position, S = MORPH?.S, k = B.box * 3; if (S) fr.toWorld(B.box, BOXO[0] * S[k], BOXO[1] * S[k + 1], BOXO[2] * S[k + 2], v3); else fr.toWorld(B.box, BOXO[0], BOXO[1], BOXO[2], v3); V[0].set(v3[0] + g.x, v3[1] + g.y, v3[2] + g.z); for (let i = 0; i < 3; i++) { qrot(v3, 0, q, c, i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0); V[i + 1].set(v3[0], v3[1], v3[2]); } };
   // where the dragging toes and the front heel meet the roof while he slides (world), and on which side the toes are
   const touch = { hand: new THREE.Vector3(), heel: new THREE.Vector3(), side: 1 }, drag = (v, b, y, z) => { fr.toWorld(b, 0, y, z, v3); v.set(v3[0] + group.position.x, Math.max(v3[1] + group.position.y, u.uGround.value + .015), v3[2] + group.position.z); }, touchAt = () => { const right = anim.sside > 0; touch.side = anim.sside; drag(touch.hand, right ? B.footR : B.footL, -.04, -.18); drag(touch.heel, right ? B.footL : B.footR, -.10, .055); };
   // the light of the seams: a calm ember, brighter with every coin of a streak, a pulse with every footstep, a flare when a lap is done
@@ -118,10 +124,14 @@ export default async function build(ctx) {
     const turned = wrap(anim.psi - psi); psi = anim.psi; scarf.live = anim.live; scarf.pull = anim.pull; if (turned) scarf.swing(turned); let cs = st; if (anim.air > 0) { cs = breeze; breeze.speed = anim.air; }
     const g = u.uGround.value = group.position.y > BOAT.ROOF_Y - 1.1 ? BOAT.ROOF_Y + sk : CANAL.BED_Y; if (anim.snapped) { anim.snapped = false; scarf.cold = true; } scarf.update(dt, cs, fr, g - group.position.y - lift); if (psi) fr.spin(psi); raise(dt, st); skeleton.write(fr);
     u.uSway.value.set(anim.sway[0], anim.sway[1], anim.sway[2], anim.clock); u.uWind.value = anim.wind; u.uAura.value.set(st.glow || 0, st.bolt || 0); shine(dt, st); const fades = u.uW.t < 1; stepWear(u, dt); change(dt, fades);
-    capsules(); if (lift) for (const f of contact.feet) f.y -= lift; boxAt(); contact.update(group.position, g, group.visible); if (st.state === 'slide') touchAt();
+    capsules(); burn(); if (lift) for (const f of contact.feet) f.y -= lift; boxAt(); contact.update(group.position, g, group.visible); if (st.state === 'slide') touchAt();
   };
+  // the flame in the head of the lantern: it goes with the spring, breathes and flickers. lamp: what gfx/lamps.js reads, [x, y, z, r, g, b, size]
+  const lamp = [0, 0, 0, 0, 0, 0, .42], burn = () => {
+    if (!DES.flame) return; const [x, y, z, k] = DES.flame, t = anim.clock, n = ctx.G.uNight.value, l = ctx.G.uLamp.value, f = Math.pow(anim.life, .7) * (1 + .035 * Math.sin(t * 9.1 + 2 * Math.sin(t * 2.3)) + .025 * Math.sin(t * 23) + .5 * flare), p = group.position;
+    fr.toWorld(B.head, x, y, z, v3); lamp[0] = v3[0] + p.x; lamp[1] = v3[1] + p.y; lamp[2] = v3[2] + p.z; u.uLant.value.set(lamp[0], lamp[1], lamp[2], (.85 + 1.15 * n) * f); lamp[3] = k * l * f; lamp[4] = k * .52 * l * f; lamp[5] = k * .19 * l * f; };
   // where his stamps land, the boat gives way too
-  anim.cue = (name, k, part) => { if (k >= .5 && (name === 'clack' || name === 'thump') && part !== 'arm' && part !== 'box') sinkV -= .30 * k; api.cue(name, k, part); };
+  const cue = (name, k, part) => { if (k >= .5 && (name === 'clack' || name === 'thump') && part !== 'arm' && part !== 'box') sinkV -= .30 * k; api.cue(name, k, part); }; anim.cue = cue;
   // ray against what he is made of. First as he is, then everything a finger's width thicker: what is really under the finger wins over what is only near it
   const found = { part: '', side: 0, t: 0, point: new THREE.Vector3() }, P = [0, 0, 0], Q = [0, 0, 0], O = [0, 0, 0], E = [0, 0, 0], inFrame = (b, x, y, z, dir, o) => { const q = fr.q, i = b * 4; if (!dir) { x -= fr.p[b * 3]; y -= fr.p[b * 3 + 1]; z -= fr.p[b * 3 + 2]; } back[0] = -q[i]; back[1] = -q[i + 1]; back[2] = -q[i + 2]; back[3] = q[i + 3]; qrot(o, 0, back, 0, x, y, z); }, back = [0, 0, 0, 1];
   const probe = (o, d, fat) => {
@@ -132,9 +142,22 @@ export default async function build(ctx) {
     for (let n = 0; n < TOUCH.length; n++) { const q = TOUCH[n], r = q[6] + (q[0] === 'key' ? fat * 1.3 : fat); fr.toWorld(q[2], q[3][0], q[3][1], q[3][2], P); fr.toWorld(q[4], q[5][0], q[5][1], q[5][2], Q); const bx = Q[0] - P[0], by = Q[1] - P[1], bz = Q[2] - P[2], ax = ox - P[0], ay = oy - P[1], az = oz - P[2], bb = bx * bx + by * by + bz * bz + 1e-9, bd = bx * dx + by * dy + bz * dz, ba = bx * ax + by * ay + bz * az, da = dx * ax + dy * ay + dz * az, aa = ax * ax + ay * ay + az * az;
       const a = bb - bd * bd, b = bb * da - ba * bd, c = bb * aa - ba * ba - r * r * bb, h = b * b - a * c; let t = -1; if (h >= 0 && a > 1e-9) { t = (-b - Math.sqrt(h)) / a; const y = ba + t * bd; if (y <= 0 || y >= bb) { const e = y <= 0 ? 0 : 1, cx = ax - bx * e, cy = ay - by * e, cz = az - bz * e, b2 = dx * cx + dy * cy + dz * cz, h2 = b2 * b2 - (cx * cx + cy * cy + cz * cz - r * r); t = h2 > 0 ? -b2 - Math.sqrt(h2) : -1; } } if (t > 0 && t < best) { best = t; part = q[0]; side = q[1]; } }
     if (!part) return null; found.part = part; found.t = best; const p = found.point.set(o.x + dx * best, o.y + dy * best, o.z + dz * best); if (!side) { const x = (p.x - g.x) * Math.cos(psi) - (p.z - g.z) * Math.sin(psi); side = Math.abs(x) < .03 ? 0 : Math.sign(x); } found.side = side; return found; };
+  // Another courier takes over. He is modelled in the worker and his shaders are compiled while the one before still stands there; then, in one moment between two pictures, they change places. gate: a promise, the moment is not before that (the smoke has to be thick enough)
+  //   -> true when id stands there, false if somebody else was asked for in the meantime
+  const other = async (id, gate) => {
+    const d = CAST[id] || CAST.ichi, n = ++last_; if (d === DES) return true; const b = await prepareBody(ctx.quality.name, d.id); if (!b || n !== last_) return false;
+    const g = toGeometry(b), m = runnerMaterial(ctx, d, u), trial = new THREE.SkinnedMesh(g, m); trial.bindMode = 'detached'; trial.bind(skeleton, still_); trial.frustumCulled = false;
+    for (const k in m.uniforms) { const t = m.uniforms[k]?.value; if (t?.isTexture && t !== u[k]?.value) ctx.renderer.initTexture(t); }
+    await Promise.race([ctx.renderer.compileAsync(trial, ctx.camera, ctx.scene), new Promise(r => setTimeout(r, 9000))]); await gate; if (n !== last_) { gone(g, m, u); return false; }
+    const was = [mesh.geometry, mat, skeleton, u], turned = wrap(psi), phase = anim.phase; use(d); body = b; mat = mesh.material = m; mesh.geometry = g; figure(); anim.cue = cue; anim.phase = phase; psi = 0; lift = 0; sw.on = d.id === 'ichi' ? his : outfitOf(); sw.t = 1; put_(); lamp[3] = lamp[4] = lamp[5] = 0; if (d.id === 'ichi') setWear(u, his.coat, true);
+    gone(was[0], was[1], u, was[3]); was[2].dispose(); was[2].prev.dispose();
+    if (idle_ && !dbg) { step(0, idle_); anim.face(turned, .001); step(1 / 60, idle_); anim.jolt = 0; } return true;
+  };
+  // give back what only he had on the card
+  const gone = (g, m, keep, own = m.uniforms) => { g.dispose(); m.dispose(); for (const k in own) { const t = own[k]?.value; if (t?.isTexture && t !== keep[k]?.value && /^u(Ink|Dial)$/.test(k)) t.dispose(); } }; let idle_ = null;
   const api = {
-    group, height: 1.8, touch, feet: [contact.feet[0], contact.feet[2]], mesh, anim, skeleton, scarf, body, cadence,   // cadence(speed) = footsteps/s; anim.phase: 0 = right foot touches down, .5 = left
-    update(dt, st) { if (!dbg) step(dt, st); },
+    group, height: 1.8, touch, lamp, feet: [contact.feet[0], contact.feet[2]], mesh, get anim() { return anim; }, get skeleton() { return skeleton; }, get scarf() { return scarf; }, get body() { return body; }, get who() { return DES.id; }, become: other, cadence,   // cadence(speed) = footsteps/s; anim.phase: 0 = right foot touches down, .5 = left
+    update(dt, st) { idle_ = st.state === 'idle' ? st : null; if (!dbg) step(dt, st); },
     glow(k) { want = k === null || k === undefined ? null : Math.max(0, Math.min(1.5, k)); }, flash(k = 1) { flare = Math.max(flare, k); }, rewind() { anim.rw = 0; wound = 0; },
     hitTest(origin, dir) { return probe(origin, dir, 0) || probe(origin, dir, .038); },
     act(name, { side = 1, k = 1 } = {}) { viewer(); return anim.act(name, side, k); }, nudge(part, side, k) { viewer(); return anim.nudge(part, side, k); }, get acting() { return anim.a ? anim.a.name : ''; }, stopAct() { anim.stop(); }, cue() {},
