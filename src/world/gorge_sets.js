@@ -3,6 +3,7 @@ import * as WA from './wa.js';
 import { groundY } from './gorge_land.js';
 import { signUV, signAspect } from './signs.js';
 import './gorge_signs.js';
+import { stoneBridge, STONE, GUTTERS, FOLK, DECK } from './gorge_stone.js';
 const { SURF, TINT, bar } = WA;
 
 // free standing crags. clear: nothing of them comes nearer to the axis than this up to 11 m above the water
@@ -57,6 +58,8 @@ function teaField(k) {
 // smooth pines as on an ink painting stand on ledges: life.trees near the runner, nothing here
 
 export function sets(ctx) {
+  // --- the great stone bridge and what falls from it
+  at(ctx, STONE.S - 3, 'gorge-stone', 10, k => { k.push().translate(0, 0, -3); stoneBridge(k); k.pop(); }, { tileDist: 60, lodDist: 150 });
   // --- rope bridges. Their lowest point is above y 10.9 where the canal passes below
   at(ctx, 1186, 'gorge-bridge', 30, k => { WA.ropeBridge(k, [-19, 19.6, -2], [47.5, 14.6, -26], { sag: 2.6, w: 1.4, seed: 4 }); }, { tileDist: 90 });
   at(ctx, 1314, 'gorge-bridge2', 24, k => { WA.ropeBridge(k, [-28, 15.4, -4], [52, 14.4, -14], { sag: 3.0, w: 1.4, seed: 9 }); const g = k.g; g.set(SURF.WOOD_BEAM, '#8b7768'); }, { tileDist: 90 });
@@ -78,7 +81,8 @@ function board(k, x, y, z, name, h = 1.9) { const g = k.g, w = h * signAspect(na
 // people, birds, smoke: hung under the chunks of the ground. o: { S, len, object }
 export function inhabit(ctx, o) {
   const { life } = ctx, { S, L, object: g } = o; if (!life) return; const here = s => s >= S && s < S + L, z = s => -(s - S);
-  if (here(1130)) life.birds(g, { kind: 'crane', from: [-70, z(1120)], to: [90, z(1190)], y: 27, count: 7, seed: 3 }); if (here(1330)) life.birds(g, { kind: 'crane', from: [80, z(1330)], to: [-90, z(1400)], y: 33, count: 5, seed: 8 });
+  if (here(1130)) life.birds(g, { kind: 'crane', from: [-70, z(1140)], to: [90, z(1210)], y: 37, count: 7, seed: 3 }); if (here(1330)) life.birds(g, { kind: 'crane', from: [80, z(1330)], to: [-90, z(1400)], y: 33, count: 5, seed: 8 });
+  if (here(STONE.S)) life.people(g, { list: FOLK.map(([x, op, a]) => [x, DECK, z(STONE.S) - .35, a, { dress: op === 'hat' ? 'worker' : 'autumn', options: [op] }]), seed: 44, wave: .6 });
   if (here(1240)) life.birds(g, { kind: 'kite', x: -38, y: 30, z: z(1250), r: 17, count: 2, seed: 5 }); if (here(1430)) life.birds(g, { kind: 'crow', x: 24, y: 20, z: z(1430), r: 12, count: 4, seed: 6 });
   if (here(1270)) { life.smoke(g, [[31.5, 9.2, z(1268), 1]], { kind: 'kitchen' }); life.people(g, { list: [[25.2, 4.55, z(1272.5), 1.4, { dress: 'autumn', pose: 'sit' }], [25.4, 4.55, z(1275), 1.9, { dress: 'autumn', pose: 'sit' }], [30.4, 4.5, z(1281), 1.6, { dress: 'autumn', options: ['haori'] }], [31, 4.5, z(1266), 1.2, { dress: 'worker' }]], seed: 4, wave: .5 }); }
   if (here(1240)) life.people(g, { list: [[43.4, 1248], [49.6, 1254], [56, 1246], [46.8, 1258]].map(([x, s], i) => [x, groundY(1, s, x), z(s), i * 1.9, { dress: 'worker', pose: i & 1 ? 'free' : 'stick', options: i & 1 ? ['hat', 'bundle'] : ['hat'] }]), seed: 31, wave: .3 });

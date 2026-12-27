@@ -1,0 +1,9 @@
+<script>
+// cat index.html tools/show.html > show.html, then open show.html in a browser
+// shown on the screen: the game plays itself through the real run, until somebody presses an arrow key
+(() => { const t = setInterval(() => { if (!(window.RB && RB.bootMs && RB.ctx.mods.game)) return; clearInterval(t); const g = RB.ctx.mods.game;
+  const c = document.createElement('div'); c.style.cssText = 'position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99;padding:7px 16px;border-radius:4px;background:rgba(20,12,8,.66);color:#f6e9cf;font:600 14px/1.5 "Hiragino Sans",sans-serif;pointer-events:none;transition:opacity 1s'; c.textContent = '自動でプレイ中 ・ 矢印キーを押すと、そこから自分で走れます'; document.body.append(c); setTimeout(() => c.style.opacity = .0, 26000);
+  const go = () => { if (g.state !== 'title') return; g.auto = true; g.start(); }; setTimeout(go, 9000);
+  addEventListener('keydown', e => { if (g.auto && /^(Arrow|Space|Key[WASD])/.test(e.code)) { g.auto = false; c.textContent = '交代しました。どうぞ'; c.style.opacity = 1; setTimeout(() => c.style.opacity = 0, 2500); } }, true);
+  window.PLAY = () => ({ state: g.state, auto: g.auto, s: Math.round(g.dist || 0), zone: g.zi, step: g.step, coins: g.player.coins, speed: +g.player.speed.toFixed(1), q: RB.ctx.quality.name }); }, 200); })();
+</script>

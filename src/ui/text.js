@@ -174,6 +174,7 @@ export const GUIDE = {
   gate: [t('暦の外', 'Beyond the year'), t('一年を走りきると、地図にない運河に出る。舞台は八つ。その先は、また春。', 'Whoever runs a whole year comes to a canal that is on no map. Eight places, and then it is spring again.')],
   veiled: [t('まだ見ぬ仕掛け', 'Not met yet'), t('その舞台を一度走ると、ここに描かれる。', 'Run through its place once, and it is drawn here.')],
   chain: [t('舟の鎖', 'The chain of boats'), t('舟は一そうがひとつのブロック。どれも鎖で前の舟につながっている。いちばん新しいのは、壱の背中にある。', 'Every boat is a block, chained to the one before it. The newest one is on his back.')],
+  round: [t('二巡目', 'The second time round'), t('舞台をすべて抜けると、また花の宿場に出る。ただし、もう夜。来るたびに、空がちがう。', 'After the last place comes Blossom Town again, but now it is night. Each time he comes back, the sky is another one.')],
 };
 // What he says when he is touched, by the act he answers with (game/title.js): a polite doll with a dry spring. One after the other, never the same twice in a row
 export const SAYS = {

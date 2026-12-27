@@ -14,7 +14,7 @@
 // The outfitter's (支度): four shelves, the couriers, clothes, things, skills (game/book.js WEAR, game/goods.js). Who presses a thing that is not his sees it on him at once (stage.try) and only then can press the button at the foot: two presses, no question.
 //   The button at the foot always says what it does: run (nothing is being tried), buy, or how much is lacking. What has only been tried comes off again: another shelf, another sheet, closed, the run begins. All rules about money are in the book, this file never counts
 // ---------------------------------------------------------------------------
-import { CUT, WARE, ICHI, CHAIN, ICON, coat, wood, seal } from './art.js';
+import { CUT, WARE, ICHI, CHAIN, ROUND, ICON, coat, wood, seal } from './art.js';
 import { FACE } from './faces.js';
 import { JA, TOUCH, W, MENU, GUIDE, SAYS, DOES, CAN, TITLE_EN, SUB_EN, num, kanji } from './text.js';
 import { WEAR, PLACES } from '../game/book.js';
@@ -33,7 +33,7 @@ export const PANEL = `<section class="panel" hidden><div class="sheet" role="dia
 const KB = '<i class="kb"></i>', few = v => (v < 1e5 ? num(v) : JA ? `${num(Math.floor(v / 1e4))}万` : `${num(Math.floor(v / 1e3))}k`);
 
 // --- the picture book: page by page. do: the keys, at: the place on the ring where it stands
-const PAGES = [{ k: 'ichi' }, { k: 'how' }, ['koban', 'drum', 'charm'], ['near', 'lamp', 'water'], ['beam', 'load', 'gap'], ['stack', 'roll', 'row'], ['top', 'kasa', 'sign'], ['swing', 'hammer', 'grille'], ['snap', 'snow', 'dragon'], ['gate', 'net', 'anchor'], ['shard', 'odoshi', 'tonbo'], ['ladle', 'kites', 'meteor'], { k: 'chain' }];
+const PAGES = [{ k: 'ichi' }, { k: 'how' }, ['koban', 'drum', 'charm'], ['near', 'lamp', 'water'], ['beam', 'load', 'gap'], ['stack', 'roll', 'row'], ['top', 'kasa', 'sign'], ['swing', 'hammer', 'grille'], ['snap', 'snow', 'dragon'], ['gate', 'net', 'anchor'], ['shard', 'odoshi', 'tonbo'], ['ladle', 'kites', 'meteor'], { k: 'chain' }, { k: 'round' }];
 const DO = { lamp: '↑', water: '↑', beam: '↓', load: '↑', gap: '↑', stack: '←→', roll: '↑', row: '↑↓', top: '←→', kasa: '←→', sign: '←→', swing: '↓', hammer: '↑', grille: '←→', snap: '↑', snow: '↑', dragon: '↓', net: '↓', anchor: '↑', shard: '↑', odoshi: '↑', tonbo: '↓', ladle: '↓', kites: '↓', meteor: '↑', lane: '←→', jump: '↑', slide: '↓' };
 const AT = { swing: 'matsuri', hammer: 'mill', grille: 'vault', snap: 'gorge', snow: 'castle', dragon: 'neon', net: 'sea', anchor: 'abyss', shard: 'crystal', odoshi: 'moon', tonbo: 'lotus', ladle: 'forge', kites: 'cloud', meteor: 'stars' }, COINS = { near: T.NEAR, lamp: T.TOUCH };
 const caps = s => (s ? `<p class="do">${[...s].map(a => `<kbd${TOUCH ? ' class="tap"' : ''}>${a}</kbd>`).join('')}</p>` : ''), nameOf = q => (JA ? q.ja : q.en);
@@ -41,7 +41,7 @@ let veil = () => false;      // is this place still unknown to him (set by hang)
 const item = (k, cut = k) => { if (AT[k] && veil(AT[k])) { k = cut = 'veiled'; } const [name, what] = GUIDE[k], n = STEPS.findIndex(q => q[1] === k) + 1, at = AT[k] && PLACES.find(p => p.id === AT[k]), foot = n ? MENU.from(n) : at ? nameOf(at) : ''; return `<article>${CUT[cut]}${caps(DO[k])}<div class="tx"><h3>${name}${foot ? ` <small>${foot}</small>` : ''}</h3><p>${typeof what === 'function' ? what(COINS[k]) : what}</p></div></article>`; };
 const page = i => { const q = PAGES[i]; if (!q) return ''; const no = `<i class="no">${JA ? kanji(i + 1) : i + 1}</i>`; if (Array.isArray(q)) return `<div class="three">${q.map(k => item(k)).join('')}</div>${no}`;
   if (q.k === 'how') return `<h3 class="cap">${MENU.how}</h3><div class="three">${item('lane')}${item('jump', 'gap')}${item('slide', 'beam')}</div><p class="more">${GUIDE.rule[1]}</p>${no}`;
-  return `<div class="one ${q.k}">${q.k === 'ichi' ? ICHI : CHAIN}<div class="tx"><h3>${GUIDE[q.k][0]}</h3><p>${GUIDE[q.k][1]}</p></div></div>${no}`; };
+  return `<div class="one ${q.k === 'round' ? 'chain' : q.k}">${{ ichi: ICHI, chain: CHAIN, round: ROUND }[q.k]}<div class="tx"><h3>${GUIDE[q.k][0]}</h3><p>${GUIDE[q.k][1]}</p></div></div>${no}`; };
 
 // what flies up under a finger: shape and colours of the pieces, how many
 const BITS = { spring: ['petal', ['#fbd0dc', '#f29fb8', '#fff3f5'], 15], matsuri: ['scrap', ['#cf3a20', '#edb93c', '#2f66a8', '#f6eedd'], 16], torii: ['maple', ['#5f8a3a', '#93a848', '#bd6a2c'], 12], gorge: ['maple', ['#b92d18', '#e0632a', '#eaa733'], 13], castle: ['flake', ['#fff'], 18], neon: ['scrap', ['#f0bd45', '#d8402c', '#f6eedd'], 16], mill: ['mote', ['#d9c49c', '#a98e66'], 12], vault: ['mote', ['#e4ddcd', '#b7ab95'], 12], roof: ['mote', ['#dcc9a4', '#b89a70'], 9], koban: ['scrap', ['#ffdf86', '#f0b429'], 9] };
