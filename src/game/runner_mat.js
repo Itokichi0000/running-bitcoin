@@ -334,6 +334,6 @@ const V4 = () => new THREE.Vector4(), V3 = (...a) => new THREE.Vector3(...a), ca
 export function runnerMaterial(ctx, d = DES, keep = null) {
   const S = SKINS[d.id], T = shader(d); seam ||= seamTexture({ high: 2400, ultra: 2400 }[ctx.quality.name] ?? 1600);
   const u = { uSeam: { value: seam }, uWind: { value: 0 }, uSway: { value: V4() }, uGround: { value: 0 }, uFill: { value: .95 }, uAura: { value: new THREE.Vector2() }, uGlow: { value: V4() }, uEyes: { value: 1 }, uBox: { value: [V3(), V3(1, 0, 0), V3(0, 1, 0), V3(0, 0, 1)] }, uCapA: caps(), uCapB: caps() };
-  if (keep) for (const k in u) u[k] = keep[k]; if (keep) u.uVel = keep.uVel; Object.assign(u, { uPrevBones: { value: null } }, wearUniforms(d), S?.uniforms?.());
+  if (keep) for (const k in u) u[k] = keep[k]; if (keep) u.uVel = keep.uVel; Object.assign(u, { uPrevBones: { value: null } }, wearUniforms(d), S?.uniforms?.(ctx.quality));
   return ctx.mats.make({ name: 'runner', uniforms: u, defines: { ...(ctx.quality.lean && { LEAN: 1 }), ...S?.defines }, vertexPars: T.vpars, vertexDeform: T.vdef, fragmentPars: T.fpars, surf: T.surf });
 }

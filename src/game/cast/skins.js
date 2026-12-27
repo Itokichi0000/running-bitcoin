@@ -12,7 +12,9 @@ function dialTexture(S = 1024) {
     c.fillStyle = '#f00'; c.font = `800 ${(.212 * R).toFixed(1)}px Mincho, serif`; c.strokeStyle = '#f00'; c.lineWidth = .016 * R; c.lineJoin = 'round'; c.strokeText('九八七六五四'[i % 6], 0, y + .010 * R); c.fillText('九八七六五四'[i % 6], 0, y + .010 * R); c.restore();
     for (const q of [.5]) { c.save(); c.rotate((i + q) * Math.PI / 6); c.fillStyle = '#00f'; c.beginPath(); c.arc(0, -.842 * R, .018 * R, 0, 7); c.fill(); c.restore(); } }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; return t; }
-function inkTexture() { const t = new THREE.DataTexture(paintInk(), INK.W, INK.H, THREE.RGBAFormat, THREE.UnsignedByteType); t.wrapS = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; t.needsUpdate = true; return t; }
+// half: every four pixels become one (phones: 8 MB less, and he is never larger there than the smaller picture)
+const halve = (a, W, H) => { const o = new Uint8Array(W * H), w = W / 2; for (let y = 0; y < H / 2; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 4; c++) { const i = (y * 2 * W + x * 2) * 4 + c; o[(y * w + x) * 4 + c] = (a[i] + a[i + 4] + a[i + W * 4] + a[i + W * 4 + 4] + 2) >> 2; } return o; };
+function inkTexture(lean) { const k = lean ? 2 : 1, a = paintInk(), t = new THREE.DataTexture(lean ? halve(a, INK.W, INK.H) : a, INK.W / k, INK.H / k, THREE.RGBAFormat, THREE.UnsignedByteType); t.wrapS = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; t.needsUpdate = true; return t; }
 
 export const SKINS = {
 // the mended one: rags sewn on rags (boro), a face of bare cypress with one painted eye, his scarf of rags and of half a coat, iron, copper, driftwood
@@ -146,7 +148,7 @@ void dollFace(inout Surf s, vec3 V, vec3 l, vec3 q, float px, inout float h){
 },
 // the clock: dial, polished zelkova, engraved brass, the ember behind the wheel. uDial: numerals of the old hours. R: ink, G: the twelve plates, B: rings
 tokei: {
-  uniforms: () => ({ uDial: { value: dialTexture() } }),
+  uniforms: q => ({ uDial: { value: dialTexture(q.lean ? 512 : 1024) } }),
   fpars: [
     ['uSeam;', 'uSeam, uDial;'],
     ['float bar', /* glsl */`float fw_(vec2 u){ vec2 f = fwidth(u); return max(f.x,f.y); }
@@ -181,7 +183,7 @@ if (vL.w > 2.5) {                                          // dial of a clock: a
 },
 // the lantern: washi with the light behind it, what the brush has written. uInk: ink.js, uLant: the flame in his head, place in the world and strength
 tomoshibi: {
-  uniforms: () => ({ uInk: { value: inkTexture() }, uLant: { value: new THREE.Vector4() } }),
+  uniforms: q => ({ uInk: { value: inkTexture(q.lean) }, uLant: { value: new THREE.Vector4() } }),
   vdef: [
     ['250.)', '250. || (aMat.z == 180. && aMat.w == 2.))'],
     ['} else', /* glsl */`} else if (aMat.z == 180. && aMat.w == 1.) {                 // slips of paper: stiff across, they flap along. aLimb: x number of the slip, y metres along, z side, w way to the free end

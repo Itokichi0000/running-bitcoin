@@ -12,12 +12,13 @@ const TALL = A.as === 'tall', FPS = +(A.fps || 60), SC = +(A.scale || 1), CSS = 
 
 // --- what is shown. bars: length in bars of 1.5 s; S: place on the ring; at: metres that lie behind him (the later, the harder and faster); way: seed of the course; who: the courier, with his art; say: words on the picture, name: a large word in front of them
 //     play: [seconds, what, with what]: 'loose' the autopilot lets go until an art has acted, 'left' 'right' 'jump' 'slide' a push of his own, 'click' a button of the page
+// (a courier is modelled by a worker, in real time: the film waits for him as soon as the smoke stands, see `due`)
 const pick = (t, id) => [t, 'click', `.goods [data-id=${id}]`], SHOTS = existsSync(String(A.shots)) ? JSON.parse(readFileSync(A.shots, 'utf8')) : [
   { title: 0, bars: 2 },
   { start: true, bars: 3, say: ['からくり人形の飛脚が、', '舟の屋根を走る'] },
   { S: 420, at: 760, way: 1, bars: 3, say: ['左右に移る。跳ぶ。すべる。'] },
   { S: 60, at: 420, way: 14, bars: 2, say: ['小判を集めて、', '仲間を迎える'] },
-  { title: 20, bars: 5, box: 24000, crane: 9, play: [[.02, 'click', '.t-wear'], pick(.9, 'chahakobi'), pick(2.1, 'tomoshibi'), pick(3.3, 'tsugi'), pick(4.5, 'hako'), [6.0, 'click', '.panel .act']] },
+  { title: 20, bars: 5, box: 24000, crane: 9, play: [[.02, 'click', '.t-wear'], pick(.8, 'chahakobi'), pick(2.2, 'tsugi'), pick(3.6, 'hako'), [5.1, 'click', '.panel .act']] },
   { S: 470, at: 700, way: 24, bars: 2, who: 'chahakobi', name: '茶運び', say: ['小判が寄ってくる'] },
   { S: 1290, at: 900, way: 21, bars: 2, who: 'hako', name: '箱', say: ['荷を砕いて、走り抜ける'], play: [[.3, 'loose']] },
   { S: 690, at: 1300, way: 7, bars: 2, who: 'tomoshibi', name: 'ともしび', say: ['暗い道では、小判が二倍'] },
@@ -88,7 +89,7 @@ if (A.speed) {
   let i = 0; const t0 = Date.now(), log = [];
   for (const q of LIST) { const n = Math.round(q.bars * BAR * FPS); await js(q => CUT(q), q);
     for (let k = 0; k < n; k++, i++) {
-      const r = await js(async (dt, u, left, first, say, draw) => { const c = v => Math.max(0, Math.min(1, v)); document.getElementById('film').style.opacity = say ? c((u - .25) / .3) * c((left - .1) / .3) : 0; document.getElementById('veil').style.opacity = first; PLAY(SHOT, u); const L = RB.ctx.pipeline, w = L.render; if (!draw) L.render = () => {}; await FILM.tick(dt, true); if (!draw) L.render = w; const P = RB.ctx.mods.game.player; return [Math.round(P.S), P.hits | 0, RB.ctx.mods.game.step, [...new Set(window.SEEN)].filter(e => /^(ram|mend|clock|thread|hit)$/.test(e)).join()]; }, dt, k * dt, (n - k) * dt, Math.max(0, i < N / 2 ? 1 - i * dt / .5 : 1 - (N - 1 - i) * dt / .7), !!q.say, i % EVERY === EVERY - 1);
+      const r = await js(async (dt, u, left, first, say, draw) => { const c = v => Math.max(0, Math.min(1, v)); document.getElementById('film').style.opacity = say ? c((u - .25) / .3) * c((left - .1) / .3) : 0; document.getElementById('veil').style.opacity = first; PLAY(SHOT, u); const T = RB.ctx.mods.game.stage; if (T.due && T.fog?.t > .3) { FILM.free = true; for (let i = 0; i < 1200 && T.due; i++) await new Promise(r => FILM.st(r, 25)); FILM.free = false; } const L = RB.ctx.pipeline, w = L.render; if (!draw) L.render = () => {}; await FILM.tick(dt, true); if (!draw) L.render = w; const P = RB.ctx.mods.game.player; return [Math.round(P.S), P.hits | 0, RB.ctx.mods.game.step, [...new Set(window.SEEN)].filter(e => /^(ram|mend|clock|thread|hit)$/.test(e)).join()]; }, dt, k * dt, (n - k) * dt, Math.max(0, i < N / 2 ? 1 - i * dt / .5 : 1 - (N - 1 - i) * dt / .7), !!q.say, i % EVERY === EVERY - 1);
       if (i % EVERY === EVERY - 1) { const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 96, optimizeForSpeed: true }); if (!ff.stdin.write(Buffer.from(data, 'base64'))) await new Promise(d => ff.stdin.once('drain', d)); }
       if (k === n - 1) { log.push(r); console.log(`${i + 1}/${N} pictures, ${((Date.now() - t0) / (i + 1)).toFixed(0)} ms each; shot ${SHOTS.indexOf(q)} ends at S ${r[0]}, hits ${r[1]}, step ${r[2]} ${r[3]}`); } } }
   ff.stdin.end(); await over; const len = await js(() => FILM.sound()); const parts = []; for (let a = 0; a < len; a += 3 << 20) parts.push(Buffer.from(await js((a, b) => FILM.piece(a, b), a, Math.min(len, a + (3 << 20))), 'base64'));
