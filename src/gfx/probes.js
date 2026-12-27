@@ -4,16 +4,16 @@ import { fsMaterial, fsPass } from './fs.js';
 import { G } from './uniforms.js';
 import { GLSL_COMMON, ENV_LEVELS } from './glsl.js';
 import { PRESETS } from './sky.js';
-import { ZONES, LOOP, INDOOR } from '../config.js';
+import { ZONES, LOOP, INDOOR, lightOf } from '../config.js';
 import { lamps } from './lamps.js';
 
 // Probe positions (S): the middle of the zone unless AT says otherwise (nothing big may hang right in front of a probe: every window of the zone would mirror that close-up).
 // OCC: typical height of what stands at |x| = 15 (parallax correction of reflections + sun shadow beyond the last cascade), 0 = open. Indoors: height of the ceiling
 const AT = { torii: 715 };      // the clearing: from the dark row the whole forest would be lit by its darkest place
-const OCC = { spring: 10, matsuri: 8, torii: 22, mill: 20, vault: 12, gorge: 0, castle: 15, neon: 30 };
-export const PROBES = ZONES.map(z => ({ id: z.id, sky: z.sky, S: AT[z.id] ?? (z.s0 + z.s1) / 2, y: 7.5, occH: OCC[z.id] ?? 10, indoor: z.s0 >= INDOOR.S0 && z.s1 <= INDOOR.S1 }));
+const OCC = { sea: 0, abyss: 0, crystal: 0, moon: 14, lotus: 0, forge: 0, cloud: 0, stars: 0, spring: 10, matsuri: 8, torii: 22, mill: 20, vault: 12, gorge: 0, castle: 15, neon: 30 };
+export const PROBES = ZONES.map(z => ({ id: z.id, sky: z.sky, far: !!z.far, S: AT[z.id] ?? (z.s0 + z.s1) / 2, y: 7.5, occH: OCC[z.id] ?? 10, indoor: z.s0 >= INDOOR.S0 && z.s1 <= INDOOR.S1 }));
 // length in metres of the blend from probe to probe at the START border of a zone. Where the light changes as well it takes as long as the light
-const BLEND = { default: 50, spring: 90, matsuri: 100, torii: 24, mill: 10, vault: 10, gorge: 24, castle: 100, neon: 100 };
+const BLEND = { default: 50, sea: 40, abyss: 16, crystal: 16, moon: 20, lotus: 90, forge: 16, cloud: 16, stars: 90, spring: 90, matsuri: 100, torii: 24, mill: 10, vault: 10, gorge: 24, castle: 100, neon: 100 };
 
 // set the intensity of the sky dome's sun disc, returns the previous one
 export function sunDisk(scene, v) {
@@ -42,9 +42,9 @@ export class Probes {
         o=vec4(s/max(w,1e-4),1.); }`, { uCube: { value: this.cubeRT.texture }, uRough: { value: 0 }, uSize: { value: size }, uCubeSize: { value: cube }, uIrr: { value: 0 } });
     this.got = new Set(); this.buildLUT();
   }
-  // four rows of one texel per 2 m: [probe a, probe b, blend from S, to S] [indoor half width, height, occH, -] [tint a] [tint b]
+  // four rows of one texel per 2 m or less: [probe a, probe b, blend from S, to S] [indoor half width, height, occH, -] [tint a] [tint b]
   buildLUT() {
-    const W = this.W = 1024, d = new Float32Array(W * 4 * 4);
+    const W = this.W = LOOP / 2 > 1024 ? 2048 : 1024, d = new Float32Array(W * 4 * 4);
     for (let i = 0; i < W; i++) {
       const S = (i + .5) / W * LOOP; const k = ZONES.findIndex(z => S >= z.s0 && S < z.s1), n = ZONES.length; let a = k, b = k, s0 = 0, s1 = 1;
       const half = j => (BLEND[ZONES[j].id] ?? BLEND.default) / 2, nx = (k + 1) % n;
@@ -60,7 +60,7 @@ export class Probes {
   // The light of the moment has another strength than the one in which a zone was captured (daylight.js, ref = PRESETS[..].amb of the moment): every probe is scaled by the quotient. Indoors the lamps rule, and as long as a hall has not been captured (tests with ?noprobe) its probe is a faint copy of the sky
   relight(ref) {
     const o = this.lit ||= [0, 0, 0, -1]; let same = o[3] === this.got.size; for (let c = 0; c < 3; c++) if (Math.abs(ref[c] - o[c]) > .006 * o[c]) same = false; if (same) return; for (let c = 0; c < 3; c++) o[c] = ref[c]; o[3] = this.got.size;      // 64 KB for the card: not for less than half a percent of light
-    const T = this.tint, W = this.W, d = this.lut.image.data, got = this.got; for (let k = 0; k < PROBES.length; k++) { const A = PRESETS[PROBES[k].sky].amb; for (let c = 0; c < 3; c++) T[k * 3 + c] = PROBES[k].indoor ? (got.has(k) ? 1 : .06) : Math.min(4, ref[c] / A[c]); }
+    const T = this.tint, W = this.W, d = this.lut.image.data, got = this.got; for (let k = 0; k < PROBES.length; k++) { const A = PRESETS[PROBES[k].now || PROBES[k].sky].amb; for (let c = 0; c < 3; c++) T[k * 3 + c] = PROBES[k].indoor ? (got.has(k) ? 1 : .06) : Math.min(4, ref[c] / A[c]); }
     for (let i = 0; i < W; i++) { const a = d[i * 4] * 3, b = d[i * 4 + 1] * 3, p = (2 * W + i) * 4, q = (3 * W + i) * 4; for (let c = 0; c < 3; c++) { d[p + c] = T[a + c]; d[q + c] = T[b + c]; } } this.lut.needsUpdate = true;
   }
   filter(k, l0 = 0, l1 = ENV_LEVELS) { const u = this.mat.uniforms; for (let l = l0; l <= l1; l++) { u.uIrr.value = l === ENV_LEVELS ? 1 : 0; u.uRough.value = Math.pow(l / 5, 1.5); fsPass(this.renderer, this.mat, this.rt, k * (ENV_LEVELS + 1) + l); } this.renderer.setRenderTarget(null); }
@@ -68,18 +68,32 @@ export class Probes {
   seed(ctx) {
     lamps.scan(ctx);      // the world is finished and its vertices are still in main memory
     const { scene, world, daylight } = ctx, r = this.renderer, f = r.autoClear, vis = world.root.visible, disk = sunDisk(scene, 0); world.root.visible = false; ctx.hideForProbes?.(true); r.autoClear = true;
-    const done = new Set(); for (const P of PROBES) { if (done.has(P.sky)) continue; done.add(P.sky); daylight.update(this._place(P)); this.cubeCam.position.set(0, P.y, 0); this.cubeCam.updateMatrixWorld(true); this.cubeCam.update(r, scene); PROBES.forEach((q, i) => { if (q.sky === P.sky) this.filter(i); }); }
+    const done = new Set(); for (const P of PROBES) { if (P.far || done.has(P.sky)) continue; done.add(P.sky); daylight.update(this._place(P)); this.cubeCam.position.set(0, P.y, 0); this.cubeCam.updateMatrixWorld(true); this.cubeCam.update(r, scene); PROBES.forEach((q, i) => { if (q.sky === P.sky) this.filter(i); }); }
     r.autoClear = f; world.root.visible = vis; ctx.hideForProbes?.(false); sunDisk(scene, disk);
   }
   // Where the light of a probe is pure: inside the mill the evening begins before the hall ends
   _place(P) { return P.id === 'mill' ? P.S - 20 : P.S; }
   // Capture probe k from the scene, in the light of its place. `world.focus(S)` makes the chunks around S visible.
   // Indoors the open sky is a wrong first bounce: there the first capture sees emissive surfaces only and a second one adds the bounced light.
-  capture(k, ctx) {
-    const { scene, world, shadows, daylight } = ctx, P = PROBES[k]; this.got.add(k); daylight.t = -1; daylight.update(this._place(P)); this.cubeCam.position.set(0, P.y, world.focus(P.S)); this.cubeCam.updateMatrixWorld(true); shadows.render(scene, this.cubeCam, true, true);
+  capture(k, ctx, turn = 0) {
+    const { scene, world, shadows, daylight } = ctx, P = PROBES[k]; this.got.add(k); P.now = lightOf(ZONES[k], turn); daylight.t = -1; daylight.update(this._place(P), turn); this.cubeCam.position.set(0, P.y, world.focus(P.S)); this.cubeCam.updateMatrixWorld(true); shadows.render(scene, this.cubeCam, true, true);
     const r = this.renderer, f = r.autoClear, e = G.uEnvInt.value, disk = sunDisk(scene, 0);
     r.autoClear = true;                                             // the sun itself is an analytic light: keep its disc out of the probes
     for (const amb of P.indoor ? [0, 1] : [.75]) { G.uEnvInt.value = e * amb; this.cubeCam.update(r, scene); this.filter(k); }
     G.uEnvInt.value = e; r.autoClear = f; sunDisk(scene, disk);
+  }
+  // The same for a place that was built while he runs (world/far.js): one side of the cube or one level of the filter per step, first the open sky, then the place in it. Between the steps the light and the chunks of the camera
+  // have to be set again (main.js does it in every frame, right after this). The sun throws no shadows here: the shadow maps belong to the camera, so it only counts for a part
+  *steps(k, ctx, turn = 0) {
+    const { scene, world, daylight } = ctx, r = this.renderer, P = PROBES[k], c = this.cubeCam; if (c.coordinateSystem !== r.coordinateSystem) { c.coordinateSystem = r.coordinateSystem; c.updateCoordinateSystem(); }
+    for (const open of [true, false]) {
+      for (let f = 0; f < 6; f++) {
+        const ac = r.autoClear, e = G.uEnvInt.value, sh = G.uShadowOn.value, vis = world.root.visible, disk = sunDisk(scene, 0), t = this.cubeRT.texture, gm = t.generateMipmaps, sun = G.uSunColor.value; ctx.hideForProbes?.(true); daylight.t = -1; daylight.update(P.S, turn); c.position.set(0, P.y, open ? 0 : world.focus(P.S)); c.updateMatrixWorld(true);
+        const s = [sun.r, sun.g, sun.b]; sun.multiplyScalar(.6); G.uShadowOn.value = 0; world.root.visible = !open; r.autoClear = true; if (!open) G.uEnvInt.value *= .75; t.generateMipmaps = f === 5; r.setRenderTarget(this.cubeRT, f); r.render(scene, c.children[f]); t.generateMipmaps = gm; r.setRenderTarget(null);
+        sun.setRGB(...s); G.uShadowOn.value = sh; G.uEnvInt.value = e; world.root.visible = vis; r.autoClear = ac; sunDisk(scene, disk); ctx.hideForProbes?.(false); daylight.t = -1; world.shift(); yield;
+      }
+      P.now = open ? '' : lightOf(ZONES[k], turn); for (let l = 0; l <= ENV_LEVELS; l++) { this.filter(k, l, l); yield; }
+    }
+    this.got.add(k);
   }
 }

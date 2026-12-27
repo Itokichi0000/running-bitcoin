@@ -12,6 +12,7 @@
 //          CALMER: so much quieter the whole band has become at step FULL, so that a fuller band is not a louder one (tests/audio.mjs holds it below +1 LU). ON_TIME: drums that a place holds back at first come in up to four bars earlier. RESTLESS: from this step on a run of drums leads out of every fourth bar, not only of every eighth
 //   BOLT   what the thunder drum adds while it lasts      YEARS  every finished lap brings one more player: added from lap 1, 2, 3
 // ---------------------------------------------------------------------------
+import { ZONES } from '../config.js';
 export const DRY = new Set(['don', 'tetsuke', 'kizami', 'kumi', 'denko', 'yuki']);
 export const PAN = { kizami: .34, semari: -.3, shaA: .28, shaB: .28, usu: .22, shaH: .26, hana: -.2, fueM: -.24, fueH: -.16 };
 export const MIX = {
@@ -79,6 +80,18 @@ export const BOLT = { tetsuke: 1.5, tokei: 1.6, hayashi: 1.15 }, BOLT_ADD = { te
 export const YEARS = { spring: [{ kumi: .34 }], matsuri: [{ kumi: .3 }], castle: [{ tetsuke: .34 }, { don: .3 }], gorge: [{ hayashi: .34 }] };
 // the next place is heard before it is seen: its drums far away, dull and in the hall, louder from S a to b. In time with the music that still plays: [stem, a, b, gain]
 export const FAR = { spring: ['hayashi', 225, 360, .75], torii: ['suisha', 730, 800, .7], castle: ['denko', 1700, 1800, .6] };
+// The places that are on no map (config.js, `like`): the band of a cousin plays there, but the air, the hall, the birds and the balance are their own
+const OWN = {
+  sea:     { beds: { water: .62, air: .8 }, hall: .02, now: [['toll', 2.4, 11, 17, .16]] },
+  abyss:   { lp: 5200, hall: .46, send: .24, echo: [.31, .44, .20, 1500], beds: { shizuku: .5, air: .1 }, now: [['rin', 1.2, 4, 7, .12]] },
+  crystal: { hall: .5, send: .22, echo: [.17, .46, .24, 5200], beds: { shizuku: .75, air: .08 }, now: [['kagi', 1.4, 3, 6, .2], ['rin', 2.6, 5, 9, .14]] },
+  moon:    { hall: .10, beds: { water: .22, higurashi: .3, air: .34 }, now: [['rin', 1.6, 3.4, 6, .22]] },
+  lotus:   { lp: 13000, hall: .08, beds: { water: .3, tori: .34, air: .22 }, now: [['uguisu', 3, 11, 19, .22], ['rin', 5, 9, 14, .12]] },
+  forge:   { hall: .36, beds: { wheel: .3, kagari: .8, air: .2 }, now: [] },
+  cloud:   { hall: .02, beds: { taki: .16, air: 1.1 }, now: [['furin0', 1.4, 4, 8, .2], ['furin1', 3, 5, 9, .18]] },
+  stars:   { hall: .12, send: .08, beds: { water: .2, air: .3 }, now: [['furin1', 1.2, 3, 6, .16], ['joya', 3, 9, 12, .22]] },
+};
+for (const { id, like } of ZONES) if (like) { for (const T of [MIX, GROW, CALMER, FORM, FILL, CALL, REST, START, YEARS]) if (T[like] !== undefined) T[id] = T[like]; SPACE[id] = { ...SPACE[like], fresh: 1, ...OWN[id] }; }
 // gain of stem k in place z at step n of the difficulty, before the score
 export const gainOf = (z, k, n = 1) => { const v = MIX[z]?.[k] ?? 0, G = GROW[z]?.[k], c = 1 - (CALMER[z] ?? 0) * Math.min(1, (n - 1) / (FULL - 1)); if (!G || n < G[0]) return v * c; const x = Math.min(1, (n - G[0]) / (FULL - G[0])); return (v ? v + Math.max(0, G[1] - v) * (.2 + .8 * x) : G[1] * (.5 + .5 * x)) * c; };
 // level of stem k in bar b (since he came in) of lap y, at step n of the difficulty

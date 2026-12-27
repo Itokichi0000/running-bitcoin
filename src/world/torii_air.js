@@ -39,10 +39,10 @@ export function forestAir(ctx, items) {
              // air scatters and the sun is wide: the edges of a beam are soft, every pixel asks another place beside it
         ZoneInfo z = zoneAt(vW.z); vec2 q = vW.xz*.021+vec2(vW.y*.055,vK.z*7.); float n = textureLod(uFoam, q+vec2(t*.006,-t*.004), 0.).b*.6+textureLod(uFoam, q*2.7+vec2(-t*.011,vW.y*.03), 0.).a*.4;
         if (k < .5) { float r = length(vP*vec2(1.,mix(1.05,1.3,step(vP.y,0.)))), al = sq(1.-smoothstep(.0,1.,r+(n-.5)*.6))*smoothstep(.12,.62,n+.10)*vK.x*smoothstep(-.05,.6,vW.y);
-          if (al < .003) discard; vec3 L = envDiff(vec3(0.,1.,0.),z)*vec3(.50,.60,.54)+envDiff(normalize(vec3(-I.x,.2,-I.z)),z)*vec3(.30,.36,.32); L = L*vec3(.62,.70,.50)+uSunColor*sh*smoothstep(1.,4.5,vW.y)*(phase(dot(I,uSunDir))*.30+.010); vec3 h = air(cameraPosition,I,dist,false,T); o = vec4((L*T+h)*al, al); return; }
+          if (al < .003) discard; vec3 L = envDiff(vec3(0.,1.,0.),z)*vec3(.50,.60,.54)+envDiff(normalize(vec3(-I.x,.2,-I.z)),z)*vec3(.30,.36,.32); L = L*vec3(.62,.70,.50)+uNight*vec3(.016,.030,.042)*(.35+1.1*n)+uSunColor*sh*smoothstep(1.,4.5,vW.y)*(phase(dot(I,uSunDir))*.30+.010); vec3 h = air(cameraPosition,I,dist,false,T); o = vec4((L*T+h)*al, al); return; }
         float w = vP.x*2.2+vK.z*23., e = max(1.-vP.x*vP.x,0.), rays = vnoise(vec2(w*.55,t*.05+vK.z*9.))*.78+vnoise(vec2(w*1.25+vP.y*.7,t*.08))*.22, ends = smoothstep(-1.,-.55,vP.y)*(1.-smoothstep(.25,1.,vP.y)), al = vK.x*.17*e*e*e*mix(.40,1.,smoothstep(.05,.95,rays))*ends*(.24+.70*sh)*mix(.30,1.45,smoothstep(.22,.72,n))*smoothstep(.1,3.4,vW.y);      // no strips with edges: one soft body that the drifting mist breaks up along its length
          if (al < .001) discard;
-        o = vec4(uSunColor*vec3(1.,.97,.84)*al*(.055+phase(dot(I,uSunDir))*.42), al*.25); }` });
+        o = vec4(uSunColor*vec3(1.,.97,.84)*al*(.055+phase(dot(I,uSunDir))*.42)*(1.+5.*uNight), al*.25); }` });
   const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.matrixAutoUpdate = false; me.name = 'torii-air'; me.renderOrder = 2; fxScene.add(me); return { mesh: me, uniforms: m.uniforms };
 }
 
@@ -51,7 +51,7 @@ export function forestAir(ctx, items) {
 let MAT = null;
 export function depth(ctx, S0, S1, edge, o0) {
   const mat = MAT ||= ctx.mats.make({ name: 'backdrop-torii', defines: { SURF_LITE: 1 }, surf: /* glsl */`
-      vec3 I = -V, Tn = normalize(vec3(Ng.z,0.,-Ng.x)); float slant = dot(I,Tn)/max(dot(I,-Ng),.12), px = length(vRel)*.0016; ZoneInfo zi = zoneAt(vWPos.z); vec3 E = (envDiff(vec3(0.,1.,0.),zi)*.55+envDiff(Ng,zi)*.45)*vec3(.76,.74,.41)*vCol.rgb;
+      vec3 I = -V, Tn = normalize(vec3(Ng.z,0.,-Ng.x)); float slant = dot(I,Tn)/max(dot(I,-Ng),.12), px = length(vRel)*.0016; ZoneInfo zi = zoneAt(vWPos.z); vec3 E = (envDiff(vec3(0.,1.,0.),zi)*.55+envDiff(Ng,zi)*.45)*vec3(.76,.74,.41)*vCol.rgb+uNight*vec3(.055,.110,.145);      // by night the mist between the trunks has a light of its own, or both sides of the way are a black wall
       float y = vWPos.y, seen = 1.; vec3 c = vec3(0.); if (vCol.a < .1) E *= 1.7;      // (the probe stands inside the wood, out there it is lighter)
       if (vCol.a < .1) {      // seen from the festival: no trunks but crowns, conifers behind conifers in three depths, each paler and bluer. Where no tree stands the sky stays free
         for (int i=0;i<6;i++) { float fi = floor(float(i)*.5), od = float(i)-2.*fi, w = 8.-fi, x = (vUv.x+slant*(2.+9.*fi))/w+fi*7.7+od*.5; vec3 h = hash32(vec2(floor(x), float(i)+11.)); bool rnd = h.z > .60; float u = (fract(x)-.5-(h.y-.5)*.34)*w, top = (rnd ? 15.5+7.5*h.x : 15.5+20.*h.x*h.x+4.*h.y)+3.*fi, t = max(top-y,0.), tier = rnd ? .55 : fract(y*(.50+.22*h.y)+h.z*5.);      // no two alike: old giants, young ones, and round broad-leaved crowns between them

@@ -1,0 +1,50 @@
+// 雲の上の水路: the page side (see ../far.js). The great cloth in the gate, sails that turn, airships, cranes of paper, falls into the void, wisps of cloud
+import * as THREE from 'three';
+import { GeoBuilder, finishMesh, inMetres } from '../../gfx/geo.js';
+import { makeRng } from '../../util.js';
+import { stone } from './stone.js';
+import { cloudMat } from './cloudmat.js';
+import { origami } from './origami.js';
+import { S0, S1, ISLES, top, GATE, MILLS, WHEELS, ARM, FLOCKS, airship, sails, wheel } from './cloud_shapes.js';
+import { motes, mist, shafts } from './air.js';
+
+// indigo cloth in five lengths with the mark of the couriers: a coin over waves
+const curtain = ctx => ctx.mats.make({ name: 'cloud-curtain', side: THREE.DoubleSide, defines: { SURF_LITE: 1 }, vertexPars: 'out vec3 vK;', vertexDeform: 'vK = aMat.yzw/255.; ' + inMetres('float dn = uv.y, ph = uTime*1.25+uv.x*.42+vSeed*9.; p.z -= (.35+.65*sin(ph-dn*3.1))*dn*dn*1.6+dn*dn*1.1; p.x += sin(ph*.7-dn*2.)*dn*.28; p.y += dn*dn*dn*.55*(.5+.5*sin(ph-1.2)); n = normalize(vec3(-cos(ph-dn*3.1)*.42*dn*dn*.7, .35*dn, 1.));'), fragmentPars: 'in vec3 vK;', surf: /* glsl */`
+  vec2 q = vec2(vUv.x, vUv.y*15.9); float aa = max(fwidth(q.x),fwidth(q.y))+.01; vec2 c = q-vec2(0.,7.2); float r = length(c), ring = smoothstep(aa,-aa,abs(r-4.7)-.36)+smoothstep(aa,-aa,abs(r-3.9)-.10), hole = smoothstep(aa,-aa,max(abs(c.x),abs(c.y))-1.55)*(1.-smoothstep(aa,-aa,max(abs(c.x),abs(c.y))-1.15)); float mark = saturate(ring+hole);
+  for (int i=0;i<4;i++) { float a = float(i)*1.5708+.7854; vec2 k = c-vec2(cos(a),sin(a))*2.75; mark = max(mark, smoothstep(aa,-aa,abs(dot(k,vec2(-sin(a),cos(a))))-.17)*smoothstep(aa,-aa,abs(dot(k,vec2(cos(a),sin(a))))-.55)); }
+  float yy = q.y-13.2; for (int i=0;i<3;i++) { float f = float(i), w = abs(fract((q.x+f*1.1)/2.2)-.5)*2.; float y = yy-f*.85+sqrt(max(1.-w*w,0.))*.72; mark = max(mark, smoothstep(aa,-aa,abs(y)-.09)); }
+  float weave = .90+.10*sin(q.x*190.)*sin(q.y*190.)*(1.-smoothstep(.002,.01,fwidth(q.x))), dye = vnoise(q*.8)*.35+vnoise(q*4.)*.15; vec3 blue = mix(vec3(.010,.026,.085),vec3(.020,.050,.135),dye*2.); s.albedo = mix(blue, vec3(.82,.80,.74), mark)*weave; s.rough = .82; s.f0 = .04; s.trans = .30; s.transCol = mix(blue*.9, vec3(.62,.58,.50), mark); s.ao = .8+.2*vUv.y;` });
+const spinning = ctx => ctx.mats.make({ name: 'cloud-wheels', side: THREE.DoubleSide, defines: { SURF_LITE: 1 }, vertexDeform: 'float h = fract(instanceMatrix[3].z*.37+instanceMatrix[3].y*1.7), a = -uTime*(4.+3.*h)-3.*sin(uTime*.7+h*9.)-h*20., c = cos(a), e = sin(a); p.xy = mat2(c,e,-e,c)*p.xy; n.xy = mat2(c,e,-e,c)*n.xy;', surf: 's.albedo = vCol.rgb; s.rough = .55; s.f0 = .04; s.trans = .5; s.transCol = vCol.rgb*1.2;' });
+
+export default {
+  start(ctx, group) {
+    const L = ctx.life, z = S => -(S - S0), D = ctx.quality.density ?? 1; if (!L) return; const T = (id, list) => list.map(([dx, dz, s]) => { const o = ISLES[id], q = Math.hypot(dx, dz) / o.r; return [o.x + dx, top(o, q, Math.atan2(dz, dx)) - .25, z(o.S) + dz, s]; });
+    L.trees(group, { kind: 'pine', seed: 3, list: [...T('tea', [[-9, -5, 1.1], [10, -7, .8], [-11, 4, .9]]), ...T('millA', [[4, 4, .6]]), ...T('millB', [[-6, 5, .9], [6, -6, .8]]), ...T('gateL', [[-6, 3, .8], [-4, -6, .9]]), ...T('gateR', [[6, 3, .8], [5, -6, .7]]), ...T('town', [[-14, 9, 1.2], [6, 14, 1], [16, 10, .8], [-9, -14, 1.1]]), ...T('fall', [[9, 7, 1.1], [-8, 9, .9], [10, -8, 1]]), ...T('pine', [[-2, 0, 1.7], [-7, 5, .9]]), ...T('high', [[-12, 6, 1.3], [10, 14, 1.1], [-6, -14, 1]]), ...T('far', [[8, 12, 1.4], [-16, 10, 1.1], [14, -8, 1.2]]), ...T('dome', [[7, -5, .7]]), ...T('last', [[-5, 4, .9], [4, 6, .7]])] });
+    L.trees(group, { kind: 'sakura', seed: 5, list: [...T('town', [[12, -4, .9]]), ...T('fall', [[-10, -4, .85]]), ...T('last', [[-3, -6, .8]]), ...T('tea', [[3, 9, .7]])] });
+    L.trees(group, { kind: 'azalea', seed: 6, list: [...T('tea', [[12, 2, 1], [11, 5, .8], [8, 9, 1]]), ...T('pine', [[8, 4, 1], [9, -3, .9]]), ...T('fall', [[-13, 1, 1], [-12, 5, .9]]), ...T('gateL', [[7, 5, .8]]), ...T('gateR', [[-7, 5, .8]])] });
+    L.trees(group, { kind: 'susuki', seed: 7, list: [...T('millA', [[-6, 2, 1], [-5, 5, .9], [-7, -2, 1]]), ...T('dome', [[-8, 3, 1], [-7, 6, .9]]), ...T('last', [[8, 2, 1], [7, 5, 1]]), ...T('pine', [[9, 1, 1]])] });
+    for (const s of [-1, 1]) L.people(group, { x0: s * 8.6, x1: s * 10.7, y: .56, z0: -26, z1: -(S1 - S0) + 6, count: Math.round(26 * D), walk: .5, dress: 'spring', seed: 130 + s, wave: .6 });
+    L.koinobori?.(group, { list: [3596, 3630, 3664, 3734, 3768, 3800].flatMap((S, i) => [[i % 2 ? 12.3 : -12.3, .56, z(S), 11 + i % 3, 3]]), seed: 4 });
+    L.birds(group, { kind: 'crane', x: 0, y: 24, z: z(3650), r: 60, count: 7, speed: 9, seed: 5 }); L.birds(group, { kind: 'swallow', x: 14, y: 9, z: z(3610), r: 24, count: 9, speed: 12, seed: 6 });
+    L.smoke(group, [[ISLES.tea.x - 1, ISLES.tea.y + 7, z(ISLES.tea.S), .8]], { kind: 'kitchen' });
+  },
+  materials: ctx => ({ sea: cloudMat(ctx), isle: stone(ctx, 'cloud-isle', 'ISLE', { a: [.27, .235, .195], b: [.52, .46, .385], bump: 1, facet: .45, streak: .4 }), crane: origami(ctx, 'cloud-crane', ...FLOCKED(FLOCKS, S0)) }),
+  raise(ctx, api) {
+    const q = ctx.quality, r = makeRng(8), mat = ctx.mats.surface, z0 = S => -(S - S0), group = new THREE.Group(), geo = fn => { const g = new GeoBuilder(); fn(g); return g.geometry(); }, put = (g, m, name, cast = true) => { const e = finishMesh(new THREE.Mesh(g, m), { cast, name }); e.matrixAutoUpdate = true; e.frustumCulled = false; group.add(e); return e; };
+    // the cloth: 5 lengths with slits between them, uv.x metres from the middle, uv.y 0 top .. 1 bottom
+    const w = (2 * GATE.x - 2.2) / 5, cl = geo(g => { for (let i = 0; i < 5; i++) { const x0 = -GATE.x + 1.1 + i * w + .06, x1 = x0 + w - .12, nx = q.lean ? 4 : 8, ny = q.lean ? 10 : 22; g.set(0, '#fff'); g._seed = 20 + i * 47; const P = []; for (let b = 0; b <= ny; b++) for (let a = 0; a <= nx; a++) { const X = x0 + (x1 - x0) * a / nx, t = b / ny; P.push(g.v(X, GATE.y - .4 - t * (GATE.y - GATE.y0 - .4), .05, 0, 0, 1, X, t, 1)); } for (let b = 0; b < ny; b++) for (let a = 0; a < nx; a++) { const i0 = b * (nx + 1) + a; g.tri(P[i0 + nx + 1], P[i0 + nx + 2], P[i0 + 1]).tri(P[i0 + nx + 1], P[i0 + 1], P[i0]); } } }); put(cl, curtain(ctx), 'cloud-curtain').position.set(0, 0, z0(GATE.S));
+    const wheels = MILLS.map(([id, h]) => { const o = ISLES[id], m = put(geo(g => sails(g, h * .62)), mat, 'cloud-sails'); m.position.set(o.x, top(o) - .15 + h * .84, z0(o.S) + h * .27); return [m, 4 / h]; });
+    const ships = [['#c8503e', 27, 17, 3634, 0, .5], ['#3c6f9c', -29, 20, 3694, 1, .42], ['#d99a3a', 33, 15, 3776, 2, .55], ['#6f8f4e', -62, 32, 3800, 3, .3]].map(([hue, x, y, S, k, a]) => { const m = put(geo(g => airship(g, q.lean, hue)), mat, 'cloud-ship'), p = put(geo(g => { g.set(SURF.WOOD_DECK, '#a88a68'); for (let i = 0; i < 3; i++) { const b = i * 2.094; bar(g, [0, 0, 0], [Math.cos(b) * 1.2, Math.sin(b) * 1.2, .1], .3, .05); } }), mat, 'cloud-screw', false); return { m, p, x, y, S, k, a }; });
+    { const L = [-1, 1].flatMap(s => WHEELS(s).map(([S, y]) => [s * 11.0, y, z0(S)])), g = geo(wheel), im = new THREE.InstancedMesh(g, spinning(ctx), L.length), M = new THREE.Matrix4(); L.forEach((p, i) => im.setMatrixAt(i, M.makeRotationY((p[0] < 0 ? .5 : -.5)).setPosition(p[0], p[1], p[2] + .06))); im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; im.name = 'cloud-wheels'; im.castShadow = false; group.add(im); }
+    // falls into the void
+    const falls = new THREE.Group(), F = (x, y1, S, w, yaw, h, seed) => { const m = ctx.canal?.fall?.({ x, y1, y0: y1 - h, z: z0(S), w, yaw, s0: S0, out: 2.2, lip: .6, split: .5, seed, mist: 0 }); if (m) falls.add(m); }; if (ctx.canal?.fall) { const O = ISLES, a = ARM(1); F(O.tea.x + 13.6, O.tea.y + .2, O.tea.S + 5, 3.4, 78, 24, 1); F(O.fall.x - 13.2, O.fall.y + .1, O.fall.S + 3, 4.2, -80, 26, 2); F(O.town.x + 19, O.town.y - .1, O.town.S - 9, 3, 60, 32, 3); F(O.far.x - 22, O.far.y, O.far.S + 6, 5, -65, 40, 4); F(O.high.x + 21, O.high.y, O.high.S + 5, 4, 65, 44, 5); F(a[0] + .6, .30, a[1] + .7, 2.6, 118, 24, 6); F(O.dome.x - 9.4, O.dome.y - .1, O.dome.S + 5, 1.8, -80, 22, 7); }
+    falls.traverse(m => { m.userData.noMirror = true; }); group.add(falls);
+    api.add({ s0: S0, s1: S1, object: group, name: 'cloud-air', far: 600, update: (dt, t) => { for (const [m, w] of wheels) m.rotation.z = -t * w; for (const o of ships) { const b = t * .05 * o.a + o.k * 2, z = z0(o.S) + Math.sin(b) * 9; o.m.position.set(o.x + Math.cos(b * .7) * 2, o.y + Math.sin(t * .31 + o.k) * .7, z); o.m.rotation.set(Math.sin(t * .4 + o.k) * .025, .35 * Math.sin(o.k * 5) + Math.cos(b) * .12, Math.sin(t * .27 + o.k * 2) * .04); o.p.position.set(0, -3.6, 3.7).applyEuler(o.m.rotation).add(o.m.position); o.p.rotation.set(o.m.rotation.x, o.m.rotation.y, t * 7); } } });
+    const M = []; for (let i = 0, n = q.lean ? 22 : 54; i < n; i++) { const s = i % 2 ? 1 : -1, near = i % 3 === 0; M.push({ x: s * (near ? r.range(15, 26) : r.range(26, 90)), y: near ? r.range(-7, -1) : r.range(-12, 4), S: S0 + 14 + (i + r()) * (S1 - S0 - 14) / n, w: r.range(8, 20), h: r.range(1.8, 4.6), a: r.range(.35, .8) }); } for (const o of Object.values(ISLES)) M.push({ x: o.x - Math.sign(o.x) * o.r * .3, y: o.y - o.h * .62, S: o.S - o.r * .8, w: o.r * 1.5, h: o.r * .42, a: .8 });
+    api.fx(mist(ctx, M, { col: [1.0, 1.0, 1.02], sun: .62, near: 9, far: 330, speed: 1.4, name: 'cloud-wisps' }));
+    api.fx(motes(ctx, 'fall', [[-30, 30, 0, 26, S0 + 20, S1]], { n: 200, size: [.025, .05], cols: ['#ffd9e2', '#fff', '#ffe9b8'], gain: 1.1, near: 1.5, far: 60, seed: 14, name: 'cloud-petals' }));
+    void shafts;
+  },
+};
+import { SURF, bar } from '../wa_core.js';
+export function FLOCKED(list, s0) { const n = 10, P = [], Q = []; for (let i = 0; i < n; i++) { const f = list[i % list.length]; P.push(new THREE.Vector4(f.c[0], f.c[1], -(f.c[2] - s0), i * 1.7)); Q.push(new THREE.Vector4(...f.r, f.w)); } return [P, Q]; }

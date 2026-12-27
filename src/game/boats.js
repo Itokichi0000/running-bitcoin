@@ -12,17 +12,18 @@
 //   lamps        { n, a: [x, y, z, r, g, b, size] } glows of this frame in the space of the boat frame, drawn by props.js
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
-import { BOAT, HULL_PITCH, CANAL, LOOP, zoneAt, waterHalf } from '../config.js';
+import { BOAT, HULL_PITCH, CANAL, LOOP, YEAR, zoneAt, waterHalf } from '../config.js';
 import { makeRng, mod, clamp } from '../util.js';
 import { boatMaterials, Batch, KINDS, NAMES, ROWS } from './boats_mat.js';
 import { body, link, clutter, proxy } from './boats_hull.js';
 
 const LEN = BOAT.HULL_LEN, TURN = 1, FIRST = 2, LAST = 4, RIDE = 8;
 // how often each kind turns up in each zone: guest, bales, storehouse, barge, charcoal, fireworks
-const MIX = { spring: [5, 4, 2, 2, 1, 0], matsuri: [5, 3, 1, 2, 0, 2], torii: [3, 4, 1, 2, 2, 0], mill: [2, 5, 3, 0, 3, 0], vault: [2, 2, 6, 1, 1, 0], gorge: [4, 4, 1, 4, 1, 0], castle: [4, 2, 3, 2, 4, 0], neon: [5, 1, 1, 3, 1, 3] };
-// Boats of other people drift only where the channel is wide and open: from the castle over the lap line to the end of the festival, 1500 .. 2040 + 680
-const OUT0 = 1508, OUT1 = LOOP + 672, unroll = S => (S < 750 ? S + LOOP : S);
-export const outerAt = S => { S = mod(S, LOOP); return waterHalf(S) > 12 && (S > OUT0 || S < OUT1 - LOOP); };
+const MIX = { spring: [5, 4, 2, 2, 1, 0], matsuri: [5, 3, 1, 2, 0, 2], torii: [3, 4, 1, 2, 2, 0], mill: [2, 5, 3, 0, 3, 0], vault: [2, 2, 6, 1, 1, 0], gorge: [4, 4, 1, 4, 1, 0], castle: [4, 2, 3, 2, 4, 0], neon: [5, 1, 1, 3, 1, 3],
+  sea: [3, 4, 1, 3, 1, 1], abyss: [3, 2, 5, 1, 1, 1], crystal: [2, 3, 3, 3, 3, 0], moon: [4, 3, 2, 1, 2, 0], lotus: [5, 3, 1, 2, 0, 1], forge: [1, 2, 4, 3, 5, 0], cloud: [4, 4, 1, 3, 1, 1], stars: [5, 1, 3, 1, 1, 4] };
+// Boats of other people drift only where the channel is wide and open: in the spring and at the festival, 0 .. 680, and from the castle to the last gate, 1500 .. 2040. The two never meet: group 0 counts from the first morning on, group 1 as it is
+const OUT0 = 1508, OUT1 = 672, spring = S => (S > YEAR + 700 ? S - LOOP : S);
+export const outerAt = S => { S = mod(S, LOOP); return waterHalf(S) > 12 && (S > OUT0 && S < YEAR || S < OUT1); };
 
 export default function build(ctx) {
   const { boatFrame, camera, quality, G } = ctx, mat = boatMaterials(ctx).inst, VIEW = quality.view, q = quality.level; let LOD0 = q < 1 ? 16 : q < 2 ? 20 : q < 3 ? 26 : 40, LOD1 = q < 2 ? 55 : q < 3 ? 95 : 130;
@@ -66,14 +67,14 @@ export default function build(ctx) {
   // --- boats of other people ------------------------------------------------------------
   // Their place is a function of our own place S alone, so every place on the ring always shows the same picture: near end N(S) = P + k (S - P), where P is the place at which we come level with
   // them; k > 0: they drift our way, slower than we are, k < 0: they come towards us. Before that they lie moored at lo .. hi, where the channel is wide. Where one side is full the other one is open water.
-  const mk = (x, dir, k, specs) => ({ x, dir, v: 0, boats: specs.map(([cars, P, lo, hi, seed]) => { const t = setup(blank(), { cars, seed, kind: dir > 0 ? 'tail' : 'head' }); t.P = P; t.k = k; t.lo = lo; t.hi = hi; t.d = 1e4; t.v = 0; dress(t, P + 60); return t; }) });
+  const mk = (x, dir, k, at, specs) => ({ x, dir, at, v: 0, boats: specs.map(([cars, P, lo, hi, seed]) => { const t = setup(blank(), { cars, seed, kind: dir > 0 ? 'tail' : 'head' }); t.P = P; t.k = k; t.lo = lo; t.hi = hi; t.d = 1e4; t.v = 0; dress(t, P + 60); return t; }) });
   const outer = [
-    mk(-CANAL.OUTER_X, 1, .35, [[5, 1572, 1512, 2100, 3], [6, 2196, 1800, 2500, 11], [5, 2512, 2300, OUT1 - 92, 21]]),
-    mk(CANAL.OUTER_X, -1, -.45, [[7, 1800, 1512, 1960, 5], [3, 2122, 1512, 2330, 8], [7, 2352, 1512, 2440, 13], [4, 2590, 1512, OUT1 - 74, 17]])];
+    mk(-CANAL.OUTER_X, 1, .35, spring, [[6, 156, 14, 460, 11], [5, 472, 260, OUT1 - 92, 21]]), mk(-CANAL.OUTER_X, 1, .35, null, [[5, 1572, 1512, 1940, 3]]),
+    mk(CANAL.OUTER_X, -1, -.45, spring, [[3, 82, 14, 290, 8], [7, 312, 14, 400, 13], [4, 550, 14, OUT1 - 74, 17]]), mk(CANAL.OUTER_X, -1, -.45, null, [[7, 1800, 1512, 1900, 5]])];
   function near(t, S) { let s = 0; for (let i = -2; i < 3; i++) s += clamp(t.P + t.k * (S + i * 11 - t.P), t.lo, t.hi); return s / 5; }      // smoothed over 50 m: they set off and stop gently
   let prevS = null; function stepOuter(dt) {
-    const S = unroll(mod(-camera.position.z, LOOP)); let disp = prevS === null ? 0 : S - prevS; if (Math.abs(disp) > 6) disp = 0; prevS = S;
-    for (const o of outer) { let best = 1e9; for (const t of o.boats) { const n = near(t, S); t.v = dt > 0 ? (n - near(t, S - disp)) / dt : 0; t.d = n - S; const c = Math.abs(t.d); if (c < best) { best = c; o.v = t.v; } } }      // o.v: speed of the one next to us (sound)
+    const S0 = mod(-camera.position.z, LOOP); let disp = prevS === null ? 0 : S0 - prevS; if (Math.abs(disp) > 6) disp = 0; prevS = S0;
+    for (const o of outer) { const S = o.at ? o.at(S0) : S0; let best = 1e9; for (const t of o.boats) { const n = near(t, S); t.v = dt > 0 ? (n - near(t, S - disp)) / dt : 0; t.d = n - S; const c = Math.abs(t.d); if (c < best) { best = c; o.v = t.v; } } }      // o.v: speed of the one next to us (sound)
   }
 
   function postUpdate(dt) {

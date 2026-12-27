@@ -13,6 +13,7 @@ import * as N from './castle_stone.js';
 import * as T from './castle_town.js';
 import * as C from './castle_keep.js';
 import { massing } from './stub.js';
+import { LOOP } from '../config.js';
 const { SURF, hash } = WA, Q = 1.6, E = 13.5;
 
 export default function build(ctx) {
@@ -139,6 +140,6 @@ export default function build(ctx) {
   });
   part(1788, 1800, 'gate', p => p.F(0, 0, 1790, 0, () => C.waterHouse(p.k)), null, { lodDist: 170, far: 420 });
 
-  const out = { postUpdate() { lights(ctx).see(((-ctx.camera.position.z % 2040) + 2040) % 2040); }, stats, ms: 0 }; out.ms = Math.round(performance.now() - t0); N.forget(); if (ctx.params.get('castlelog')) console.warn('castle', out.ms, 'ms', lights(ctx).n, 'sprites', JSON.stringify(stats)); return out;
+  const out = { postUpdate() { lights(ctx).see(((-ctx.camera.position.z % LOOP) + LOOP) % LOOP); }, stats, ms: 0 }; out.ms = Math.round(performance.now() - t0); N.forget(); if (ctx.params.get('castlelog')) console.warn('castle', out.ms, 'ms', lights(ctx).n, 'sprites', JSON.stringify(stats)); return out;
 }
 const HP = Math.PI / 2;

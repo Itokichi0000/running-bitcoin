@@ -45,7 +45,7 @@
 - **稲妻太鼓**は小判を引きよせて足も速くなります（数秒間）。**鍵のお守り**は一度だけ身代わりになります。
 - 走り終えたら「画像を保存」で、最後の場面に走った距離と小判の枚数を入れた画像を残せます。どこにも送信しません。
 - 集めた小判は、走り終えると**銭箱**にたまります。タイトルの「支度」で、装束、持ち物、技と交換できます。気になるものを押すと、壱がその場で試着します。買うかどうかは、見てから決めてください。技は少しだけ助けになるもので、使わずに走った記録は別に残ります。買いものに使えるのは、走って集めた小判だけです。
-- 運河は一周 2,040 m。水門をくぐると次の年の春になり、四周ごとに半減期の花火が上がります。舟も流れているので、一周するあいだに屋根の上を走る距離は 1,300 m あまりです。
+- 走るほど舞台が変わります。最初の一年は 2,040 m、八つの舞台。大晦日の水門をくぐると「暦の外」へ出て、大海原、海の底、水晶の坑道、月の竹林、霞の蓮池、火の山、雲の上、天の川と、さらに八つ続きます。4,080 m で元の宿場に戻りますが、同じ町は二度と同じ顔をしていません。夜桜、宵宮、青空の雪の城というふうに、時刻も空も変わります。2,040 m が一年で、四年ごとに半減期の花火が上がります。舟も流れているので、一周するあいだに屋根の上を走る距離は 1,300 m あまりです。
 
 *Jump what is low, slide under the beams, change boat before a chain ends or when something shuts the way completely. Six machines and creatures along the lap move into his way: swinging rice bales, a stamp of the mill, an iron grille, a chain that breaks, snow from a bridge, a paper dragon. Each announces itself about two seconds ahead with a light and a sound, and is explained the first time. Lanterns over the roofs may be touched in the jump for two coins each. A hit costs coins, more the further he gets; when he cannot pay, the spring has run down. The thunder drum pulls coins in and makes him faster for a few seconds, the key charm takes one hit for him. After the run the coins go into his money box and buy clothes, things and small skills at the outfitter's on the title: press something and he tries it on, press the button and it is his. Only coins from running count, there is nothing to pay for with real money, and runs without skills keep their own record. The canal is 2,040 m round. Behind the water gate the next year begins; every fourth is a halving. The boats drift too, so one lap is a little more than 1,300 m of running.*
 
@@ -80,6 +80,15 @@
 | 1,060 m | 紅葉の水路橋 Maple Aqueduct | autumn, sunset |
 | 1,500 m | 雪の城下 Snow Castle | winter, blue hour |
 | 1,800 m | 電光横丁 Lightning Alley | New Year's Eve, night |
+| 2,040 m | 初日の大海原 First Sunrise Sea | beyond the year: the first sun, a great wave |
+| 2,310 m | 龍宮の回廊 Dragon Palace Passage | on the floor of the sea, behind glass |
+| 2,560 m | 水晶の坑道 Crystal Mine | under the earth |
+| 2,800 m | 月の竹林 Moon Bamboo | a giant moon in the mist |
+| 3,060 m | 霞の蓮池 Lotus Mist | mountains like ink on silk |
+| 3,310 m | 火の山の鋳場 Volcano Forge | falls of molten gold |
+| 3,570 m | 雲海の空橋 Sky Bridge | above the clouds |
+| 3,830 m | 天の川 River of Stars | the night sky itself |
+| 4,080 m | 花の宿場 again, by moonlight | from here on every place comes back at another hour (`TURNS` in `src/config.js`) |
 
 The world is described in [`docs/WORLD.md`](docs/WORLD.md).
 
@@ -138,7 +147,8 @@ The browser tests need Playwright with Chromium. They run on the software render
 | `src/world/wa*.js` | architecture kit: roofs, houses, shops, castle walls, bridges, gates, street props, signs |
 | `src/world/life*.js` | people, animals, trees, cloth, boats of other people |
 | `src/world/canal*.js`, `weather.js`, `horizon.js` | the water, mist, falls and floating lanterns; petals, leaves, snow and fireworks; mountains |
-| `src/world/spring.js`, `matsuri`, `torii`, `mill`, `vault`, `gorge`, `castle`, `neon` | the eight zones |
+| `src/world/spring.js`, `matsuri`, `torii`, `mill`, `vault`, `gorge`, `castle`, `neon` | the eight zones of the year |
+| `src/world/far.js`, `src/world/far/` | the eight places beyond the year: built by a worker while he runs, thrown away behind him |
 | `src/world/index.js`, `pool.js`, `signs.js`, `fonts.js`, `indoor_light.js` | the ring, instance pools, the shared atlas of lettering, embedded fonts, the lamps inside the halls |
 | `src/game` | rules (`game.js`, `player.js`, `tuning.js`), money box and shop (`book.js`, `goods.js`), the stage of the title (`title.js`), the title as a stage (`title.js`), what the browser remembers and what opens when (`book.js`), settings (`settings.js`), level generator and autopilot, camera, input, 壱 (`runner*.js`; his acts `runner_acts.js`, his outfits `runner_wear.js`), boats (`boats*.js`), obstacles, coins and pickups (`props*.js`) |
 | `src/ui`, `src/template.html` | words in both languages (`text.js`), seals, drawings, coin and brush ring (`art.js`), screen (`ui.js`, `style.css`), tags and sheets of the title (`menu.js`), the board of the settings (`board.js`), the title lanterns over the canal (`lanterns.js`) |

@@ -16,7 +16,7 @@
 import { clamp, makeRng, mod, smooth } from '../util.js';
 import { T, runSpeed, rollSpeed, laneTime, pace, solo, STEPS, known } from './tuning.js';
 import { Ways, TAU } from './bot.js';
-import { LANES, HULL_PITCH, BOAT, LOOP, ZONES } from '../config.js';
+import { LANES, HULL_PITCH, BOAT, LOOP, YEAR, ZONES } from '../config.js';
 
 const LEN = n => n * HULL_PITCH - BOAT.HULL_GAP;
 const TR = [0], DS = 10;                                       // table: metres of canal travelled when s metres of roof are behind him
@@ -29,6 +29,8 @@ export function travel(s) { if (s <= 0) return s * (1 + T.ROLL0 / T.RUN0); const
 const STYLE = {
   spring: { more: 1.05, hop: .30, flank: .20, full: .15 }, matsuri: { more: 1.10, hop: .22, flank: .36, full: .2, lane: 2 }, torii: { more: .80, hop: .15, flank: .45, full: .2 }, mill: { more: 1.15, hop: .20, flank: .35, full: .15 },
   vault: { more: .80, hop: .15, flank: .35, full: .1 }, gorge: { more: 1.00, hop: .30, flank: .15, full: .1 }, castle: { more: 1.25, hop: .14, flank: .30, full: .2 }, neon: { more: .95, hop: .20, flank: .40, full: .2 },
+  // the canal that is on no map: as full as the second year asks for, every place has its breath at the start
+  sea: { more: 1.05, hop: .30, flank: .20, full: .15 }, abyss: { more: 1.00, hop: .16, flank: .35, full: .15 }, crystal: { more: 1.10, hop: .22, flank: .35, full: .15 }, moon: { more: 1.00, hop: .18, flank: .40, full: .2 }, lotus: { more: 1.00, hop: .30, flank: .20, full: .15 }, forge: { more: 1.20, hop: .18, flank: .35, full: .15 }, cloud: { more: 1.04, hop: .32, flank: .15, full: .1 }, stars: { more: 1.05, hop: .24, flank: .35, full: .2 },
 };
 // Set pieces, metres of the ring. Gates stand on the golden path: 628 slide out of the festival, 1407 the last bend of the gorge, 1547 under the first bridge of the castle, 1791 out of the moat into the neon town.
 // Hops are gaps with their middle at S: 1061 from the mouth of the vault into the bright gorge, 2036 over the lap line. Calm = no obstacle, long roofs side by side, a ribbon of koban, from the fifth step on shorter (calm()): 684 under the red gates, 1064 the first look into the gorge, 1806 the lights of the neon town;
@@ -38,8 +40,9 @@ const STYLE = {
 //   [S, hit box, event]: 505 rice bales on a crane swing over from the neighbouring lane, slide | 848 the stamp of the mill falls on the beat and stays down, jump | 1609 snow slides off the bridge of the castle, jump | 1893 a paper dragon dives over the roofs, slide
 //   SWERVE 990: an iron grille comes down in his lane of the storehouse, the roof beside it is laid for him   BREAK 1262: the chain between two hulls snaps, the gap opens before his eyes
 // Nothing else asks for anything within a breath around them (tuning.js solo()), on no lane.
-export const GATES = [[505, 'lintel', 'swing'], [628, 'lintel'], [848, 'cargo', 'hammer'], [1407, 'lintel'], [1547, 'lintel'], [1609, 'cargo', 'snow'], [1791, 'lintel'], [1893, 'lintel', 'dragon']], SWERVE = [990], BREAK = 1262;
-export const HOPS = [1061, BREAK, 2036], CALM = [[684, 742], [1064, 1236, 2], [1806, 1872], [1918, 1962]], EMPTY = [[1338, 1398], [634, 690, 1]];
+export const GATES = [[505, 'lintel', 'swing'], [628, 'lintel'], [848, 'cargo', 'hammer'], [1407, 'lintel'], [1547, 'lintel'], [1609, 'cargo', 'snow'], [1791, 'lintel'], [1893, 'lintel', 'dragon'],
+  [2172, 'lintel', 'net'], [2448, 'cargo', 'anchor'], [2684, 'cargo', 'shard'], [2940, 'cargo', 'odoshi'], [3200, 'lintel', 'tonbo'], [3450, 'lintel', 'ladle'], [3708, 'lintel', 'kites'], [3970, 'cargo', 'meteor']], SWERVE = [990], BREAK = 1262;
+export const HOPS = [1061, BREAK, 2036, 3568, LOOP - 4], CALM = [[684, 742], [1064, 1236, 2], [1806, 1872], [1918, 1962], [2046, 2098], [2812, 2840], [3574, 3620]], EMPTY = [[1338, 1398], [634, 690, 1]];
 const EVS = [...GATES.filter(x => x[2]).map(x => x[0]), ...SWERVE];
 const HOP = 5.8, GAP = v => Math.min(5, Math.max(4, v * .22)), ARC = v => Math.min(3.5, Math.max(3, v * .175));   // gap of a set-piece hop; distance of the coins in a line: far enough apart to read as single coins; the same in the arc of a jump
 const SLACK = v => v * .115 + Math.max(0, v - 28) * .7;      // so far may a set-piece hop lie beside its place (he flies for .7 s); the faster he is the more, or the roofs, which are whole hulls long, would not fit in between any more
@@ -93,7 +96,7 @@ export class Level {
   }
   roofAt(lane, s, pad = 0.35) { for (const t of this.boats) if (t.lane === lane && s >= t.s0 - pad && s <= t.s1 + pad) return t; return null; }
   // laps finished when s metres are behind him, counted like the message on the screen (game.js)
-  lap(s) { return s > 200 ? Math.floor(this.city(s) / LOOP) - Math.floor(this.city(200) / LOOP) : 0; }
+  lap(s) { return s > 200 ? Math.floor(this.city(s) / YEAR) - Math.floor(this.city(200) / YEAR) : 0; }      // years: the ring has two of them
   // 0 .. 1: rises all the time, and by a step of about .1 with every lap ("it gets a little harder"). For the length of the roofs; how much there is to do says tuning.js PACE
   difficulty(s) { return 1 - Math.exp(-Math.max(0, s - 120) / 900 - .18 * this.lap(s)); }
   overlap(s) { return runSpeed(s) * (1.75 - .55 * this.difficulty(s)); }      // time to see and make a lane change

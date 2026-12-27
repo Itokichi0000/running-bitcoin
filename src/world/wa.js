@@ -87,11 +87,16 @@ const POOL = {}, BUFS = ['P', 'N', 'U', 'C', 'M', 'I'];
 const borrow = (g, key) => { const p = POOL[key]; if (p) for (const b of BUFS) g[b].a = p[b]; POOL[key] = null; }, giveBack = (g, key) => { const p = {}; for (const b of BUFS) p[b] = g[b].a; POOL[key] = p; };
 // a second geometry object on the same buffers (own draw range)
 const twin = g => { const t = new THREE.BufferGeometry(); for (const n in g.attributes) t.setAttribute(n, g.attributes[n]); t.setIndex(g.index); t.userData = g.userData; t.boundingBox = g.boundingBox; t.boundingSphere = g.boundingSphere; return t; };
-export function chunk(ctx, { s0, s1, name, seed = 1, snow = 0, lamp = 1, lodDist = 95, tileDist, cast = true, far = 0, behind, share, build }) {
-  const L = s1 - s0, q = ctx.quality, tiles = q.tiles ?? !q.lean, reach = tileDist ?? q.tileDist ?? 28, id = share && `${share}|${L}|${snow}|${lamp}`; let p = id && SHARED.get(id);
+export const chunk = (ctx, o) => raise(ctx, o, shape(o, ctx.quality));
+// The arithmetic of a chunk without a graphics card: { near, mid, far, cloth, farCloth, ofN, ofM, ofF, lights, tris }. Also runs in a worker (far/worker.js); raise() makes the meshes of it
+export function shape({ s0, s1, seed = 1, snow = 0, lamp = 1, share, build }, q) {
+  const L = s1 - s0, tiles = q.tiles ?? !q.lean, id = share && `${share}|${L}|${snow}|${lamp}`; let p = id && SHARED.get(id);
   if (!p) { const make = o => { const k = new Kit({ ...o, seed, snow, lamp, density: q.density }); borrow(k.g, 'g'); build(k, L); const geo = g => g.verts ? g.geometry() : null, r = { g: geo(k.g), c: o.mid && tiles ? null : geo(k.c), lights: k.lights, tris: k.tris }; giveBack(k.g, 'g'); return r; }, a = tiles ? make({}) : null, m = make({ mid: true }), b = make({ lod: true });
     p = { near: a && a.g, mid: m.g, far: b.g, cloth: (a || m).c, farCloth: b.c, lights: (a || m).lights, tris: [a ? a.tris : m.tris, m.tris, b.tris] }; for (const [g, o] of [['near', 'ofN'], ['mid', 'ofM'], ['far', 'ofF']]) if (p[g]) { p[o] = slices(p[g], L); pack(p[g]); } if (id) SHARED.set(id, p); }
-  const S = ctx.mats.surface, object = new THREE.Group(), lod = new THREE.Group(), N = Math.max(1, Math.ceil(L / SL)), put = (o, g, mat, { cast: c = cast, own = !!id } = {}) => { if (!g) return null; const m = place(finishMesh(new THREE.Mesh(own ? twin(g) : g, mat), { cast: c, name })); o.add(m); return m; };
+  clearTimeout(timer); timer = setTimeout(clearCaches, 8000); timer.unref?.(); return p;
+}
+export function raise(ctx, { s0, s1, name, lodDist = 95, tileDist, cast = true, far = 0, behind, share }, p) {
+  const L = s1 - s0, id = share, reach = tileDist ?? ctx.quality.tileDist ?? 28, S = ctx.mats.surface, object = new THREE.Group(), lod = new THREE.Group(), N = Math.max(1, Math.ceil(L / SL)), put = (o, g, mat, { cast: c = cast, own = !!id } = {}) => { if (!g) return null; const m = place(finishMesh(new THREE.Mesh(own ? twin(g) : g, mat), { cast: c, name })); o.add(m); return m; };
   // what the camera sees never throws the shadow itself: `cm` (middle version, close by) and `cf` (far version, the rest) do, on layer 1 only. In the water: middle version for the first metres, then the far one
   const off = cast ? 2 : 0, near = put(object, p.near, S, { cast: false }), mid = put(object, p.mid, S, { cast: false }), only = g => { const m = put(object, g, S, { own: true, cast: false }); if (m) { m.layers.mask = off; m.visible = false; } return m; }, cm = cast ? only(p.mid) : null, cf = only(p.far);
   if (p.cloth) put(object, p.cloth, clothMaterial(ctx)); put(lod, p.far, S); if (p.farCloth) put(lod, p.farCloth, clothMaterial(ctx)); let oldA = -1, oldB = -1; if (near) near.visible = false; let c = null;
@@ -101,7 +106,7 @@ export function chunk(ctx, { s0, s1, name, seed = 1, snow = 0, lamp = 1, lodDist
   object.userData.mirror = on => { if (on) { const m = clampI(Math.ceil((c.z - ctx.camera.position.z + 20) / SL), 0, N), a = Math.max(0, m - 5); if (near) near.visible = false; show(mid, p.ofM, a, m); show(cf, p.ofF, m ? m - 1 : 0, N); if (cf) cf.layers.mask = 3; } else { if (cf) cf.layers.mask = off; if (near) { show(near, p.ofN, oldA, oldB); show(mid, p.ofM, oldB, N); } else show(mid, p.ofM, 0, N); } };      // Pipeline._mirror
   const update = near && mid ? (dt, t, c) => { const cam = ctx.camera, d = cam.position.z - c.z, back = cam.matrixWorld.elements[10] < .95 ? -20 : -8, a = clampI(Math.floor((back - d) / SL), 0, N), b = clampI(Math.ceil((reach - d) / SL), a, N); if (a === oldA && b === oldB) return; oldA = a; oldB = b; show(near, p.ofN, a, b); show(mid, p.ofM, b, N); // d: metres from the camera to the start of the chunk. Nothing beside or behind the camera is drawn as long as it looks down the canal
     } : null;
-  c = ctx.world.add({ s0, s1, object, lod, lodDist, name, far, update, ...(behind ? { behind } : {}) }); c.lights = p.lights; c.tris = p.tris; clearTimeout(timer); timer = setTimeout(clearCaches, 8000); timer.unref?.(); return c;
+  c = ctx.world.add({ s0, s1, object, lod, lodDist, name, far, update, ...(behind ? { behind } : {}) }); c.lights = p.lights; c.tris = p.tris; return c;
 }
 // frees the CPU side caches (prefabs, shared chunk geometry records). Happens by itself some seconds after the last chunk()
 let timer = 0;

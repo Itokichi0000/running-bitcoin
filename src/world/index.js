@@ -4,7 +4,7 @@
 // Chunks are shown when they overlap [camS - behind, camS + VIEW_DIST] and wrapped around the ring automatically.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
-import { LOOP, VIEW_DIST, INDOOR } from '../config.js';
+import { LOOP, YEAR, VIEW_DIST, INDOOR } from '../config.js';
 import { mod } from '../util.js';
 
 // The mill and the storehouse are one closed building of 260 m across the canal. What stands behind its doors can only be seen through a gate 26 m wide, at the end of a straight canal: from the fairground one sees the
@@ -12,8 +12,11 @@ import { mod } from '../util.js';
 const hidden = (camS, z) => { if (camS >= INDOOR.S1 || camS < INDOOR.S1 - 1000 || z < INDOOR.S0 + 14) return false; const { S0, S1 } = INDOOR;
   return z < S0 + 138 ? camS < S0 - (z > S0 + 60 ? 90 : 210) : z < S1 - 1 ? camS < S0 - 30 : z > S1 + (camS < S0 - 30 ? -9 : camS < S1 - 170 ? 50 : camS < S1 - 70 ? 190 : 1e9); };
 
-// From the alley of the last night the next morning is seen only through the water gate at S 2040: first its canal and the fronts close to it, more and more of it on the way there. Returns the view distance for a chunk of the next lap
-const beyondGate = (camS, view) => { if (camS < 1790 || camS > 2036) return view; const t = Math.max(0, (camS - 1965) / 71); return Math.min(view, LOOP - camS + 95 + (view - 95) * t * t); };
+// Walls right across the canal with nothing but a gate in them: from the alley of the last night the next morning is seen only through the water gate at S 2040, the palace under the sea only through the gate in the great wave. First the canal behind it and what stands close to it, more and more on the way there.
+// d: how far ahead a chunk begins. true = the wall still hides it
+const WALLS = [YEAR, 2310, 2560, 2800, 3310, 3570, LOOP];
+const walled = (camS, d, view) => { for (let i = 0; i < WALLS.length; i++) { const w = WALLS[i] - camS; if (w < 4 || d < w - 3) continue; if (w > 120 && WALLS[i] === LOOP && w < 520) return true;      // above the clouds nothing shows that there is land again behind the last gate
+    const t = Math.max(0, 1 - (w - 4) / 71); if (d > w + 95 + (view - 95) * t * t) return true; } return false; };
 // glowing sheets and swarms that belong to one place but are a single mesh for the whole ring: [name, from S, to S]. Outside they are not drawn at all
 const ONLY = [['neon-glow', 1300, 2060], ['neon-koi', 1300, 2050], ['gorge-haze', 780, 1560], ['neon-drones', 1300, 2050], ['neon-dragon', 1300, 2050], ['neon-dragon-head', 1300, 2050]];
 
@@ -26,9 +29,11 @@ export class World {
     for (const o of [object, lod]) if (o) { o.matrixAutoUpdate = false; o.visible = false; if (name) o.name = name; this.root.add(o); }
     this.chunks.push(c); return c;
   }
+  // for places that come and go (far.js)
+  remove(c) { const i = this.chunks.indexOf(c); if (i < 0) return; this.chunks.splice(i, 1); for (const o of [c.object, c.lod]) if (o) this.root.remove(o); }
   _place(c, camS, camZ) { // choose the copy of the chunk nearest ahead of the camera
     let d = mod(c.s0 - camS + c.behind + (c.s1 - c.s0), LOOP) - c.behind - (c.s1 - c.s0);   // distance from camera to chunk start, in [-(len+behind), LOOP-len-behind)
-    const next = c.s0 < 1000 && camS > 1790, on = d < (next ? beyondGate(camS, c.far || this.viewDist) : c.far || this.viewDist) && !(c.name !== 'canal' && hidden(camS, c.s0)); const near = !c.lod || d < c.lodDist; c.on = on; c.near = near; c.object.visible = on && near; if (c.lod) c.lod.visible = on && !near;
+    const view = c.far || this.viewDist, on = d < view && !(camS > 1200 && walled(camS, d, view)) && !(c.name !== 'canal' && hidden(camS, c.s0)); const near = !c.lod || d < c.lodDist; c.on = on; c.near = near; c.object.visible = on && near; if (c.lod) c.lod.visible = on && !near;
     if (on) { const z = camZ - d; if (!(Math.abs(z - c.z) < 1e-3)) { c.z = z; for (const o of [c.object, c.lod]) if (o) { o.position.z = z; o.updateMatrix(); o.updateMatrixWorld(true); } } }
     return on && near;
   }

@@ -1,0 +1,21 @@
+// The sea of clouds. cloudH(x, S) is its height; the same field for the place above the clouds and for the river of stars, so that one goes over into the other without a seam
+import { h3, n3, lerp, clamp, smooth, skin, TAU } from './forms.js';
+export const CLOUD_Y = -23;
+export function cloudH(x, S) { const ax = Math.abs(x); return CLOUD_Y + 1 + 5 * (n3(x * .02, S * .02, 9) - .5) + 8 * smooth(60, 400, ax); }
+// a sheet of it: S from a to b, half as wide as `half`, `cell` metres near the canal and wider outside
+export function cloudSheet(g, d, { a, b, half = 420, cell = 9, grow = 1, at0 = a }) {
+  const c = cell / Math.sqrt(d), nu = Math.round(2 * Math.pow(half, .62) * 6.4 / c), L = b - a, nv = Math.max(4, Math.round(grow > 1 ? Math.log(1 + (grow - 1) * L / c / 40) / Math.log(grow) * 40 : L / c)); g._rgb = [255, 255, 255]; g._surf = 0;
+  skin(g, nu, nv, (u, v) => { const e = u * 2 - 1, x = half * Math.sign(e) * Math.pow(Math.abs(e), 1.62), S = grow > 1 ? a + L * (Math.pow(grow, v * 40) - 1) / (Math.pow(grow, 40) - 1) : a + L * v; return [x, cloudH(x, S), at0 - S]; }, { at: (g, u, v, p, n) => { const S = at0 - p[2], low = clamp((p[1] - CLOUD_Y + 2) / 26), e = 4, lap = (cloudH(p[0] + e, S, false) + cloudH(p[0] - e, S, false) + cloudH(p[0], S + e, false) + cloudH(p[0], S - e, false)) / 4 - p[1]; g._em = low * 255 | 0; g._ro = clamp(.5 - lap * .16) * 255 | 0; g._seed = 0; return clamp(.62 + .38 * low - Math.max(0, lap) * .07 + .1 * n[1], .3, 1); }, uv: (u, v, p) => [p[0], p[2]] });
+}
+// one head of cumulus: a ball with round heads on it. r0: how far down it goes (0 half a ball .. 1 whole)
+function head(g, X, Y, Z, R, k, nu, nv, flat = .84, low = .30) { skin(g, nu, nv, (u, v) => { const t = u * TAU, p = (v * (.5 + low * .5) * 2 - low) * Math.PI / 2 * .985, q = Math.min(Math.PI / 2 * .985, p), c = Math.cos(q), dx = Math.cos(t) * c, dy = Math.sin(q), dz = Math.sin(t) * c, f = 1 + .34 * heapsBall(dx, dy, dz, k, 2.1) + .20 * heapsBall(dx, dy, dz, k + 5, 4.7) + .10 * heapsBall(dx, dy, dz, k + 9, 9.8); return [X + dx * R * f, Y + dy * R * f * flat, Z + dz * R * f]; }, { ring: true, flip: true, at: (g, u, v, p, m) => { g._em = clamp((p[1] - CLOUD_Y) / 60) * 255 | 0; g._ro = clamp((p[1] - CLOUD_Y) / 9) * 128 | 0; g._seed = 0; return clamp(.42 + .30 * clamp((p[1] - CLOUD_Y) / 12) + .28 * m[1]); }, uv: (u, v, p) => [p[0] + p[1], p[2]] }); }
+// the sea itself: heads beside heads, small near the canal and as large as hills far out, in fields of cells, so that every chunk of it fits its neighbour
+export function cloudSea(g, d, { a, b, at0 = a, x1 = 420 } = {}) {
+  g._rgb = [255, 255, 255]; g._surf = 0; for (const [x0, xe, c, k, m] of [[13, 62, 8.4, 1, 15], [58, 165, 19, 2, 22], [155, x1, 44, 3, 30]]) for (let j = Math.floor(a / c); j <= Math.ceil(b / c); j++) for (let i = Math.floor(-xe / c); i <= Math.ceil(xe / c); i++) { const X = (i + .15 + .7 * h3(i, j, k)) * c, S = (j + .15 + .7 * h3(i, j, k + 10)) * c, ax = Math.abs(X); if (S < a || S >= b || ax < x0 || ax > xe || d < .5 && k === 1 && h3(i, j, 40) < .35) continue;
+    const R = c * (.62 + .42 * h3(i, j, k + 20)), roll = 9 * (n3(X * .016, S * .016, 3) - .5) + 5 * (n3(X * .05, S * .05, 8) - .5), topY = lerp(-13.5, -3, smooth(16, 200, ax)) + roll * smooth(14, 60, ax) + (h3(i, j, k + 30) - .5) * R * .7 + (k === 3 ? 7 * h3(i, j, 50) : 0), nu = Math.max(8, Math.round(m * Math.sqrt(d) * 1.15)); head(g, X, topY - R * .84, at0 - S, R, h3(i, j, 60) * 90, nu, Math.max(5, Math.round(nu * .5)), .84, .12); }
+}
+// a tower of cloud that stands above the sea: balls on balls
+export function cloudTower(g, d, x, S, at0, { r = 30, h = 50, seed = 1, lean = .2 } = {}) {
+  const n = Math.round((8 + h / 8) * (d > .5 ? 1 : .7)); g._rgb = [255, 255, 255]; g._surf = 0; for (let i = 0; i < n; i++) { const q = i / n, a = i * 2.399 + seed, w = Math.pow(1 - q, .7) * (1 + .35 * Math.sin(q * 9 + seed)), R = r * (.30 + .34 * h3(i, seed, 1)) * (1 - .45 * q), nu = Math.round((20 + R * .8) * Math.sqrt(d) * 1.3); head(g, x + Math.cos(a) * r * .72 * w + lean * h * q, CLOUD_Y + 2 + h * q * (.85 + .3 * h3(i, seed, 2)), at0 - S + Math.sin(a) * r * .60 * w, R, seed + i, nu, Math.round(nu * .5)); }
+}
+const heapsBall = (x, y, z, k, f) => Math.sqrt(Math.abs(2 * n3(x * f + k * 3.1, y * f, z * f) - 1)) - .55;      // round heads, sharp creases

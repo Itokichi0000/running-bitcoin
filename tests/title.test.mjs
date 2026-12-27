@@ -1,7 +1,7 @@
 // The stage of the title (src/game/title.js) without a browser: a doll, a page and a speaker made of paper, real pointers' worth of events, the clock turned by hand. Run: node tests/title.test.mjs
 import * as THREE from 'three';
 Object.assign(globalThis, { innerWidth: 1280, innerHeight: 720, window: globalThis, document: { createElement: () => ({ getContext: () => null, style: {} }) } });
-const { Stage, drift, DRIFT, spotOf, placeS } = await import('../src/game/title.js'), { Book, PLACES } = await import('../src/game/book.js'), { Level } = await import('../src/game/level.js'), { Player } = await import('../src/game/player.js'), { framing, seen, CRANE } = await import('../src/game/camera.js');
+const { ZONES } = await import('../src/config.js'), { Stage, drift, DRIFT, spotOf, placeS } = await import('../src/game/title.js'), { Book, PLACES } = await import('../src/game/book.js'), { Level } = await import('../src/game/level.js'), { Player } = await import('../src/game/player.js'), { framing, seen, CRANE } = await import('../src/game/camera.js');
 let bad = 0; const ok = (n, v, more = '') => { if (!v) { bad++; console.log('FAIL', n, more); } };
 function table({ calm = false, touched = true, part = 'box', rec = {} } = {}) {
   const log = [], boatFrame = new THREE.Group(), coins = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 1); coins.name = 'coins'; boatFrame.add(coins); const camera = new THREE.PerspectiveCamera(45, 16 / 9, .25, 2600), level = new Level(7, 27.2), P = new Player(level); level.generate(400);
@@ -58,5 +58,5 @@ for (const part of ['hat', 'face', 'box', 'key', 'arm', 'leg', 'scarf', 'body'])
 { const T = table({ calm: true, rec: { best: 100 } }); T.st.view('wear'); T.st.try({ ...T.g.book.on(), side: 'furin' }, 'back'); const l = T.took(); ok('reduced motion: at once, and the bell is heard', l.some(x => / at once$/.test(x)) && l.includes('sfx furin'), l.join()); T.end(); }
 { const T = table({ rec: { best: 100 } }); T.st.view('wear'); T.st.try({ ...T.g.book.on(), coat: 'shishi' }, 'back'); T.took(); T.st.act('present'); T.run(.5); ok('the lion waits', !T.took().includes('sfx doll clack')); T.run(.3); ok('and bites', T.took().includes('sfx doll clack')); T.end(); }
 { const T = table({ rec: { best: 100 } }); T.st.view('wear'); T.st.try({ ...T.g.book.on(), head: 'hyottoko' }, 'back'); T.g.book.forget(); T.st.untry(); T.st.reset(); ok('forgotten while trying', T.runner.outfit.coat === 'shu' && !T.runner.outfit.head && T.st.side === 'front' && !T.st.tried); T.end(); }
-for (const p of PLACES) ok('a place has a spot ' + p.id, spotOf(p.id) && p.S >= 0 && p.S < 2040);
+for (const p of PLACES) ok('a place has a spot ' + p.id, spotOf(p.id) && p.S >= ZONES.find(z => z.id === p.id).s0 && p.S < ZONES.find(z => z.id === p.id).s1);
 console.log(bad ? bad + ' wrong' : 'all good'); process.exitCode = bad ? 1 : 0;

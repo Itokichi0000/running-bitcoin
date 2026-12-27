@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import { fsMaterial, fsPass } from './fs.js';
 import { G } from './uniforms.js';
 import { GLSL_COMMON, GLSL_SKY } from './glsl.js';
+import { FAR_SKIES } from './sky_far.js';
 import { DEG, makeRng } from '../util.js';
 
 const FRONT = { az: 58, el0: -2, el1: 33 };           // degrees covered by the inset
@@ -69,8 +70,9 @@ export const PRESETS = {
     layers: [{ base: 3.2, thick: .5, cover: .47, scale: 15, stretch: 2.6, ero: 1.0, den: .75, wind: 66, low: 1.7 }],
     look: { fog: .0017, fogH: 1 / 60, fogSun: 1, phase: .02, key: .138, local: .38, aeMax: 2.6, bloom: .065, wb: .75, shTint: [.84, .98, 1.24], hiTint: [1.01, 1, .985], satur: 1.05, toe: .0058, shSat: .42 },
   },
+  ...FAR_SKIES,
 };
-export const SKIES = Object.keys(PRESETS), SHARP = { day: 0, sunset: 0, dawn: 3000 };        // full size from this width of the inset on. The soft skies need fewer pixels: stars and moon are not in the texture
+export const SKIES = Object.keys(PRESETS).filter(k => !PRESETS[k].far), SHARP = { day: 0, sunset: 0, dawn: 3000, firstsun: 0, high: 0 };        // full size from this width of the inset on. The soft skies need fewer pixels: stars and moon are not in the texture
 
 // --- cloud layout ------------------------------------------------------------
 // az (deg, + = right), D distance km, base/top km, w half width km, t = tower 0..1 (narrow top), seed
@@ -109,7 +111,8 @@ void main(){ vec3 p=vec3(vUv,uZ);
 const SKY = /* glsl */`
 precision highp sampler3D;
 uniform vec3 uSunDir, uZen, uMid, uHorS, uHorA, uGlow, uGlowK, uCloudSun, uAmbT, uAmbB, uCirS, uCirA, uHaze, uHazeS, uCity; uniform vec4 uVeil;   // uVeil: thin high haze that greys the blue around the sun, w = strength
-uniform float uCirrus, uNd; uniform vec4 uSkyK;               // x: how fast the horizon glow gives way to blue on the sun side, y: cirrus threshold, z: haze height on the sun side, w: haze strength
+uniform float uCirrus, uNd; uniform vec4 uMilky;      // uMilky: pole of the river of stars, strength
+ uniform vec4 uSkyK;               // x: how fast the horizon glow gives way to blue on the sun side, y: cirrus threshold, z: haze height on the sun side, w: haze strength
 uniform int uMode, uNC, uNL; uniform vec4 uFront;             // 0 panorama, 1 inset (az half, el0, el1 rad)
 uniform sampler3D uN3; uniform vec4 uBlob[${NC * NB}]; uniform vec4 uBound[${NC}]; uniform vec4 uPar[${NC}];
 uniform vec4 uLayA[${NL}], uLayB[${NL}], uGap; uniform vec3 uLayL[${NL}]; uniform float uGapK, uLow[${NL}];      // layers: base km, thickness km, cover, km per noise tile | stretch along the wind, erosion, density, wind azimuth | direction of their light | uLow: how much the cover varies from place to place
@@ -193,8 +196,14 @@ vec3 highClouds(vec3 d, vec3 c, float mu){
   float veil=smoothstep(.30,.85,fbm(q*vec2(.35,.7)+77.))*.10*sa, fade=smoothstep(.015,.13,y);
   float al=1.-exp(-(max(ci*1.05,veil)+cc*.60)*uCirrus*fade*1.55); vec3 col=lit*(.80+.34*smoothstep(.30,.72,fib)+.10*cc); return mix(c, col, saturate(al)*.86);
 }
+// the river of stars: a bright bank of unresolved suns, warm in the middle, torn open by dust, with a few clouds of glowing gas. Single stars come from the dome
+vec3 milky(vec3 d){ vec3 P=uMilky.xyz, X=normalize(cross(P,vec3(0.,1.,0.))), Y=cross(X,P); float h=dot(d,P), a=atan(dot(d,Y),dot(d,X)); vec2 q=vec2(a*2.6,h*5.2);
+  vec2 w=vec2(fbm(q*1.1+3.),fbm(q*1.1+17.))-.5; q+=w*.9; float f1=fbm(q*1.3+7.), f2=fbm(q*3.1+21.), f3=fbm(q*8.7+5.), core=exp(-sq((a+.95)/.75)), hw=.155+.06*core, band=exp(-sq((h+(f1-.5)*.10)/hw)), in_=exp(-sq((h+(f1-.5)*.07)/(hw*.46)));
+  float dust=smoothstep(.44,.68,f2*.62+f1*.42+.10*in_)*exp(-sq((h+(f1-.5)*.16+.012)/(hw*.60)));
+  vec3 c=band*(.35+.95*f1)*vec3(.020,.026,.062)+in_*(.45+.85*f2)*(.6+.6*f3)*mix(vec3(.060,.058,.105),vec3(.170,.118,.105),core); c*=1.-.86*dust; c+=dust*vec3(.0050,.0026,.0030);
+  float g1=smoothstep(.60,.86,fbm(q*2.0+vec2(41.,9.))), g2=smoothstep(.62,.88,fbm(q*1.7+vec2(11.,63.))); c+=(g1*vec3(.150,.024,.070)+g2*vec3(.018,.070,.120))*band*(.5+.8*f3); return c*uMilky.w; }
 vec3 skyFn(vec3 d){
-  float mu=dot(d,uSunDir), jit=ign(gl_FragCoord.xy); vec3 c=clearSky(d,mu);
+  float mu=dot(d,uSunDir), jit=ign(gl_FragCoord.xy); vec3 c=clearSky(d,mu); if(uMilky.w>0.) c+=milky(d)*smoothstep(-.02,.16,d.y);
   if(uCirrus>0.) c=highClouds(d,c,mu);
   { vec2 g=(vec2(atan(d.x,-d.z),asin(d.y))-uGap.xy)/uGap.zw; gGap=uGapK*exp(-dot(g,g)); } for(int i=0;i<uNL;i++) c=layer(i,d,c,mu,jit);
   if(uNC>0&&d.y<.62){ vec3 L=vec3(0); float T=1.; vec3 air=clearSky(normalize(vec3(d.x,max(d.y,.03),d.z)),mu*.9);
@@ -229,6 +238,13 @@ void main(){ vec3 d=normalize(vD); vec3 c=skyColor(d); float clear=luma(c);
   if(uStars*uDisk>0.) { float l=luma(c), dark=saturate(1.-l*14.)*(1.-smoothstep(.10,.42,abs(l-clear)/max(clear,1e-4))); if(dark>0.) c+=stars(e,clamp(spx,.0002,.004))*uStars*.30*dark*smoothstep(.07,.42,d.y); }      // clouds, also dark ones (what differs from the clear sky is a cloud), and the glow of the towns outshine them
   float ca=dot(d,uDiscDir), a=acos(clamp(ca,-1.,1.)), r=uDiskP.y;
   if(uDiskP.z<.5) c+=uSunColor*uDisk*step(-.02,d.y)*(uDiskP.x*(1.-smoothstep(r*.6,r*1.15,a))+uHalo.x*exp(-a*46.)+uHalo.y*exp(-a*11.));      // core, and the air that glows round it: 1.2 and 5 degrees
+  else if(uDiskP.z>1.5){ // the full moon, so close that its seas can be read
+    if(a<r*1.02){ vec3 X=normalize(cross(vec3(0,1,0),uDiscDir)), Y=cross(uDiscDir,X); vec2 p=vec2(dot(d,X),dot(d,Y))/r; float q=dot(p,p), z=sqrt(max(1.-q,0.)); vec3 n=vec3(p,z); vec2 s=p/(.55+.45*z);
+      float f=fbm(s*1.55+vec2(9.,4.)), g=fbm(s*4.3+31.), h=fbm(s*13.+7.), sea=smoothstep(.46,.66,f+.10*(g-.5)); float alb=mix(1.02,.55,sea)*(.80+.42*g)*(.90+.20*h);
+      for(int i=0;i<3;i++){ float k=float(i)==0.?2.3:float(i)==1.?4.7:9.; vec2 c0=floor(s*k)+.5, e=vec2(hash12(c0+k),hash12(c0+k+9.))-.5; float R=.12+.22*hash12(c0+k+21.), l=length(s*k-c0-e*.5)/R; alb*=1.+(.16*exp(-sq((l-1.)*5.))-.13*(1.-smoothstep(.75,1.,l)))*step(.45,hash12(c0+k+33.)); }      // craters: a bright rim round a darker floor
+      vec2 t1=s-vec2(-.18,-.62); float ray=pow(fbm(vec2(atan(t1.y,t1.x)*5.,2.)),3.)*exp(-length(t1)*1.9)*1.6; alb+=ray*.5+.35*exp(-dot(t1,t1)*160.);
+      c=mix(c,vec3(1.,.965,.88)*uDisk*uDiskP.x*alb*(.80+.20*z)*uDiskP.w*.62+c*.35,(1.-smoothstep(.985,1.012,sqrt(q)))*uDiskP.w); }
+    c+=vec3(.62,.86,1.)*uDisk*uDiskP.w*.055*exp(-max(a-r,0.)*9.); }
   else if(a<r*1.6){ // a moon a few days old: the lit side points to where the sun went down (low right), the rest shimmers in the light of the earth
     vec3 X=normalize(cross(vec3(0,1,0),uDiscDir)), Y=cross(uDiscDir,X); vec2 p=vec2(dot(d,X),dot(d,Y))/r; float q=dot(p,p), z=sqrt(max(1.-q,0.)); vec3 n=vec3(p,z); float lit=saturate(dot(n,normalize(vec3(-.80,-.42,-.10)))*1.5+.08), mar=.72+.36*smoothstep(.35,.7,fbm(p*2.1+5.));
     c+=vec3(1.,.95,.86)*uDisk*uDiskP.x*uDiskP.w*(lit*mar+.030)*(1.-smoothstep(.93,1.04,sqrt(q))); }
@@ -243,7 +259,7 @@ export class Sky {
     // the panorama only feeds blurry consumers, the dome reads the inset
     this.pw = soft ? 768 : 1024; this.fw = force || (soft ? 1280 : size); this._noise(soft ? 64 : 96);
     const v4 = n => Array.from({ length: n }, () => new THREE.Vector4()), u = { uSunDir: { value: new THREE.Vector3() }, uMode: { value: 0 }, uNC: { value: 0 }, uNL: { value: 0 }, uFront: { value: new THREE.Vector4(FRONT.az * DEG, FRONT.el0 * DEG, FRONT.el1 * DEG, 0) }, uN3: { value: this.n3.texture }, uBlob: { value: v4(NC * NB) }, uBound: { value: v4(NC) }, uPar: { value: v4(NC) },
-      uLayA: { value: v4(NL) }, uLayB: { value: v4(NL) }, uLayL: { value: [new THREE.Vector3(), new THREE.Vector3()] }, uGap: { value: new THREE.Vector4(0, 0, 1, 1) }, uGapK: { value: 0 }, uLow: { value: [1.3, 1.3] }, uCirrus: { value: 1 }, uNd: { value: 1 }, uSkyK: { value: new THREE.Vector4() }, uVeil: { value: new THREE.Vector4() }, uHazeS: { value: new THREE.Vector3() } };
+      uLayA: { value: v4(NL) }, uLayB: { value: v4(NL) }, uLayL: { value: [new THREE.Vector3(), new THREE.Vector3()] }, uGap: { value: new THREE.Vector4(0, 0, 1, 1) }, uGapK: { value: 0 }, uLow: { value: [1.3, 1.3] }, uCirrus: { value: 1 }, uNd: { value: 1 }, uSkyK: { value: new THREE.Vector4() }, uMilky: { value: new THREE.Vector4() }, uVeil: { value: new THREE.Vector4() }, uHazeS: { value: new THREE.Vector3() } };
     for (const k in NAMES) u[k] = { value: new THREE.Vector3() };
     this.mat = fsMaterial(GLSL_COMMON + SKY, u); this.mMix = fsMaterial('uniform sampler2D tA, tB; uniform float uT; out vec4 o; void main(){ o = mix(textureLod(tA,vUv,0.), textureLod(tB,vUv,0.), uT); }', { tA: { value: null }, tB: { value: null }, uT: { value: 0 } });
     this.mBox = fsMaterial('uniform sampler2D tA; out vec4 o; void main(){ ivec2 p = ivec2(gl_FragCoord.xy), m = textureSize(tA,0)-1; vec3 s = vec3(0.); for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++) s += texelFetch(tA,clamp(p+ivec2(i,j),ivec2(0),m),0).rgb; o = vec4(s/9.,1.); }', { tA: { value: null } });      // the dither of the cloud march (ign) is a fixed pattern in which every 3 x 3 cells hold all values once: this box takes it out, and the picture has 1.5 times the pixels of the screen, so nobody sees the loss
@@ -267,24 +283,31 @@ export class Sky {
   }
   // write a preset into the bake uniforms
   _load(name) {
-    const P = PRESETS[name], u = this.mat.uniforms, D = P.lit || P.disc || P; toDir(u.uSunDir.value, D.az, D.el); for (const k in NAMES) u[k].value.fromArray(P[NAMES[k]]); u.uCirrus.value = P.cirrus; u.uNd.value = P.nd ?? 1; u.uSkyK.value.fromArray(P.skyK); u.uHazeS.value.fromArray(P.hazeS || P.haze); u.uVeil.value.fromArray(P.veil || [0, 0, 0, 0]);
+    const P = PRESETS[name], u = this.mat.uniforms, D = P.lit || P.disc || P; toDir(u.uSunDir.value, D.az, D.el); for (const k in NAMES) u[k].value.fromArray(P[NAMES[k]]); u.uCirrus.value = P.cirrus; u.uNd.value = P.nd ?? 1; u.uSkyK.value.fromArray(P.skyK); u.uHazeS.value.fromArray(P.hazeS || P.haze); u.uVeil.value.fromArray(P.veil || [0, 0, 0, 0]); { const b = P.band || [0, 0], v = toDir(new THREE.Vector3(), b[0], b[1]); u.uMilky.value.set(v.x, v.y, v.z, P.milky || 0); }
     const L = layoutClouds(P.clouds); u.uBlob.value = L.blobs; u.uBound.value = L.bound; u.uPar.value = L.par; u.uNC.value = L.n;
     const Y = P.layers || []; u.uNL.value = Y.length; Y.forEach((l, i) => { u.uLayA.value[i].set(l.base, l.thick, l.cover, l.scale); u.uLayB.value[i].set(l.stretch, l.ero, l.den, l.wind * DEG); u.uLow.value[i] = l.low ?? 1.3; toDir(u.uLayL.value[i], D.az, l.el ?? D.el); });
     const g = P.gap; u.uGapK.value = g ? g[4] : 0; if (g) u.uGap.value.set(g[0] * DEG, g[1] * DEG, g[2] * DEG, g[3] * DEG);
   }
   _strip(rt, mode, y0, y1) { rt.scissorTest = true; rt.scissor.set(0, y0, rt.width, y1 - y0); rt.viewport.set(0, 0, rt.width, rt.height); this.mat.uniforms.uMode.value = mode; fsPass(this.renderer, this.mat, rt); rt.scissorTest = false; }
+  // Skies that are needed soon (names, the nearest first): one strip of the next missing one is baked, one per frame. What nobody asks for is given back while there are more than `keep` sets
+  want(names, keep, home) {
+    if (this.soft || this.only) return; const S = this.sets; if (this.job) { if (this.job.g.next().done) this.job = null; return; }
+    const n = names.find(n => !S[n]), full = Object.keys(S).length; if (n ? full >= keep : full > keep + 1) { const k = Object.keys(S).filter(k => !names.includes(k) && k !== this.a && k !== this.b && k !== home).sort((a, b) => (S[a].used || 0) - (S[b].used || 0))[0]; if (k) { S[k].pano.dispose(); S[k].front.dispose(); delete S[k]; } }
+    if (n) this.job = { n, g: this._bake(n, PRESETS[n].plain ? 4 : 40) };
+  }
   // bake one sky now
-  bake(name) {
-    const fw = this.fw >= (SHARP[name] ?? 1e9) || this.soft ? this.fw : Math.round(this.fw * 2 / 3 / 8) * 8, fh = Math.round(fw * (FRONT.el1 - FRONT.el0) / (FRONT.az * 2) / 8) * 8, s = this.sets[name] ||= { pano: this._rt(this.pw, this.pw / 2, true), front: this._rt(fw, fh) }; this._load(name);
-    for (const [rt, m] of [[s.pano, 0], [s.front, 1]]) { const N = this.soft ? 1 : 8; for (let i = 0; i < N; i++) { this._strip(rt, m, Math.floor(rt.height * i / N), Math.floor(rt.height * (i + 1) / N)); if (!this.soft) this.renderer.getContext().flush(); } }   // strips keep single draws short (no GPU watchdog)
+  bake(name) { if (this.job?.n === name) { while (!this.job.g.next().done); this.job = null; return this.sets[name]; } const g = this._bake(name, this.soft ? 1 : 8); let r; do r = g.next(); while (!r.done); return this.sets[name]; }
+  *_bake(name, N) {
+    const plain = PRESETS[name].plain, fw = plain ? 512 : this.fw >= (SHARP[name] ?? 1e9) || this.soft ? this.fw : Math.round(this.fw * 2 / 3 / 8) * 8, fh = Math.round(fw * (FRONT.el1 - FRONT.el0) / (FRONT.az * 2) / 8) * 8, s = { pano: this._rt(this.pw, this.pw / 2, true), front: this._rt(fw, fh), used: 0 };
+    for (const [rt, m] of [[s.pano, 0], [s.front, 1]]) { const K = m ? N : Math.max(1, N >> 1); for (let i = 0; i < K; i++) { this._load(name); this._strip(rt, m, Math.floor(rt.height * i / K), Math.floor(rt.height * (i + 1) / K)); this.renderer.setRenderTarget(null); if (!this.soft) this.renderer.getContext().flush(); yield; } }   // strips keep single draws short (no GPU watchdog, no hitch while he runs)
     { const t = this._rt(fw, fh); this.mBox.uniforms.tA.value = s.front.texture; fsPass(this.renderer, this.mBox, t); s.front.dispose(); s.front = t; }
-    this.renderer.setRenderTarget(null); return s;
+    this.renderer.setRenderTarget(null); this.sets[name] = s;
   }
   // boot. wait: resolves when the card has worked through what it got (warm.fence)
   async bakeAll(report, wait) { if (this.soft) return; const L = this.only ? [this.only] : SKIES; for (let i = 0; i < L.length; i++) { this.bake(L[i]); await wait?.(); report?.(i + 1, L.length); } }
   // show the mix of two skies (daylight.js). disc: direction of sun or moon
   light(a, b, t, disc, moon, disk, radius, strength, stars) {
-    const A = this.sets[a] || this.bake(a), B = t > 0 ? this.sets[b] || this.bake(b) : A, U = this.uDome; this.a = a; this.b = b; this.t = t; U.uFrontA.value = A.front.texture; U.uFrontB.value = B.front.texture; U.uMix.value = t; U.uStars.value = stars; U.uDiscDir.value.copy(disc); U.uDiskP.value.set(disk, radius, moon, strength);
+    const A = this.sets[a] || this.bake(a), B = t > 0 ? this.sets[b] || this.bake(b) : A, U = this.uDome; this.a = a; this.b = b; this.t = t; A.used = B.used = G.uTime.value; U.uFrontA.value = A.front.texture; U.uFrontB.value = B.front.texture; U.uMix.value = t; U.uStars.value = stars; U.uDiscDir.value.copy(disc); U.uDiskP.value.set(disk, radius, moon, strength);
     if (t > 0) { const m = this.mMix.uniforms; m.tA.value = A.pano.texture; m.tB.value = B.pano.texture; m.uT.value = t; fsPass(this.renderer, this.mMix, this.mixed); this.renderer.setRenderTarget(null); G.uSkyTex.value = this.mixed.texture; } else G.uSkyTex.value = A.pano.texture;
   }
 }

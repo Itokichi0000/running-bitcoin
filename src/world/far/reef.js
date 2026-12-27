@@ -1,0 +1,30 @@
+// Materials of the floor of the sea: corals, weed, fish, and the light that the waves far above throw on all of it
+import * as THREE from 'three';
+import { inMetres } from '../../gfx/geo.js';
+
+// a net of light, .. metres wide meshes; soft where a pixel is larger than its threads
+export const CAUSTIC = /* glsl */`float caus(vec3 P, float fp){ vec2 p = (P.xz+P.y*vec2(.35,-.6))*.17; vec3 k = vec3(p, uTime*.13); mat3 m = mat3(-2.,-1.,2.,3.,-2.,1.,1.,2.,2.); k = k*m*.5; float a = length(.5-fract(k)); k = k*m*.4; a = min(a, length(.5-fract(k))); k = k*m*.3; a = min(a, length(.5-fract(k))); return mix(pow(a,7.)*22., .32, smoothstep(.12,.7,fp)); }`;
+// corals: colour from the vertices; vK.x way to the tip 0..1, vK.y polyps (0 smooth .. 1 rough), vK.z light of its own
+export const coral = (ctx, name = 'abyss-coral') => ctx.mats.make({ name, defines: { SURF_LITE: 1 }, vertexPars: 'out vec3 vK;', vertexDeform: 'vK = aMat.yzw/255.;', fragmentPars: `in vec3 vK; ${CAUSTIC}`, surf: /* glsl */`
+  float fp = max(length(gPx),length(gPy)), close = 1.-smoothstep(.01,.07,fp); vec3 P = vWPos; vec2 q = abs(Ng.y) > .7 ? P.xz : abs(Ng.x) > abs(Ng.z) ? P.zy : P.xy; vec2 c = q*vec2(17.,17.), id = floor(c); vec2 o = fract(c)-.5+(hash22(id)-.5)*.5; float dotp = (1.-smoothstep(.10,.34,length(o)))*close*vK.y;
+  float n1 = vnoise(q*3.1), n2 = vnoise(q*11.); vec3 a = vCol.rgb*(.40+.75*n1)*(.75+.4*n2)*mix(.42,1.1,vK.x); a = mix(vec3(luma(a)), a, .86); a = mix(a, vec3(.72,.64,.56), smoothstep(.84,1.,vK.x)*.42); a = mix(a, a*1.9+.05, dotp*.6); s.albedo = a; s.rough = .62; s.f0 = .03; s.N = normalize(s.N+(vec3(n2,n1,vnoise(q*13.+5.))-.5)*.35*close);
+  s.trans = .35; s.transCol = a*1.4; float NoV = saturate(dot(s.N,V)); s.emissive = a*(uSunColor*caus(P,fp)*saturate(.35+.65*s.N.y)*.13+vK.z*(.35+1.5*pow(1.-NoV,2.))*vec3(1.,.85,.9)*.75); s.sheen = .4;` });
+// ribbons that stand in the current: uv.y = height above the root, uv.x across; vSeed for the beat
+export const weed = (ctx, name = 'abyss-weed') => ctx.mats.make({ name, side: THREE.DoubleSide, defines: { SURF_LITE: 1 }, vertexPars: 'out vec3 vK;', vertexDeform: `vK = aMat.yzw/255.; ${inMetres(`float h = uv.y, w = uTime*.8+vSeed*6.28+p.z*.09; float k = h*h*.012+h*.035; p.x += (sin(w-h*.32)*.8+sin(w*.43+p.z*.05)*.9+.7)*k*2.2; p.z -= (cos(w*.8-h*.27)*.5+.8)*k*2.;`)}`, fragmentPars: `in vec3 vK; ${CAUSTIC}`, surf: /* glsl */`
+  float fp = max(length(gPx),length(gPy)); float rib = abs(vUv.x), n = vnoise(vUv*vec2(9.,1.6)+vSeed*31.); s.albedo = vCol.rgb*(.40+.65*n)*mix(1.2,.7,smoothstep(.0,.25,rib)); s.rough = .42; s.f0 = .04; s.trans = .6; s.transCol = vCol.rgb*1.1; s.N = normalize(s.N+tbn(Ng,vRel,vUv)[0]*(vUv.x*.8)); s.emissive = vCol.rgb*uSunColor*caus(vWPos,fp)*.10; s.ao *= mix(.45,1.,saturate(vUv.y*.25));` });
+// A shoal in one mesh. Position = the fish itself (nose to -z). aMat: x shoal, y z its number, w size. Shoals circle on ellipses given in uShoal: centre xyz (z in chunk space), radii in uShoal2 (x, y, z, turns per second)
+export const SHOALS = 10;
+export const fish = (ctx, name, A, B) => ctx.mats.make({ name, defines: { SURF_LITE: 1 }, uniforms: { uShoal: { value: A.map(v => new THREE.Vector4(...v)) }, uShoal2: { value: B.map(v => new THREE.Vector4(...v)) } }, vertexPars: `out vec3 vK; uniform vec4 uShoal[${SHOALS}], uShoal2[${SHOALS}];`, vertexDeform: /* glsl */`
+  int i = int(aMat.x+.5); vec4 a = uShoal[i], b = uShoal2[i]; vec3 r = hash32(aMat.yz), r2 = hash32(aMat.zy+37.); float t = uTime*b.w*6.2832+a.w+(r.x-.5)*uShoal2[i].z*.030, ph = uTime*(7.+4.*r.y)+r.z*6.28, sz = aMat.w/255.*1.6;
+  vec3 c = a.xyz+vec3(cos(t)*b.x, sin(t*2.+a.w)*b.y, sin(t)*b.z), d = normalize(vec3(-sin(t)*b.x, 2.*cos(t*2.+a.w)*b.y, cos(t)*b.z)*sign(b.w)); vec3 off = (r2-.5)*vec3(5.,3.6,5.)*(.6+.6*sin(uTime*.31+a.w)*.4+.4)+vec3(sin(ph*.13),cos(ph*.11),sin(ph*.09))*.35;
+  vec3 X = normalize(cross(d,vec3(0.,1.,0.))), Y = cross(X,d); float bend = sin(ph+position.z*2.6)*.16*smoothstep(-.5,.9,position.z); vec3 q = position*sz; q.x += bend*sz; p = c+off+X*q.x+Y*q.y-d*q.z; vec3 m = normal; n = X*m.x+Y*m.y-d*m.z; vK = vec3(position.z,position.y,r.x);`, fragmentPars: 'in vec3 vK;', surf: /* glsl */`
+  float back = smoothstep(-.10,.16,vK.y); s.albedo = mix(vec3(.62,.66,.68), vCol.rgb, back*.85+.15); s.metal = .35; s.rough = .30; s.f0 = .06; float band = smoothstep(.0,.03,abs(vK.y-.02)); s.albedo = mix(vCol.rgb*1.5, s.albedo, band); if (length(vec2(vK.x+.36,vK.y-.03)) < .035) s.albedo = vec3(.005);` });
+// whale, turtles: skin from the vertices (colour), strokes in uSwim: speed, height of the stroke, length, phase
+export const beast = (ctx, name, kind, deform) => ctx.mats.make({ name, defines: { SURF_LITE: 1, [kind]: 1 }, vertexPars: 'out vec3 vK, vQ;', vertexDeform: 'vK = aMat.yzw/255.; vQ = position; ' + deform, fragmentPars: `in vec3 vK, vQ; ${CAUSTIC}`, surf: /* glsl */`
+  float fp = max(length(gPx),length(gPy)), close = 1.-smoothstep(.02,.12,fp), n1 = vnoise(vQ.xz*.9+vQ.y), n2 = vnoise(vQ.zy*3.7+vQ.x*2.), n3 = vnoise(vQ.xz*15.+vQ.y*9.);
+  #ifdef WHALE
+    float belly = smoothstep(.25,-.45,Ng.y+(n1-.5)*.4), gr = vK.x*(.5+.5*sin(vQ.x*9.+n1))*close; s.albedo = mix(vec3(.034,.050,.066)*(.6+.9*n1), vec3(.50,.54,.55)*(.7+.4*n2), belly*.9); s.albedo *= 1.-.55*gr; s.N = normalize(s.N+vec3(cos(vQ.x*9.+n1)*.4*vK.x,0.,0.)*close); float bar = smoothstep(.78,.86,vnoise(vQ.zy*2.6)*.5+vnoise(vQ.zx*7.)*.5)*vK.y; s.albedo = mix(s.albedo, vec3(.62,.60,.54), bar); s.rough = .42;
+  #else
+    vec2 c = vQ.xz*vec2(2.2,1.7); vec2 g = floor(c), f = fract(c); float a = 9., b = 9.; for (int y=-1;y<=1;y++) for (int x=-1;x<=1;x++) { vec2 o = vec2(x,y); float l = length(o+.15+.7*hash22(g+o)-f); if (l < a) { b = a; a = l; } else b = min(b,l); } float e = smoothstep(.02,.12,b-a); s.albedo = mix(mix(vec3(.05,.06,.03),vec3(.23,.17,.07),n2), mix(vec3(.10,.14,.07),vec3(.30,.32,.20),n2)*mix(.35,1.,e), vK.x); s.albedo = mix(s.albedo, mix(vec3(.42,.40,.26),vec3(.05,.08,.05),e), 1.-vK.x); s.rough = mix(.45,.28,vK.x); s.N = normalize(s.N+(vec3(n2,n1,n3)-.5)*.3*close);
+  #endif
+  s.f0 = .04; s.emissive = s.albedo*uSunColor*caus(vWPos,fp)*.16*saturate(Ng.y+.3);` });

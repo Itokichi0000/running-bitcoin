@@ -13,6 +13,7 @@ import vault from './world/vault.js';
 import gorge from './world/gorge.js';
 import castle from './world/castle.js';
 import neon from './world/neon.js';
+import far from './world/far.js';
 import horizon from './world/horizon.js';
 import weather from './world/weather.js';
 import runner from './game/runner.js';
@@ -34,6 +35,7 @@ export const MODULES = [
   { id: 'gorge', build: gorge },
   { id: 'castle', build: castle },
   { id: 'neon', build: neon },
+  { id: 'far', build: far },                              // the canal that is on no map: eight places that are built while he runs towards them
   { id: 'horizon', build: horizon },                      // mountains, far towns
   { id: 'weather', build: weather },                      // petals, leaves, snow, fireflies, mist, fireworks
   { id: 'runner', build: runner },

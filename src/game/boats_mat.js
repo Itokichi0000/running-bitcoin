@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { registerSign, signUV, bitcoinB } from '../world/signs.js';
 import { G } from '../gfx/uniforms.js';
 import { makeRng } from '../util.js';
+import { LOOP } from '../config.js';
 
 export const TS = { ROOF: 60, NAME: 66, PLATE: 67, INK: 68, LANT: 69, EMBER: 70, COIN: 71, COIN_FACE: 72, CLOTH: 73, ARC: 74, LID: 75, CAT: 76 };
 export const KINDS = 6, NAMES = ['創世丸', '半減丸', '稲妻丸', '不眠丸', '正直丸', '鍵守丸', '採掘丸', '二十一万丸', '検証丸', '千里丸'];
@@ -55,7 +56,7 @@ uniform vec4 uNames, uDigT, uInk, uCoinT; uniform float uLampB;
 #endif
 vec4 atl(vec4 r, vec2 p, vec2 dx, vec2 dy){ vec2 s = r.zw-r.xy; return textureGrad(uSignTex, r.xy+s*clamp(p,0.,1.), dx*s, dy*s); }
 // what lies on the boats at this place of the ring: x cherry petals, y maple leaves, z snow, w rain
-vec4 season(){ float S = mod(-vWPos.z, uLoop); return vec4(1.-smoothstep(345.,400.,S)+smoothstep(2030.,2040.,S), smoothstep(1058.,1080.,S)*(1.-smoothstep(1490.,1512.,S)), smoothstep(1488.,1535.,S)*(1.-smoothstep(1792.,1836.,S)), smoothstep(1800.,1850.,S)*(1.-smoothstep(2022.,2040.,S))); }
+vec4 season(){ float S = mod(-vWPos.z, uLoop); return vec4(1.-smoothstep(345.,400.,S)+smoothstep(uLoop-10.,uLoop,S), smoothstep(1058.,1080.,S)*(1.-smoothstep(1490.,1512.,S)), smoothstep(1488.,1535.,S)*(1.-smoothstep(1792.,1836.,S)), smoothstep(1800.,1850.,S)*(1.-smoothstep(2022.,2040.,S))); }
 // what one cell of a scatter holds: coverage, shadow it throws on the deck beside it, its colour and the tilt of its skin (x, z)
 struct Bit { float a, sh; vec3 c; vec2 n; };
 // one cherry petal per cell of c metres, r its half length, k the share of cells that hold one: narrow at the foot, a notch at the tip, cupped, three sizes; some stand on edge, some are wet, dark and stuck flat.
@@ -161,7 +162,8 @@ void roofSurf(inout Surf s, int t, float seed, vec3 V, vec3 Ng, vec3 dpx, vec3 d
   // long marks along the ship: rain, dragged ropes, brooms, a hundred years of straw sandals. They carry both the tone and the gloss of every roof
   float L1 = vnoise(vec2(x*15.+seed*50.,u*.38)), L2 = vnoise(vec2(x*46.+seed*21.,u*1.1+3.)), lin = .5+((L1-.5)*.44*saturate(1.6-pw.x/.05)+(L2-.5)*.26*saturate(1.6-pw.x/.017))*(.55+.75*FINE(vec2(x*4.1+seed*3.,u*.9)));
   // how wet the place is, how much moss it allows: by S. In the festival the decks are sprinkled against the dust
-  float Sm = mod(-vWPos.z,uLoop); vec2 mwt = vec2(.50,1.); mwt = mix(mwt, vec2(.36,.25), smoothstep(350.,400.,Sm)); mwt = mix(mwt, vec2(.50,1.1), smoothstep(670.,700.,Sm)); mwt = mix(mwt, vec2(.46,.3), smoothstep(800.,830.,Sm)); mwt = mix(mwt, vec2(.52,.7), smoothstep(1058.,1080.,Sm)); mwt = mix(mwt, vec2(.46,.0), smoothstep(1488.,1535.,Sm)); mwt = mix(mwt, vec2(.72,.0), smoothstep(1800.,1840.,Sm)); mwt = mix(mwt, vec2(.50,1.), smoothstep(2022.,2040.,Sm));
+  float Sm = mod(-vWPos.z,uLoop); vec2 mwt = vec2(.50,1.); mwt = mix(mwt, vec2(.36,.25), smoothstep(350.,400.,Sm)); mwt = mix(mwt, vec2(.50,1.1), smoothstep(670.,700.,Sm)); mwt = mix(mwt, vec2(.46,.3), smoothstep(800.,830.,Sm)); mwt = mix(mwt, vec2(.52,.7), smoothstep(1058.,1080.,Sm)); mwt = mix(mwt, vec2(.46,.0), smoothstep(1488.,1535.,Sm)); mwt = mix(mwt, vec2(.72,.0), smoothstep(1800.,1840.,Sm)); 
+  if (Sm > 2015.) { mwt = mix(mwt, vec2(.62,.10), smoothstep(2022.,2040.,Sm)); mwt = mix(mwt, vec2(.42,.05), smoothstep(2296.,2314.,Sm)); mwt = mix(mwt, vec2(.46,.0), smoothstep(2552.,2572.,Sm)); mwt = mix(mwt, vec2(.44,.7), smoothstep(2790.,2820.,Sm)); mwt = mix(mwt, vec2(.60,.9), smoothstep(3040.,3080.,Sm)); mwt = mix(mwt, vec2(.34,.0), smoothstep(3302.,3322.,Sm)); mwt = mix(mwt, vec2(.36,.15), smoothstep(3560.,3590.,Sm)); mwt = mix(mwt, vec2(.52,.0), smoothstep(3815.,3845.,Sm)); mwt = mix(mwt, vec2(.50,1.), smoothstep(uLoop-14.,uLoop,Sm)); }
   vec3 alb; float rough, metal = 0., ao = 1., ns = .62, lev = 0., pol = .30, por = 1., polW = 1., glow = 1.; vec3 N = Ng, rib = vec3(0.), ribC = vec3(0.); float ribR = .4, coat = 0., catc = 0.;      // catc: petals and leaves that get caught here. lev: how high this board lies (water runs off it), pol: roughness of the polished marks, por: how much the ground drinks
   if (t == 0 || t == 4 || t == 5) {                    // planks: 0 oiled red cedar lengthwise, 4 tarred boards and 5 weathered cypress across, held down by two pairs of battens
     bool lng = t == 0; Plank k; if (lng) k = planks(vec2(u,x+1.525), .1907, 4.3, seed, pw.yx); else k = planks(vec2(x+1.6+.9*hash11(floor(u/.2389)+seed*7.),u), .2389, 5.2, seed, pw.xy);
@@ -366,7 +368,7 @@ function uniforms(ctx) { return { uVel: ctx.mats.boat.uniforms.uVel, uNames: V4(
 // (Coins carry seed .3 or .5 and kind 0 without the flag 8: they do not ride)
 const DEFORM = /* glsl */`if (aInstData.y > 7.5) { float A = fract(aInstData.y)*2., sg = instanceMatrix[2].z < 0. ? -1. : 1., zc = instanceMatrix[3].z-sg*8.6, xc = instanceMatrix[3].x, q = uTime*1.05+zc*.115+xc*.7, q2 = uTime*1.71+zc*.19+xc;
     float hv = .034*sin(q)+.010*sin(q2), sl = .115*.034*cos(q)+.19*.010*cos(q2), rl = .0135*sin(uTime*.83+zc*.21+xc)+.0055*sin(uTime*1.57+zc*.37+xc*3.);
-    float S = mod(-(M*vec4(p,1.)).z, 2040.), sn = smoothstep(1488.,1535.,S)*(1.-smoothstep(1792.,1836.,S)); if (p.y > 3.81 && n.y > .5) p.y += .035*sn; p.xy += vec2(-p.y,p.x)*rl*A; p.y += (hv+(p.z+8.6)*sg*sl)*A; }`;
+    float S = mod(-(M*vec4(p,1.)).z, ${LOOP}.), sn = smoothstep(1488.,1535.,S)*(1.-smoothstep(1792.,1836.,S)); if (p.y > 3.81 && n.y > .5) p.y += .035*sn; p.xy += vec2(-p.y,p.x)*rl*A; p.y += (hv+(p.z+8.6)*sg*sl)*A; }`;
 // memoised on ctx so that boats.js and props.js share the programs
 export function boatMaterials(ctx) {
   if (ctx._boatMats) return ctx._boatMats; const u = uniforms(ctx), q = ctx.quality, D = { DETAIL: q.level ?? 3, DECK_MIR: q.deck ? 1 : 0, LAMPM: q.lampsM ? 1 : 0 };      // how much of the fine drawing the card can carry; whether the picture of the deck mirror exists; whether the lamps at bow and stern light things by themselves (gfx/lamps.js)

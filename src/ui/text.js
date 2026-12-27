@@ -17,6 +17,8 @@ export const W = {
   // the story in three breaths: on the title and first of all while the world is built; its last line is on the sheet at the end
   who: t('からくり人形の「壱」。だれが作ったのかは、だれも知らない。背中の箱を、次の水門まで。', 'Ichi is a clockwork doll. Nobody knows who built him. He carries the box to the next water gate.'), next: t('箱は、次の飛脚が引き継ぐ。', 'The next courier takes over the box.'),
   over: t('ゼンマイ切れ', 'His spring ran down'), again: t('もう一度巻く', 'Wind him up again'), dist: t('走った距離', 'Distance'), coins: t('集めた小判', 'Coins collected'), best: t('これまでの最長', 'Longest run'), most: t('これまでの最多', 'Most coins'), piece: t('枚', ''),
+  // how far it would have been to the next place, on the sheet at the end
+  ahead: (z, m) => t(`「${z.ja}」まで、あと<b>${num(m)}</b> m`, `<b>${num(m)}</b> m to ${z.en}`), never: t('まだ見ぬ舞台', 'Never seen'), first: t('初', 'new'),
   keep: t('画像を保存', 'Save a picture'), send: t('画像を送る', 'Share a picture'),
   newBest: t('最長記録', 'Longest run so far'), newMost: t('最多記録', 'Most coins so far'), space: t('スペース', 'Space'),
   why: (price, had) => t(`ぶつかると小判を${num(price)}枚落とすところ、${had ? `手元には${num(had)}枚しかなかった` : '手元に一枚もなかった'}。`, `That hit cost ${num(price)} coins and you had ${had ? num(had) : 'none'}.`),
@@ -78,7 +80,7 @@ export const SETUP = {
 
 // --- the menu on the title (menu.js) -----------------------------------------------------------------------------------------------------------------
 export const MENU = {
-  menu: t('メニュー', 'Menu'), wear: t('支度', 'Outfitter'), place: t('出発地', 'Places'), book: t('道中図鑑', 'Field guide'), log: t('飛脚帳', 'Logbook'),
+  menu: t('メニュー', 'Menu'), wear: t('支度', 'Outfitter'), place: t('出発地', 'Places'), half: [t('一年の道', 'The year'), t('暦の外', 'Beyond')], book: t('道中図鑑', 'Field guide'), log: t('飛脚帳', 'Logbook'),
   headPlace: t('出発地', 'Where he sets out'), headLog: t('飛脚帳', 'The courier’s logbook'), touch: t('つついてみて', 'Give him a poke'), fresh: '新',
   newWear: t('新しい装束', 'New outfit'), newPlace: t('新しい出発地', 'New place to start'), here: t('ここから', 'starting here'),
   // a place opens when he has been there once
@@ -106,6 +108,8 @@ export const MENU = {
     purse: t('旅は、懐のあたたかいうちに。', 'Better to set out with something in your pocket.'), drum: t('長く鳴るほど、よく集まる。', 'Beat it longer and they come longer.'), charm: t('危ないのは、家を出てすぐ。', 'Most accidents happen near home.'), oil: t('さびるより、差すほうが安い。', 'Oil is cheaper than rust.'), bonus: t('一枚も、数え落とさない。', 'Not one coin goes uncounted.'), spare: t('ゼンマイは、あきらめが悪い。', 'A spring does not know when to stop.'),
     spring: t('朝いちばんの舟が出る。', 'The first boats leave at dawn.'), matsuri: t('屋台の前では、足が遅くなる。', 'People slow down near the food stalls.'), torii: t('数えに行った人は、まだ戻らない。', 'The man who went to count them is not back yet.'), mill: t('水車が休むのを、だれも見たことがない。', 'Nobody has ever seen the wheels stop.'),
     vault: t('夏でも寒い。鍵は、持ち主の手に。', 'Cold even in summer. The owners keep the keys.'), gorge: t('下は見ないほうがいい。', 'Better not look down.'), castle: t('雪かきは、今日も終わらない。', 'They have been shovelling since morning.'), neon: t('毎晩が大晦日。', 'Every night is New Year’s Eve.'),
+    sea: t('暦の外へ出る、最初の波。', 'The first wave beyond the calendar.'), abyss: t('濡れずに着いた客は、飛脚だけ。', 'Only a courier has ever arrived here dry.'), crystal: t('灯りを消すと、かえって明るい。', 'Put out the lamp and it gets brighter.'), moon: t('一本だけ、内側から光る竹がある。', 'One of these stalks is lit from the inside.'),
+    lotus: t('葉の上で、雨宿りができる。', 'You can sit out the rain under a leaf.'), forge: t('できたての小判は、まだ熱い。', 'Fresh from the mould. Do not touch.'), cloud: t('落とし物は、あきらめること。', 'Whatever you drop here is gone.'), stars: t('一年にひと晩だけの橋を、毎晩渡る。', 'The bridge stands one night a year. He crosses it every night.'),
   },
   // the logbook
   runs: t('走った回数', 'Runs'), metres: t('道のり', 'Distance run'), coins: t('集めた小判', 'All coins'), top: t('最高の難易度', 'Highest level'), plain: t('素走りの最長', 'Best without skills'), kit: t('技あり', 'With skills'), last: t('近ごろの走り', 'Last runs'), seen: t('通った場所', 'Places he has seen'), times: t('回', ''),
@@ -159,6 +163,16 @@ export const GUIDE = {
   snap: [t('切れる鎖', 'Breaking chain'), t('鎖が切れて、舟が離れる。前の舟へ跳ぶ。', 'The chain breaks and the boats drift apart. Jump to the next one.')],
   snow: [t('落ちる雪', 'Falling snow'), t('橋の屋根から落ちて、山になる。跳びこえる。', 'It slides off the bridge and lies in a heap. Jump over it.')],
   dragon: [t('紙の龍', 'Paper dragon'), t('屋根の上を低く飛ぶ。すべってくぐる。', 'It flies low over the roofs. Slide under it.')],
+  net: [t('鯛の網', 'Net of sea bream'), t('漁師の腕木から、網ごと揺れてくる。すべってくぐる。', 'The whole catch swings over from a fishing boat. Slide under it.')],
+  anchor: [t('沈む錨', 'Sinking anchor'), t('鎖を引いて沈んできて、屋根に横たわる。跳びこえる。', 'It sinks on its chain and lies down across the roof. Jump over it.')],
+  shard: [t('水晶の柱', 'Falling crystal'), t('天井から折れて落ち、砕ける。跳びこえる。', 'It breaks off the ceiling and lies in pieces. Jump over it.')],
+  odoshi: [t('大きな鹿威し', 'Giant deer scarer'), t('水が満ちると、竹が石を打つ。跳びこえる。', 'When the bamboo is full it tips over and strikes the stone. Jump over it.')],
+  tonbo: [t('紙のとんぼ', 'Paper dragonfly'), t('舞いおりて、目の前で羽ばたく。すべってくぐる。', 'It comes down and hovers right in front of him. Slide under it.')],
+  ladle: [t('金の大柄杓', 'Ladle of gold'), t('溶けた金をこぼしながら揺れてくる。すべってくぐる。', 'It swings over, spilling molten gold. Slide under it.')],
+  kites: [t('連凧', 'Train of kites'), t('先頭のやっこ凧が、低く下りてくる。すべってくぐる。', 'The one in front, with the face, comes down low. Slide under it.')],
+  meteor: [t('流れ星', 'Falling star'), t('夜空から落ちてきて、まだ熱い。跳びこえる。', 'It drops out of the night and is still hot. Jump over it.')],
+  gate: [t('暦の外', 'Beyond the year'), t('一年を走りきると、地図にない運河に出る。舞台は八つ。その先は、また春。', 'Whoever runs a whole year comes to a canal that is on no map. Eight places, and then it is spring again.')],
+  veiled: [t('まだ見ぬ仕掛け', 'Not met yet'), t('その舞台を一度走ると、ここに描かれる。', 'Run through its place once, and it is drawn here.')],
   chain: [t('舟の鎖', 'The chain of boats'), t('舟は一そうがひとつのブロック。どれも鎖で前の舟につながっている。いちばん新しいのは、壱の背中にある。', 'Every boat is a block, chained to the one before it. The newest one is on his back.')],
 };
 // What he says when he is touched, by the act he answers with (game/title.js): a polite doll with a dry spring. One after the other, never the same twice in a row

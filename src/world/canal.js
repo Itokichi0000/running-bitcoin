@@ -36,8 +36,16 @@ const PLACE = {
   gorge:   [.62, 2.2, 0, 1, 0, .60, .007, .026, .026, 0],      // mountain water over planks
   castle:  [.30, .8, 0, 0, 1, .10, .006, .013, .016, .06],
   neon:    [.48, .5, 0, 0, 0, .25, .0016, .0024, .0038, 1],    // black at night
+  sea:     [1.25, 1.4, 0, 0, 0, .55, .0040, .0260, .0330, 0],      // the open sea in the first sun: deep green blue
+  abyss:   [.26, 2.0, 0, 0, 0, .10, .0012, .0078, .0112, 0],      // the channel of the glass passage, lit from below
+  crystal: [.14, 2.4, 0, 0, 0, .05, .0030, .0090, .0190, 0],      // a lake that never saw wind
+  moon:    [.13, .6, 0, 0, 0, .05, .0012, .0036, .0044, 0],      // black silver
+  lotus:   [.10, 1.0, 0, 0, 0, .02, .0110, .0230, .0190, 0],      // milk and jade
+  forge:   [.55, .4, 0, 0, 0, .35, .0070, .0034, .0020, 0],      // cooling water, dark with soot
+  cloud:   [.55, 2.4, 0, 0, 0, .50, .0060, .0300, .0420, 0],      // spring water high in the sun
+  stars:   [.16, 1.6, 0, 0, 0, .03, .0010, .0022, .0062, 0],      // the night itself
 };
-const EDGE = { matsuri: 26, torii: 14, mill: 8, vault: 8, gorge: 8, castle: 10, neon: 16, spring: 14 };      // half length (m) of the change at the start of a zone
+const EDGE = { matsuri: 26, torii: 14, mill: 8, vault: 8, gorge: 8, castle: 10, neon: 16, spring: 14, sea: 12, abyss: 5, crystal: 6, moon: 10, lotus: 40, forge: 6, cloud: 6, stars: 30 };      // half length (m) of the change at the start of a zone
 function placeAt(S) { const n = ZONES.length, i = ZONES.findIndex(z => S < z.s1), z = ZONES[i], a = PLACE[z.id]; const mix = (p, q, k) => p.map((v, j) => lerp(v, q[j], k)), h = EDGE[z.id], e = ZONES[(i + 1) % n], he = EDGE[e.id];
   const p0 = PLACE[ZONES[(i + n - 1) % n].id], pe = PLACE[e.id];      // [4] = ice: it never reaches back into the zone before (the aqueduct is narrow and ends in a wall), it grows inside its own place only
   if (S < z.s0 + h) { const k = smooth(0, 1, (S - z.s0) / h), v = mix(p0, a, .5 + .5 * k); if (a[4] > p0[4]) v[4] = lerp(p0[4], a[4], k); return v; }
@@ -46,9 +54,9 @@ function placeAt(S) { const n = ZONES.length, i = ZONES.findIndex(z => S < z.s1)
 export default function build(ctx) {
   const { mats, world, renderer, quality: q, G, camera } = ctx, H = THREE.DataUtils.toHalfFloat, P = ctx.pipeline.u, A = ctx.pipeline.airUniforms; world.root.userData.chunks = world.chunks;      // for Pipeline._mirror
   // --- tables -----------------------------------------------------------------------------------------------------------
-  const PW = 512, pd = new Uint16Array(PW * 3 * 4); for (let i = 0; i < PW; i++) { const v = placeAt((i + .5) / PW * LOOP), o = i * 4; [0, 1, 2, 3].forEach(k => (pd[o + k] = H(v[k]))); pd[PW * 4 + o] = H(v[4]); pd[PW * 4 + o + 1] = H(v[5]); pd[PW * 4 + o + 2] = H(v[9]); for (let k = 0; k < 3; k++) pd[PW * 8 + o + k] = H(v[6 + k]); }
+  const PW = 1024, pd = new Uint16Array(PW * 3 * 4); for (let i = 0; i < PW; i++) { const v = placeAt((i + .5) / PW * LOOP), o = i * 4; [0, 1, 2, 3].forEach(k => (pd[o + k] = H(v[k]))); pd[PW * 4 + o] = H(v[4]); pd[PW * 4 + o + 1] = H(v[5]); pd[PW * 4 + o + 2] = H(v[9]); for (let k = 0; k < 3; k++) pd[PW * 8 + o + k] = H(v[6 + k]); }
   const place = new THREE.DataTexture(pd, PW, 3, THREE.RGBAFormat, THREE.HalfFloatType); place.wrapS = THREE.RepeatWrapping; place.minFilter = place.magFilter = THREE.LinearFilter; place.needsUpdate = true;
-  const MW = 64, MH = 4096, md = new Uint8Array(MW * MH * 4), paintTex = new THREE.DataTexture(md, MW, MH); paintTex.wrapT = THREE.RepeatWrapping; paintTex.minFilter = paintTex.magFilter = THREE.LinearFilter; paintTex.needsUpdate = true; let painted = true;
+  const MW = 64, MH = Math.min(8192, renderer.capabilities.maxTextureSize), md = new Uint8Array(MW * MH * 4), paintTex = new THREE.DataTexture(md, MW, MH); paintTex.wrapT = THREE.RepeatWrapping; paintTex.minFilter = paintTex.magFilter = THREE.LinearFilter; paintTex.needsUpdate = true; let painted = true;
   const paint = list => { for (const e of list) { const [x, S, r, foam = 0, calm = 0, rough = 0] = Array.isArray(e) ? e : [e.x, e.S, e.r, e.foam, e.calm, e.rough], R = Math.max(r, .4), i0 = Math.floor((x - R + 14) / 28 * MW), i1 = Math.ceil((x + R + 14) / 28 * MW), j0 = Math.floor((S - R) / LOOP * MH), j1 = Math.ceil((S + R) / LOOP * MH);
     for (let j = j0; j <= j1; j++) for (let i = Math.max(0, i0); i <= Math.min(MW - 1, i1); i++) { const d = Math.hypot((i + .5) / MW * 28 - 14 - x, (j + .5) / MH * LOOP - S) / R, k = 1 - smooth(.35, 1.15, d); if (k <= 0) continue; const o = (mod(j, MH) * MW + i) * 4; md[o] = Math.max(md[o], foam * k * 255); md[o + 1] = Math.max(md[o + 1], calm * k * 255); md[o + 2] = Math.max(md[o + 2], rough * k * 255); } } painted = true; };
   const HN = 256, hd = new Float32Array(HN * 5 * 4), hull = new THREE.DataTexture(hd, HN, 5, THREE.RGBAFormat, THREE.FloatType); hull.minFilter = hull.magFilter = THREE.NearestFilter; hull.needsUpdate = true;

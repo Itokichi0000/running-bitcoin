@@ -18,6 +18,7 @@ import { bale, barrel, chest, cloth } from './props_geo.js';
 import { runSpeed, rollSpeed } from './tuning.js';
 import { Block, MOVE as MB, KINDS as KB } from './props_block.js';
 import { Mover, MOVE as MM } from './props_move.js';
+import { FAR_MOVE, FAR_STEP } from './props_far.js';
 
 const R = BOAT.ROOF_Y, OY = 10, PI2 = Math.PI * 2, PIVOT = 6.6, REACH = LANE_W / 2, ROPE = 5.237, HALF = 2.24;
 export const up = f => { const g = new GeoBuilder(); g.push().translate(0, OY, 0); f(g); g.pop(); return g.geometry(); };
@@ -80,7 +81,7 @@ export const MOVE = {
 const LR = [-1, 1], diveY = (q, t) => 1.63 + 8 * (1 - 1 / (1 + (q / 5.6) ** 2)) + .28 * Math.sin(q * 1.15 - t * 3.2) * smooth(2.2, 6, Math.abs(q)), diveZ = q => -(q < 0 ? .85 : .5) * Math.abs(q) ** 1.12 * smooth(.5, 5, Math.abs(q));
 const _m = new THREE.Matrix4(), _e = new THREE.Euler();
 export class Events {
-  constructor(ctx, M, fx, puff) { this.ctx = ctx; this.fx = fx; this.puff = puff; this.rng = makeRng(77); this.b = {}; this.all = []; const ALL = { ...MOVE, ...MB, ...MM }; this.block = new Block(this, ctx); this.mover = new Mover(this, ctx); for (const k in ALL) { const [max, cast, f] = ALL[k], b = new Batch(up(f), M.inst, max, { cast, name: 'ev-' + k, noMirror: k !== 'scale' && k !== 'load' }); ctx.boatFrame.add(b.mesh); this.b[k] = b; this.all.push(b); } this.junk = []; for (let i = 0; i < 14; i++) this.junk.push({ on: false }); this.beat = 0; }
+  constructor(ctx, M, fx, puff) { this.ctx = ctx; this.fx = fx; this.puff = puff; this.rng = makeRng(77); this.b = {}; this.all = []; const ALL = { ...MOVE, ...MB, ...MM, ...FAR_MOVE }; this.block = new Block(this, ctx); this.mover = new Mover(this, ctx); for (const k in ALL) { const [max, cast, f] = ALL[k], b = new Batch(up(f), M.inst, max, { cast, name: 'ev-' + k, noMirror: k !== 'scale' && k !== 'load' }); ctx.boatFrame.add(b.mesh); this.b[k] = b; this.all.push(b); } this.junk = []; for (let i = 0; i < 14; i++) this.junk.push({ on: false }); this.beat = 0; }
   // one piece: place, turn (about z, then y, then x), size, velocity in the boat frame
   put(k, x, y, z, rx = 0, ry = 0, rz = 0, s = 1, sy = s, vx = 0, vy = 0, vz = 0) { const b = this.b[k], i = b.add(x, y, z, vx, vy, vz, 0, 0, .5, 0); if (i < 0) return; _e.set(rx, ry, rz, 'YXZ'); const e = _m.makeRotationFromEuler(_e).elements, m = b.mat, o = i * 16; for (let c = 0; c < 3; c++) { m[o + c] = e[c] * s; m[o + 4 + c] = e[4 + c] * sy; m[o + 8 + c] = e[8 + c] * s; } m[o + 12] = x - OY * m[o + 4]; m[o + 13] = y - OY * m[o + 5]; m[o + 14] = z - OY * m[o + 6]; }
   sfx(n, x) { const P = this.ctx.mods.game.player; this.ctx.mods.audio?.sfx?.(n, clamp((x - P.x) / 6, -1, 1)); }
@@ -111,6 +112,7 @@ export class Events {
       else if (tau > T1) { if (e.st === 'up') { e.st = 'fall'; if (tau > .5) this.sfx('snowfall', x); } const u = (T0 - tau) / (T0 - T1), y = 7.1 * (1 - u * u); this.put('slab', x, R + y, z - e.roll * (tau - T1), u * .5, .04, u * .16, 1, 1, 0, -14.2 * u / (T0 - T1), e.roll); for (const s of LR) fx.put(0, x + s * 1.10, R + y + .1, z - e.roll * (tau - T1) + .4, .8, 0, 0, 0, 0, 1.8, .8, .3, 0); if (R0() < dt * 110) this.puff(x + R0.range(-1.2, 1.2), R + y + .8, z - e.roll * (tau - T1), .6, 0, 1); }
       else { if (e.st !== 'lie') { if (e.st === 'fall') { for (let i = 0; i < 16; i++) this.puff(x + R0.range(-1.4, 1.4), R + R0.range(.1, .6), z + R0.range(-.5, .7), 1, R0.range(-2, 2), 1); this.thud(x, z, P, .10, 0); } e.st = 'lie'; e.t = 0; } e.t += dt; if (lift) { if (!e.gone) { e.gone = true; for (let i = 0; i < 22; i++) this.puff(x + R0.range(-1.3, 1.3), R + R0.range(.1, .7), z + R0.range(-.5, .5), 1, -e.v * R0.range(.6, 1.2), 1); } } else { const q = Math.min(1, e.t * 7), b = 1 + .16 * Math.sin(e.t * 26) * Math.exp(-e.t * 9); this.put('heap', x, R, z, 0, 0, 0, .8 + .2 * q, q * b); for (const s of LR) fx.put(0, x + s * 1.10, R + .88, z + .4, .62, 0, 0, 0, 0, 1.5, .7, .26, 0); } } if (tau < T0) this.alarm(x, R + .9, z + .5, 1.15, tau, t); }
     else if (o.ev === 'dragon') this.dive(o, e, P, dt, t, tau, x, z, lift);
+    else FAR_STEP[o.ev]?.(this, o, e, P, dt, t, tau, x, z, lift, lamp);
   }
   // something heavy arrives: a short nudge of the camera, dust and sparks along its foot
   thud(x, z, P, k, spark) { const d = -z - P.s, fx = this.fx, r = this.rng, c = this.ctx.mods.game.cam; if (d < 0 || d > 60) return; if (c) c.shake = Math.max(c.shake, k * 3 * smooth(45, 8, d)); for (let i = 0; i < 9; i++) this.puff(x + (i / 4 - 1) * 1.25, R + .05, z + .45, .5, r.range(-1, 1)); for (let i = 0; i < 22 * spark; i++) { const s = r.chance(.5) ? 1 : -1; fx.spawn(1, x + r.range(-1.25, 1.25), R + .06, z + .40, s * r.range(.4, 3.4), r.range(.6, 3.8), r.range(0, 4), r.range(.2, .55), .012, .003, 34, 15, 3.6, 0, -11, 1); } }

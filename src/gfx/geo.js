@@ -34,6 +34,8 @@ export function pack(g) {
   b.min.sub(c).divideScalar(s); b.max.sub(c).divideScalar(s); g.boundingSphere = b.getBoundingSphere(new THREE.Sphere()); g.userData.pack = { c, s }; return g;
 }
 export function place(mesh, g = mesh.geometry) { const k = g.userData.pack; if (k) { mesh.position.copy(k.c); mesh.scale.setScalar(k.s); mesh.updateMatrix(); } return mesh; }
+// GLSL for `vertexDeform` of such a mesh: inside, p is the place in the world in metres (packed vertices are numbers between -1 and 1)
+export const inMetres = code => `{ float ms_ = length(M[0].xyz); vec3 mo_ = M[3].xyz; p = p*ms_+mo_; ${code} p = (p-mo_)/ms_; }`;
 const up = function () { this.up = true; };                                                    // on the card: warm.release() may give the copy in main memory back
 export const emitCode = e => Math.round(Math.min(1, Math.sqrt(Math.max(0, e) / 60)) * 255); // radiance multiplier -> code (0..60)
 

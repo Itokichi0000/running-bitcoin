@@ -21,18 +21,20 @@ import { boatMaterials, Batch } from './boats_mat.js';
 import { coinMaterial } from './coin_mat.js';
 import { FINE, NG, NC, HANG, lintel as lintelGeo, cargo as cargoGeo, coinNear, coinFar, pickup as pickupGeo, LAMPS, CARGO_LAMPS } from './props_geo.js';
 import { Events, STAND } from './props_ev.js';
+import { FAR_STAND, STANDS } from './props_far.js';
 import { GEO as GB } from './props_block.js';
 import { GEO as GM } from './props_move.js';
 import { Fx } from './props_fx.js';
 
 // ring S from which a zone begins, its lintels, its loads (kinds of props_geo.js). Pale cords only where it is dark behind them, dark cloth before a bright sky, white cloth in the city
-const KINDS = [[0, [0, 2, 0], [0, 1, 0, 2]], [360, [0, 4, 2], [0, 3, 1]], [680, [2, 1], [1, 0, 3]], [800, [4, 1], [1, 2]], [940, [3, 2], [2, 0]], [1060, [2, 0], [0, 1]], [1500, [3, 0], [0, 2, 3]], [1700, [5, 5, 3], [2, 0, 3]], [1800, [5], [0, 3, 2]]], kindsAt = S => { let q = KINDS[0]; for (const k of KINDS) if (S >= k[0]) q = k; return q; };
+const KINDS = [[0, [0, 2, 0], [0, 1, 0, 2]], [360, [0, 4, 2], [0, 3, 1]], [680, [2, 1], [1, 0, 3]], [800, [4, 1], [1, 2]], [940, [3, 2], [2, 0]], [1060, [2, 0], [0, 1]], [1500, [3, 0], [0, 2, 3]], [1700, [5, 5, 3], [2, 0, 3]], [1800, [5], [0, 3, 2]],
+  [2040, [3, 0], [0, 1]], [2310, [4, 1], [1, 2]], [2560, [4, 1], [1, 0]], [2800, [2, 1], [1, 0, 3]], [3060, [0, 2], [0, 1]], [3310, [4, 1], [1, 2]], [3570, [0, 3], [0, 3, 1]], [3830, [5], [2, 0, 3]]], kindsAt = S => { let q = KINDS[0]; for (const k of KINDS) if (S >= k[0]) q = k; return q; };
 const OK = [[0, 1, 3], [2, 3, 0], [0, 1, 3], [0, 1, 2], [0, 1, 2], [3, 2, 0]];      // loads that stand out on roof 0 cedar 1 straw mats 2 copper 3 lacquer 4 tar 5 pale cypress
 const R = BOAT.ROOF_Y, NEAR = 16, FAR = 240, PITCH = BOAT.HULL_LEN + BOAT.HULL_GAP;
 export default function build(ctx) {
   const { boatFrame, camera, G } = ctx, M = boatMaterials(ctx); FINE.on = ctx.quality.level > 1;
   // --- obstacles -------------------------------------------------------------
-  const geoG = Array.from({ length: NG }, (_, k) => lintelGeo(k)), geoB = Array.from({ length: NC }, (_, k) => cargoGeo(k)), part = (g, a, n) => { const q = new THREE.BufferGeometry(); q.attributes = g.attributes; q.index = g.index; q.boundingSphere = g.boundingSphere; q.boundingBox = g.boundingBox; q.setDrawRange(a, n); return q; }, geoF = geoG.map((g, k) => (HANG[k] ? part(g, 0, g.userData.hang) : null)), geoH = geoG.map((g, k) => (HANG[k] ? part(g, g.userData.hang, g.index.count - g.userData.hang) : null)), geoS = { swing: STAND.swing(1), swingL: STAND.swing(-1), hammer: STAND.hammer(), grille: STAND.grille(), lamp: STAND.lamp() }, pool = [], active = []; let cG = 0, cB = 0;
+  const geoG = Array.from({ length: NG }, (_, k) => lintelGeo(k)), geoB = Array.from({ length: NC }, (_, k) => cargoGeo(k)), part = (g, a, n) => { const q = new THREE.BufferGeometry(); q.attributes = g.attributes; q.index = g.index; q.boundingSphere = g.boundingSphere; q.boundingBox = g.boundingBox; q.setDrawRange(a, n); return q; }, geoF = geoG.map((g, k) => (HANG[k] ? part(g, 0, g.userData.hang) : null)), geoH = geoG.map((g, k) => (HANG[k] ? part(g, g.userData.hang, g.index.count - g.userData.hang) : null)), geoS = { swing: STAND.swing(1), swingL: STAND.swing(-1), odoshi: FAR_STAND.odoshi(1), odoshiL: FAR_STAND.odoshi(-1), hammer: STAND.hammer(), grille: STAND.grille(), lamp: STAND.lamp() }, pool = [], active = []; let cG = 0, cB = 0;
   const take = (geo, name, lamps) => { let o = pool.pop(); if (!o) { o = finishMesh(new THREE.Mesh(geo, M.solo), { dynamic: true, name }); o.userData.mask = o.layers.mask; } const u = o.userData; o.geometry = geo; o.name = name; u.lamps = lamps; u.pick = u.load = u.dir = undefined; u.hang = -1; o.layers.mask = u.mask; u.cut = false; o.visible = true; o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); u.fresh = true; active.push(o); return o; };
   const pick = (l, seed) => l[mod(seed | 0, l.length)], lintel = (seed = cG++, S = 0) => { const k = pick(kindsAt(mod(S, LOOP))[1], seed), o = take(geoG[k], 'lintel', LAMPS[k]); o.userData.hang = HANG[k] ? k : -1; return o; }, cargo = (seed = cB++, S = 0) => { const k = pick(kindsAt(mod(S, LOOP))[2], seed), o = take(geoB[k], 'cargo', CARGO_LAMPS); o.userData.load = k; o.userData.seed = seed; return o; };
   // the roof under a load is known when its boat has been dressed (boats.js), and that is before anybody can see it
@@ -40,7 +42,7 @@ export default function build(ctx) {
   const geoK = {}; for (const G of [GB, GM]) for (const k in G) geoK[k] = G[k]();
   // standing part of an obstacle that came with a step of the difficulty, or null
   const special = (o, S = 0) => { const q = events.of(o).make(o, mod(S, LOOP)); return q ? take(geoK[q.geo], 'k-' + o.kind, q.lamps ?? NOLAMP) : null; };
-  const NOLAMP = [], event = (kind, dir = 1) => { const o = take(geoS[kind === 'swing' && dir < 0 ? 'swingL' : kind], 'ev-' + kind, NOLAMP); o.userData.dir = dir; return o; };
+  const NOLAMP = [], event = (ev, dir = 1) => { const kind = STANDS[ev] || ev, o = take((dir < 0 && geoS[kind + 'L']) || geoS[kind], 'ev-' + kind, NOLAMP); o.userData.dir = dir; return o; };
   const geoP = { bolt: pickupGeo.bolt(), shield: pickupGeo.shield() }, PLAMP = { bolt: [[0, 0, .10, .26, .40, .80, 1.0]], shield: [[0, 0, .10, 1, .66, .26, 1.05]] }, pickup = type => { const o = take(geoP[type] || geoP.bolt, 'pickup', PLAMP[type] || PLAMP.bolt); o.userData.pick = type; return o; };
   // the curtain he is about to go through hangs from hinges of its own: frame and cloth are drawn apart as long as he is near
   let hung = null, sA = 0, sW = 0, sD = 0; const hang = finishMesh(new THREE.Mesh(geoH[0], M.solo), { dynamic: true, name: 'hang' }); hang.visible = false; boatFrame.add(hang);

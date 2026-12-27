@@ -84,7 +84,7 @@ export const MOVE = {
 const _a = new THREE.Matrix4(), _b = new THREE.Matrix4(), F = new Float64Array(9);      // F: how the thing as a whole stands, columns right, up, back
 const face = m => { const e = m.elements; for (let i = 0; i < 3; i++) { F[i] = e[i]; F[3 + i] = e[4 + i]; F[6 + i] = e[8 + i]; } };
 const LEAN = 2.0, SPIN = 15.5, RAMP = 2.2;                     // LEAN: seconds before he arrives at which the top leans over. SPIN: rad / s, 15 degrees between two pictures, so a pattern that repeats six times never seems to stand still or to turn back. RAMP: half the way on which the barrel gathers speed, in metres
-const DARK = [[790, 1060], [1500, 2040]];                       // where the drums with the fire roll
+const DARK = [[790, 1060], [1500, 2040], [2310, 3060], [3310, 3570], [3830, 4080]];                       // where the drums with the fire roll
 const shift = { d: 0, k: 0 };                                // what lie() found: no new object in every picture
 export class Mover {
   constructor(ev, ctx) {

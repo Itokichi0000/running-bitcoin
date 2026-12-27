@@ -59,3 +59,5 @@ export function buildSignAtlas(renderer, size = 4096) {
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; G.uSignTex.value = t;
   buildSignAtlas.fill = fill; buildSignAtlas.canvas = cv; return t;
 }
+// where every sign lies in the atlas, for the worker that builds places (far/worker.js)
+export const signTable = () => [...(packed || [])].map(([k, r]) => [k, { uv: r.uv }]), setSigns = t => { packed = new Map(t); };

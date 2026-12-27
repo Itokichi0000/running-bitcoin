@@ -64,7 +64,7 @@ Pickups: **稲妻太鼓** (a small thunder drum with crackling arcs: magnet and 
 ## The coin: 小判
 An oval gold koban, about 0.62 x 0.40 x 0.05 m in the world, hammered horizontal ridges, raised rim, a deeply struck ₿ in the middle and two small punch marks above and below. Turns slowly. It must sparkle and read as gold in every light. Sound: thin bright metal, not an arcade blip.
 
-## One lap: one day, one year
+## The first 2040 m: one day, one year
 | S | zone | season, light | the picture from the roofs |
 |---|---|---|---|
 | 0–360 | **spring** 花の宿場 | 春, dawn | A canal town wakes up. Two- to four-storey wooden inns and shops with paper windows, dark lattices, tiled roofs, balconies with bedding and laundry, shop curtains. Cherry trees in full bloom lean over the water, petals drift on it in rafts. Low pink-gold sun through haze, lanterns still lit, smoke from kitchens, stone steps down to the water, small arched footbridges high overhead, people opening shutters. Its places: the landing 花の渡し with its big willow, the shop bridge 朝市橋, the open theatre ぜんまい座, a far pagoda beside the sun. |
@@ -75,8 +75,26 @@ An oval gold koban, about 0.62 x 0.40 x 0.05 m in the world, hammered horizontal
 | 1060–1500 | **gorge** 紅葉の水路橋 | 秋, sunset | He leaps out into the open: the canal crosses a gorge on a wooden aqueduct, vermilion railings with bronze caps, water spilling over the edge. Forty metres below a river, on both sides cliffs with burning red and gold maples, waterfalls in the low sun, rope bridges, a lonely tea house, cranes in the air. Straight ahead a single great snow-capped volcano. The postcard of the game. |
 | 1500–1800 | **castle** 雪の城下 | 冬, blue hour | The moat of a castle: mighty walls of fitted boulders on both sides (10–14 m, with their beautiful curve), white watchtowers and long white walls with loopholes on top, pines wrapped for the winter, everything under thick snow, falling snow, warm light in hundreds of paper windows, the great keep on the axis, tier over tier, glowing. |
 | 1800–2040 | **neon** 電光横丁 | 年越し, night | New Year's Eve in the city of tomorrow, built by the same craftsmen: neon signs in brush letters, stacked wooden terraces and steel, giant LED screens with ink paintings that move, holographic koi between the buildings, drones carrying lanterns, wet reflections everywhere, fireworks over the water gate at the end. The gate (水門) is the lap line: behind it, spring again. |
-He can wait for the player at any of the eight places (出発地). Each answers a finger with what hangs in its own air: petals, coloured paper, green and red maple leaves, dust from the beams, snow, at night a firework; the water gives rings, the lanterns with the name of the game swing.
-Every fourth lap is the **半減期** (halving): bells, the fireworks double. A lap is a year; the steps of the difficulty come by distance, see above.
+
+## Beyond the year: eight places that are on no map (暦の外)
+Behind the gate of New Year's Eve no calendar holds any more: the canal goes on through places that are taller, stranger and more beautiful from one to the next, from the open sea down to its floor, into the earth, up again through the mountain and the clouds to the sky itself. The course stays straight and just as wide; only the world around it changes.
+| S | zone | light | the picture from the roofs |
+|---|---|---|---|
+| 2040–2310 | **sea** 初日の大海原 | the first sun of the year | The canal runs out on two moles into the open sea. A single great wave of green glass stands across the way with the light behind it, and the canal goes through it, by a gate of stone; fishing boats with full sails, rocks with pines and lanterns, a lighthouse of timber, the snow mountain far behind. |
+| 2310–2560 | **abyss** 龍宮の回廊 | light from above, deep blue | On the floor of the sea in a passage of glass and lacquered ribs. Corals, sea fans, shoals that turn together, a whale that goes over the roof; at the end the vermilion palace with its lamps. |
+| 2560–2800 | **crystal** 水晶の坑道 | the glow of the stones | Under the earth: walls of crystal in blue, violet and rose that carry their own light, an underground fall, old timber of the miners, rails, lamps. At its end the full moon stands in the mouth of the cave. |
+| 2800–3060 | **moon** 月の竹林 | a giant moon | A forest of bamboo in the mist. Shafts of moonlight between the stems, stone lanterns, a tea house, fireflies, rabbits as weather vanes. |
+| 3060–3310 | **lotus** 霞の蓮池 | mother of pearl | A still lake. Lotus flowers as big as houses, leaves like roofs, mountains like ink on silk, one layer behind the other, cranes. |
+| 3310–3570 | **forge** 火の山の鋳場 | embers | The great foundry in the fire mountain: falls of molten gold behind basalt columns, crucibles, wheels of brass, sparks. Gold falls out of the roof into bowls high over the canal, runs down the arms of iron arches and falls beside the walk: that is what a phone held upright sees of the hall. |
+| 3570–3830 | **cloud** 雲海の空橋 | high noon above the weather | An aqueduct on a sea of clouds, floating rocks with pines and houses, kites, airships of paper and lacquer. |
+| 3830–4080 | **stars** 天の川 | the galaxy | The canal runs through the night sky; rings of brass with star clocks turn round it, constellations are drawn in gold, and at the end stands a gate with the blossom of the first town behind it. |
+Each has one machine of its own, on the same two moves as all the others: a net of sea bream (slide), a sinking anchor (jump), a crystal that breaks off (jump), a giant deer scarer (jump), a paper dragonfly (slide), a ladle of gold (slide), a train of kites (slide), a falling star (jump).
+
+The first time he comes to a place, the slip with its name carries a small red seal, 初. When his spring runs down, the sheet says how far it would have been to the next place, and whether he has ever seen it.
+**Nothing comes back as it was** (`TURNS` in `src/config.js`): after 4080 m he is in the blossom town again, but now it is night and the cherry trees stand in the moonlight; the festival has its eve, the snow castle a blue sky, the gates their morning mist. The round after that has other hours again, with names of their own.
+
+He can wait for the player at any place he has been to (出発地). Each answers a finger with what hangs in its own air: petals, coloured paper, green and red maple leaves, dust from the beams, snow, at night a firework; the water gives rings, the lanterns with the name of the game swing.
+Every fourth year is the **半減期** (halving): bells, the fireworks double. A year is 2040 m; the steps of the difficulty come by distance, see above.
 
 ## Words
 Japanese first. The game speaks Japanese to Japanese browsers and plain English to all others; the things in the world (signs, boards, banners) are always Japanese, with Latin letters only where a real Japanese street would have them (₿, 24時間, BTC, OPEN).

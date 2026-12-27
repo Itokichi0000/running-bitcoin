@@ -5,7 +5,7 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { GeoBuilder, finishMesh } from '../gfx/geo.js';
-import { LOOP } from '../config.js';
+import { LOOP, YEAR } from '../config.js';
 import { SURF } from '../gfx/surf_ids.js';
 import { makeRng, smooth, lerp } from '../util.js';
 import { noise2, hash } from './wa_core.js';
@@ -14,10 +14,10 @@ import { forest } from './horizon_trees.js';
 const X = [26, 34, 46, 62, 84, 116, 160, 230, 340, 520, 820, 1300], LEN = 170;
 // kind of land: 0 fields and gardens of the town in spring, 1 rice terraces, 2 forest floor, 3 snow, 4 wet dark ground of the city.   y: level near the plots, up: how high it rises 1300 m away, from: where it begins
 const LAND = [ // S from, S to, kind, y, height far away, from |x|, roughness
-  [0, 360, 0, .9, 46, 26, 1], [360, 680, 1, .9, 95, 26, 1.2], [680, 800, 2, .7, 95, 46, 1], [800, 1060, 2, .9, 120, 26, 1.3], [1500, 1800, 3, .8, 90, 46, 1.4], [1800, LOOP, 4, .8, 26, 26, .3]];
+  [0, 360, 0, .9, 46, 26, 1], [360, 680, 1, .9, 95, 26, 1.2], [680, 800, 2, .7, 95, 46, 1], [800, 1060, 2, .9, 120, 26, 1.3], [1500, 1800, 3, .8, 90, 46, 1.4], [1800, YEAR, 4, .8, 26, 26, .3]];
 const landAt = S => LAND.find(l => S >= l[0] && S < l[1]);
 export function landY(d, S, x) { // blended over 30 m at the borders, or the ground would have steps
-  const at = s => { s = (s + LOOP) % LOOP; const l = landAt(s) || (s < 1280 ? LAND[3] : LAND[4]), far = smooth(90, 1300, x), mid = smooth(50, 170, x); return l[3] + l[6] * mid * 9 * (noise2(S * .011, x * .009, 81 + d) - .22) + l[4] * far * (.45 + 1.1 * noise2(S * .0042, x * .0025, 83 + d)) ; };
+  const at = s => { s = (s + LOOP) % LOOP; const l = landAt(s) || (s < 1280 ? LAND[3] : s < 1500 ? LAND[4] : s < 2400 ? LAND[5] : LAND[0]), far = smooth(90, 1300, x), mid = smooth(50, 170, x); return l[3] + l[6] * mid * 9 * (noise2(S * .011, x * .009, 81 + d) - .22) + l[4] * far * (.45 + 1.1 * noise2(S * .0042, x * .0025, 83 + d)) ; };
   const e = [-30, 0, 30].map(q => at(S + q)); return Math.max((e[0] + e[1] * 2 + e[2]) / 4, .4 + 0 * x); }
 
 const SURFACE = /* glsl */`

@@ -95,7 +95,7 @@ async function boot() {
   // UI first, so the loading screen is up while the world is built
   homeIcon();
   const only = params.get('only')?.split(','); const mods = MODULES.filter(m => !only || only.includes(m.id) || m.always);
-  const np = params.has('noprobe') ? 0 : PROBES.length; total = ['fonts', 'signs', 'surfaces', 'sky', 'textures', 'shaders', 'probe0', ...(WARM || !(manual || soft) ? ['upload', 'tour'] : []), 'warmup', ...mods.map(m => m.id), ...Array.from({ length: np }, (_, i) => 'probe' + (i + 1))].reduce((a, n) => a + cost(n), 0);
+  const np = params.has('noprobe') ? 0 : PROBES.filter(p => !p.far).length; total = ['fonts', 'signs', 'surfaces', 'sky', 'textures', 'shaders', 'probe0', ...(WARM || !(manual || soft) ? ['upload', 'tour'] : []), 'warmup', ...mods.map(m => m.id), ...Array.from({ length: np }, (_, i) => 'probe' + (i + 1))].reduce((a, n) => a + cost(n), 0);
   for (const m of mods.filter(m => m.phase === 'ui')) await stage(m.id, async () => { ctx.mods[m.id] = await m.build(ctx); });
   // the shaders that everybody needs go to the driver first: it compiles them on its own threads while the world is built here
   const sky = ctx.sky = new Sky(renderer, quality.sky); scene.add(sky.dome); const surfaces = bakeSurfaces(renderer, quality.surf); warm.submit([sky.mat, sky.mMix, ...surfaces.materials]); warm.submit([new THREE.Mesh(warm.geo, mats.surface), new THREE.Mesh(warm.geo, mats.surface2), sky.dome]);
@@ -131,14 +131,16 @@ async function boot() {
     time += dt; G.uTime.value = time; G.uDt.value = Math.max(dt, 1e-4);
     if (ctx.freeCam) ctx.freeCam(dt); else if (game) game.update(dt, time); else { camera.position.z -= 23 * dt; }
     // ring wrap: keep world z in [-LOOP, 0]
-    if (camera.position.z < -LOOP) ctx.shiftWorld(LOOP);
+    if (camera.position.z < -LOOP) { ctx.shiftWorld(LOOP); daylight.turn++; }
+    ctx.mods.far?.before(dt);                          // places ahead go up, places behind come down (world/far.js)
     daylight.update(-camera.position.z);               // sun, sky, lamps, air and exposure of this place
     world.update(dt, camera.position.z, time); for (const m of mods) ctx.mods[m.id]?.postUpdate?.(dt, time);
     renderer.info.reset(); drew = performance.now(); pipeline.render(scene, fxScene, camera, shadows);
   }
   ctx.shiftWorld = dz => { camera.position.z += dz; boatFrame.position.z += dz; boatFrame.updateMatrix(); boatFrame.updateMatrixWorld(true); pipeline.shift(dz); shadows.shift(dz); world.shift(); for (const m of mods) ctx.mods[m.id]?.shift?.(dz); };
 
-  const RB = window.RB = { ctx, G, THREE, ZONES, ready: true, timing: tm, bootMs: 0,
+  const RB = window.RB = { turn(n) { daylight.turn = n; daylight.t = -1; },      // the round with its lights (config.js TURNS)
+    ctx, G, THREE, ZONES, ready: true, timing: tm, bootMs: 0,
     // jump the whole game to the place S; at: metres that are already behind him, for the later steps of the difficulty
     seek(S, at, way, who) { ctx.freeCam = null; const dz = -mod(S, LOOP) - camera.position.z; if (game?.seek) game.seek(S, at, way, who); else camera.position.z += dz; pipeline.reset = true; world.shift(); for (const m of mods) if (m.id !== 'game') ctx.mods[m.id]?.seek?.(S); },
     // one kind of obstacle on three long roofs at S, tau seconds ahead (game.js show, tuning.js STEPS): RB.show('roll', 120, 1.2, { at: 3000 })

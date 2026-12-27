@@ -16,7 +16,7 @@
 //   loose = true: the autopilot takes its hands off (films: he shall run into something)
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
-import { BOAT, LOOP, LANES, ZONES } from '../config.js';
+import { BOAT, LOOP, LANES, ZONES, named } from '../config.js';
 import { DEG, mod, damp, clamp, sat, smooth } from '../util.js';
 import { Level } from './level.js';
 import { Player } from './player.js';
@@ -26,6 +26,7 @@ import { T, runSpeed, stepAt, STEPS } from './tuning.js';
 import { bindInput, buzz } from './input.js';
 import { SET } from './settings.js';
 import { Events } from './props_ev.js';
+import { BARE } from './props_far.js';
 import { titleLanterns } from '../ui/lanterns.js';
 import { Book } from './book.js';
 import { PLAIN, ARTS, kitOf } from './goods.js';
@@ -67,7 +68,7 @@ export default function build(ctx) {
     level.generate(P.s + AHEAD); prune(); let made = 0;
     if (mods.boats) for (const t of level.boats) if (!t.obj && t.s0 < P.s + AHEAD && made < 3) { t.obj = mods.boats.acquire({ cars: t.cars, line: t.line, kind: t.kind, seed: t.seed }); place(t.obj, LANES[t.lane], 0, t.s0); if (booted) made++; }
     // machines (o.ev) are drawn by props_ev.js: here they only get what stands still. Snow and dragon come out of the sky and have nothing of the kind
-    if (mods.props) { const X = mods.props; for (const o of level.obstacles) if (!o.obj && !o.bare && o.s < P.s + AHEAD) { if (o.ev === 'snow' || o.ev === 'dragon') { o.bare = true; continue; } const S = o.s - boatFrame.position.z; if (o.kind) { const m = X.special(o, S); if (!m) { o.bare = true; continue; } o.obj = m; place(m, o.x, ROOF, o.s); continue; } o.obj = o.ev ? X.event(o.ev, o.lane ? 1 : -1) : o.type === 'lintel' ? X.lintel(o.seed, S) : X.cargo(o.seed, S); place(o.obj, o.x, ROOF, o.s); }
+    if (mods.props) { const X = mods.props; for (const o of level.obstacles) if (!o.obj && !o.bare && o.s < P.s + AHEAD) { if (BARE.has(o.ev)) { o.bare = true; continue; } const S = o.s - boatFrame.position.z; if (o.kind) { const m = X.special(o, S); if (!m) { o.bare = true; continue; } o.obj = m; place(m, o.x, ROOF, o.s); continue; } o.obj = o.ev ? X.event(o.ev, o.lane ? 1 : -1) : o.type === 'lintel' ? X.lintel(o.seed, S) : X.cargo(o.seed, S); place(o.obj, o.x, ROOF, o.s); }
       for (const o of level.soft) if (o.kind === 'lamp' && !o.obj && o.s < P.s + 140) { o.obj = X.event('lamp'); place(o.obj, o.x, ROOF, o.s); }
       X.slip.off = 0; for (const t of level.boats) if (t.brk && t.obj) { const off = Events.shift(t, P), p = t.obj.position; if (off <= 0 && t.off === 0) continue; t.off = Math.max(0, off); X.slip.a = t.s0 - .5; X.slip.b = t.s1; X.slip.off = t.off; p.z = -(t.s0 - t.off); t.obj.updateMatrix(); t.obj.updateMatrixWorld(true); for (const o of level.obstacles) if (o.obj && o.lane === t.lane && o.s > t.s0 && o.s < t.s1) { o.obj.position.z = -(o.s - t.off); o.obj.updateMatrix(); o.obj.updateMatrixWorld(true); } } }      // the boat that breaks away
 
@@ -159,6 +160,7 @@ export default function build(ctx) {
   g.onReady = () => { booted = true; if (g.state === 'title') { UI()?.state?.('title', g); stage.ready(); if (!ctx.manual) { g.crane = stage.spot.crane ? 0 : 99; fade = stage.spot.crane ? 1 : 0; } } };
   // the boats lie at S of the ring and drift to their rest from there; id: the place of the book, undefined: some spot for the tools
   function settle(S, id) {
+    if (ctx.daylight) ctx.daylight.turn = 0;      // a new year begins
     const place = id ?? zoneId(S), known = Math.abs(S - placeS(place)) < 1; taught = known ? !!spotOf(place).open && (place === 'spring' || g.best < 700) : true; P.kit = PLAIN; restart(id && !ctx.manual ? ++seed : level.seed, taught, S + DRIFT); frameTo(-S); P.S = S; moored = 0; cam.reset(); stage.at(S, known ? place : undefined);
     ctx.world.shift(); for (const k in mods) if (k !== 'game') mods[k]?.seek?.(S); g.crane = 99; stage.frame(camera.aspect); frameCamera(0); ctx.pipeline.reset = true;
   }
@@ -173,7 +175,9 @@ export default function build(ctx) {
   // the page may never come back (closed, loaded again for another language, thrown out of a phone's memory): what this run has reached so far goes into the storage only, so that the end panel still knows a record when he does come back
   // the same while he is sitting down and the panel has not come yet, and in every pause: the settings load the page anew from there, and what is written into window.name while a page goes away comes too late for the next one (measured in Chrome: pagehide never, beforeunload only when the page itself loads anew). So without storage it is also done at every step of the difficulty
   function stash() { if (g.state === 'title' || g.scored) return; if (P.s > g.best) top('hikyaku-best', Math.floor(P.s)); if (P.taken > g.most) top('hikyaku-most', P.taken); if (g.step > g.high) top('hikyaku-step', g.step); pay(); g.book.saw(been, bare()); }
-  function finish() { if (g.scored) return; g.scored = true; const { newHigh } = records(), earned = pay(), kit = P.kit !== PLAIN, news = g.auto ? [] : g.book.ran({ m: Math.floor(P.s), c: P.taken, n: g.step, ids: [...been], k: kit }); UI()?.over?.({ taken: P.taken, dist: Math.floor(P.s), best: g.best, newBest: g.newBest, most: g.most, newMost: g.newMost, price: g.price, had: g.had, step: g.step, high: g.high, newHigh, news, earned, box: g.book.d.box, reach: g.book.reach(), kit }); }
+  // where he sat down, and how far it would have been to the next place
+  function way() { const S = mod(level.city(P.s), LOOP), k = zoneOf(S), z = ZONES[k], n = (k + 1) % ZONES.length, to = ZONES[n]; if (!z) return null; return { from: z.id, to: named(to, (ctx.daylight?.turn || 0) + (n ? 0 : 1)), left: Math.max(1, Math.ceil(z.s1 - S)), k: (S - z.s0) / (z.s1 - z.s0), seen: been.has(to.id) || g.book.d.seen.includes(to.id) }; }
+  function finish() { if (g.scored) return; g.scored = true; const { newHigh } = records(), earned = pay(), kit = P.kit !== PLAIN, news = g.auto ? [] : g.book.ran({ m: Math.floor(P.s), c: P.taken, n: g.step, ids: [...been], k: kit }); UI()?.over?.({ taken: P.taken, dist: Math.floor(P.s), best: g.best, newBest: g.newBest, most: g.most, newMost: g.newMost, price: g.price, had: g.had, step: g.step, high: g.high, newHigh, news, earned, box: g.book.d.box, reach: g.book.reach(), kit, way: way() }); }
   g.demo = v => { g.auto = v; };
   // called around the warm-up frames: everything that is only needed later is drawn once now, so that its shader is ready
   let warm = null; g.warm = v => { if (v) { warm = (mods.props ? ['bolt', 'shield'] : []).map((t, i) => { const m = pickOf(t); m.position.set(i - .5, ROOF + 1, -P.s - 6); return m; }); mods.props?.dust?.(worldPos(), 1); mods.props?.burst?.(worldPos(ROOF + 1), runVel, 4); } else if (warm) { for (const m of warm) unpick(m); warm = null; clear(); mods.props?.seek?.(); const b = booted; booted = false; sync(); booted = b; } };
@@ -229,13 +233,15 @@ export default function build(ctx) {
     flash = Math.max(0, flash - real * 2.6); dead = damp(dead, g.state === 'over' ? 1 : 0, g.state === 'over' ? 2.2 : 8, real); const pp = ctx.pipeline.pp; pp.lens = g.state === 'over' ? 1 : stage.lens; pp.flash = flash * .22; pp.dead = dead * .5; pp.sat = 1 + (P.bolt > 0 ? .1 : 0) - .55 * hold; pp.blur = 1 + (P.bolt > 0 ? .4 : 0); if (going) { fade = Math.max(0, fade - real * 5); if (!fade) { const f = going; going = null; f(); } } else fade = Math.min(1, fade + real * 3.6); pp.tint.setScalar(fade * fade * (3 - 2 * fade) * stage.dim);
     if (g.state === 'over' && g.stateT > REST) finish(); if (g.state !== 'over') g.scored = false;
     // messages by place, warning when the next hit cannot be paid, hints, milestones
-    const cs = mod(-rz, LOOP), zi = zoneOf(cs); if (g.state === 'play') { if (zi !== g.zi) { g.zi = zi; been.add(ZONES[zi].id); UI()?.zone?.(ZONES[zi]); } UI()?.power?.(P.bolt / P.kit.drum, P.shield); UI()?.art?.(P.kit.art, P.art, P.tick > 0); const low = P.s > 90 && !P.shield && !(P.kit.art === 'mend' && P.art >= 1) && P.spare < 0 && P.coins < P.cost(); if (low !== danger) UI()?.danger?.(danger = low); climb(); if (!g.auto) { teach(); marks(); } }
+    const cs = mod(-rz, LOOP), zi = zoneOf(cs); if (g.state === 'play') { year(); if (zi !== g.zi) { const id = ZONES[zi].id, first = !g.auto && !been.has(id) && !g.book.d.seen.includes(id); g.zi = zi; been.add(id); UI()?.zone?.(named(ZONES[zi], ctx.daylight?.turn), false, first); if (first) A()?.sfx?.('news'); } UI()?.power?.(P.bolt / P.kit.drum, P.shield); UI()?.art?.(P.kit.art, P.art, P.tick > 0); const low = P.s > 90 && !P.shield && !(P.kit.art === 'mend' && P.art >= 1) && P.spare < 0 && P.coins < P.cost(); if (low !== danger) UI()?.danger?.(danger = low); climb(); if (!g.auto) { teach(); marks(); } }
     A()?.update?.(real, { S: cs, zone: ZONES[zi]?.id, speed: P.speed + P.roll, playing: g.state === 'play', dead: P.dead, bolt: P.bolt > 0, dist: P.s, step: g.step, beside: beside() });
     frameCamera(real);
   };
   // how much of an oncoming boat of other people is next to him (0..1), and at which side: for the sound of it rushing past
   const by = { k: 0, x: 0, v: 0 }; function beside() { by.k = 0; const o = mods.boats?.outer, L = mods.boats?.length; if (o) for (const l of o) if (l.dir < 0) for (const t of l.boats) { const len = L(t.cars), k = smooth(26, 2, t.d) * smooth(-len - 12, -len + 4, t.d); if (k > by.k) { by.k = k; by.x = l.x - P.x; by.v = P.speed + P.roll - l.v; } } return by; }
-  g.shift = dz => { if (mods.runner) mods.runner.group.position.z += dz; if (g.state === 'play' && P.s > 200) { UI()?.lap?.(++g.lap); A()?.sfx?.('lap', g.lap); mods.weather?.salute?.(g.lap % 4 ? 5 : 10); } };
+  g.shift = dz => { if (mods.runner) mods.runner.group.position.z += dz; };
+  // a year is over: he has run through one of the two last gates (config.js YEAR)
+  function year() { const n = level.lap(P.s - 5); if (n <= g.lap) return; g.lap = n; UI()?.lap?.(n); A()?.sfx?.('lap', n); mods.weather?.salute?.(n % 4 ? 5 : 10); }
   g.book = new Book(g); const stage = g.stage = new Stage(ctx, g, () => calm.matches, f => { going = f; }, settle); stage.lamp = titleLanterns(ctx);
   { const id = ctx.manual ? 'spring' : g.book.get('place'); g.dress(true); settle(placeS(id), id); }
   // a second tab has been shopping, or has emptied the book

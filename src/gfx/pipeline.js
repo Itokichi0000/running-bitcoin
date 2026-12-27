@@ -180,7 +180,7 @@ export class Pipeline {
     u.uVPj.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); u.uInvVP.value.copy(u.uVPj.value).invert(); u.uV3.value.setFromMatrix4(camera.matrixWorldInverse); u.uPj.value.set(1 / P[0], 1 / P[5], P[8], P[9]); u.uZp.value.set(P[10], P[14]); u.uProjPx.value = P[5] * h * .5;
     u.uReset.value = V ? 1 : (K.dbgT || 0) * .1;
     u.uFog.value.set(K.fog, K.fogH, K.dust, K.fogSun); u.uMist.value.set(K.mist, K.mistH, K.shaftIn); u.uPhase.value = K.phase; u.uShaft.value = K.shaft;
-    { const cz = camera.position.z, k = Math.ceil((-cz - INDOOR.S1 - 40) / LOOP) * LOOP; u.uTun.value.x = -(INDOOR.S0 + 1 + k); u.uTun.value.y = -(INDOOR.S1 - 1 + k); const t = Math.min(1, Math.max(0, (-cz - INDOOR.S1 + 98 - k) / 62)); u.uGate.value = .035 + .965 * t * t * (3 - 2 * t); }   // the copy of the closed buildings (mill and vault) that is not behind us
+    { const cz = camera.position.z, k = Math.ceil((-cz - INDOOR.S1 - 40) / LOOP) * LOOP + (((-cz) % LOOP + LOOP) % LOOP > INDOOR.S1 + 40 || INDOOR.S0 - ((-cz) % LOOP + LOOP) % LOOP > 620 ? 1e5 : 0); u.uTun.value.x = -(INDOOR.S0 + 1 + k); u.uTun.value.y = -(INDOOR.S1 - 1 + k); const t = Math.min(1, Math.max(0, (-cz - INDOOR.S1 + 98 - k) / 62)); u.uGate.value = .035 + .965 * t * t * (3 - 2 * t); }   // the copy of the closed buildings (mill and vault) that is not behind us
     if (V || this.freshSky) { this.freshSky = false; fsPass(r, this.mFog, this.fogSky); }
 
     place(scene); const au = scene.matrixWorldAutoUpdate; scene.matrixWorldAutoUpdate = false; r.autoClear = false;

@@ -8,7 +8,7 @@
 // Called by main.js:  message(id), window.__progress(p, name, ms), onReady();  by audio.js: mute(on)
 // ---------------------------------------------------------------------------
 import { prepareBody } from '../game/runner_load.js';
-import { koban, seal, ring, paper, keepsake, ICON, ART, THING, RING_START } from './art.js';
+import { koban, seal, ring, paper, keepsake, ICON, ART, CUT, THING, RING_START } from './art.js';
 import { BOARD, hang as hangBoard } from './board.js';
 import { RACK, PANEL, hang as hangMenu } from './menu.js';
 import { JA, TOUCH, TITLE, SUB, TITLE_EN, W, MENU, CAN, NEW, TIPS, HINT, TROUBLE, num, kanji, lap as lapText } from './text.js';
@@ -35,7 +35,7 @@ const HTML = `
     ${RACK}${KEYS && `<dl class="keys">${KEYS}</dl>`}
   </section>${PANEL}
   <section class="over" hidden><div class="sheet"><h2>${W.over}</h2><div class="rows">
-    <dl><div class="d"><dt>${W.dist}</dt><dd></dd></div><div class="l"><dt>${W.level}</dt><dd></dd></div><div class="c"><dt>${W.coins}</dt><dd></dd></div><div class="r"><dt></dt><dd></dd></div></dl><p class="why"></p><div class="news" hidden></div><p class="next">${W.next}</p><button class="purseline" hidden></button>
+    <dl><div class="d"><dt>${W.dist}</dt><dd></dd></div><div class="l"><dt>${W.level}</dt><dd></dd></div><div class="c"><dt>${W.coins}</dt><dd></dd></div><div class="r"><dt></dt><dd></dd></div></dl><div class="way" hidden></div><p class="why"></p><div class="news" hidden></div><p class="next">${W.next}</p><button class="purseline" hidden></button>
     <button class="act">${ICON.key}<span>${W.again}</span>${TOUCH ? '' : `<kbd>${W.space}</kbd>`}</button><div class="quiet"><button class="home"><span>${W.home}</span></button><button class="conf"><span>${W.set}</span></button><button class="pic">${ICON.pic}<span></span></button></div></div><span class="mark"></span></div></section>
   <section class="paused" hidden><div class="sheet"><h2>${W.paused}</h2><div class="rows"><button class="act resume"><span>${W.resume}</span>${TOUCH ? '' : '<kbd>Esc</kbd>'}</button><button class="again"><span>${W.restart}</span>${TOUCH ? '' : '<kbd>R</kbd>'}</button><button class="conf"><span>${W.set}</span></button><button class="home"><span>${W.home}</span></button></div></div></section>
   ${BOARD}
@@ -93,10 +93,10 @@ export default function build(ctx) {
       show('.title', s === 'title'); show(hud, s === 'play' || s === 'over'); show('.over', false); show('.btns', s !== 'over' && !ctx.manual); show('.btns .pause', s === 'play'); show('.btns .pict', s === 'title'); board.close(true); menu.state(s); root.classList.toggle('playing', s === 'play'); show('.hint', false); hud.classList.toggle('out', s === 'over');
       if (s !== 'play') { show('.bolt', false); show('.charm', false); api.art(''); } hud.classList.remove('danger'); hush();
     },
-    // z = entry of ZONES: the season is stamped anew when it changes, the name of the place unrolls for a few seconds. quiet = just be right (stills)
-    zone(z, quiet) {
+    // z = entry of ZONES: the season is stamped anew when it changes, the name of the place unrolls for a few seconds. quiet = just be right (stills). first: he has never been here, the slip gets a seal
+    zone(z, quiet, first) {
       if (inked !== z.season) { inked = z.season; season.replaceChildren(stamp(z.season, 200, z.s0 / 7)); season.style.setProperty('--turn', `${((z.s0 * 7) % 5) - 2}deg`); again(season, quiet ? 'set' : 'stamp'); }
-      clearTimeout(pt); place.classList.remove('open'); if (quiet) return; place.firstChild.innerHTML = `<b lang="ja">${z.ja}</b>${JA ? '' : `<span>${z.en}</span>`}`; place.getAnimations({ subtree: true }); place.classList.add('open'); pt = setTimeout(() => place.classList.remove('open'), 4600);
+      clearTimeout(pt); place.classList.remove('open'); if (quiet) return; place.firstChild.innerHTML = `<b lang="ja">${z.ja}${first ? '<i></i>' : ''}</b>${JA ? '' : `<span>${z.en}</span>`}`; if (first) place.querySelector('i').append(stamp('初', 120, 5)); place.getAnimations({ subtree: true }); place.classList.add('open'); pt = setTimeout(() => place.classList.remove('open'), 4600);
     },
     // d: +1 picked up, -1 lost (then `lost` = how many), 0 set
     coins(v, d, lost) { if (lost) { const l = $('.loss'); l.textContent = `−${lost}`; $('.gain').classList.remove('up'); pulse(l, 'up'); } if (v !== last || d === 0) { last = v; n.textContent = num(v); } if (d) pulse(hud, d > 0 ? 'up' : 'down'); },
@@ -123,10 +123,11 @@ export default function build(ctx) {
     // k: which one (quiet at first), 'now' (the moment has come: it lights up), 'done' (he has done it: a tick, then it goes), null
     hint(k) { const e = $('.hint'); clearTimeout(ht); if (k === 'now') { e.classList.add('now'); return; } if (k === 'done') { if (e.hidden) return; e.classList.add('done'); const [a, ...l] = e.querySelectorAll('kbd'); a.innerHTML = TICK; for (const q of l) q.remove(); ht = setTimeout(() => show(e, false), 420); return; } show(e, !!k); if (k) { e.classList.remove('now', 'done'); e.innerHTML = `<span>${[...HINT[k][0]].map(a => `<kbd>${a}</kbd>`).join('')}${HINT[k][1]}</span>`; pulse(e, 'up'); } },
     // the end of a run, called when he has sat down. `price` = what the last hit would have cost, `had` = what was left
-    over({ taken, dist, best, newBest, most, newMost, price, had, step = 1, newHigh, news = [], earned, box = 0, reach, kit }) {
+    over({ taken, dist, best, newBest, most, newMost, price, had, step = 1, newHigh, news = [], earned, box = 0, reach, kit, way }) {
       const v = (v, u) => `<b>${num(v)}</b>${u ? `<small>${u}</small>` : ''}`; $('.over .d dd').innerHTML = v(dist, 'm'); $('.over .c dd').innerHTML = v(taken, W.piece); $('.over .l dd').innerHTML = `${newHigh ? `<em>${W.top}</em>` : ''}<b>${JA ? kanji(step) : step}</b>`;
       $('.over .d dt').textContent = !JA && newBest ? W.newBest : W.dist; if (kit) $('.over .d dt').insertAdjacentHTML('beforeend', `<em class="kit">${MENU.kit}</em>`); $('.over .c dt').textContent = !JA && newMost ? W.newMost : W.coins;      // the stamp says it in Japanese
       const r = $('.over .r'); r.hidden = newBest && !(most > taken); r.children[0].textContent = newBest ? W.most : W.best; r.children[1].innerHTML = newBest ? v(most, W.piece) : v(best, 'm'); $('.over .why').textContent = price ? W.why(price, had) : '';
+      const Y = $('.over .way'); show(Y, !!way); if (way) { Y.innerHTML = `<i>${CUT[way.from]}</i><p>${W.ahead(way.to, way.left)}${way.seen ? '' : `<em>${W.never}</em>`}<u><s style="--k:${way.k.toFixed(3)}"></s></u></p><i class="${way.seen ? '' : 'off'}">${CUT[way.to.id]}</i>`; }
       const N = $('.over .news'); N.innerHTML = menu.news(news); show(N, news.length > 0); if (news.length) ctx.mods.audio?.sfx?.('news');
       const S = $('.over .purseline'), shop = !!earned; show(S, shop); show('.over .next', !shop); if (shop) { S.innerHTML = menu.strip({ earned, box, reach }); S.onclick = q => { q.stopPropagation(); game()?.menu?.(); menu.shop(reach?.kind, reach?.id, !q.detail); }; const b = S.querySelector('.sum b'), from = Math.max(0, box - earned.sum), t0 = performance.now() + 500, f = () => { const k = Math.max(0, Math.min(1, (performance.now() - t0) / 600)); if (!b.isConnected) return; b.textContent = num(Math.round(from + (box - from) * k * (2 - k))); if (k < 1) requestAnimationFrame(f); }; if (earned.sum && !matchMedia('(prefers-reduced-motion: reduce)').matches) f(); }
       const m = $('.over .mark'), k = newBest ? '最長' : newMost ? '最多' : ''; m.replaceChildren(...(k ? [stamp(k, 160, 8)] : [])); m.title = newBest ? W.newBest : newMost ? W.newMost : ''; run = { dist: num(dist), coins: num(taken), unit: W.piece, level: W.levelN(step) + (kit ? (JA ? '・技' : `, ${MENU.kit.toLowerCase()}`) : ''), mark: k || inked || '壱', sub: JA ? '' : TITLE_EN }; show('.over', true);

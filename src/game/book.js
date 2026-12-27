@@ -46,8 +46,8 @@ export const WEAR = [
   { id: 'karakuri', ja: '素からくり', en: 'Bare works', price: 9000, view: 'back' },
 ];
 // The places of the ring (config.js ZONES) in their order. Three seasons are open from the start, the others as soon as he has been there once. S = where the title comes up there: chosen by eye (light, view, nothing before the camera; the boats drift another 7 m, title.js) and so that the first obstacle is a good 60 m away, in the mill 54
-const AT = { spring: 20, matsuri: 566, torii: 727, mill: 868, vault: 970, gorge: 1183, castle: 1730, neon: 1830 }, FREE = ['spring', 'matsuri', 'gorge'];
-export const PLACES = ZONES.map(z => ({ id: z.id, ja: z.ja, en: z.en, season: z.season, S: AT[z.id], need: FREE.includes(z.id) ? undefined : { k: 'seen', n: 1 } }));
+const AT = { spring: 20, matsuri: 566, torii: 727, mill: 868, vault: 970, gorge: 1183, castle: 1730, neon: 1830, sea: 2078, abyss: 2345, crystal: 2592, moon: 2862, lotus: 3092, forge: 3350, cloud: 3604, stars: 3862 }, FREE = ['spring', 'matsuri', 'gorge'];
+export const PLACES = ZONES.map(z => ({ id: z.id, ja: z.ja, en: z.en, season: z.season, S: AT[z.id], far: !!z.far, need: FREE.includes(z.id) ? undefined : { k: 'seen', n: 1 } }));
 
 const KEY = 'hikyaku-book', COPY = KEY + '2', NAME = /;rb-b=([\w-]*)/, PURSE = ['box', 'own', 'on', 'skill', 'off', 'plain', 'wear', 'who', 'v'], V = 3, LAST = 6, FULL = 9999999, GIFT = 2000;      // GIFT: at most so much is in the box of somebody who played before there was a shop: a welcome (three to five things), not the whole shop at once
 const LIST = { __proto__: null, who: WHO, wear: WEAR, place: PLACES, gear: GOODS, skill: SKILLS }, find = (kind, id) => LIST[kind]?.find(q => q.id === id), SHOP = ['who', 'wear', 'gear', 'skill'], DEEDS = ['wear', 'place'], CHOICE = [...DEEDS, 'who'];

@@ -16,7 +16,7 @@ const run = (k, sigma, miss, kit = PLAIN, cap = 900, on) => {
   const L = new Level(k * 7, k * 311 % 2040), B = new Bot({ rng: makeRng(k + 900), sigma, miss, late: .05 }); let over = false, t = 0; const P = new Player(L, (e, ...a) => { if (e === 'dead') over = true; on?.(P, e, ...a); }); P.kit = kit; P.reset();
   while (!over && t < cap) { L.generate(P.s + 430); B.update(P, L); P.step(1 / 120); t += 1 / 120; L.prune(P.s - 20); } return { m: P.s, t, c: P.taken, h: P.hits };
 };
-const GOLD = [[1361, 243, 6], [1958, 366, 6], [1369, 239, 5], [877, 158, 4], [1090, 199, 6], [1759, 301, 4], [2201, 369, 6], [1498, 290, 5], [2079, 388, 6], [1318, 250, 5], [1342, 236, 6], [1881, 324, 6]];
+const GOLD = [[1709, 315, 6], [1615, 308, 5], [1782, 329, 6], [2064, 375, 6], [1278, 224, 6], [2177, 374, 5], [2513, 450, 7], [1693, 314, 5], [1692, 321, 5], [1480, 277, 5], [1804, 339, 6], [1716, 309, 6]];      // taken anew when the ring got its second half: 60 runs from the first town are as long as before (mean 1525 m then, 1579 m now; the good player 2874 and 3043)
 { const l = GOLD.map((_, i) => { const r = run(i + 1, .10, .06); return [Math.floor(r.m), r.c, r.h]; }); ok('without skills: the approved twelve runs, to the metre', same(l, GOLD), JSON.stringify(l)); ok('nothing learnt, or all switched off: the very same player', kitOf({}) === PLAIN && kitOf({ bonus: 3 }) === PLAIN && kitOf() === PLAIN); }
 
 // --- 2. every skill does what its row says, and nothing else

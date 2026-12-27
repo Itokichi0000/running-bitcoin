@@ -5,7 +5,7 @@ import { SFX } from './sfx.js';
 import { forget } from './instruments.js';
 const FIRST = 'coin coin2 wood0 wood1 wood2 wood3 jump land slide lane wind hit dClack dCloth dTag dTick duck tokei don k71 k64 k57 k78 k50 f75 f70 f80 tetsuke subA haru shaA shoA hana warn splash0 splash1 air water bump clack passHi passLo dead shield bolt charm ir uguisu tori od nl nm nh si clap sabi groan0 groan1 chain ki kumi hayashi subB fueM shaB semi hito kizami'.split(' ');
 export const SOON = FIRST.indexOf('warn');      // so many of them are worked out at once when there is no worker
-const LAST = 'kagari toll orgel kaze machi hyu shell0 shell1 sparks denko denshi bells moku dKey dHello dCoin dThump dCreak dDizzy page open close shut drip gust'.split(' '), LATER = 'semari yuki iki higurashi rin suisha usu wheel struck fuigo kori shizuku kagi riser impact nagare subH fueH shaH kasumi taki karasu iyo'.split(' ');
+const LAST = 'kagari toll orgel kaze machi hyu shell0 shell1 sparks denko denshi bells moku dKey dHello dCoin dThump dCreak dDizzy page open close shut drip gust'.split(' '), LATER = 'semari yuki iki higurashi rin suisha usu wheel struck fuigo kori shizuku kagi riser impact nagare subH fueH shaH kasumi taki karasu iyo ami ikari glass kakon hane yu unari star'.split(' ');
 const ALL = { ...SFX, ...STEMS }, rest = Object.keys(SFX).filter(k => !FIRST.includes(k) && !LATER.includes(k) && !LAST.includes(k));
 export const JOBS = [...FIRST, ...rest, ...LATER, ...LAST].map(k => [k, ALL[k]]);
 export function renderJob(i, emit) { const [k, f] = JOBS[i], t = f(); emit(k, t.L, t.stereo ? t.R : null, t.rate || 32000); }
