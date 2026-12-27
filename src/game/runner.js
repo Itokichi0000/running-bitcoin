@@ -148,7 +148,8 @@ export default async function build(ctx) {
     const d = CAST[id] || CAST.ichi, n = ++last_; if (d === DES) return true; const b = await prepareBody(ctx.quality.name, d.id); if (!b || n !== last_) return false;
     const g = toGeometry(b), m = runnerMaterial(ctx, d, u), trial = new THREE.SkinnedMesh(g, m); trial.bindMode = 'detached'; trial.bind(skeleton, still_); trial.frustumCulled = false;
     for (const k in m.uniforms) { const t = m.uniforms[k]?.value; if (t?.isTexture && t !== u[k]?.value) ctx.renderer.initTexture(t); }
-    await Promise.race([ctx.renderer.compileAsync(trial, ctx.camera, ctx.scene), new Promise(r => setTimeout(r, 9000))]); await gate; if (n !== last_) { gone(g, m, u); return false; }
+    // (a browser that cannot compile beside the pictures does it here in one go)
+    if (ctx.renderer.extensions.has('KHR_parallel_shader_compile')) await Promise.race([ctx.renderer.compileAsync(trial, ctx.camera, ctx.scene), new Promise(r => setTimeout(r, 9000))]); else ctx.renderer.compile(trial, ctx.camera, ctx.scene); await gate; if (n !== last_) { gone(g, m, u); return false; }
     const was = [mesh.geometry, mat, skeleton, u], turned = wrap(psi), phase = anim.phase; use(d); body = b; mat = mesh.material = m; mesh.geometry = g; figure(); anim.cue = cue; anim.phase = phase; psi = 0; lift = 0; sw.on = d.id === 'ichi' ? his : outfitOf(); sw.t = 1; put_(); lamp[3] = lamp[4] = lamp[5] = 0; if (d.id === 'ichi') setWear(u, his.coat, true);
     gone(was[0], was[1], u, was[3]); was[2].dispose(); was[2].prev.dispose();
     if (idle_ && !dbg) { step(0, idle_); anim.face(turned, .001); step(1 / 60, idle_); anim.jolt = 0; } return true;

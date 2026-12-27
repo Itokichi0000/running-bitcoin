@@ -60,7 +60,8 @@ export function hang(ctx, root, { show, again }) {
 
   // --- what lies open
   function open(k, keys = by, thing) {
-    if (!book() || k === cur) return; const was = cur; undress(); if (thing) shelf = thing.kind; clearTimeout(bye); cur = k; by = keys; area = null; hush(); drop(); for (const x of [...fresh]) if (x.startsWith(k)) fresh.delete(x); marks();
+    if (!book() || k === cur) return; const was = cur; undress(); if (thing) shelf = thing.kind; else if (k === 'wear') { if (WEAR.some(q => fresh.has('wear:' + q.id))) shelf = 'wear'; else if (fresh.has('wear:wish')) shelf = glad.split(':')[0]; } clearTimeout(bye);      // the seal on the tag has called: straight to what is new, or to what he wished for
+    cur = k; by = keys; area = null; hush(); drop(); for (const x of [...fresh]) if (x.startsWith(k)) fresh.delete(x); marks();
     panel.dataset.k = k; panel.classList.remove('gone'); root.classList.add('board'); rack.inert = true; sheet.setAttribute('aria-label', MENU[k]); $('.panel h2').textContent = k === 'place' ? MENU.headPlace : k === 'log' ? MENU.headLog : MENU[k]; for (const e of $('.tabs').children) e.setAttribute('aria-current', e.dataset.k === k);
     show(leaf, k === 'book'); act.className = 'act'; act.innerHTML = GO; draw[k](); show(panel, true); if (was) again(body, 'in'); body.scrollTop = 0; sfx(k === 'book' || was ? 'page' : 'open'); game()?.stage?.view?.(k === 'log' ? 'book' : k);
     const it = thing && body.querySelector(`[data-id=${thing.id}]`), aim = it || (was ? $(`.tabs [data-k=${k}]`) : body.querySelector('[aria-pressed=true]') || (k === 'book' ? $('.panel .next') : $('.panel .shut'))); (keys ? aim : sheet).focus({ preventScroll: true }); if (it) { it.scrollIntoView({ block: 'center' }); tell(thing.id); more(); setTimeout(again, 350, it, 'point'); }

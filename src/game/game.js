@@ -13,6 +13,7 @@
 //   dress(fast)  he puts on what the book says he wears (clothes and things)      paid  coins of this run that are in the money box already, earned { sum, bonus } what they came to
 //   buzz(kind)  'light' 'medium' 'heavy' 'over': what the hand feels (input.js)      forget()  records, what he has learned and the book are empty again (settings)
 //   for stills: show(kind, S, tau, { at, free, lane }) one kind of obstacle, seek(S, at), toTitle(S) title at ring position S, crane = seconds since the title began (0: above the roofs, 9: behind his shoulders), seek(S) running on autopilot at S, togglePause(v), start()
+//   loose = true: the autopilot takes its hands off (films: he shall run into something)
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { BOAT, LOOP, LANES, ZONES } from '../config.js';
@@ -24,11 +25,10 @@ import { ChaseCam } from './camera.js';
 import { T, runSpeed, stepAt, STEPS } from './tuning.js';
 import { bindInput, buzz } from './input.js';
 import { SET } from './settings.js';
-import { ARTS } from './goods.js';
 import { Events } from './props_ev.js';
 import { titleLanterns } from '../ui/lanterns.js';
 import { Book } from './book.js';
-import { PLAIN } from './goods.js';
+import { PLAIN, ARTS, kitOf } from './goods.js';
 import { Stage, drift, DRIFT, spotOf, placeS, zoneId } from './title.js';
 
 const ROOF = BOAT.ROOF_Y, AHEAD = 430, STEP = 1 / 120;
@@ -180,8 +180,9 @@ export default function build(ctx) {
   const zoneOf = S => ZONES.findIndex(z => S >= z.s0 && S < z.s1);
   // used by tools/shot.mjs: put the game, already running on autopilot, at ring position S
   // at: metres that are behind him already, for the later steps of the difficulty; way: the seed of another course
-  g.seek = (S, at = 0, way = SHOW) => {
-    g.auto = true; g.state = 'play'; UI()?.state?.('play', g); S = mod(S, LOOP); clear(); level.reset(way, S - 230, { open: false, at }); P.kit = PLAIN; P.reset(); rolled = 0; bot.reset(); P.coins = 42; if (!at) P.speed = T.RUN0; cam.reset(); cam.blend = 1; frameTo(-S);
+  // who: with the art of this courier (for films and tests; who stands there is the business of runner.become)
+  g.seek = (S, at = 0, way = SHOW, who = '') => {
+    g.auto = true; g.state = 'play'; UI()?.state?.('play', g); S = mod(S, LOOP); clear(); level.reset(way, S - 230, { open: false, at }); P.kit = who ? kitOf({}, who) : PLAIN; P.reset(); rolled = 0; bot.reset(); P.coins = 42; if (!at) P.speed = T.RUN0; cam.reset(); cam.blend = 1; frameTo(-S);
     for (let i = 0; i < 2400 && P.S < S; i++) { level.generate(P.s + AHEAD); bot.update(P, level); P.step(1 / 60); prune(); if (P.S > S - 90) { view.vx = (P.x - lastX) * 60; stepCam(1 / 60); } lastX = P.x; }
     P.rolled = 0; rolled = 0; frameTo(-S); lastY = P.y; st.time = 0; fade = 1; slowmo = 1; g.zi = zoneOf(S); g.step = stepAt(P.s); UI()?.zone?.(ZONES[g.zi], true); UI()?.step?.(g.step); const b = booted; booted = false; sync(); booted = b; frameCamera(0); UI()?.coins?.(P.coins, 0); };
 
@@ -212,7 +213,7 @@ export default function build(ctx) {
     const pz0 = boatFrame.position.z - P.s;
     if (g.state === 'play' || g.state === 'over') { if (cam.blend < 1) cam.blend = Math.min(1, cam.blend + real / 1.15);
       // whole steps of 1/120 s and one short one for the rest: the runner is exactly where the clock says at 30, 60, 75, 120 or 144 Hz, without judder
-      for (let left = Math.min(dt, .1), n = 0; left > 1e-6 && n < 16; n++) { const h = Math.min(left, STEP); left -= h; if (g.auto && !P.dead) bot.update(P, level); P.step(h); } if (g.auto) g.paid = P.taken; }      // what the autopilot collects is nobody's
+      for (let left = Math.min(dt, .1), n = 0; left > 1e-6 && n < 16; n++) { const h = Math.min(left, STEP); left -= h; if (g.auto && !g.loose && !P.dead) bot.update(P, level); P.step(h); } if (g.auto) g.paid = P.taken; }      // what the autopilot collects is nobody's
     else { moored += dt; P.rolled = drift(moored, calm.matches); g.crane += stage.hurry ? real * 4 : real; }
     ctx.moveBoatFrame(boatFrame.position.z - (P.rolled - rolled)); rolled = P.rolled; sync(); g.dist = P.s;
     if (g.state === 'title') stage.update(real); else if (stage.dim < 1) stage.dim = Math.min(1, stage.dim + real); stage.smoke(real);
