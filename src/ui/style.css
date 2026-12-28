@@ -51,7 +51,7 @@ kbd{display:inline-block;box-sizing:border-box;min-width:1.75em;padding:.1em .5e
 
 /* --- buttons at the top right ------------------------------------------------------------------------------------------ */
 .btns{position:absolute;right:max(calc(var(--u)*2.6),env(safe-area-inset-right));top:max(calc(var(--u)*2.6),env(safe-area-inset-top));display:flex;gap:8px;opacity:.9;transition:opacity .4s}
-.btns button{width:44px;height:44px;padding:11px;border-radius:50%}.playing .btns{opacity:.62}.playing .btns:hover,.playing .btns:focus-within{opacity:1}.resting .btns .pause{color:#ffd57f}.set .btns{opacity:0;visibility:hidden}
+.btns button{width:44px;height:44px;padding:11px;border-radius:50%}.playing .btns{opacity:.62}.playing .btns:focus-within{opacity:1}@media(hover:hover){.playing .btns:hover{opacity:1}}.resting .btns .pause{color:#ffd57f}.set .btns{opacity:0;visibility:hidden}
 .mute .on,.full .on{display:block}.mute .off,.full .off{display:none}.muted .mute .on,.isfull .full .on{display:none}.muted .mute .off,.isfull .full .off{display:block}
 
 /* --- title: a paper slip as on the cover of an old book ------------------------------------------------------------------- */
