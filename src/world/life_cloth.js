@@ -98,7 +98,7 @@ export function clothMaterial(ctx) {
 
 const WIND = .78;      // yaw of everything that flies along +x: the wind of weather.js blows down the canal and to the right; streamers are turned a little further so that one sees them from the side
 export async function cloth(core) {
-  const { ctx, cam, A, active, seen, dens } = core, mat = clothMaterial(ctx), P = (geo, cap, name, o = {}) => core.pool(ctx.scene, geo.geometry(), mat, cap, { data: true, name: 'life-' + name, ...o });
+  const { ctx, cam, A, spots, at, seen, dens } = core, mat = clothMaterial(ctx), P = (geo, cap, name, o = {}) => core.pool(ctx.scene, geo.geometry(), mat, cap, { data: true, name: 'life-' + name, ...o });
   const pB = [P(banner(0), 26, 'nobori-0'), P(banner(1), 90, 'nobori-1', { passes: 'vm', lateCap: 40 })], pK = [P(koi(0), 26, 'koi-0'), P(koi(1), 90, 'koi-1', { passes: 'vm', lateCap: 40 })]; await core.pause();
   const pR = P(ribbons(), 12, 'ribbons', { passes: 'v' }), pF = P(flag(), 420, 'flag', { passes: 'v' }), pC = P(strip(), 60, 'strip', { passes: 'vm' }), pS = core.pSail = P(sail(), 10, 'sail', { passes: 'vms' }), pM = P(mast(), 48, 'mast', { passes: 'vms' }), pL = P(rope(), 700, 'line', { passes: 'v' });
   core.D0 = D0; const items = [], lines = [];
@@ -118,10 +118,10 @@ export async function cloth(core) {
     return null;
   }
   function sync() {
-    A[8] = A[18] = A[19] = 0; for (let n = 0; n < items.length; n++) { const it = items[n]; if (!active(it)) continue; const e = it.group.matrixWorld.elements, L = it.list, Q = it.pool, two = Q.length > 1, far = it.far || 62500, near = it.near || 1600; A[15] = it.wind;
+    A[8] = A[18] = A[19] = 0; for (let n = 0; n < items.length; n++) for (let u = 0, U = spots(items[n]); u < U; u++) { const it = items[n], e = at(it, u), L = it.list, Q = it.pool, two = Q.length > 1, far = it.far || 62500, near = it.near || 1600; A[15] = it.wind;
       for (let i = 0; i < L.length; i++) { const c = L[i], x = e[12] + c.x, z = e[14] + c.z, dx = x - cam.x, dz = z - cam.z, q = dx * dx + dz * dz; if (q > far) continue; const vis = seen(dx, dz, it.r); if (!vis && !(two && q < 3600)) continue; A[0] = x; A[1] = e[13] + c.y; A[2] = z; A[3] = c.c; A[4] = c.s; A[5] = c.k; A[6] = c.ky || c.k; A[7] = c.kz || c.k; A[12] = c.d; A[13] = c.ph; A[14] = c.tone || 0;
         if (!two) { if (vis) Q[0].put(); } else if (!vis) Q[1].late(); else if (q < near && cam.cull && Q[0].put()) Q[1].late(); else Q[1].put(); } }
-    A[12] = 0; A[13] = A[14] = A[15] = 0; for (let n = 0; n < lines.length; n++) { const it = lines[n]; if (!active(it)) continue; const e = it.group.matrixWorld.elements, L = it.list; for (let i = 0; i < L.length; i++) { const c = L[i], x = e[12] + c.x, z = e[14] + c.z, dx = x - cam.x, dz = z - cam.z, q = dx * dx + dz * dz; if (q > 19600 || !seen(dx, dz, 2)) continue; const d = Math.sqrt(q); A[0] = x; A[1] = e[13] + c.y; A[2] = z; A[3] = c.c; A[4] = c.s; A[5] = A[6] = Math.max(it.rad, d * .00055); A[7] = c.l; A[8] = c.k; pL.put(); } } A[8] = 0;
+    A[12] = 0; A[13] = A[14] = A[15] = 0; for (let n = 0; n < lines.length; n++) for (let u = 0, U = spots(lines[n]); u < U; u++) { const it = lines[n], e = at(it, u), L = it.list; for (let i = 0; i < L.length; i++) { const c = L[i], x = e[12] + c.x, z = e[14] + c.z, dx = x - cam.x, dz = z - cam.z, q = dx * dx + dz * dz; if (q > 19600 || !seen(dx, dz, 2)) continue; const d = Math.sqrt(q); A[0] = x; A[1] = e[13] + c.y; A[2] = z; A[3] = c.c; A[4] = c.s; A[5] = A[6] = Math.max(it.rad, d * .00055); A[7] = c.l; A[8] = c.k; pL.put(); } } A[8] = 0;
   }
   return { api: { banners, koinobori: koi_, streamers }, sync };
 }

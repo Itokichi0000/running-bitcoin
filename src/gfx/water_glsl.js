@@ -48,7 +48,7 @@ vec3 probeRefl(vec3 q, vec3 R, float rough, ZoneInfo zi){ R.y = max(R.y,.02); re
 // Without the mirror pass (low, lite, probes) the probe knows no single lamp: a row of dark houses with lit windows is worked out where the mirrored ray meets the bank (x = +-17), up to the usual height of the houses there
 vec3 shore(vec3 q, vec3 r, vec3 sky, ZoneInfo zi){
   float sx = r.x < 0. ? -1. : 1., t = (sx*17.-q.x)/(abs(r.x) < 1e-3 ? sx*1e-3 : r.x), h = t*r.y, z = q.z+t*r.z, k = (1.-smoothstep(zi.occH-1.4,zi.occH+1.4,h))*(1.-smoothstep(120.,300.,t)); if (k <= 0. || zi.occH < 1. || zi.indoorW > 0.) return sky;
-  float L = textureLod(uPlace, vec2(mod(-z,uLoop)/uLoop,.5), 0.).z; vec2 c = vec2(z/1.9,h/2.7), i = floor(c), f = c-i-.5; float on = hash12(i+sx*17.), g = mix(exp(-dot(f*f,vec2(11.,16.)))*step(.55,on)*step(0.,i.y), .10, smoothstep(40.,130.,t));
+  float L = textureLod(uPlace, vec2(ringFlow(z)/uLoop,.5), 0.).z; vec2 c = vec2(z/1.9,h/2.7), i = floor(c), f = c-i-.5; float on = hash12(i+sx*17.), g = mix(exp(-dot(f*f,vec2(11.,16.)))*step(.55,on)*step(0.,i.y), .10, smoothstep(40.,130.,t));
   return mix(sky, envDiff(vec3(-sx,.2,0.),zi)*.11+mix(vec3(1.,.50,.17),vec3(1.,.13,.04),step(.93,on)*step(t,130.))*L*g*2.1, k); }
 // light mirrored towards the viewer, already times Fresnel. m: slope of the waves that are longer than a forearm, va: variance of everything finer (seen or not), fi: slope of the fine ripples one can see, F: mean reflectance, D: how far away the mirrored thing is
 // The waves bend the image, the fine ripples only spread it, along the plane of view: a lamp is a soft upright column. Bent by every ripple as well it was torn into scraps of one size. The first read alone follows the fine ripples: that is the crisp glint on top
@@ -78,9 +78,9 @@ vec2 litter(vec2 p, float fp, float cell, float dens, float kind){
 `;
 
 export const WATER_SURF = /* glsl */`
-  vec2 wp = vWPos.xz, p = wp+uOff, gx = dFdx(wp), gy = dFdy(wp); vec3 I = -V; float dist = length(cameraPosition-vWPos), fp = max(length(gx),length(gy)), S = mod(-wp.y,uLoop), W = waterHalf(S), edge = W-abs(wp.x); vec2 ga = gx, gb = gy;
+  vec2 wp = vWPos.xz, p = wp+uOff, gx = dFdx(wp), gy = dFdy(wp); vec3 I = -V; float dist = length(cameraPosition-vWPos), fp = max(length(gx),length(gy)), S = ringS(wp.y), pl = ringFlow(wp.y)/uLoop, W = waterHalf(S), edge = W-abs(wp.x); vec2 ga = gx, gb = gy;
   gy.y += (gy.y < 0. ? -1. : 1.)*uStreak*.4;                                                                     // ripples that rush by faster than the shutter are a streak, too: only a little, the motion blur does the rest
-  ZoneInfo zi = zoneAt(vWPos.z); vec4 L0 = textureLod(uPlace, vec2(S/uLoop,.1667), 0.), L1 = textureLod(uPlace, vec2(S/uLoop,.5), 0.), L2 = textureLod(uPlace, vec2(S/uLoop,.8333), 0.);
+  ZoneInfo zi = zoneAt(vWPos.z); vec4 L0 = textureLod(uPlace, vec2(pl,.1667), 0.), L1 = textureLod(uPlace, vec2(pl,.5), 0.), L2 = textureLod(uPlace, vec2(pl,.8333), 0.);
   vec4 pt = textureLod(uPaint, vec2(wp.x/28.+.5,S/uLoop), 0.), n0 = textureGrad(uFoam, p*vec2(.021,.014), gx*.02, gy*.014), n1 = textureGrad(uFoam, p*vec2(.083,.041)+vec2(.3,uTime*.004), gx*.083, gy*.041);
   vec2 sl = vec2(0.); float va = 0., foam = 0., lee = 1., ax = abs(wp.x);
   if (ax > 5.6) hull(wp, wp.x < 0. ? 0 : 4, n1, sl, va, foam, lee); hull(wp, wp.x < -1.85 ? 1 : wp.x < 1.85 ? 2 : 3, n1, sl, va, foam, lee); hull(wp, ax < 1.85 ? (wp.x < 0. ? 1 : 3) : ax < 5.6 ? 2 : wp.x < 0. ? 1 : 3, n1, sl, va, foam, lee);

@@ -14,6 +14,7 @@ import * as T from './castle_town.js';
 import * as C from './castle_keep.js';
 import { massing } from './stub.js';
 import { LOOP } from '../config.js';
+import { course } from '../course.js';
 const { SURF, hash } = WA, Q = 1.6, E = 13.5;
 
 export default function build(ctx) {
@@ -41,13 +42,14 @@ export default function build(ctx) {
 
   // ===== 1500..1556: between two walls ======================================================================================
   part(1500, 1556, 'a', p => { const { k, L, R } = p;
-    bank(p, 'L', 1500, 32, { D: 8.6 }); wall(p, 'L', 22.4, 1498, 34, 8.4); field(p, 'L', 1500, 56, 27, 74);
+    bank(p, 'L', 1500, 32, { D: 8.6 }); wall(p, 'L', 22.4, 1498, 34, 8.4, { D: 12, faces: 'flr' }); field(p, 'L', 1500, 56, 27, 74);
     L(E + 4.6, Q + .2, 1509, 0, () => N.kamakura(k, 0, 0, 0, { r: 1.75, yaw: N.facing(k, .75) })); fire(p, 'L', 17.4, 1519); fire(p, 'L', 17.0, 1529.5, { I: 12, R: 15 });
     // left bastion: straight out of the water, tower on its corner
     wall(p, 'L', 17.0, 1532, 23, 11.4, { D: 14, faces: 'flr', y: 0, whole: true, white: false, batter: .29, size: 1.2 });
     L(18, 11.5, 1533, 12, () => C.tower(k, { W: 11.5, D: 9, tiers: 2, h: 3.3, seed: 3, axis: 'z', orn: 1 })); L(17.9, 11.55, 1545.4, 9.4, W => WA.whiteWall(k, { W, seed: 2 })); up(p, 'L', 16.6, 12, 1536, 9); up(p, 'L', 16.6, 12, 1542, 9); up(p, 'L', 20, 12, 1531.4, 9);
     // right: the longest and highest wall, fires at its foot
-    bank(p, 'R', 1500, 46, { D: 6.6, seed: 1511 }); wall(p, 'R', 20.6, 1498, 48, 11.6, { size: 1.25 }); field(p, 'R', 1500, 56, 26, 74); for (const S of [1505, 1516, 1527.5, 1539]) fire(p, 'R', 16.7, S, { I: 11, R: 15 }); R(E + 3.9, Q + .15, 1533, 0, () => N.kamakura(k, 0, 0, 0, { r: 1.5, yaw: N.facing(k, .8) }));
+    bank(p, 'R', 1500, 46, { D: 6.6, seed: 1511 }); wall(p, 'R', 20.6, 1498, 48, 11.6, { D: 12, faces: 'flr', size: 1.25 });      // corners at both ends: from the second time on he sees them from the open snow in front (course.js)
+    field(p, 'R', 1500, 56, 26, 74); for (const S of [1505, 1516, 1527.5, 1539]) fire(p, 'R', 16.7, S, { I: 11, R: 15 }); R(E + 3.9, Q + .15, 1533, 0, () => N.kamakura(k, 0, 0, 0, { r: 1.5, yaw: N.facing(k, .8) }));
     // P11, the join with the gorge: the rock of the ravine ends against a corner bastion of fitted stone that stands in the water, higher than the quay, with a thick round cap of snow; nothing of the bank behind it begins in the open
     wall(p, 'R', 12.9, 1494.6, 6.6, Q + 1.5, { D: 6, faces: 'flr', y: 0, whole: true, white: false, batter: .10, size: .82, seed: 1494 }); N.snowBank(k, [[12.6, .02, 6.6], [12.2, .0, 4], [12.4, .0, 1.5], [12.3, .0, -1.6], [12.7, .0, -5]], { r: .85, h: .30, seed: 6 }); R(14.4, Q + 1.62, 1497.4, 0, () => { if (!k.lod) WA.stoneLantern(k, 0, .2, 0, { h: 1.6 }); glow(k, 0, 1.3, .5, 3, 7, '#ffb25c'); });
     wall(p, 'L', 12.9, 1494.6, 6.6, Q + 1.5, { D: 6, faces: 'flr', y: 0, whole: true, white: false, batter: .10, size: .82, seed: 1495 }); N.snowBank(k, [[-12.7, .0, -5], [-12.3, .0, -1.6], [-12.4, .0, 1.5], [-12.2, .0, 4], [-12.6, .02, 6.6]], { r: .85, h: .30, seed: 7 }); L(14.4, Q + 1.62, 1497.4, 0, () => { if (!k.lod) WA.stoneLantern(k, 0, .2, 0, { h: 1.6 }); glow(k, 0, 1.3, .5, 3, 7, '#ffb25c'); });
@@ -140,6 +142,6 @@ export default function build(ctx) {
   });
   part(1788, 1800, 'gate', p => p.F(0, 0, 1790, 0, () => C.waterHouse(p.k)), null, { lodDist: 170, far: 420 });
 
-  const out = { postUpdate() { lights(ctx).see(((-ctx.camera.position.z % LOOP) + LOOP) % LOOP); }, stats, ms: 0 }; out.ms = Math.round(performance.now() - t0); N.forget(); if (ctx.params.get('castlelog')) console.warn('castle', out.ms, 'ms', lights(ctx).n, 'sprites', JSON.stringify(stats)); return out;
+  const out = { postUpdate() { lights(ctx).see(course.flow()); }, stats, ms: 0 }; out.ms = Math.round(performance.now() - t0); N.forget(); if (ctx.params.get('castlelog')) console.warn('castle', out.ms, 'ms', lights(ctx).n, 'sprites', JSON.stringify(stats)); return out;
 }
 const HP = Math.PI / 2;

@@ -71,7 +71,7 @@ export default function build(ctx) {
   for (const [sd, S] of FORGES) L.push({ ring: [sd * 13.2, S], r: 9, col: [1, .52, .18], k: .55, rate: .5 }); L.push({ ring: [-13.2, 850], r: 11, col: [1, .60, .26], k: .9, rate: .25 });
   const fx = [beams(ctx, L, 'mill'), sparks(ctx, hits, ctx.quality.density < .5 ? 8 : 16)];
   if (canal) canal.mist([[-15.5, 815], [15.5, 836], [-15, 856], [15.5, 877], [-16, 896], [15, 918], [-14.2, 850], [-13.6, 848.6]].map(([x, S]) => ({ x, y: 5.2, S, w: 3.4, h: 2.6, a: .11, kind: 2 })));
-  return { postUpdate(dt) { const S = mod(-ctx.camera.position.z, LOOP); beat(ctx, dt); for (const f of fx) showBetween(f, S, 560, 930); } };
+  return { postUpdate(dt) { beat(ctx, dt); for (const f of fx) showBetween(f, 560, 930); } };
 }
 
 // --- the front at S 800 ------------------------------------------------------------------------------------------------------------------------------

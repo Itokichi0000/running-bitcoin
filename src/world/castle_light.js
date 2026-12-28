@@ -12,9 +12,9 @@ import * as THREE from 'three';
 import { Kit, clothMaterial, rgb } from './wa_core.js';
 import { finishMesh } from '../gfx/geo.js';
 import { dropUnseen } from './castle_unseen.js';
-import { GLSL_COMMON, GLSL_ENV } from '../gfx/glsl.js';
+import { GLSL_COMMON, GLSL_ENV, GLSL_RING, GLSL_AHEAD } from '../gfx/glsl.js';
 import { GLSL_AIR } from '../gfx/pipeline_glsl.js';
-import { QUAD, BLEND } from './canal_spray.js';
+import { QUAD, BLEND, ECHO, echo } from './canal_spray.js';
 import { zone } from '../config.js';
 
 const MAXE = 6;                                                   // strongest baked irradiance (code 255)
@@ -50,7 +50,7 @@ export function lampMaterial(ctx) {
     surf: /* glsl */`int id = int(vMat.x+.5); float em = vMat.y/255.; em = em*em*60.;
       if (id < 40) { surfLib(s, id, vUv, 1.); s.albedo *= vCol.rgb; s.rough = clamp(s.rough+(vMat.z-128.)/128.,.04,1.); s.emissive = vCol.rgb*em; settle(s, id, Ng, id == 18 ? vec4(1.,1.,0.,0.) : vec4(PLACE), OWN_SPACE); if (id == 18) { sparkle(s, vWPos.xz+vWPos.y*.37, 1.); if (vMat.z < 112. && Ng.y > .55) trodden(s, vWPos.xz); } else age(s, id, Ng, vec2(.75,0.));
         // the last metres before the city: trodden, salted, half melted snow. Wet stone comes through in patches and wins before 1800
-        float ringS = mod(-vWPos.z, uLoop); if (id == 18 && ringS > 1766. && ringS < 1806.) { float n = fbm(vWPos.xz*.9), t = smoothstep(.0,.30,smoothstep(1766.,1802.,ringS)*1.35-n*.95), sl = smoothstep(0.,.5,t)*(1.-smoothstep(.5,1.,t)); s.albedo = mix(s.albedo, vec3(.060,.062,.068), t); s.albedo = mix(s.albedo, vec3(.30,.33,.38), sl*.5); s.rough = mix(s.rough, .16+.3*n, t); s.f0 = mix(s.f0,.04,t); s.N = normalize(mix(s.N,Ng,t*.6)); } }
+        float Sg = ringRel(vWPos.z, 1790.); if (id == 18 && Sg > 1766. && Sg < 1806.) { float n = fbm(vWPos.xz*.9), t = smoothstep(.0,.30,smoothstep(1766.,1802.,Sg)*1.35-n*.95), sl = smoothstep(0.,.5,t)*(1.-smoothstep(.5,1.,t)); s.albedo = mix(s.albedo, vec3(.060,.062,.068), t); s.albedo = mix(s.albedo, vec3(.30,.33,.38), sl*.5); s.rough = mix(s.rough, .16+.3*n, t); s.f0 = mix(s.f0,.04,t); s.N = normalize(mix(s.N,Ng,t*.6)); } }
       else specialSurf(s, id, V, Ng, em);
       float nl = max(dot(s.N, vGd), 0.), ng = max(dot(Ng, vGd), 0.); vec3 e = vGl*(nl*.82+ng*.10+.08)*uLamp*mix(.45,1.,s.ao);
       vec3 h = normalize(vGd+V*1.0001+vec3(0.,1e-3,0.)); float g = pow(saturate(dot(s.N,h)), 24.)*step(.02, vGl.r);
@@ -72,10 +72,10 @@ export function set(ctx, { s0, s1, name = 'castle', seed = 1, lodDist = 150, far
 // Light scattered by the falling snow round every lamp, and living flames. One instanced quad for the whole zone; what is behind the camera or beyond 240 m costs four vertices
 const MAX = 1400;
 function sprites(ctx) {
-  if (ctx.castleSprites) return ctx.castleSprites; const { G, fxScene } = ctx, g = QUAD(), at = (n, k, T = Float32Array, norm = false) => { const a = new THREE.InstancedBufferAttribute(new T(MAX * n), n, norm); g.setAttribute(k, a); return a; }, a0 = at(4, 'iP'), a1 = at(4, 'iK', Uint8Array, true); let n = 0; g.instanceCount = 0; const Z = zone('castle');
+  if (ctx.castleSprites) return ctx.castleSprites; const { G, fxScene } = ctx, g = QUAD(), at = (n, k, T = Float32Array, norm = false) => { const a = new THREE.InstancedBufferAttribute(new T(MAX * n), n, norm); g.setAttribute(k, a); return a; }, a0 = at(4, 'iP'), a1 = at(4, 'iK', Uint8Array, true); let n = 0; g.instanceCount = 0; echo(g); const Z = zone('castle');
   const m = new THREE.ShaderMaterial({ name: 'castle-lights', glslVersion: THREE.GLSL3, ...BLEND, uniforms: { ...ctx.pipeline.airUniforms, uTime: G.uTime, uLamp: G.uLamp, uFoam: ctx.canal.uniforms.uFoam },
-    vertexShader: /* glsl */`in vec4 iP, iK; uniform float uTime, uLoop; out vec2 vP; out vec3 vW; flat out vec4 vC; flat out float vR;
-      void main(){ float d = mod(iP.z+cameraPosition.z+30.,uLoop)-30.; vec3 c = vec3(iP.xy, cameraPosition.z-d), e = c-cameraPosition; float dist = length(e), fl = step(.5,iK.w); vR = fract(iP.x*7.13+iP.z*3.77); vP = position.xy; vC = vec4(iK.rgb, fl); vW = c;
+    vertexShader: /* glsl */`${GLSL_RING + GLSL_AHEAD}in vec4 iP, iK; uniform float uTime; out vec2 vP; out vec3 vW; flat out vec4 vC; flat out float vR;
+      void main(){ float d = ringTo(iP.z,30.,gl_InstanceID%${ECHO}); vec3 c = vec3(iP.xy, cameraPosition.z-d), e = c-cameraPosition; float dist = length(e), fl = step(.5,iK.w); vR = fract(iP.x*7.13+iP.z*3.77); vP = position.xy; vC = vec4(iK.rgb, fl); vW = c;
         if (d < 1. || dist > 240. || dist < 1.5) { gl_Position = vec4(0.,0.,2.,1.); return; }
         vec2 h = normalize(e.xz); vec3 R = vec3(-h.y,0.,h.x), U = normalize(cross(R,e/dist)); if (fl > .5) U = vec3(0.,1.,0.); else c -= e/dist*min(iP.w*.5,.6);
         float s = iP.w; vW = c+R*position.x*s*mix(1.,.42,fl)+U*(position.y+fl*.8)*s*mix(1.,.62,fl); gl_Position = projectionMatrix*viewMatrix*vec4(vW,1.); }`,
@@ -89,6 +89,6 @@ function sprites(ctx) {
   const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.matrixAutoUpdate = false; me.name = 'castle-lights'; me.renderOrder = 3; me.visible = false; fxScene.add(me);
   // outside the zone the pool sleeps
   const on = S => S > Z.s0 - 260 && S < Z.s1 + 20;
-  return ctx.castleSprites = { mesh: me, add([x, y, S, s, col, kind]) { if (n >= MAX) return; const o = n * 4, v = kind ? [1, 1, 1] : warm(col); a0.array[o] = x; a0.array[o + 1] = y; a0.array[o + 2] = S; a0.array[o + 3] = s; a1.array[o] = v[0] * 255; a1.array[o + 1] = v[1] * 255; a1.array[o + 2] = v[2] * 255; a1.array[o + 3] = kind ? 255 : 0; g.instanceCount = ++n; }, get n() { return n; }, see(S) { me.visible = on(S); } };
+  return ctx.castleSprites = { mesh: me, add([x, y, S, s, col, kind]) { if (n >= MAX) return; const o = n * 4, v = kind ? [1, 1, 1] : warm(col); a0.array[o] = x; a0.array[o + 1] = y; a0.array[o + 2] = S; a0.array[o + 3] = s; a1.array[o] = v[0] * 255; a1.array[o + 1] = v[1] * 255; a1.array[o + 2] = v[2] * 255; a1.array[o + 3] = kind ? 255 : 0; g.instanceCount = ++n * ECHO; }, get n() { return n; }, see(S) { me.visible = on(S); } };
 }
 export const lights = sprites;

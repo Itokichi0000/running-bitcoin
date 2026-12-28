@@ -50,12 +50,14 @@ import { strip } from './life_strip.js';
 export default async function build(ctx) {
   const { scene, world, quality } = ctx, t0 = [performance.now()], pause = () => performance.now() - t0[0] < 30 ? null : new Promise(r => setTimeout(() => { t0[0] = performance.now(); r(); }));      // let the loading bar move, but not more often than needed: every pause costs some ms
   buildLeafAtlas(quality.leaf || 2048); await pause();
-  const cam = { x: 0, y: 0, z: 0, fx: 0, fz: -1, k: 1, cull: true, dt: 0, t: 0 }, pools = [], parts = [];
+  const E = new Float64Array(16), cam = { x: 0, y: 0, z: 0, fx: 0, fz: -1, k: 1, cull: true, dt: 0, t: 0 }, pools = [], parts = [];
   // --- what every part of the kit shares ------------------------------------------------------------------------
   const chunkOf = group => { let o = group; while (o.parent && o.parent !== world.root) o = o.parent; return world.chunks.find(c => c.object === o || c.lod === o) || null; };
   const core = { ctx, cam, A, quality, dens: quality.density, pause,
     pool(...a) { const p = new Pool(...a); pools.push(p); return p; },
     active(it) { if (it.chunk === undefined) it.chunk = chunkOf(it.group); return it.chunk ? it.chunk.on : it.group.visible; },
+    // a chunk can stand at several spots of the way at once (world/index.js):   for (let u = 0, U = spots(it); u < U; u++) { const e = at(it, u); ... }   e[12], e[13], e[14] = world position of the group there
+    spots(it) { return core.active(it) ? it.chunk ? it.chunk.n : 1 : 0; }, at(it, u) { const e = it.group.matrixWorld.elements; E[12] = e[12]; E[13] = e[13]; E[14] = e[14] + (it.chunk ? it.chunk.off[u] : 0); return E; },
     // conservative horizontal frustum test of a circle with radius r around (dx, dz) from the camera
     seen(dx, dz, r) { if (!cam.cull) return true; const f = dx * cam.fx + dz * cam.fz, s = Math.abs(-dx * cam.fz + dz * cam.fx); return f > -r && s * cam.k < f + r * 1.6 + 1; } };
   const life = ctx.life = {};
@@ -76,7 +78,7 @@ export default async function build(ctx) {
 
 // ---- trees and plants -----------------------------------------------------------------------------------------
 async function trees(core) {
-  const { ctx, cam, A, active, seen, quality } = core, mat = treeMaterial(ctx), S = {}, groves = [], kq = quality.trees || .9;
+  const { ctx, cam, A, spots, at, seen, quality } = core, mat = treeMaterial(ctx), S = {}, groves = [], kq = quality.trees || .9;
   for (const k in SPECIES) { const s = SPECIES[k], V = []; for (let v = 0; v < s.n; v++) { const L = []; for (let l = 0; l < s.lods; l++) { const last = l === s.lods - 1; L.push(core.pool(ctx.scene, s.make(v, l, quality).geometry(), mat, s.cap[l], { data: true, name: `life-${k}${v}-${l}`, passes: l === 0 && s.lods > 1 ? 'v' : k === 'moss' ? 'v' : k === 'wisteria' ? 'vm' : k === 'tuft' || k === 'yukitsuri' ? 'vm' : 'vms', lateCap: l === 1 ? s.cap[0] + 24 : 0 })); } V.push(L); await core.pause(); } S[k] = { ...s, V, d2: s.dist.map(d => (d * kq) ** 2) }; }
   // colour ranges of a maple by name
   const HUE = { green: [.02, .22], mixed: [.18, .95], gold: [.26, .46], orange: [.45, .66], red: [.66, .84], crimson: [.84, 1] };
@@ -89,7 +91,7 @@ async function trees(core) {
   }
   function sync() {
     A[8] = A[18] = A[19] = 0; const cull = cam.cull;
-    for (let n = 0; n < groves.length; n++) { const it = groves[n]; if (!active(it)) continue; const e = it.group.matrixWorld.elements, L = it.list, s = it.s, d2 = s.d2, last = s.lods - 1, far = s.far ? s.far * s.far : 1e9;
+    for (let n = 0; n < groves.length; n++) for (let u = 0, U = spots(groves[n]); u < U; u++) { const it = groves[n], e = at(it, u), L = it.list, s = it.s, d2 = s.d2, last = s.lods - 1, far = s.far ? s.far * s.far : 1e9;
       for (let i = 0; i < L.length; i++) { const c = L[i], x = e[12] + c.x, z = e[14] + c.z, dx = x - cam.x, dz = z - cam.z, q = dx * dx + dz * dz; if (q > far) continue; const vis = seen(dx, dz, s.r * c.sx); if (!vis && (q > 8100 || last === 0)) continue;
         const V = s.V[c.v]; let l = 0; if (cull) while (l < last && q > d2[l]) l++; else l = last;
         A[0] = x; A[1] = e[13] + c.y; A[2] = z; A[3] = c.c; A[4] = c.s; A[5] = A[7] = c.sx; A[6] = c.sy; A[12] = c.snow; A[13] = c.hue; A[14] = c.rnd; A[15] = c.cell;

@@ -22,6 +22,7 @@ import { framing, seen, CRANE, CLOSE } from './camera.js';
 import { Batch } from './boats_mat.js';
 import { PLACES } from './book.js';
 import { SLOTS } from './goods.js';
+import { course } from '../course.js';
 
 const ROOF = BOAT.ROOF_Y, TAU = Math.PI * 2;
 // The boats still drift a little when the title comes up and come to rest DRIFT metres further on, with a slow surge of the water; there he waits for as long as you like. d(t) = metres since the title began
@@ -164,7 +165,7 @@ export class Stage {
   // something comes loose under the finger itself: petals, festival paper, leaves, snow, dust (menu.js bits). It lies on the page and not in the world: there it is sharp and there in the next picture, while the small particles of the world are smoothed away on a phone
   bits(x, y, kind, k = 1) { this.ctx.mods.ui?.bits?.(x, y, kind, k, this.calm()); }
   answer(x, y) {
-    if (this.open || this.modal()) { this.ctx.mods.ui?.key?.('back'); return; } this.touched(); const now = this.g.time; if (now - this.scene < .12) return; this.scene = now; const R = this.ctx.mods.runner; const d = this.ray(x, y), o = this.o, C = this.ctx, W = C.mods.weather, z0 = C.boatFrame.position.z, S = mod(-this.z, LOOP), indoor = S > INDOOR.S0 && S < INDOOR.S1;
+    if (this.open || this.modal()) { this.ctx.mods.ui?.key?.('back'); return; } this.touched(); const now = this.g.time; if (now - this.scene < .12) return; this.scene = now; const R = this.ctx.mods.runner; const d = this.ray(x, y), o = this.o, C = this.ctx, W = C.mods.weather, z0 = C.boatFrame.position.z, S = course.sAt(this.z), indoor = S > INDOOR.S0 && S < INDOOR.S1;
     const i = this.lamp ? this.lamp.hit(o, d) : -1; if (i >= 0) { this.lamp.knock(i, (Math.random() < .5 ? -1 : 1) * (.8 + Math.random() * .2)); this.sfx('touch', i); this.bits(x, y, 'light', 1.6 * innerHeight / (Math.tan(C.camera.fov * Math.PI / 360) * 2 * Math.abs(this.lamp.object.position.z - o.z))); return; }      // the six lanterns with the name of the game ring like the bowls of a scale
     if (d.y < -.01) {
       const t = (ROOF - o.y) / d.y, X = o.x + d.x * t, s = z0 - o.z - d.z * t, f = C.mods.props?.fx, l = this.P.laneAt(X), b = t > 0 && t < 160 ? this.g.level.roofAt(l, s, 0) : null, k = Math.min(3, 1 + t * .03);

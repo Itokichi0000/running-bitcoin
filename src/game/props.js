@@ -25,6 +25,7 @@ import { FAR_STAND, STANDS } from './props_far.js';
 import { GEO as GB } from './props_block.js';
 import { GEO as GM } from './props_move.js';
 import { Fx } from './props_fx.js';
+import { course } from '../course.js';
 
 // ring S from which a zone begins, its lintels, its loads (kinds of props_geo.js). Pale cords only where it is dark behind them, dark cloth before a bright sky, white cloth in the city
 const KINDS = [[0, [0, 2, 0], [0, 1, 0, 2]], [360, [0, 4, 2], [0, 3, 1]], [680, [2, 1], [1, 0, 3]], [800, [4, 1], [1, 2]], [940, [3, 2], [2, 0]], [1060, [2, 0], [0, 1]], [1500, [3, 0], [0, 2, 3]], [1700, [5, 5, 3], [2, 0, 3]], [1800, [5], [0, 3, 2]],
@@ -38,7 +39,7 @@ export default function build(ctx) {
   const take = (geo, name, lamps) => { let o = pool.pop(); if (!o) { o = finishMesh(new THREE.Mesh(geo, M.solo), { dynamic: true, name }); o.userData.mask = o.layers.mask; } const u = o.userData; o.geometry = geo; o.name = name; u.lamps = lamps; u.pick = u.load = u.dir = undefined; u.hang = -1; o.layers.mask = u.mask; u.cut = false; o.visible = true; o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); u.fresh = true; active.push(o); return o; };
   const pick = (l, seed) => l[mod(seed | 0, l.length)], lintel = (seed = cG++, S = 0) => { const k = pick(kindsAt(mod(S, LOOP))[1], seed), o = take(geoG[k], 'lintel', LAMPS[k]); o.userData.hang = HANG[k] ? k : -1; return o; }, cargo = (seed = cB++, S = 0) => { const k = pick(kindsAt(mod(S, LOOP))[2], seed), o = take(geoB[k], 'cargo', CARGO_LAMPS); o.userData.load = k; o.userData.seed = seed; return o; };
   // the roof under a load is known when its boat has been dressed (boats.js), and that is before anybody can see it
-  function suit(o) { const u = o.userData, p = o.position; for (const h of ctx.mods.boats?.active ?? []) { const q = h.position, d = q.z - p.z, t = h.userData.boat; if (Math.abs(q.x - p.x) > 1 || d < 0 || d > h.userData.length || t.fresh) continue; const ok = OK[t.kinds[Math.min(t.cars - 1, Math.floor(d / PITCH))]] ?? OK[0]; if (!ok.includes(u.load)) { const like = kindsAt(mod(-(p.z + boatFrame.position.z), LOOP))[2].filter(k => ok.includes(k)); u.load = pick(like.length ? like : ok, u.seed); o.geometry = geoB[u.load]; } return; } }
+  function suit(o) { const u = o.userData, p = o.position; for (const h of ctx.mods.boats?.active ?? []) { const q = h.position, d = q.z - p.z, t = h.userData.boat; if (Math.abs(q.x - p.x) > 1 || d < 0 || d > h.userData.length || t.fresh) continue; const ok = OK[t.kinds[Math.min(t.cars - 1, Math.floor(d / PITCH))]] ?? OK[0]; if (!ok.includes(u.load)) { const like = kindsAt(course.sAt(p.z + boatFrame.position.z))[2].filter(k => ok.includes(k)); u.load = pick(like.length ? like : ok, u.seed); o.geometry = geoB[u.load]; } return; } }
   const geoK = {}; for (const G of [GB, GM]) for (const k in G) geoK[k] = G[k]();
   // standing part of an obstacle that came with a step of the difficulty, or null
   const special = (o, S = 0) => { const q = events.of(o).make(o, mod(S, LOOP)); return q ? take(geoK[q.geo], 'k-' + o.kind, q.lamps ?? NOLAMP) : null; };
@@ -101,7 +102,7 @@ export default function build(ctx) {
     fx.spawn(6, p.x, .05, z, 0, 0, 0, .9 + .5 * k, .10, .60 + 1.3 * k, 1, 1, 1, .7 + .28 * k); if (big) fx.spawn(6, p.x, .055, z - .1, 0, 0, 0, 1.6, .05, 2.6, 1, 1, 1, .9);
   }
   function dust(p, k = .5, slide = false) {
-    if (p.y < 1) return splash(p, k); const z = L(p), S = mod(-p.z, LOOP); snow = S > 1530 && S < 1790 ? 1 : 0; if (slide) { sparks(p, k); if (rng.chance(.55)) puff(p.x, p.y, z + .25, k * .7, -5); return; }
+    if (p.y < 1) return splash(p, k); const z = L(p), S = course.sAt(p.z); snow = S > 1530 && S < 1790 ? 1 : 0; if (slide) { sparks(p, k); if (rng.chance(.55)) puff(p.x, p.y, z + .25, k * .7, -5); return; }
     const n = Math.round(1 + 7 * k); for (let i = 0; i < n; i++) puff(p.x, p.y, z, k, -6 * (1 - k * .5)); if (k > .3) for (let i = 0, m = Math.round(6 * k); i < m; i++) { const a = rng() * 6.283; chip(p.x + Math.cos(a) * .1, p.y + .03, z + Math.sin(a) * .1, Math.cos(a) * 1.6, rng.range(.8, 2.6), -6 + Math.sin(a) * 1.6, rng.range(.3, .6), .8); }
   }
   // shell and lightning, called by the game once per frame

@@ -6,17 +6,17 @@
 // Price: every layer that covers the picture is one cheap blended pixel (2 texture reads). Keep the sum of screen-filling layers at one place below 4.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
-import { GLSL_COMMON, GLSL_ENV } from '../gfx/glsl.js';
+import { GLSL_COMMON, GLSL_ENV, GLSL_RING, GLSL_AHEAD } from '../gfx/glsl.js';
 import { GLSL_AIR } from '../gfx/pipeline_glsl.js';
-import { QUAD, BLEND } from './canal_spray.js';
+import { QUAD, BLEND, ECHO, echo } from './canal_spray.js';
 import { makeRng } from '../util.js';
 
 const MAX = 900;
 export function makeMist(ctx, w) {
-  const { G, fxScene, camera } = ctx, g = QUAD(), rng = makeRng(404), at = (n, k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * n), n); g.setAttribute(k, a); return a; }, a0 = at(4, 'iP'), a1 = at(4, 'iK'); let n = 0, dirty = false; g.instanceCount = 0;
+  const { G, fxScene, camera } = ctx, g = QUAD(), rng = makeRng(404), at = (n, k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * n), n); g.setAttribute(k, a); return a; }, a0 = at(4, 'iP'), a1 = at(4, 'iK'); let n = 0, dirty = false; g.instanceCount = 0; echo(g);
   const m = new THREE.ShaderMaterial({ name: 'mist', glslVersion: THREE.GLSL3, ...BLEND, uniforms: { ...ctx.pipeline.airUniforms, uTime: G.uTime, uFoam: w.uFoam, uGain: { value: 1 } },
-    vertexShader: /* glsl */`in vec4 iP, iK; uniform float uTime, uLoop; out vec2 vP, vS; out vec3 vW; flat out vec3 vK;      // iP: x, y, S, half width   iK: half height, opacity, kind, random
-      void main(){ float d = mod(iP.z+cameraPosition.z+40.,uLoop)-40., r = iK.w*6.28; vec3 c = vec3(iP.xy, cameraPosition.z-d); float kind = floor(iK.z);
+    vertexShader: /* glsl */`${GLSL_RING + GLSL_AHEAD}in vec4 iP, iK; uniform float uTime; out vec2 vP, vS; out vec3 vW; flat out vec3 vK;      // iP: x, y, S, half width   iK: half height, opacity, kind, random
+      void main(){ float d = ringTo(iP.z,40.,gl_InstanceID%${ECHO}), r = iK.w*6.28; vec3 c = vec3(iP.xy, cameraPosition.z-d); float kind = floor(iK.z);
         if (kind < .5) { c.x += sin(uTime*.05+r)*1.6; c.z += sin(uTime*.04+r*2.)*3.; } vec3 e = c-cameraPosition; float dist = length(e), a = iK.y*smoothstep(3.,14.+iP.w*.5,dist)*(1.-smoothstep(170.,250.,dist)); vK = vec3(a,kind,iK.w); vP = position.xy; vS = vec2(iP.w,iK.x);
         if (a < .004 || d < -10.) { gl_Position = vec4(0.,0.,2.,1.); vW = c; return; }
         vec2 h = normalize(e.xz+vec2(1e-3,-1e-3)); vec3 R = vec3(-h.y,0.,h.x); vW = c+R*position.x*iP.w+vec3(0.,1.,0.)*position.y*iK.x; gl_Position = projectionMatrix*viewMatrix*vec4(vW,1.); }`,
@@ -28,5 +28,5 @@ export function makeMist(ctx, w) {
         vec3 c = k > 1.5 ? L*vec3(.62,.60,.60) : L*vec3(.92,.97,1.); if (!ind) c += uSunColor*(phase(mu)*.55+.03)*(k > 1.5 ? .5 : 1.)*(.7+.6*b.b); vec3 h = air(cameraPosition,I,length(vW-cameraPosition),false,T); o = vec4((c*T+h)*al, al); }` });
   const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.matrixAutoUpdate = false; me.name = 'mist'; me.renderOrder = 2; fxScene.add(me);
   function add(list) { for (const q of list) { if (n >= MAX) { console.warn('mist: more than', MAX); return; } const o = n * 4; a0.array[o] = q.x; a0.array[o + 1] = q.y; a0.array[o + 2] = q.S; a0.array[o + 3] = q.w; a1.array[o] = q.h; a1.array[o + 1] = q.a ?? .3; a1.array[o + 2] = q.kind || 0; a1.array[o + 3] = rng(); n++; } dirty = true; }
-  return { add, get count() { return n; }, update() { if (!dirty) return; dirty = false; g.instanceCount = n; a0.needsUpdate = a1.needsUpdate = true; } };
+  return { add, get count() { return n; }, update() { if (!dirty) return; dirty = false; g.instanceCount = n * ECHO; a0.needsUpdate = a1.needsUpdate = true; } };
 }

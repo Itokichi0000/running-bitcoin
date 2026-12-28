@@ -46,7 +46,7 @@ export default q => ({
     { s0: 3206, s1: 3238, name: 'lotus-hall', seed: 6, build(k) { rest(k, 3206); } },
     { s0: 3192, s1: 3202, name: 'lotus-bridge', seed: 7, build(k) { k.push().translate(0, 0, -5); WA.archBridge(k, { crown: 14.6, end: 3.6, half: 25, B: 4.2, red: true, stairs: false, lamps: true }); k.pop(); } },
     ...Array.from({ length: N }, (_, i) => ({ s0: S0 + i * STEP, s1: S0 + (i + 1) * STEP, name: 'lotus-garden', mat: 'plant', cast: true, lodDist: 70, build: (g, d) => garden(g, d, S0 + i * STEP, S0 + (i + 1) * STEP) })),
-    ...Array.from({ length: 3 }, (_, i) => ({ s0: S0 + i * 84, s1: Math.min(S1, S0 + (i + 1) * 84), name: 'lotus-peak', mat: 'karst', cast: false, build: (g, d) => peaks(g, d, S0 + i * 84, S0 + (i + 1) * 84) })),
+    ...Array.from({ length: 3 }, (_, i) => ({ s0: S0 + i * 84, s1: Math.min(S1, S0 + (i + 1) * 84), name: 'lotus-peak', mat: 'karst', cast: false, lodDist: 130, rough: [.22, .30], build: (g, d) => peaks(g, d, S0 + i * 84, S0 + (i + 1) * 84) })),
     { s0: S1 - 5, s1: S1, name: 'lotus-volcano', mat: 'basalt', cast: false, behind: 8, build: mountain },
   ],
   lamps: [[-9, 7, S1 - 2, 5, 1.6, .3, 2], [9, 7, S1 - 2, 5, 1.6, .3, 2]],

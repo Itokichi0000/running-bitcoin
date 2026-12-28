@@ -24,6 +24,7 @@ import { LOOP } from '../config.js';
 import { GLSL_COMMON, GLSL_ENV, GLSL_SHADOW } from '../gfx/glsl.js';
 import { makeRng, mod, clamp, damp, smooth } from '../util.js';
 import { QUAD, BLEND } from './canal_spray.js';
+import { course } from '../course.js';
 
 const PETAL = 0, LEAF = 1, SNOW = 2, FLY = 3, MIDGE = 4, DUST = 5, PAPER = 6, EMBER = 7;
 //  box x, height range, box z (divides 2040), how far the box centre lies ahead, count, size in m (half), fall speed, share of the wind, window [S0, S1, fade at the start, fade at the end]
@@ -47,7 +48,7 @@ out vec2 vP; out vec3 vL, vBk; flat out vec4 vK; out float vA;      // vK: two r
 void main(){
   vec4 h = vec4(hash32(iS.xy*917.3+iS.z*31.7), fract(iS.x*91.7+iS.w*37.1)); vec2 c = cameraPosition.xz-vec2(0.,uBox.z), b = uBox.xy; float t = uTime, H = uY.y-uY.x; vec3 P;
   P.xz = c+mod(iS.xz*b+uDrift.xz-c+.5*b, b)-.5*b; P.y = uY.x+mod(iS.y*H+uDrift.y*(.75+.5*h.x), H);
-  float S = mod(-P.z,uLoop), a = mod(S-uWin.x+uWin.z*.5,uLoop), len = mod(uWin.y-uWin.x,uLoop)+(uWin.z+uWin.w)*.5, w = smoothstep(0.,uWin.z,a)*(1.-smoothstep(len-uWin.w,len,a))*step(a,len);
+  float S = ringFlow(P.z), a = mod(S-uWin.x+uWin.z*.5,uLoop), len = mod(uWin.y-uWin.x,uLoop)+(uWin.z+uWin.w)*.5, w = smoothstep(0.,uWin.z,a)*(1.-smoothstep(len-uWin.w,len,a))*step(a,len);
   float tr = 6.2832*h.y; vec3 sway = vec3(0.);
 #if KIND == 0 || KIND == 1 || KIND == 6
   sway = vec3(sin(t*(1.1+h.x)+tr), .35*sin(t*(2.1+h.x)+tr*2.), cos(t*(.9+h.z)+tr*3.))*(KIND == 1 ? .30 : .20);
@@ -125,7 +126,7 @@ void main(){ float r = length(vP), a = 0.; vec3 c = vL; vec2 p = vP; float fw = 
 export default function build(ctx) {
   const { G, camera, fxScene, quality: q } = ctx, rng = makeRng(2024), layers = [], uVel = { value: new THREE.Vector3() }, uPx = { value: .002 }, wind = new THREE.Vector3(.8, 0, -1), vel = new THREE.Vector3(), last = new THREE.Vector3(NaN, 0, 0);
   for (const L of LAYERS) {
-    const n = Math.max(40, Math.round(L.n * q.density * (q.lean ? .62 : 1))), g = QUAD(), s = new Float32Array(n * 4); for (let i = 0; i < n * 4; i++) s[i] = rng(); g.setAttribute('iS', new THREE.InstancedBufferAttribute(s, 4)); g.instanceCount = n; const u = { uBox: { value: new THREE.Vector4(L.box[0], L.box[1], L.ahead, 0) }, uY: { value: new THREE.Vector4(L.y[0], L.y[1], 0, 0) }, uWin: { value: new THREE.Vector4(...L.win) }, uDrift: { value: new THREE.Vector3() }, uShown: { value: L.calm }, uSize: { value: new THREE.Vector2(...L.size) }, uVel: { value: new THREE.Vector3() }, uPx, uTime: G.uTime, uEnvTex: G.uEnvTex, uEnvInt: G.uEnvInt, uZoneLUT: G.uZoneLUT, uLoop: G.uLoop, uSunDir: G.uSunDir, uSunColor: G.uSunColor, uShadowMap: G.uShadowMap, uShadowM: G.uShadowM, uShadowTexel: G.uShadowTexel, uShadowOn: G.uShadowOn, uFrame: G.uFrame };
+    const n = Math.max(40, Math.round(L.n * q.density * (q.lean ? .62 : 1))), g = QUAD(), s = new Float32Array(n * 4); for (let i = 0; i < n * 4; i++) s[i] = rng(); g.setAttribute('iS', new THREE.InstancedBufferAttribute(s, 4)); g.instanceCount = n; const u = { uBox: { value: new THREE.Vector4(L.box[0], L.box[1], L.ahead, 0) }, uY: { value: new THREE.Vector4(L.y[0], L.y[1], 0, 0) }, uWin: { value: new THREE.Vector4(...L.win) }, uDrift: { value: new THREE.Vector3() }, uShown: { value: L.calm }, uSize: { value: new THREE.Vector2(...L.size) }, uVel: { value: new THREE.Vector3() }, uPx, uTime: G.uTime, uEnvTex: G.uEnvTex, uEnvInt: G.uEnvInt, uZoneLUT: G.uZoneLUT, uLoop: G.uLoop, uLeg: G.uLeg, uFold: G.uFold, uSunDir: G.uSunDir, uSunColor: G.uSunColor, uShadowMap: G.uShadowMap, uShadowM: G.uShadowM, uShadowTexel: G.uShadowTexel, uShadowOn: G.uShadowOn, uFrame: G.uFrame };
     const m = new THREE.ShaderMaterial({ name: 'weather-' + L.name, glslVersion: THREE.GLSL3, ...BLEND, side: THREE.DoubleSide, vertexShader: VERT(L.kind), fragmentShader: FRAG(L.kind), uniforms: u }), me = new THREE.Mesh(g, m); me.frustumCulled = false; me.matrixAutoUpdate = false; me.name = L.name; me.renderOrder = 5; me.visible = false; fxScene.add(me); layers.push({ L, u, me });
   }
   const fire = fireworks(ctx, rng), api = { wind, flash: 0, flashColor: new THREE.Color(), salute: fire.salute, gust(k = 1) { gustT = 0; gustK = k; }, layers };
@@ -133,13 +134,13 @@ export default function build(ctx) {
   // the window reaches into the picture or lies around the camera?
   const near = (L, S) => { const a = mod(S + L.ahead + L.box[1] * .5 + 4 - L.win[0] + L.win[2] * .5, LOOP), len = mod(L.win[1] - L.win[0], LOOP) + (L.win[2] + L.win[3]) * .5; return a < len + L.box[1] + 8; };
   function postUpdate(dt, t) {
-    const S = mod(-camera.position.z, LOOP); if (Math.abs(camera.position.z - last.z) < 6 && dt > 0) vel.copy(camera.position).sub(last).multiplyScalar(1 / dt); last.copy(camera.position); uPx.value = 2 * Math.tan(camera.fov * Math.PI / 360) / Math.max(G.uRes.value.y, 1);
+    const S = course.flow(); if (Math.abs(camera.position.z - last.z) < 6 && dt > 0) vel.copy(camera.position).sub(last).multiplyScalar(1 / dt); last.copy(camera.position); uPx.value = 2 * Math.tan(camera.fov * Math.PI / 360) / Math.max(G.uRes.value.y, 1);
     gustT += dt; if ((next -= dt) < 0) { next = 9 + rng() * 7; gustT = 0; gustK = .6 + .5 * rng(); } const e = gustK * smooth(0, 1.1, gustT) * (1 - smooth(1.6, 4.8, gustT)); soft = damp(soft, e, 5, dt); const a = t * .13;
     wind.set(.9 * Math.sin(a * 1.7) + .5 + soft * 4.6 * Math.sin(a + 1.2 + gustK * 9), soft * .9, -1.1 - .8 * Math.sin(a * 1.1 + 2) - soft * 5.5);
     for (const { L, u, me } of layers) { me.visible = near(L, S); const d = u.uDrift.value, w = L.wind; d.x = mod(d.x + wind.x * w * dt, L.box[0]); d.z = mod(d.z + wind.z * w * dt, L.box[1]); d.y = mod(d.y + (wind.y * w - L.fall) * dt, (L.y[1] - L.y[0]) * 4); u.uVel.value.set(wind.x * w - vel.x, wind.y * w - L.fall - vel.y, wind.z * w - vel.z); u.uShown.value = Math.min(1, L.calm + (1 - L.calm) * soft * 1.4); }
-    fire.update(dt, t, S, api);
+    fire.update(dt, t, api);
   }
-  return Object.assign(api, { postUpdate, fire, shift(dz) { last.z += dz; fire.shift(dz); }, seek(S) { last.z = NaN; vel.set(0, 0, 0); fire.seek(S); } });
+  return Object.assign(api, { postUpdate, fire, shift(dz) { last.z += dz; fire.shift(dz); }, seek() { last.z = NaN; vel.set(0, 0, 0); fire.seek(); } });
 }
 
 // Low banks of fog: on the water at dawn (they burn off towards the summer), the cold breath of the storehouse (not where the low sun falls in through its last gate: it draws every card as a wedge), a trace over the moat. The banks are upright cards and the camera looks down on them:
@@ -182,11 +183,11 @@ function fireworks(ctx, rng) {
     const i = n++ % SH, t = G.uTime.value, k = rng.pick([0, 0, 0, 1, 1, 2, 3]), d = rng.range(210, 330), e = Math.tan(rng.range(8.5, 15) * Math.PI / 180), side = n % 2 ? 1 : -1, x = side * rng.range(4, 62) * (d / 270), R = (k === 1 ? rng.range(36, 50) : rng.range(26, 44)) * big * (d / 270); u.uPos.value[i].set(x, 6 + d * e, camera.position.z - d - 24, t - late);
     const a = k === 1 || k === 3 ? GOLD : rng.pick(C); let b = rng.pick(C); if (k === 1) b = GOLD; u.uCol.value[i].set(...a, k); u.uCol2.value[i].set(...b, R); until = Math.max(until, t - late + 3.5); lit[i] = false;
   }
-  const inside = S => S > 1868 && S < 1978;      // the last shells climb at S 1978, burst at 2010 and are embers when the day breaks behind the gate
+  const inside = () => course.ahead(course.last(1978)) < 420;      // the last 420 m of the night. The last shells climb at S 1978, burst at 2010 and are embers when the day breaks behind the gate
   return { salute(k = 3) { queue += k; qT = Math.min(qT, 0); }, shift(dz) { for (const v of u.uPos.value) v.z += dz; }, uniforms: u,
-    seek(S) { for (const v of u.uPos.value) v.w = -1e3; until = -1; queue = 0; if (inside(mod(S, LOOP))) for (let i = 0; i < 5; i++) launch(.25 + i * .33); },      // a cut into the last street finds the sky already full
-    update(dt, t, S, api) {
-      if (inside(S) && (wait -= dt) < 0) { const lap = ctx.mods.game?.lap | 0, half = lap % 4 === 3 ? .5 : 1, fin = smooth(1915, 1960, S); wait = rng.range(.45, 1.15) * half * (1 - .62 * fin); launch(-1.25, 1 + .28 * fin); }
+    seek() { for (const v of u.uPos.value) v.w = -1e3; until = -1; queue = 0; if (inside()) for (let i = 0; i < 5; i++) launch(.25 + i * .33); },      // a cut into the last street finds the sky already full
+    update(dt, t, api) {
+      if (inside() && (wait -= dt) < 0) { const lap = ctx.mods.game?.lap | 0, half = lap % 4 === 3 ? .5 : 1, fin = smooth(1915, 1960, course.rel(1978)); wait = rng.range(.45, 1.15) * half * (1 - .62 * fin); launch(-1.25, 1 + .28 * fin); }
       if (queue > 0 && (qT -= dt) < 0) { queue--; qT = rng.range(.12, .4); launch(); } me.visible = wm.visible = t < until; u.uPx.value = 2 * Math.tan(camera.fov * Math.PI / 360) / Math.max(G.uRes.value.y, 1);
       api.flash *= Math.exp(-dt * 5); if (me.visible) for (let i = 0; i < SH; i++) { const a = t - u.uPos.value[i].w; if (a >= 0 && a < .2 && !lit[i]) { lit[i] = true; const c = u.uCol.value[i]; api.flash = 1; api.flashColor.setRGB(c.x, c.y, c.z); } }
     } };

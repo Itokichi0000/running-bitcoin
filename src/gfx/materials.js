@@ -13,7 +13,7 @@
 //     vertexDeform : GLSL statements that may edit  vec3 p, vec3 n  (object space)
 //     surf         : GLSL statements that fill      Surf s   (see glsl.js/GLSL_SHADE)
 //        available: vWPos, vUv, vCol (linear rgb tint, ao), vMat, vSeed, V (to camera), Ng (geometric normal), s.N preset
-//        vRel = vWPos - cameraPosition: take dFdx / dFdy of this one. vWPos has steps of .1 mm at the far end of the ring, its derivatives turn into noise there
+//        vRel = vWPos - cameraPosition: take dFdx / dFdy of this one. vWPos has steps of 1 mm at the end of the year, its derivatives turn into noise there
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { G } from './uniforms.js';
@@ -23,7 +23,7 @@ import { SURF_GLSL } from './surf_ids.js';
 import { INDOOR } from '../config.js';
 import { GLSL_INDOOR } from '../world/indoor_light.js';      // the lamps of the mill and the vault, evaluated per pixel
 
-const COMMON_KEYS = ['uTime', 'uDt', 'uFrame', 'uRes', 'uMip', 'uLoop', 'uSunDir', 'uSunColor', 'uGlint', 'uNight', 'uLamp', 'uBlow', 'uShadowMap', 'uShadowM', 'uShadowTexel',
+const COMMON_KEYS = ['uTime', 'uDt', 'uFrame', 'uRes', 'uMip', 'uLoop', 'uLeg', 'uFold', 'uSunDir', 'uSunColor', 'uGlint', 'uNight', 'uLamp', 'uBlow', 'uShadowMap', 'uShadowM', 'uShadowTexel',
   'uShadowOn', 'uEnvTex', 'uEnvInt', 'uZoneLUT', 'uSurfA', 'uSurfN', 'uSignTex', 'uLeafTex', 'uSkyTex', 'uLampTex', 'uGlowTex', 'uLampN', 'uLampM', 'uShadowQ'];
 export function sharedUniforms(extra = {}) {
   const u = {}; for (const k of COMMON_KEYS) u[k] = G[k]; return Object.assign(u, extra);
@@ -75,15 +75,16 @@ void main(){
   vec4 wp = M*vec4(p,1.);
   vec3 sc = vec3(dot(M[0].xyz,M[0].xyz), dot(M[1].xyz,M[1].xyz), dot(M[2].xyz,M[2].xyz));
   vN = mat3(M)*(n/sc);
-  vWPos = wp.xyz; vRel = wp.xyz-cameraPosition; vUv = uv; vMat = aMat;
+  // seen from the camera without the detour over the origin: 12 km down the canal a float has steps of 1 mm, and those belong into the place of the whole thing, not into every vertex by itself
+  vWPos = wp.xyz; vRel = mat3(M)*p+(M[3].xyz-cameraPosition); vUv = uv; vMat = aMat;
   vCol = vec4(toLin(aCol.rgb)*instCol.rgb, aCol.a);
-  gl_Position = projectionMatrix*(viewMatrix*wp);
+  gl_Position = projectionMatrix*vec4(mat3(viewMatrix)*vRel,1.);
 }`;
 
 const LAMPS = /* glsl */`
   sunHere(vWPos, s.albedo);      // wood and halls: what leaves, rafters and turning gears leave of the sun
   // indoors the zone probe is only the light that went round the room; the lamps themselves come from indoorLight()
-  if (abs(vWPos.x) < 26. && vWPos.y < ${INDOOR.HEIGHT + 2}.) { float zS = mod(-vWPos.z, uLoop); if (zS > ${INDOOR.S0}. && zS < ${INDOOR.S1}. && vMat.x != 45.) {
+  if (abs(vWPos.x) < 26. && vWPos.y < ${INDOOR.HEIGHT + 2}.) { float zS = ringFlow(vWPos.z); if (zS > ${INDOOR.S0}. && zS < ${INDOOR.S1}. && vMat.x != 45.) {
     vec3 sp, E = indoorLight(vWPos, s.N, reflect(-V, s.N), s.rough, sp), F0 = mix(vec3(s.f0), s.albedo, s.metal); float w = smoothstep(${INDOOR.S0}.,${INDOOR.S0 + 12}.,zS)*(1.-smoothstep(${INDOOR.S1 - 14}.,${INDOOR.S1}.,zS));
     float mir = smoothstep(.75,.9,s.N.y)*(1.-smoothstep(.2,.5,abs(vWPos.y-3.8)))*(1.-smoothstep(.44,.62,s.rough));              // polished boat roofs: the lamps on the picture come back in the screen-space reflections as well, so a little less here
     s.emissive += (s.albedo*(1.-s.metal)*E + sp*(F0+(1.-F0)*pow(saturate(1.-dot(s.N,V)),5.)*(1.-s.rough))*(1.-.4*mir))*mix(s.ao,1.,.2)*w; s.ao *= mix(1., mix(zS < 940. ? .4 : .6, 1., s.metal), w); } }`;
@@ -92,7 +93,7 @@ const FRAG = (pars, surf, lamps) => /* glsl */`
 layout(location=0) out vec4 oColor;    // rgb HDR, a = ambient ratio
 layout(location=1) out vec4 oNormal;   // oct normal, roughness, reflectance
 layout(location=2) out vec4 oVel;      // object motion (world metres since last frame), hue of the reflectance (packHue)
-in vec3 vWPos, vRel; in vec3 vN; in vec2 vUv; in vec4 vCol; flat in vec4 vMat; flat in float vSeed; in vec3 vVel; in vec3 vOPos;      // vRel: position seen from the camera. 1600 m down the ring a float has steps of 0.1 mm, differences from pixel to pixel (tbn, pane) must come from here
+in vec3 vWPos, vRel; in vec3 vN; in vec2 vUv; in vec4 vCol; flat in vec4 vMat; flat in float vSeed; in vec3 vVel; in vec3 vOPos;      // vRel: position seen from the camera. 12 km down the canal a float has steps of 1 mm, differences from pixel to pixel (tbn, pane) must come from here
 #ifdef INST_DATA
 flat in vec4 vInst;
 #endif

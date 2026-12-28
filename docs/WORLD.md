@@ -65,6 +65,8 @@ Pickups: **稲妻太鼓** (a small thunder drum with crackling arcs: magnet and 
 An oval gold koban, about 0.62 x 0.40 x 0.05 m in the world, hammered horizontal ridges, raised rim, a deeply struck ₿ in the middle and two small punch marks above and below. Turns slowly. It must sparkle and read as gold in every light. Sound: thin bright metal, not an arcade blip.
 
 ## The first 2040 m: one day, one year
+**How long a place lasts** (`src/course.js`): S are the metres that were built. He runs through a piece of every place several times, so that each of them lasts 20 to 30 seconds; what leads in and what leads out (gates, the first look, the big set pieces at the borders) comes once.
+
 | S | zone | season, light | the picture from the roofs |
 |---|---|---|---|
 | 0–360 | **spring** 花の宿場 | 春, dawn | A canal town wakes up. Two- to four-storey wooden inns and shops with paper windows, dark lattices, tiled roofs, balconies with bedding and laundry, shop curtains. Cherry trees in full bloom lean over the water, petals drift on it in rafts. Low pink-gold sun through haze, lanterns still lit, smoke from kitchens, stone steps down to the water, small arched footbridges high overhead, people opening shutters. Its places: the landing 花の渡し with its big willow, the shop bridge 朝市橋, the open theatre ぜんまい座, a far pagoda beside the sun. |
@@ -91,7 +93,7 @@ Behind the gate of New Year's Eve no calendar holds any more: the canal goes on 
 Each has one machine of its own, on the same two moves as all the others: a net of sea bream (slide), a sinking anchor (jump), a crystal that breaks off (jump), a giant deer scarer (jump), a paper dragonfly (slide), a ladle of gold (slide), a train of kites (slide), a falling star (jump).
 
 The first time he comes to a place, the slip with its name carries a small red seal, 初. When his spring runs down, the sheet says how far it would have been to the next place, and whether he has ever seen it.
-**Nothing comes back as it was** (`TURNS` in `src/config.js`): after 4080 m he is in the blossom town again, but now it is night and the cherry trees stand in the moonlight; the festival has its eve, the snow castle a blue sky, the gates their morning mist. The round after that has other hours again, with names of their own.
+**Nothing comes back as it was** (`TURNS` in `src/config.js`): when he has seen all sixteen places (16 km) he is in the blossom town again, but now it is night and the cherry trees stand in the moonlight; the festival has its eve, the snow castle a blue sky, the gates their morning mist. The round after that has other hours again, with names of their own.
 
 He can wait for the player at any place he has been to (出発地). Each answers a finger with what hangs in its own air: petals, coloured paper, green and red maple leaves, dust from the beams, snow, at night a firework; the water gives rings, the lanterns with the name of the game swing.
 Every fourth year is the **半減期** (halving): bells, the fireworks double. A year is 2040 m; the steps of the difficulty come by distance, see above.

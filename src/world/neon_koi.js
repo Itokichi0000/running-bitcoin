@@ -8,10 +8,11 @@
 import * as THREE from 'three';
 import { LOOP } from '../config.js';
 import { GeoBuilder, finishMesh } from '../gfx/geo.js';
-import { GLSL_COMMON } from '../gfx/glsl.js';
+import { GLSL_COMMON, GLSL_RING, GLSL_AHEAD } from '../gfx/glsl.js';
 import { VEIL } from './neon_mat.js';
 import { SURF } from './wa_core.js';
-import { QUAD, BLEND } from './canal_spray.js';
+import { QUAD, BLEND, ECHO, echo } from './canal_spray.js';
+import { course } from '../course.js';
 
 // one carp, head at z = -.5, tail at z = +.5, length 1. aP: part (0 body, 1 fin), place along the body 0..1, round it 0..1
 function body() {
@@ -29,10 +30,10 @@ function body() {
 }
 export function koi(ctx, list) {
   const g = body(), n = list.length, a = new Float32Array(n * 4), b = new Float32Array(n * 4), c = new Float32Array(n * 4); list.forEach((q, i) => { a.set([q.x, q.y, q.S, q.len], i * 4); b.set([q.rx, q.rz, q.speed, q.ph], i * 4); c.set([q.kind || 0, i * 3.7 + 1, q.dy ?? 1.2, q.k ?? 1], i * 4); });
-  g.setAttribute('iA', new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(b, 4)); g.setAttribute('iC', new THREE.InstancedBufferAttribute(c, 4)); g.instanceCount = n;
-  const m = new THREE.ShaderMaterial({ name: 'neon-koi', glslVersion: THREE.GLSL3, ...BLEND, uniforms: { uLoop: ctx.G.uLoop, uTime: ctx.G.uTime },
-    vertexShader: /* glsl */`in vec3 aP; in vec4 iA, iB, iC; uniform float uLoop, uTime; out vec3 vN, vR, vP; out vec4 vK;${VEIL}
-      void main(){ float d = mod(iA.z+cameraPosition.z+60.,uLoop)-60., t = uTime, ph = iB.w+t*iB.z/max(iB.y,1.); if (d > 330.) { gl_Position = vec4(0.,0.,2.,1.); return; }
+  g.setAttribute('iA', new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(b, 4)); g.setAttribute('iC', new THREE.InstancedBufferAttribute(c, 4)); g.instanceCount = n; echo(g);
+  const m = new THREE.ShaderMaterial({ name: 'neon-koi', glslVersion: THREE.GLSL3, ...BLEND, uniforms: { uLoop: ctx.G.uLoop, uLeg: ctx.G.uLeg, uFold: ctx.G.uFold, uTime: ctx.G.uTime },
+    vertexShader: /* glsl */`${GLSL_RING + GLSL_AHEAD}in vec3 aP; in vec4 iA, iB, iC; uniform float uTime; out vec3 vN, vR, vP; out vec4 vK;${VEIL}
+      void main(){ float d = ringTo(iA.z,60.,gl_InstanceID%${ECHO}), t = uTime, ph = iB.w+t*iB.z/max(iB.y,1.); if (d > 330.) { gl_Position = vec4(0.,0.,2.,1.); return; }
         vec3 o = vec3(iA.x+iB.x*sin(ph), iA.y+iC.z*sin(ph*2.+iC.y), cameraPosition.z-d+iB.y*cos(ph)), f = normalize(vec3(iB.x*cos(ph), 2.*iC.z*cos(ph*2.+iC.y), -iB.y*sin(ph)));      // the way it swims
         vec3 p = position, q = normal; float s = p.z+.5, w = t*3.1+iC.y, A = .012+.085*s*s, k = 6.2; float dx = A*sin(s*k-w), sl = A*k*cos(s*k-w)+.17*s*sin(s*k-w); if (aP.x > 1.) p += normal*0.; if (abs(position.x) > .05 && aP.x >= 1.) p.y += .035*sin(w*.8+p.x*20.)*(aP.x-1.);
         p.x += dx; q.x -= 0.; q = normalize(vec3(q.x, q.y, q.z-q.x*sl)); vec3 r = normalize(cross(f,vec3(0.,1.,0.))), u = cross(r,f); float roll = .22*sin(ph); vec3 r2 = r*cos(roll)+u*sin(roll), u2 = u*cos(roll)-r*sin(roll);
@@ -59,7 +60,7 @@ export function drones(ctx, list) {
   const geo = g.geometry(), vel = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3), im = new THREE.InstancedMesh(geo, ctx.mats.surfaceInstVel, n); geo.setAttribute('aInstVel', vel); im.frustumCulled = false; im.name = 'neon-drones'; finishMesh(im, { cast: false, dynamic: true }); im.matrixAutoUpdate = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); vel.setUsage(THREE.DynamicDrawUsage);
   const M = im.instanceMatrix.array, V = vel.array; M.fill(0); for (let i = 0; i < n; i++) M[i * 16 + 15] = 1;
   // they come in a slow file over the canal, high in the middle, and turn back behind the roofs
-  const update = (dt, t, camZ) => { let on = false; const S = -camZ - Math.floor(-camZ / LOOP) * LOOP; for (let i = 0; i < n; i++) { const q = list[i], o = i * 16; let d = q.S - S; if (d < -60) d += LOOP; if (d > 300 || d < -30) { M[o] = M[o + 5] = M[o + 10] = 0; continue; } on = true;
+  const update = (dt, t, camZ) => { let on = false; for (let i = 0; i < n; i++) { const q = list[i], o = i * 16, d = course.to(q.S, 30); if (d > 300 || d < -30) { M[o] = M[o + 5] = M[o + 10] = 0; continue; } on = true;
       const w = .055, a = t * w + q.ph, u = Math.sin(a), du = Math.cos(a) * w, x = q.x0 + (q.x1 - q.x0) * (.5 + .5 * u), y = q.y + 2.6 * (1 - u * u) + .16 * Math.sin(t * 1.3 + i * 2.1), z = camZ - d + 3 * Math.sin(a * 1.7 + i), l = .16 * Math.cos(a);
       M[o] = M[o + 10] = Math.cos(t * .2 + i); M[o + 5] = 1; M[o + 2] = -Math.sin(t * .2 + i); M[o + 8] = Math.sin(t * .2 + i); M[o + 1] = l * .4; M[o + 12] = x; M[o + 13] = y; M[o + 14] = z; V[i * 3] = (q.x1 - q.x0) * .5 * du; V[i * 3 + 1] = -5.2 * u * du + .208 * Math.cos(t * 1.3 + i * 2.1); V[i * 3 + 2] = 5.1 * w * Math.cos(a * 1.7 + i); }
     im.visible = on; if (on) { im.instanceMatrix.needsUpdate = true; vel.needsUpdate = true; } void dt; };
@@ -101,17 +102,17 @@ export function blockDragon(ctx, { S, x, y, rs = 23, rx = 3.0, ry = 1.5, n = 40,
   const set = (K, i, s, k, z0) => { at(s, p); at(s + .5, q); let fx = q[0] - p[0], fy = q[1] - p[1], fz = q[2] - p[2], l = Math.hypot(fx, fy, fz) || 1; fx /= l; fy /= l; fz /= l; let rx = -fz, rz = fx, m = Math.hypot(rx, rz) || 1; rx /= m; rz /= m; const ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy, M = K.M, o = i * 16; M[o] = rx * k; M[o + 1] = 0; M[o + 2] = rz * k; M[o + 4] = ux * k; M[o + 5] = uy * k; M[o + 6] = uz * k; M[o + 8] = -fx * k; M[o + 9] = -fy * k; M[o + 10] = -fz * k; M[o + 12] = p[0]; M[o + 13] = p[1]; M[o + 14] = z0 + p[2]; M[o + 15] = 1; K.V[i * 3] = fx * speed; K.V[i * 3 + 1] = fy * speed; K.V[i * 3 + 2] = fz * speed; };
   // thickness along the body: slim neck, deep chest, a tail that runs out. The steps follow the thickness, so the gap stays the same in proportion
   const K_ = new Float32Array(n), S_ = new Float32Array(n + 1); for (let i = 0; i < n; i++) { const u = i / (n - 1); K_[i] = (.78 + .30 * Math.min(1, u / .16)) * (u < .45 ? 1 : 1 - .66 * Math.pow((u - .45) / .55, 1.35)); S_[i + 1] = S_[i] + step * K_[i]; }
-  const update = (dt, t, camZ) => { let d = S - (-camZ - Math.floor(-camZ / LOOP) * LOOP); if (d < -60) d += LOOP; const on = d < 260 && d > -40; for (const K of all) K.m.visible = on; if (!on) return; const z0 = camZ - d, s0 = t * speed; set(hd, 0, s0 + 1.55, 1.12, z0); for (let i = 0; i < n; i++) set(i & 1 ? gold : red, i >> 1, s0 - S_[i], K_[i], z0); set(feet, 0, s0 - S_[7], K_[7], z0); set(feet, 1, s0 - S_[24], K_[24] * 1.1, z0); set(tail, 0, s0 - S_[n], .95, z0); for (const K of all) { K.m.instanceMatrix.needsUpdate = true; K.v.needsUpdate = true; } };
+  const update = (dt, t, camZ) => { const d = course.to(S, 40), on = d < 260 && d > -40; for (const K of all) K.m.visible = on; if (!on) return; const z0 = camZ - d, s0 = t * speed; set(hd, 0, s0 + 1.55, 1.12, z0); for (let i = 0; i < n; i++) set(i & 1 ? gold : red, i >> 1, s0 - S_[i], K_[i], z0); set(feet, 0, s0 - S_[7], K_[7], z0); set(feet, 1, s0 - S_[24], K_[24] * 1.1, z0); set(tail, 0, s0 - S_[n], .95, z0); for (const K of all) { K.m.instanceMatrix.needsUpdate = true; K.v.needsUpdate = true; } };
   return { meshes: all.map(K => K.m), update };
 }
 
 // --- steam of the kitchens ----------------------------------------------------------------------------------------------------------------------------
 // Rises from a pot, comes out under the short curtain and drifts up past the lanterns. It has no light of its own: it takes the colour of the shop below and loses it as it climbs. [[S, x, y, size, [r, g, b]], ..], one draw call
 export function steam(ctx, list, per = 8) {
-  const n = list.length * per, g = QUAD(), a = new Float32Array(n * 4), b = new Float32Array(n * 4); list.forEach((q, i) => { for (let j = 0; j < per; j++) { const o = (i * per + j) * 4; a.set([q[1], q[2], q[0], q[3]], o); b.set([...q[4], j / per + ((i * .618) % 1)], o); } }); g.setAttribute('iA', new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(b, 4)); g.instanceCount = n;
-  const m = new THREE.ShaderMaterial({ name: 'neon-steam', glslVersion: THREE.GLSL3, ...BLEND, uniforms: { uLoop: ctx.G.uLoop, uTime: ctx.G.uTime },
-    vertexShader: GLSL_COMMON + /* glsl */`in vec4 iA, iB; uniform float uLoop, uTime; out vec2 vP; flat out vec4 vC; flat out float vR;
-      void main(){ float d = mod(iA.z+cameraPosition.z+20.,uLoop)-20.; vP = position.xy; vC = vec4(0.); vR = 0.; gl_Position = vec4(0.,0.,2.,1.); if (d < 2. || d > 120.) return;
+  const n = list.length * per, g = QUAD(), a = new Float32Array(n * 4), b = new Float32Array(n * 4); list.forEach((q, i) => { for (let j = 0; j < per; j++) { const o = (i * per + j) * 4; a.set([q[1], q[2], q[0], q[3]], o); b.set([...q[4], j / per + ((i * .618) % 1)], o); } }); g.setAttribute('iA', new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(b, 4)); g.instanceCount = n; echo(g);
+  const m = new THREE.ShaderMaterial({ name: 'neon-steam', glslVersion: THREE.GLSL3, ...BLEND, uniforms: { uLoop: ctx.G.uLoop, uLeg: ctx.G.uLeg, uFold: ctx.G.uFold, uTime: ctx.G.uTime },
+    vertexShader: GLSL_COMMON + /* glsl */`${GLSL_RING + GLSL_AHEAD}in vec4 iA, iB; uniform float uTime; out vec2 vP; flat out vec4 vC; flat out float vR;
+      void main(){ float d = ringTo(iA.z,20.,gl_InstanceID%${ECHO}); vP = position.xy; vC = vec4(0.); vR = 0.; gl_Position = vec4(0.,0.,2.,1.); if (d < 2. || d > 120.) return;
         float T = uTime*.15+iB.w*3., t = fract(T), r = hash11(floor(T)*1.7+iB.w*31.+iA.z), q = fract(r*17.3), sd = iA.x < 0. ? 1. : -1.; vec3 p = vec3(iA.x+sd*(.2+t*1.5+(r-.5)*.8*t)*iA.w, iA.y+(t*3.6+.1)*iA.w, cameraPosition.z-d-(t*t*1.8+(q-.5)*t)*iA.w);
         vec3 f = normalize(cameraPosition-p), R = normalize(cross(vec3(0.,1.,0.),f)), U = cross(f,R); float s = iA.w*(.30+1.25*pow(t,.8)), w = r*6.28+t*.8, c = cos(w), e = sin(w); vec2 k = mat2(c,e,-e,c)*position.xy; float al = smoothstep(0.,.10,t)*pow(1.-t,1.3)*.46*smoothstep(2.,10.,d)*(1.-smoothstep(80.,120.,d));
         vC = vec4(iB.rgb*(.16+.95*exp(-t*2.6))+vec3(.010,.012,.020), al); vR = r*37.; gl_Position = projectionMatrix*viewMatrix*vec4(p+(R*k.x+U*k.y)*s,1.); }`,

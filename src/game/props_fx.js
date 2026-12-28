@@ -16,7 +16,7 @@ export class Fx {
     this.ctx = ctx; this.max = max; this.n = 0; const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     const A = (n, name) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * n), n).setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; };
     this.a0 = A(4, 'iPos'); this.a1 = A(4, 'iVel'); this.a2 = A(4, 'iCol'); this.geo = g; g.instanceCount = 0; // iPos xyz size | iVel xyz rot | iCol rgb*intensity, type + alpha/2
-    const U = { uEnvTex: G.uEnvTex, uEnvInt: G.uEnvInt, uZoneLUT: G.uZoneLUT, uLoop: G.uLoop, uSunDir: G.uSunDir, uSunColor: G.uSunColor };
+    const U = { uEnvTex: G.uEnvTex, uEnvInt: G.uEnvInt, uZoneLUT: G.uZoneLUT, uLoop: G.uLoop, uLeg: G.uLeg, uFold: G.uFold, uSunDir: G.uSunDir, uSunColor: G.uSunColor };
     const m = this.mat = new THREE.ShaderMaterial({ name: 'boat-fx', glslVersion: THREE.GLSL3, ...BLEND, uniforms: U,
       vertexShader: /* glsl */`in vec4 iPos, iVel, iCol; out vec2 vP; flat out vec4 vC; flat out float vT; out vec3 vW; flat out vec3 vN;
         void main(){ vec3 c = (modelMatrix*vec4(iPos.xyz,1.)).xyz; vec3 v = (viewMatrix*vec4(c,1.)).xyz; float sz = iPos.w; vT = floor(iCol.w+.001); float al = fract(iCol.w+.001)*2.; vec2 p = position.xy; vP = p; vC = vec4(iCol.rgb, al); vW = c; vN = vec3(0.,1.,0.);

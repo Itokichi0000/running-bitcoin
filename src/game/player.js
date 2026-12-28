@@ -3,6 +3,7 @@
 // obstacles: 'lintel' slide under it, 'cargo' jump over it, 'wall' (the grille, a stack of barrels, a spinning top, an umbrella) closes the lane: only another lane helps. What kind of thing it is (o.kind, tuning.js STEPS) makes no difference here
 import { T, runSpeed, rollSpeed, hitCost, laneTime } from './tuning.js';
 import { LANES, dark } from '../config.js';
+import { course } from '../course.js';
 import { PLAIN, ARTS } from './goods.js';
 
 // how much faster lightning makes him: less and less, because the further he gets, the closer the pauses between two obstacles are cut to his own speed
@@ -11,7 +12,7 @@ const boost = s => 1.02 + .20 * Math.exp(-Math.max(0, s - 300) / 900);
 export class Player {
   // kit: what he has learnt (goods.js kitOf). PLAIN: the player whose difficulty was approved. Set it before reset()
   constructor(level, emit = () => {}) { this.level = level; this.emit = emit; this.kit = PLAIN; this.reset(); }
-  reset() { Object.assign(this, { s: 0, x: LANES[1], y: T.ROOF, vy: 0, lane: 1, from: 1, laneT: 1, x0: 0, side: 0, state: 'run', stT: 0, slideT: 0, grounded: true, coyote: 0, buf: 0, bufA: null, coins: this.kit.purse, taken: 0, inv: 0, slow: 0, dead: false, art: this.kit.art && this.kit.art !== 'lantern' ? 1 : 0, tick: 0, bolt: 0, shield: this.kit.charm > 0, gift: this.kit.charm, spare: this.kit.spare, combo: 0, comboT: 0, hits: 0, onBed: false, speed: T.RUN0, roll: T.ROLL0, launch: 1, landV: 0, S: this.level.S0 ?? 0, rolled: 0, laneAge: 9, touched: 0, touchT: 0, wasLane: 1, wall: null, rise: 0 }); const at = this.level.at; if (at) { this.s = at; this.S = this.level.city(at); this.speed = runSpeed(at); this.roll = rollSpeed(at); } }
+  reset() { Object.assign(this, { s: 0, x: LANES[1], y: T.ROOF, vy: 0, lane: 1, from: 1, laneT: 1, x0: 0, side: 0, state: 'run', stT: 0, slideT: 0, grounded: true, coyote: 0, buf: 0, bufA: null, coins: this.kit.purse, taken: 0, inv: 0, slow: 0, dead: false, art: this.kit.art && this.kit.art !== 'lantern' ? 1 : 0, tick: 0, bolt: 0, shield: this.kit.charm > 0, gift: this.kit.charm, spare: this.kit.spare, combo: 0, comboT: 0, hits: 0, onBed: false, speed: T.RUN0, roll: T.ROLL0, launch: 1, landV: 0, S: this.level.V0 ?? 0, rolled: 0, laneAge: 9, touched: 0, touchT: 0, wasLane: 1, wall: null, rise: 0 }); const at = this.level.at; if (at) { this.s = at; this.S = this.level.city(at); this.speed = runSpeed(at); this.roll = rollSpeed(at); } }
   set(state) { if (this.state !== state) { this.state = state; this.stT = 0; } }
   // --- input: 'left' | 'right' | 'jump' | 'slide'
   input(a) { if (this.dead) return; if (a === 'left' || a === 'right') { const n = this.lane + (a === 'left' ? -1 : 1); if (n < 0 || n > 2) { this.emit('edge'); return; } this.from = this.wasLane = this.lane; this.laneAge = 0; this.lane = n; this.x0 = this.x; this.laneT = 0; this.side = a === 'left' ? -1 : 1; this.emit('lane', this.side); }
@@ -47,7 +48,7 @@ export class Player {
   // how far he is with his art: 1 = ready. The lantern: 1 = it is dark enough
   _art(dt) {
     const k = this.kit.art, was = this.art, A = ARTS[k]; if (this.dead) { this.tick = 0; return; }
-    if (k === 'lantern') this.art = dark(this.S) ? 1 : 0; else if (A.s) this.art = Math.min(1, was + dt / A.s); else if (k === 'thread' && this.grounded) { this.art = 1; return; }
+    if (k === 'lantern') this.art = dark(course.S(this.S)) ? 1 : 0; else if (A.s) this.art = Math.min(1, was + dt / A.s); else if (k === 'thread' && this.grounded) { this.art = 1; return; }
     if (k === 'clock') { const ln = this.laneAt(this.x); if (this.tick > 0) { this.tick -= dt; if (this.tick <= 0 || !this._soon(ln)) this.tick = 0; } else if (was >= 1 && this.inv <= 0 && this._soon(ln)) { this.art = 0; this.tick = A.for; this.emit('clock'); return; } }
     if (was < 1 && this.art >= 1) this.emit('ready', k);
   }

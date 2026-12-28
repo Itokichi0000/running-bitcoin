@@ -9,6 +9,8 @@ export const G = {
   uRes:        { value: new THREE.Vector2(1, 1) },        // internal render resolution
   uMip:        { value: -.6 },                              // mip bias of the surface textures: the picture is put together from many jittered frames at the size of the canvas, so the textures are read as finely as the CANVAS needs (gfx/pipeline.js)
   uLoop:       { value: LOOP },
+  uLeg:        { value: Array.from({ length: 4 }, () => new THREE.Vector4()) },      // how the way he runs lies on the ring (course.js, GLSL_RING): the place behind him, the one he is in and the next two. World z where it begins, metres, S of its start, metres on the ring
+  uFold:       { value: Array.from({ length: 4 }, () => new THREE.Vector4()) },      // and the piece of each that is repeated: world z of its first beginning, metres, how often, S
 
   uSunDir:     { value: new THREE.Vector3(0.5, 0.45, -0.7).normalize() }, // towards the sun
   uSunColor:   { value: new THREE.Color(9.5, 6.9, 4.4) },  // irradiance (linear)

@@ -18,6 +18,7 @@ import { forest } from './horizon_trees.js';
 import { span } from './gorge_aqueduct.js';
 import { sets, inhabit, nearShade, CRAGS, BAYS, TEA, ARCH, MOMIJI } from './gorge_sets.js';
 import { STONE, GUTTERS, growth } from './gorge_stone.js';
+import { PLAN } from '../course.js';
 
 const LEN = 50, FIRST = 1060, LAST = 1500, FAR = 3;      // the forest far from the canal comes in pieces of FAR chunks
 // What throws shadows: only the triangles near enough to the canal to matter, only their positions, 150 m in one mesh. dz: where the chunk lies in it
@@ -27,7 +28,7 @@ export default function build(ctx) {
   const room = ctx.params.get('wa'); if (room) return show(ctx, 'gorge', room);
   const { world, life, quality } = ctx, M = gorgeMaterials(ctx), low = quality.lean, dens = quality.density / .75, t0 = performance.now(), N = {}, count = (k, l) => { N[k] = (N[k] || 0) + l.length; return l; }; let wide = null;
   // --- ground, crags and the forest on it, 50 m at a time -------------------------------------------------------------------
-  for (let S = FIRST, i = 0; S < LAST; S += LEN, i++) { const E = Math.min(S + LEN, LAST), snowAt = s => .62 * smooth(1444, 1500, s), fallen = s => smooth(1432, 1488, s);      // the year turns within 60 m: first the maples darken and lose their leaves, then a dusting on the twigs, thick snow only at the gate of winter
+  for (let S = FIRST, i = 0; S < LAST; S += LEN, i++) { const E = Math.min(S + LEN, LAST), snowAt = s => .62 * smooth(1456, 1500, s), fallen = s => smooth(1448, 1492, s);      // the year turns within 50 m, and only when he leaves (behind the piece that comes several times, course.js): first the maples darken and lose their leaves, then a dusting on the twigs, thick snow only at the gate of winter
     const g = new GeoBuilder(), f = new GeoBuilder(), object = new THREE.Group(), lod = new THREE.Group(), shrub = [], rows = ground(S, E, low ? 2.6 : 1.35), far = ground(S, E, 6.25, 2), crown = [[], []], r = makeRng(S);
     rows.forEach((q, side) => grid(g, q, side === 1)); far.forEach((q, side) => grid(f, q, side === 1));
     for (const c of CRAGS) if (c.S >= S && c.S < S + LEN) { const C = crag(c, S, low); grid(g, C, false, true); grid(f, crag(c, S, true), false, true); for (const [x, y, z] of scatter(C, { seed: c.seed, per: 14, flat: .5, y0: -26 })) if (Math.abs(x) > 11 || y > 13) shrub.push([x, y - .3, z, 1.2 + 2.6 * WA.hash(x * 9 | 0, z * 9 | 0), .3 + .6 * WA.hash(z * 9 | 0, 3)]);
@@ -52,7 +53,7 @@ export default function build(ctx) {
     for (const [o, l] of [[object, 0], [lod, 1]]) { forest(ctx, o, { kind: 'maple', list: maple, lod: l + q, seed: S }); }
     world.add({ s0: S, s1: E, object, lod, lodDist: 78, name: 'gorge', behind: 60, far: 900 });
     if (STONE.S >= S && STONE.S < E) for (const [x, y, z, h] of growth()) wide.ledge.push([x, y, z - (STONE.S - wide.S), h, .5, 0]);
-    if (i % FAR === FAR - 1 || S + LEN >= LAST) { const o = new THREE.Group(), l = new THREE.Group(); forest(ctx, o, { kind: 'maple', list: wide.near, lod: 2, seed: S, cast: 'only' }); const sh = shade(wide.rock, M.rock); if (sh) o.add(sh); for (const [t, d] of [[o, 1], [l, 2]]) for (const kind of ['maple', 'cedar', 'pine', 'ledge', 'bare']) forest(ctx, t, { kind, list: d === 1 ? count(kind + ' far', wide[kind]) : wide[kind], lod: kind === 'pine' || kind === 'ledge' ? 1 : kind === 'bare' ? d - 1 : d, seed: S + kind.length }); world.add({ s0: wide.S, s1: E, object: o, lod: l, lodDist: 24, name: 'gorge-forest', behind: 60, far: 900 }); }
+    if (i % FAR === FAR - 1 || E === PLAN.gorge[1] || S + LEN >= LAST) { const o = new THREE.Group(), l = new THREE.Group(); forest(ctx, o, { kind: 'maple', list: wide.near, lod: 2, seed: S, cast: 'only' }); const sh = shade(wide.rock, M.rock); if (sh) o.add(sh); for (const [t, d] of [[o, 1], [l, 2]]) for (const kind of ['maple', 'cedar', 'pine', 'ledge', 'bare']) forest(ctx, t, { kind, list: d === 1 ? count(kind + ' far', wide[kind]) : wide[kind], lod: kind === 'pine' || kind === 'ledge' ? 1 : kind === 'bare' ? d - 1 : d, seed: S + kind.length }); world.add({ s0: wide.S, s1: E, object: o, lod: l, lodDist: 24, name: 'gorge-forest', behind: 60, far: 900 }); }
     // the other side: masonry under the wider canal of the castle, or one looks through beneath its water
     if (E === LAST) { const a = new GeoBuilder(), z = -(E - S) + .12; a.set(WA.SURF.RAMPART, '#b5aea6', { ao: .85 }); for (const [x0, x1, y] of [[-48, -13.45, .9], [-13.45, 13.45, -.12], [13.45, 48, .9]]) a.quad([x0, -42, z], [x1, -42, z], [x1, y, z], [x0, y, z], { uvo: [x0, -42], ao: [.4, .4, .9, .9] }); for (const o of [object, lod]) o.add(a.mesh(ctx.mats.surface, { cast: false, name: 'gorge-abutment' })); }
     if (life) for (let a = S; a < E; a += 25) { const L = l => l.filter(p => S - p[2] >= a - (a === S ? 9 : 0) && S - p[2] < a + 25 + (a + 25 >= E ? 9 : 0)), w = fallen(a + 12); life.trees(object, { kind: 'maple', list: L(nearM).filter((_, j) => WA.hash(j, a, 9) > w * .9), hue: [lerp(.25, .86, w), 1], seed: a, snow: snowAt(a + 12) * .6 }); life.trees(object, { kind: 'pine', list: L(nearP), seed: a + 1, snow: snowAt(a + 12) * 1.1 }); }

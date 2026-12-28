@@ -21,6 +21,7 @@ import * as THREE from 'three';
 import { G } from './uniforms.js';
 import { LOOP, INDOOR } from '../config.js';
 import { gather, merge, cells, glow, put, PER, W, H, CELL, NS, X0, COLS, XW, ROW0, ROWS, FROW, LPR, GX, GY, GZ } from './lamps_bake.js';
+import { course } from '../course.js';
 
 export const MAX_MOVE = 8;
 
@@ -41,17 +42,19 @@ void lampAdd(vec3 L, float d2, float k, vec4 C, vec4 D, vec3 N, vec3 V, vec3 R, 
   float u = 1.-saturate(dot(V,h)); u *= u*u*u*u; sp += I*s*(F0+(1.-F0)*u);
 }
 // the light of the lamps that are too far or too many to be looked at one by one, as it falls on N
-vec3 lampGlow(vec3 p, vec3 N, float burn){
-  vec3 q = vec3((clamp(p.x,-21.,21.)+22.)/44., clamp(p.y+.6,1.,15.)/32., -p.z/uLoop); vec4 c = textureLod(uGlowTex, q, 0.); if (c.a < 1e-4) return vec3(0.); vec4 e = textureLod(uGlowTex, q+vec3(0.,.5,0.), 0.); vec3 d = e.xyz/c.a; d.z = -d.z;
+vec3 lampGlowAt(vec3 p, float S, vec3 N, float burn){
+  vec3 q = vec3((clamp(p.x,-21.,21.)+22.)/44., clamp(p.y+.6,1.,15.)/32., S/uLoop); vec4 c = textureLod(uGlowTex, q, 0.); if (c.a < 1e-4) return vec3(0.); vec4 e = textureLod(uGlowTex, q+vec3(0.,.5,0.), 0.); vec3 d = e.xyz/c.a; d.z = -d.z;
   float k = min(length(d),1.), n = dot(N,d)/max(k,1e-3); return c.rgb*mix(1.,burn,min(e.w/c.a,1.))*mix(.25, saturate(n*.86+.14), k)*(1.-smoothstep(20.,24.,abs(p.x)))*(1.-smoothstep(13.,17.,p.y)); }
+vec3 lampGlow(vec3 p, vec3 q, vec3 N, float burn){ vec3 g = lampGlowAt(p,q.x,N,burn); float w = ringBlend(q,14.); return w > 0. ? mix(g, lampGlowAt(p,q.y,N,burn), w) : g; }
 // light of all lamps near p. returns irradiance / PI, sp: what they mirror towards the eye. dist: metres to the camera
 vec3 lampLight(vec3 p, vec3 N, vec3 V, float NoV, float a, vec3 F0, float dist, float burn, out vec3 sp){
-  sp = vec3(0.); vec3 E = vec3(0.); if (uLampN.z <= 0.) return E; float g = uLampN.z*(LAMPS_OWN); vec3 G = lampGlow(p,N,burn)*g*GLOW; float far = 1.-smoothstep(uLampN.y*.7,uLampN.y,dist); if (far <= 0.) return G; vec3 R = reflect(-V,N); int n = int(uLampN.x), m = int(uLampN.w);
+  sp = vec3(0.); vec3 E = vec3(0.); if (uLampN.z <= 0.) return E; float g = uLampN.z*(LAMPS_OWN); vec3 rs = ringSeam(p.z), G = lampGlow(p,rs,N,burn)*g*GLOW; float far = 1.-smoothstep(uLampN.y*.7,uLampN.y,dist); if (far <= 0.) return G; vec3 R = reflect(-V,N); int n = int(uLampN.x), m = int(uLampN.w);
   if (n > 0 && abs(p.x) < ${-X0}.-.01 && p.y < 26.) {
-    float S = mod(-p.z,uLoop); int cx = int(S*${1 / CELL}), cy = int((p.x+${-X0}.)*${(1 / XW).toFixed(6)})*${PER / 4}; vec4 c = vec4(-1.);
+    // where a piece of the place begins again (course.js) the lamps on this side of the seam come from one cell and those beyond it from the other
+    for (int e=0;e<2;e++) { if (e > 0 && abs(rs.z) > 10.) break; float S = e > 0 ? rs.y : rs.x; int cx = int(S*${1 / CELL}), cy = int((p.x+${-X0}.)*${(1 / XW).toFixed(6)})*${PER / 4}; vec4 c = vec4(-1.);
     for (int i=0;i<${PER};i++) { if (i >= n) break; int j = i&3; if (j == 0) c = texelFetch(uLampTex, ivec2(cx,cy+(i>>2)), 0); float id = j == 0 ? c.x : j == 1 ? c.y : j == 2 ? c.z : c.w; if (id < 0.) break;
-      int q = int(id+.5); ivec2 t = ivec2((q%${LPR})*3, ${ROW0}+q/${LPR}); vec4 A = texelFetch(uLampTex, t, 0); vec3 L = vec3(A.xy-p.xy, S-A.z); L.z -= uLoop*floor(L.z/uLoop+.5); float d2 = dot(L,L), k = 1.-d2*A.w; if (k <= 0.) continue;
-      vec4 C = texelFetch(uLampTex, t+ivec2(1,0), 0), D = texelFetch(uLampTex, t+ivec2(2,0), 0); C.rgb *= D.w >= 2. ? burn : 1.; lampAdd(L, d2, k*k, C, D, N, V, R, NoV, a, F0, E, sp); }
+      int q = int(id+.5); ivec2 t = ivec2((q%${LPR})*3, ${ROW0}+q/${LPR}); vec4 A = texelFetch(uLampTex, t, 0); vec3 L = vec3(A.xy-p.xy, S-A.z); L.z -= uLoop*floor(L.z/uLoop+.5); if (((-L.z >= rs.z) == (rs.z > 0.)) != (e > 0)) continue; float d2 = dot(L,L), k = 1.-d2*A.w; if (k <= 0.) continue;
+      vec4 C = texelFetch(uLampTex, t+ivec2(1,0), 0), D = texelFetch(uLampTex, t+ivec2(2,0), 0); C.rgb *= D.w >= 2. ? burn : 1.; lampAdd(L, d2, k*k, C, D, N, V, R, NoV, a, F0, E, sp); } }
   }
   for (int i=0;i<${MAX_MOVE};i++) { if (i >= m) break; vec4 A = uLampM[i*2]; vec3 L = A.xyz-p; float d2 = dot(L,L), k = 1.-d2*A.w; if (k <= 0.) continue; lampAdd(L, d2, k*k, uLampM[i*2+1], vec4(0.), N, V, R, NoV, a, F0, E, sp); }
   g *= far; sp *= g*(fract(uLampN.x) > .2 && N.y > .7 && abs(p.y-3.8) < .3 ? .15 : .45); return G+E*g*.31831;      // where the decks have a mirror (tier key deck) the lamps are in that picture already. A mirrored lamp is never brighter than the lamp: the gain is for the diffuse light
@@ -95,7 +98,7 @@ export class Lamps {
     const ahead = camZ - z; if (!mine && (ahead < -3 || ahead > far)) return; const d = mine ? 0 : Math.abs(ahead - 5) + Math.abs(x) * .3, M = this.mv, K = this.K; if (d >= M[K].d) return; let i = K; const o = M[K]; while (i > 0 && M[i - 1].d > d) { M[i] = M[i - 1]; i--; } M[i] = o; o.d = d; o.x = x; o.y = y; o.z = z; o.r = r; o.g = g; o.b = b; o.s = s;
   }
   update() {
-    const ctx = this.ctx; if (!ctx) return; const q = ctx.quality, N = G.uLampN.value, n = q.lamps | 0; if (!n) { N.set(0, 0, 0, 0); return; } const camZ = ctx.camera.position.z, K = this.K = Math.min(MAX_MOVE, q.lampsM | 0), S = ((-camZ % LOOP) + LOOP) % LOOP, L = G.uLamp.value, hall = S > INDOOR.S0 - 40 && S < INDOOR.S1, k = hall ? 1 : Math.min(1, Math.max(0, (L - .12) / .2)), lite = ctx.pipeline?.lite | 0;      // lite: a slow machine only gets the lamps close by
+    const ctx = this.ctx; if (!ctx) return; const q = ctx.quality, N = G.uLampN.value, n = q.lamps | 0; if (!n) { N.set(0, 0, 0, 0); return; } const camZ = ctx.camera.position.z, K = this.K = Math.min(MAX_MOVE, q.lampsM | 0), L = G.uLamp.value, hall = (course.within(INDOOR.S0, INDOOR.S1) || course.ahead(course.first(INDOOR.S0)) < 40), k = hall ? 1 : Math.min(1, Math.max(0, (L - .12) / .2)), lite = ctx.pipeline?.lite | 0;      // lite: a slow machine only gets the lamps close by
     N.set(k > 0 ? n + (q.deck && !lite ? .5 : 0) : 0, (q.lampFar || 70) * [1, .7, .5][lite], this.gain * k, 0); if (k <= 0) return; const M = this.mv; for (let i = 0; i <= K; i++) M[i].d = 1e9;
     const f = ctx.boatFrame, z0 = f.position.z, b = ctx.mods.boats?.lamps, far = 42; if (b) for (let i = 0; i < b.n; i++) { const o = i * 7, A = b.a; this._near(A[o] + f.position.x, A[o + 1], A[o + 2] + z0, A[o + 3] * .8, A[o + 4] * .8, A[o + 5] * .8, .14, camZ, far); }
     { const me = ctx.mods.runner?.lamp; if (me && me[3] > 0) this._near(me[0], me[1], me[2], me[3], me[4], me[5], me[6], camZ, far, true); }      // the lantern that runs (cast/tomoshibi.js)

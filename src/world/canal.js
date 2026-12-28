@@ -52,7 +52,7 @@ function placeAt(S) { const n = ZONES.length, i = ZONES.findIndex(z => S < z.s1)
   if (S > z.s1 - he) { const v = mix(a, pe, .5 * smooth(0, 1, 1 - (z.s1 - S) / he)); if (pe[4] > a[4]) v[4] = a[4]; return v; } return a; }
 
 export default function build(ctx) {
-  const { mats, world, renderer, quality: q, G, camera } = ctx, H = THREE.DataUtils.toHalfFloat, P = ctx.pipeline.u, A = ctx.pipeline.airUniforms; world.root.userData.chunks = world.chunks;      // for Pipeline._mirror
+  const { mats, world, renderer, quality: q, G, camera } = ctx, H = THREE.DataUtils.toHalfFloat, P = ctx.pipeline.u, A = ctx.pipeline.airUniforms;
   // --- tables -----------------------------------------------------------------------------------------------------------
   const PW = 1024, pd = new Uint16Array(PW * 3 * 4); for (let i = 0; i < PW; i++) { const v = placeAt((i + .5) / PW * LOOP), o = i * 4; [0, 1, 2, 3].forEach(k => (pd[o + k] = H(v[k]))); pd[PW * 4 + o] = H(v[4]); pd[PW * 4 + o + 1] = H(v[5]); pd[PW * 4 + o + 2] = H(v[9]); for (let k = 0; k < 3; k++) pd[PW * 8 + o + k] = H(v[6 + k]); }
   const place = new THREE.DataTexture(pd, PW, 3, THREE.RGBAFormat, THREE.HalfFloatType); place.wrapS = THREE.RepeatWrapping; place.minFilter = place.magFilter = THREE.LinearFilter; place.needsUpdate = true;

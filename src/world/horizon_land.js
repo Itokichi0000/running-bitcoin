@@ -21,7 +21,7 @@ export function landY(d, S, x) { // blended over 30 m at the borders, or the gro
   const e = [-30, 0, 30].map(q => at(S + q)); return Math.max((e[0] + e[1] * 2 + e[2]) / 4, .4 + 0 * x); }
 
 const SURFACE = /* glsl */`
-  float S = mod(-vWPos.z,uLoop), dist = length(vRel), fp = max(length(gPx),length(gPy)); vec2 p = vWPos.xz; vec3 w = vK; // fields, snow, city (the rest is forest floor)
+  float S = ringS(vWPos.z), dist = length(vRel), fp = max(length(gPx),length(gPy)); vec2 p = vWPos.xz; vec3 w = vK; // fields, snow, city (the rest is forest floor)
   float n1 = vnoise(p*.021), n2 = vnoise(p*.13+7.), n3 = vnoise(p*1.1), n4 = vnoise(p*4.7), fine = (1.-smoothstep(.1,.6,fp)); vec3 c = mix(vec3(.050,.075,.026), vec3(.10,.10,.045), n2)*(.7+.6*n3); s.rough = .92;
   // fields: plots of 26 x 14 m between earth walls, each with its own crop; on a slope they become terraces that follow the height
   vec2 q = vec2(p.y+6.*vnoise(p*.012)*4., mix(p.x, sign(p.x)*vWPos.y*9., smoothstep(3.,10.,vWPos.y))+8.*vnoise(p*.02+9.)); vec2 cell = vec2(26.,13.), id = floor(q/cell), f = (fract(q/cell)-.5)*cell; float h = hash12(id+3.), e = min(cell.x*.5-abs(f.x),cell.y*.5-abs(f.y)), wall = 1.-smoothstep(.35,.75+fp,e);

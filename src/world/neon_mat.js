@@ -15,7 +15,8 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { signUV } from './signs.js';
-import { QUAD, BLEND } from './canal_spray.js';
+import { QUAD, BLEND, ECHO, echo } from './canal_spray.js';
+import { GLSL_RING, GLSL_AHEAD } from '../gfx/glsl.js';
 import { GLSL_AGE } from './spring_mat.js';
 
 export const KIND = { TUBE: 0, TUBE_SIGN: 1, BOX_SIGN: 2, SCREEN: 3, LANTERN: 4, LATTICE: 5, COUNTER: 6, VENDING: 7, UMBRELLA: 8, ROOMS: 9, STRIP: 10 };
@@ -33,10 +34,11 @@ export function bake() { const d = tex.image.data, H = THREE.DataUtils.toHalfFlo
 // lampNear(): 1 where the lamps of gfx/lamps.js reach, 0 beyond them and in the tiers without them: there the map has to carry all the light alone
 export const GLSL_STREET = /* glsl */`uniform sampler2D uStreet;
 float lampNear(){ return uLampN.z > 0. ? 1.-smoothstep(uLampN.y*.6,uLampN.y,length(vRel)) : 0.; }
-vec3 street(vec3 p, vec3 N){ float u = (mod(-p.z,uLoop)-${S0}.)/${W}.; if (u <= 0. || u >= 1.) return vec3(0.); float y = p.y, t = y < 7. ? (y-1.6)/5.4 : y < 13. ? 1.+(y-7.)/6. : 2.+(y-13.)/9., ax = abs(p.x), sd = p.x < 0. ? -1. : 1.;
-  vec3 E = textureLod(uStreet, vec2(u, ((sd < 0. ? 0. : 4.)+.5+clamp(t,0.,3.))/8.), 0.).rgb*exp(-max(y-24.,0.)*.12);
+vec3 streetTex(vec3 q, float v){ vec4 r = vec4(0.); float w = ringBlend(q,9.); q.xy = (q.xy-${S0}.)/${W}.; if (q.x > 0. && q.x < 1.) r = textureLod(uStreet, vec2(q.x,v), 0.); if (w > 0. && q.y > 0. && q.y < 1.) r = mix(r, textureLod(uStreet, vec2(q.y,v), 0.), w); return r.rgb; }      // in the middle of the street, where a piece of it begins again, the light of both sides
+vec3 street(vec3 p, vec3 N){ vec3 q = ringSeam(p.z); float u = (q.x-${S0}.)/${W}.; if (u <= 0. || u >= 1.) return vec3(0.); float y = p.y, t = y < 7. ? (y-1.6)/5.4 : y < 13. ? 1.+(y-7.)/6. : 2.+(y-13.)/9., ax = abs(p.x), sd = p.x < 0. ? -1. : 1.;
+  vec3 E = streetTex(q, ((sd < 0. ? 0. : 4.)+.5+clamp(t,0.,3.))/8.)*exp(-max(y-24.,0.)*.12);
   float w = .26+.74*max(dot(N, normalize(vec3(-sd*.52,.42,.46))),0.);                       // the lamps hang in front of the houses, over the quay
-  float dn = saturate(-N.y); if (dn > .05 && y > 3.) { float t2 = max(t-(y < 7. ? .42 : .30),0.); E += textureLod(uStreet, vec2(u, ((sd < 0. ? 0. : 4.)+.5+clamp(t2,0.,3.))/8.), 0.).rgb*dn*1.25; w += .45*dn; }      // the underside of an eave looks down into the shop light of the storey below
+  float dn = saturate(-N.y); if (dn > .05 && y > 3.) { float t2 = max(t-(y < 7. ? .42 : .30),0.); E += streetTex(q, ((sd < 0. ? 0. : 4.)+.5+clamp(t2,0.,3.))/8.)*dn*1.25; w += .45*dn; }      // the underside of an eave looks down into the shop light of the storey below
   return E*w*mix(.30,1.,smoothstep(8.,13.,ax))*exp(-max(ax-19.,0.)*.16)*smoothstep(-.5,1.2,y); }
 `;
 // The castle must have the evening for itself: before S 1626 the city is not there, then its lights come up in the opening of the gate house (S 1790), small and far away. What would stick out above or beside the gate house
@@ -44,7 +46,7 @@ vec3 street(vec3 p, vec3 N){ float u = (mod(-p.z,uLoop)-${S0}.)/${W}.; if (u <= 
 // house, and when he runs through under it the whole city opens at once. veil(p, e): 0 = not there .. 1 = there, e = softness of the edge (0 for walls, .03 for glows). Works for the mirrored camera too. VEIL_FS is
 // for fragment shaders; never in shadow maps: their camera stands somewhere else
 export const VEIL = /* glsl */`
-float veil(vec3 p, float e){ float cs = mod(-cameraPosition.z, uLoop); if (cs < 1400. || cs > 1788.) return 1.; float dz = max(cameraPosition.z-p.z,1.), a = p.x-cameraPosition.x, up = (16.4-cameraPosition.y)/(1793.5-cs)-(p.y-cameraPosition.y)/dz, sd = (21.5-sign(a)*cameraPosition.x)/(1790.-cs)-abs(a)/dz;
+float veil(vec3 p, float e){ float cs = ringRel(cameraPosition.z, 1790.); if (cs < 1400. || cs > 1788.) return 1.; float dz = max(cameraPosition.z-p.z,1.), a = p.x-cameraPosition.x, up = (16.4-cameraPosition.y)/(1793.5-cs)-(p.y-cameraPosition.y)/dz, sd = (21.5-sign(a)*cameraPosition.x)/(1790.-cs)-abs(a)/dz;
   return smoothstep(1626.,1684.,cs)*smoothstep(-e-1e-4,0.,min(up,sd)); }
 `;
 const VEIL_FS = '  if (!isOrthographic) { float v_ = veil(vWPos,0.); if (v_ < .999 && fract(52.9829189*fract(dot(gl_FragCoord.xy+5.588238*mod(uFrame,32.), vec2(.06711056,.00583715)))) >= v_) discard; }\n';
@@ -56,8 +58,8 @@ void wetStreet(inout Surf s, vec3 V, vec3 Ng){ float ax = abs(vWPos.x); if (Ng.y
   // Puddles end in a line a few millimetres wide, round them the stone is black with water
   float fb_ = fbm(vWPos.xz*vec2(.55,.32)+3.)+(vnoise(vWPos.xz*5.3)-.5)*.035, pw = .006+(length(gPx)+length(gPy))*.16, hol = smoothstep(.505-pw,.505+pw,fb_), damp = smoothstep(.36,.50,fb_); s.albedo *= mix(.42,.20,damp); s.rough = mix(mix(max(s.rough*.62,.24),.15,damp),.035,hol); s.f0 = .040; s.N = normalize(mix(s.N,Ng,mix(.45,.985,hol)));
   vec3 R = reflect(-V, normalize(mix(Ng,s.N,.55))); float rx = R.x*sd; if (rx < .015 || R.y < .01) return;
-  vec3 h = vWPos+R*min(max(17.1-ax,.05)/rx,30.); float u = (mod(-h.z,uLoop)-${S0}.)/${W}.; if (u <= 0. || u >= 1.) return; float y = h.y, t = y < 7. ? (y-1.6)/5.4 : y < 13. ? 1.+(y-7.)/6. : 2.+(y-13.)/9.;
-  vec3 E = textureLod(uStreet, vec2(u, ((sd < 0. ? 0. : 4.)+.5+clamp(t,0.,3.))/8.), 0.).rgb*smoothstep(1.2,2.6,y)*exp(-max(y-10.,0.)*.10); E = max(mix(vec3(dot(E,vec3(.33))),E,1.22),vec3(0.))*vec3(1.,.74,.66); E /= 1.+.55*max(E.r,max(E.g,E.b)); float st = vnoise(vec2(h.z*1.9+sd*7.,y*.35)), s2 = vnoise(vec2(h.z*5.3,y*.6+3.)); float k = .22+2.1*sq(smoothstep(.40,.88,st*.6+s2*.4));
+  vec3 h = vWPos+R*min(max(17.1-ax,.05)/rx,30.); vec3 q = ringSeam(h.z); float u = (q.x-${S0}.)/${W}.; if (u <= 0. || u >= 1.) return; float y = h.y, t = y < 7. ? (y-1.6)/5.4 : y < 13. ? 1.+(y-7.)/6. : 2.+(y-13.)/9.;
+  vec3 E = streetTex(q, ((sd < 0. ? 0. : 4.)+.5+clamp(t,0.,3.))/8.)*smoothstep(1.2,2.6,y)*exp(-max(y-10.,0.)*.10); E = max(mix(vec3(dot(E,vec3(.33))),E,1.22),vec3(0.))*vec3(1.,.74,.66); E /= 1.+.55*max(E.r,max(E.g,E.b)); float st = vnoise(vec2(h.z*1.9+sd*7.,y*.35)), s2 = vnoise(vec2(h.z*5.3,y*.6+3.)); float k = .22+2.1*sq(smoothstep(.40,.88,st*.6+s2*.4));
   float c = 1.-saturate(dot(V,normalize(mix(Ng,s.N,.3)))), fr = .035+.965*c*c*c*c*c, gl = 1.-smoothstep(.16,.62,s.rough); s.emissive += E*k*fr*gl*mix(.90,.42,lampNear())*uLamp; }          // weak: near by the lamps themselves shine in the water (gfx/lamps.js), what is on the screen is mirrored by REFLECT
 `;
 let lit = null, led = null;
@@ -207,10 +209,10 @@ const GLOW = [];
 export function addGlow(S, x, y, w, h, col, p) { _c.set(col); GLOW.push([S, x, y, w, h, _c.r * p, _c.g * p, _c.b * p]); }
 export function buildGlow(ctx) {
   const g = QUAD(), n = GLOW.length, a = new Float32Array(n * 4), b = new Float32Array(n * 4); GLOW.sort((p, q) => p[0] - q[0]).forEach((q, i) => { a.set([q[1], q[2], q[0], q[3]], i * 4); b.set([q[5], q[6], q[7], q[4]], i * 4); });
-  g.setAttribute('iP', new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute('iC', new THREE.InstancedBufferAttribute(b, 4)); g.instanceCount = n; GLOW.length = 0;
-  const m = new THREE.ShaderMaterial({ name: 'neon-glow', glslVersion: THREE.GLSL3, ...BLEND, uniforms: { uLoop: ctx.G.uLoop, uTime: ctx.G.uTime },
-    vertexShader: /* glsl */`in vec4 iP, iC; uniform float uLoop, uTime; out vec2 vP; flat out vec3 vC;${VEIL}
-      void main(){ float d = mod(iP.z+cameraPosition.z+30.,uLoop)-30.; vec3 c = vec3(iP.xy, cameraPosition.z-d); float k = smoothstep(2.,12.,d)*(1.-smoothstep(170.,250.,d)); vP = position.xy; k *= veil(c,.03); vC = iC.rgb*k; if (k <= 0.) { gl_Position = vec4(0.,0.,2.,1.); return; }
+  g.setAttribute('iP', new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute('iC', new THREE.InstancedBufferAttribute(b, 4)); g.instanceCount = n; echo(g); GLOW.length = 0;
+  const m = new THREE.ShaderMaterial({ name: 'neon-glow', glslVersion: THREE.GLSL3, ...BLEND, uniforms: { uLoop: ctx.G.uLoop, uLeg: ctx.G.uLeg, uFold: ctx.G.uFold, uTime: ctx.G.uTime },
+    vertexShader: /* glsl */`${GLSL_RING + GLSL_AHEAD}in vec4 iP, iC; uniform float uTime; out vec2 vP; flat out vec3 vC;${VEIL}
+      void main(){ float d = ringTo(iP.z,30.,gl_InstanceID%${ECHO}); vec3 c = vec3(iP.xy, cameraPosition.z-d); float k = smoothstep(2.,12.,d)*(1.-smoothstep(170.,250.,d)); vP = position.xy; k *= veil(c,.03); vC = iC.rgb*k; if (k <= 0.) { gl_Position = vec4(0.,0.,2.,1.); return; }
         vec3 e = c-cameraPosition; vec2 h = normalize(e.xz+vec2(1e-3,-1e-3)); vec3 R = vec3(-h.y,0.,h.x); vec3 w = c+R*position.x*iP.w+vec3(0.,1.,0.)*position.y*iC.w-normalize(e)*.5; gl_Position = projectionMatrix*viewMatrix*vec4(w,1.); }`,
     fragmentShader: /* glsl */`in vec2 vP; flat in vec3 vC; layout(location=0) out vec4 o; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2; void main(){ o1 = o2 = vec4(0.); float r = dot(vP,vP), k = max(1.-r,0.); k = k*k*(.35+.65*k*k); o = vec4(vC*k, 0.); }` });
   const mk = () => { const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.matrixAutoUpdate = false; me.name = 'neon-glow'; me.renderOrder = 2; return me; }; return mk;

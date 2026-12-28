@@ -14,6 +14,7 @@ import { DEG, mod, smooth, lerp } from '../util.js';
 import { HORIZON_VERT, HORIZON_FRAG, LAYERS } from './horizon_glsl.js';
 import { land } from './horizon_land.js';
 import { volcano, alps } from './horizon_peaks.js';
+import { course } from '../course.js';
 
 const lin = h => new THREE.Color(h).toArray();
 // layers from far to near: [foot of the crest deg, swing deg, crests per radian, seed, albedo, haze, kind, rise at the sides deg, half gap on the axis deg, lights]     kinds: 0 woods 1 alps 2 terraces 3 towers
@@ -52,7 +53,7 @@ export default function build(ctx) {
     let j = PEAK.length - 2; while (j > 0 && PEAK[j][0] > S) j--; const a = PEAK[j], b = PEAK[j + 1], t = smooth(a[0], b[0], S); for (let k = 0; k < 8; k++) P[k] = lerp(a[k + 1], b[k + 1], t); u.uVo.value.set(P[0] * DEG, P[1] * DEG, P[2], P[3]); u.uVp.value.set(P[4], P[5], P[6], P[7]);
   }
   // the camera of the moment decides, also while the probes are captured
-  m.onBeforeRender = (r, s, c) => { set(-c.matrixWorld.elements[14]); m.material.uniformsNeedUpdate = true; };
+  m.onBeforeRender = (r, s, c) => { set(course.place(c.matrixWorld.elements[14])); m.material.uniformsNeedUpdate = true; };
   const L = land(ctx);
   return { material: m.material, mesh: m, uniforms: u, scene: S => { set(S); return now; }, land: L };
 }

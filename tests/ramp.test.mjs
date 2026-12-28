@@ -4,13 +4,13 @@
 //   pause    two actions come closer than the plan allows there; never less than .365 s
 //   debut    a new kind of obstacle appears before its step, or not soon enough after it on the golden path, or not alone
 //   cost     too many boats or obstacles at the same time for the card, or generate() takes too long for one frame
-import { Level } from '../src/game/level.js'; import { Player } from '../src/game/player.js'; import { Bot } from '../src/game/bot.js'; import { runSpeed, pace, STEPS } from '../src/game/tuning.js';
+import { Level } from '../src/game/level.js'; import { Player } from '../src/game/player.js'; import { Bot } from '../src/game/bot.js'; import { course } from '../src/course.js'; import { runSpeed, pace, STEPS } from '../src/game/tuning.js';
 // ms of the processor that this thread has used: on a busy machine the clock on the wall also counts the time of everybody else
 const cpu = process.threadCpuUsage ? () => { const q = process.threadCpuUsage(); return (q.user + q.system) / 1000; } : () => performance.now();
-const seeds = +(process.argv[2] || 16), far = +(process.argv[3] || 10000), B = [0, 170, 330, 500, 700, 920, 1200, 1500, 1850, 2250, 3000, 3800, 4700, 5600, 6500, 7400, 8300, 9200, 10100, 11000].filter(b => b < far), R = B.map(() => ({ t: 0, jump: 0, slide: 0, lane: 0, forced: 0, ob: 0, gaps: [], hits: 0, coins: 0, live: 0, boats: 0 }));
+const seeds = +(process.argv[2] || 40), far = +(process.argv[3] || 10000), B = [0, 170, 330, 500, 700, 920, 1200, 1500, 1850, 2250, 3000, 3800, 4700, 5600, 6500, 7400, 8300, 9200, 10100, 11000].filter(b => b < far), R = B.map(() => ({ t: 0, jump: 0, slide: 0, lane: 0, forced: 0, ob: 0, gaps: [], hits: 0, coins: 0, live: 0, boats: 0 }));
 const fails = [], first = {}, kinds = {}, cost = []; let live = 0, boats = 0, near = {};
 for (let k = 1; k <= seeds; k++) {
-  const L = new Level(k * 7, k * 311 % 2040), b = new Bot(), seen = new Set(), acts = []; let bi = 0, last = 0, time = 0, tick = 0; const P = new Player(L, (e, a) => { const r = R[bi]; if (e === 'hit' || e === 'bump' || (e === 'land' && P.onBed)) { r.hits++; fails.push(`seed ${k * 7} ${e} at ${Math.round(P.s)}`); } if (e === 'coin') r.coins++; });
+  const L = new Level(k * 7, k * 1311 % course.total), b = new Bot(), seen = new Set(), acts = []; let bi = 0, last = 0, time = 0, tick = 0; const P = new Player(L, (e, a) => { const r = R[bi]; if (e === 'hit' || e === 'bump' || (e === 'land' && P.onBed)) { r.hits++; fails.push(`seed ${k * 7} ${e} at ${Math.round(P.s)}`); } if (e === 'coin') r.coins++; });
   // counted is the key that goes down: a slide out of a jump begins a little later than it is pressed
   const press = P.input.bind(P); P.input = q => { const r = R[bi], e = q === 'left' || q === 'right' ? 'lane' : q, v = P.speed; if (e === 'lane' && L.obstacles.some(o => o.type === 'wall' && o.lane === P.lane && o.s > P.s - 1 && o.s < P.s + v)) r.forced++; r[e]++; press(q);
     if (P.s > 20) { r.gaps.push(time - last); acts.push([P.s, e]); if (time - last < Math.min(.98 * pace(P.s, 1), .9) * Math.min(1, runSpeed(P.s) / P.speed) - .12 || time - last < .365) fails.push(`seed ${k * 7} at ${Math.round(P.s)}: only ${(time - last).toFixed(2)} s between two actions`); } last = time; }; P.coins = 1e6;

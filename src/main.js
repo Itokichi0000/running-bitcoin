@@ -1,7 +1,7 @@
 // からくり飛脚 (KARAKURI COURIER) — boot sequence and main loop
 import { ja } from './game/settings.js';
 import * as THREE from 'three';
-import { CAM, LOOP, ZONES, LANES, BOAT } from './config.js';
+import { CAM, ZONES, LANES, BOAT } from './config.js';
 import { G } from './gfx/uniforms.js';
 import { SURF } from './gfx/surf_ids.js';
 import { createMaterials } from './gfx/materials.js';
@@ -25,6 +25,7 @@ import { WHO } from './game/goods.js';
 import { message } from './ui/ui.js';
 import { cost as placeCost, memory, report } from './gfx/cost.js';
 import { mod, DEG } from './util.js';
+import { course } from './course.js';
 
 const params = new URLSearchParams(location.search);
 const manual = params.has('manual');                 // frame-stepped by tools/shot.mjs
@@ -130,23 +131,27 @@ async function boot() {
   function frame(dt) {
     time += dt; G.uTime.value = time; G.uDt.value = Math.max(dt, 1e-4);
     if (ctx.freeCam) ctx.freeCam(dt); else if (game) game.update(dt, time); else { camera.position.z -= 23 * dt; }
-    // ring wrap: keep world z in [-LOOP, 0]
-    if (camera.position.z < -LOOP) { ctx.shiftWorld(LOOP); daylight.turn++; }
+    // the end of the year: world z starts again at 0 (course.js)
+    if (camera.position.z < -course.total) { ctx.shiftWorld(course.total); daylight.turn++; } place();
     ctx.mods.far?.before(dt);                          // places ahead go up, places behind come down (world/far.js)
-    daylight.update(-camera.position.z);               // sun, sky, lamps, air and exposure of this place
+    daylight.update(course.flow());                    // sun, sky, lamps, air and exposure of this place
     world.update(dt, camera.position.z, time); for (const m of mods) ctx.mods[m.id]?.postUpdate?.(dt, time);
     renderer.info.reset(); drew = performance.now(); pipeline.render(scene, fxScene, camera, shadows);
   }
+  // where he is on the way, for everybody: course.v, course.s and the shaders
+  const place = () => { course.at(camera.position.z); course.uniforms(camera.position.z, G.uLeg.value, G.uFold.value); }; place();
   ctx.shiftWorld = dz => { camera.position.z += dz; boatFrame.position.z += dz; boatFrame.updateMatrix(); boatFrame.updateMatrixWorld(true); pipeline.shift(dz); shadows.shift(dz); world.shift(); for (const m of mods) ctx.mods[m.id]?.shift?.(dz); };
 
   const RB = window.RB = { turn(n) { daylight.turn = n; daylight.t = -1; },      // the round with its lights (config.js TURNS)
     ctx, G, THREE, ZONES, ready: true, timing: tm, bootMs: 0,
     // jump the whole game to the place S; at: metres that are already behind him, for the later steps of the difficulty
-    seek(S, at, way, who) { ctx.freeCam = null; const dz = -mod(S, LOOP) - camera.position.z; if (game?.seek) game.seek(S, at, way, who); else camera.position.z += dz; pipeline.reset = true; world.shift(); for (const m of mods) if (m.id !== 'game') ctx.mods[m.id]?.seek?.(S); },
+    seek(S, ...o) { RB.goto(course.first(S), ...o); },
+    // the same with the metre V of the way (course.js), for the later passes of a place
+    goto(V, at, way, who) { ctx.freeCam = null; if (game?.goto) game.goto(V, at, way, who); else camera.position.z = -V; pipeline.reset = true; world.shift(); for (const m of mods) if (m.id !== 'game') ctx.mods[m.id]?.seek?.(course.S(V)); }, course,
     // one kind of obstacle on three long roofs at S, tau seconds ahead (game.js show, tuning.js STEPS): RB.show('roll', 120, 1.2, { at: 3000 })
     show(kind, S = 120, tau, o) { ctx.freeCam = null; game.show(kind, S, tau, o); pipeline.reset = true; world.shift(); for (const m of mods) if (m.id !== 'game') ctx.mods[m.id]?.seek?.(S); },
-    // free camera: x,y offsets, S in ring metres, yaw/pitch in degrees; moves forward with `speed` m/s
-    cam({ x = 0, y = BOAT.ROOF_Y + CAM.UP, S = 0, yaw = 0, pitch = CAM.PITCH, fov = CAM.FOV, speed = 0 } = {}) { let s = S; camera.fov = fov; camera.rotation.set(pitch * DEG, yaw * DEG, 0, 'YXZ'); camera.position.set(x, y, -s); pipeline.reset = true; world.shift(); ctx.freeCam = dt => { camera.position.z -= speed * dt; camera.position.x = x; }; },
+    // free camera: x,y offsets, S in ring metres (V: metres of the way), yaw/pitch in degrees; moves forward with `speed` m/s
+    cam({ x = 0, y = BOAT.ROOF_Y + CAM.UP, S = 0, V = course.first(S), yaw = 0, pitch = CAM.PITCH, fov = CAM.FOV, speed = 0 } = {}) { camera.fov = fov; camera.rotation.set(pitch * DEG, yaw * DEG, 0, 'YXZ'); camera.position.set(x, y, -V); pipeline.reset = true; world.shift(); ctx.freeCam = dt => { camera.position.z -= speed * dt; camera.position.x = x; }; },
     step(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) frame(dt); renderer.getContext().finish(); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, z: camera.position.z }; },
     sizes: (w, h, r) => renderSize(w, h, r, quality),      // [drawn w, h, canvas w, h] of a window with this css size and pixel ratio
     // what does a place cost? RB.cost(1300), RB.memory(), RB.report([40, 330]) as text (gfx/cost.js)

@@ -14,6 +14,7 @@ import { stairway, lanternGrove, greatCedar, brook, brookFalls, brookWater, thre
 import { forestAir, depth } from './torii_air.js';
 import { makeRng, smooth, mod, lerp } from '../util.js';
 import { LOOP } from '../config.js';
+import { course } from '../course.js';
 
 export default async function build(ctx) {
   const canal = ctx.canal, STEP = 40, pause = () => new Promise(r => setTimeout(r));
@@ -45,7 +46,7 @@ export default async function build(ctx) {
   // the eye gets used to the dark: shafts up, a little more exposure, shadows opened (local, toe) and green instead of blue (sR sG sB). base() is what the light of the day wants
   const look = ctx.pipeline.look, D = ctx.daylight, base = k => D.looks[D.name || 'day'][D.keys.indexOf(k)], IN = { shaft: .0022, exposure: 1.20, local: .66, toe: .0014, sR: .97, sG: 1.01, sB: .93 }; let was = 0, row = -1;
   return { trees, GREAT, postUpdate() {
-    const S = mod(-ctx.camera.position.z, LOOP), w = smooth(664, 696, S) * (1 - smooth(782, 800, S)); if (w !== was) { for (const k in IN) look[k] = lerp(base(k), IN[k], w); was = w; }
+    const F = course.flow(), S = course.s, w = smooth(664, 696, F) * (1 - smooth(782, 800, F)); if (w !== was) { for (const k in IN) look[k] = lerp(base(k), IN[k], w); was = w; }
     const g = ctx.mods.audio?.gates; if (g) { let i = 0; while (i < ROWS.length - 1 && S > ROWS[i].s1 + 3) i++; if (S < ROWS[0].s0 - 60) i = 0; if (i !== row) { row = i; const R = ROWS[i]; g.s0 = R.s0; g.s1 = R.s1 + R.step; g.step = R.step; } }
   } };
 }

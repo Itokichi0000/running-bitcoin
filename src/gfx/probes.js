@@ -88,7 +88,7 @@ export class Probes {
     const { scene, world, daylight } = ctx, r = this.renderer, P = PROBES[k], c = this.cubeCam; if (c.coordinateSystem !== r.coordinateSystem) { c.coordinateSystem = r.coordinateSystem; c.updateCoordinateSystem(); }
     for (const open of [true, false]) {
       for (let f = 0; f < 6; f++) {
-        const ac = r.autoClear, e = G.uEnvInt.value, sh = G.uShadowOn.value, vis = world.root.visible, disk = sunDisk(scene, 0), t = this.cubeRT.texture, gm = t.generateMipmaps, sun = G.uSunColor.value; ctx.hideForProbes?.(true); daylight.t = -1; daylight.update(P.S, turn); c.position.set(0, P.y, open ? 0 : world.focus(P.S)); c.updateMatrixWorld(true);
+        const ac = r.autoClear, e = G.uEnvInt.value, sh = G.uShadowOn.value, vis = world.root.visible, disk = sunDisk(scene, 0), t = this.cubeRT.texture, gm = t.generateMipmaps, sun = G.uSunColor.value; ctx.hideForProbes?.(true); daylight.t = -1; daylight.update(P.S, turn); world.bare(); c.position.set(0, P.y, open ? 0 : world.focus(P.S)); c.updateMatrixWorld(true);
         const s = [sun.r, sun.g, sun.b]; sun.multiplyScalar(.6); G.uShadowOn.value = 0; world.root.visible = !open; r.autoClear = true; if (!open) G.uEnvInt.value *= .75; t.generateMipmaps = f === 5; r.setRenderTarget(this.cubeRT, f); r.render(scene, c.children[f]); t.generateMipmaps = gm; r.setRenderTarget(null);
         sun.setRGB(...s); G.uShadowOn.value = sh; G.uEnvInt.value = e; world.root.visible = vis; r.autoClear = ac; sunDisk(scene, disk); ctx.hideForProbes?.(false); daylight.t = -1; world.shift(); yield;
       }

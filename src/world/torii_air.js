@@ -6,19 +6,19 @@
 // Price: mist and beams are cheap blended pixels (2 texture reads + 1 shadow read); at most about 1.5 full pictures of them lie over each other.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
-import { GLSL_COMMON, GLSL_ENV, GLSL_SHADOW } from '../gfx/glsl.js';
+import { GLSL_COMMON, GLSL_ENV, GLSL_SHADOW, GLSL_RING, GLSL_AHEAD } from '../gfx/glsl.js';
 import { GLSL_AIR } from '../gfx/pipeline_glsl.js';
 import { GeoBuilder, finishMesh } from '../gfx/geo.js';
 import { SURF } from './wa_core.js';
-import { QUAD, BLEND } from './canal_spray.js';
+import { QUAD, BLEND, ECHO, echo } from './canal_spray.js';
 import { EDGE } from './torii_plan.js';
 
 export function forestAir(ctx, items) {
   const { G, fxScene } = ctx, g = QUAD(), n = items.length, P = new Float32Array(n * 4), K = new Float32Array(n * 4); items.forEach((e, i) => { P.set([e.x, e.y, e.S, e.w], i * 4); K.set([e.h, e.a, e.kind, e.r ?? (i * .618) % 1], i * 4); });
-  g.setAttribute('iP', new THREE.InstancedBufferAttribute(P, 4)); g.setAttribute('iK', new THREE.InstancedBufferAttribute(K, 4)); g.instanceCount = n;
+  g.setAttribute('iP', new THREE.InstancedBufferAttribute(P, 4)); g.setAttribute('iK', new THREE.InstancedBufferAttribute(K, 4)); g.instanceCount = n; echo(g);
   const m = new THREE.ShaderMaterial({ name: 'torii-air', glslVersion: THREE.GLSL3, defines: ctx.quality.lean ? { LEAN: 1 } : {}, ...BLEND, uniforms: { ...ctx.pipeline.airUniforms, uTime: G.uTime, uNight: G.uNight, uFoam: ctx.canal?.uniforms.uFoam ?? { value: null }, uShadowMap: G.uShadowMap, uShadowM: G.uShadowM, uShadowTexel: G.uShadowTexel, uShadowOn: G.uShadowOn, uFrame: G.uFrame, uPxl: { value: .0011 } },
-    vertexShader: GLSL_COMMON + /* glsl */`in vec4 iP, iK; uniform float uTime, uLoop, uPxl; uniform vec3 uSunDir; out vec2 vP; out vec3 vW; flat out vec4 vK;
-      void main(){ float d = mod(iP.z+cameraPosition.z+60., uLoop)-60., r = iK.w*6.2831853; vec3 c = vec3(iP.xy, cameraPosition.z-d), e; float kind = iK.z, a = iK.y; vP = position.xy; vK = vec4(a,kind,iK.w,1.); vW = c; gl_Position = vec4(0.,0.,2.,1.);
+    vertexShader: GLSL_COMMON + /* glsl */`${GLSL_RING + GLSL_AHEAD}in vec4 iP, iK; uniform float uTime, uPxl; uniform vec3 uSunDir; out vec2 vP; out vec3 vW; flat out vec4 vK;
+      void main(){ float d = ringTo(iP.z,60.,gl_InstanceID%${ECHO}), r = iK.w*6.2831853; vec3 c = vec3(iP.xy, cameraPosition.z-d), e; float kind = iK.z, a = iK.y; vP = position.xy; vK = vec4(a,kind,iK.w,1.); vW = c; gl_Position = vec4(0.,0.,2.,1.);
         if (d < -6. || d > 230.) return;
         if (kind < .5) { c.x += sin(uTime*.05+r)*1.2; c.z += sin(uTime*.043+r*2.)*2.2; e = c-cameraPosition; float l = length(e); vec2 h = e.xz/max(length(e.xz),.01); vW = c+vec3(-h.y,0.,h.x)*position.x*iP.w+vec3(0.,position.y*iK.x,0.); vK.x = a*smoothstep(4.,16.,l)*(1.-smoothstep(170.,230.,l)); }
         else if (kind < 1.5) {        // along the light, turned to the eye. iK.x: half length

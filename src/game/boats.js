@@ -16,13 +16,14 @@ import { BOAT, HULL_PITCH, CANAL, LOOP, YEAR, zoneAt, waterHalf } from '../confi
 import { makeRng, mod, clamp } from '../util.js';
 import { boatMaterials, Batch, KINDS, NAMES, ROWS } from './boats_mat.js';
 import { body, link, clutter, proxy } from './boats_hull.js';
+import { course } from '../course.js';
 
 const LEN = BOAT.HULL_LEN, TURN = 1, FIRST = 2, LAST = 4, RIDE = 8;
 // how often each kind turns up in each zone: guest, bales, storehouse, barge, charcoal, fireworks
 const MIX = { spring: [5, 4, 2, 2, 1, 0], matsuri: [5, 3, 1, 2, 0, 2], torii: [3, 4, 1, 2, 2, 0], mill: [2, 5, 3, 0, 3, 0], vault: [2, 2, 6, 1, 1, 0], gorge: [4, 4, 1, 4, 1, 0], castle: [4, 2, 3, 2, 4, 0], neon: [5, 1, 1, 3, 1, 3],
   sea: [3, 4, 1, 3, 1, 1], abyss: [3, 2, 5, 1, 1, 1], crystal: [2, 3, 3, 3, 3, 0], moon: [4, 3, 2, 1, 2, 0], lotus: [5, 3, 1, 2, 0, 1], forge: [1, 2, 4, 3, 5, 0], cloud: [4, 4, 1, 3, 1, 1], stars: [5, 1, 3, 1, 1, 4] };
-// Boats of other people drift only where the channel is wide and open: in the spring and at the festival, 0 .. 680, and from the castle to the last gate, 1500 .. 2040. The two never meet: group 0 counts from the first morning on, group 1 as it is
-const OUT0 = 1508, OUT1 = 672, spring = S => (S > YEAR + 700 ? S - LOOP : S);
+// Boats of other people drift only where the channel is wide and open: in the spring and at the festival, 0 .. 680, and from the castle to the last gate, 1500 .. 2040. They count in metres of the way (V, course.js)
+const OUT0 = 1508, OUT1 = 672, spring = V => (V > course.total / 2 ? V - course.total : V);
 export const outerAt = S => { S = mod(S, LOOP); return waterHalf(S) > 12 && (S > OUT0 && S < YEAR || S < OUT1); };
 
 export default function build(ctx) {
@@ -67,19 +68,21 @@ export default function build(ctx) {
   // --- boats of other people ------------------------------------------------------------
   // Their place is a function of our own place S alone, so every place on the ring always shows the same picture: near end N(S) = P + k (S - P), where P is the place at which we come level with
   // them; k > 0: they drift our way, slower than we are, k < 0: they come towards us. Before that they lie moored at lo .. hi, where the channel is wide. Where one side is full the other one is open water.
-  const mk = (x, dir, k, at, specs) => ({ x, dir, at, v: 0, boats: specs.map(([cars, P, lo, hi, seed]) => { const t = setup(blank(), { cars, seed, kind: dir > 0 ? 'tail' : 'head' }); t.P = P; t.k = k; t.lo = lo; t.hi = hi; t.d = 1e4; t.v = 0; dress(t, P + 60); return t; }) });
-  const outer = [
-    mk(-CANAL.OUTER_X, 1, .35, spring, [[6, 156, 14, 460, 11], [5, 472, 260, OUT1 - 92, 21]]), mk(-CANAL.OUTER_X, 1, .35, null, [[5, 1572, 1512, 1940, 3]]),
-    mk(CANAL.OUTER_X, -1, -.45, spring, [[3, 82, 14, 290, 8], [7, 312, 14, 400, 13], [4, 550, 14, OUT1 - 74, 17]]), mk(CANAL.OUTER_X, -1, -.45, null, [[7, 1800, 1512, 1900, 5]])];
+  const mk = (x, dir, k, at, specs) => ({ x, dir, at, v: 0, boats: specs.map(([cars, P, lo, hi, seed]) => { const t = setup(blank(), { cars, seed, kind: dir > 0 ? 'tail' : 'head' }); t.P = P; t.k = k; t.lo = lo; t.hi = hi; t.d = 1e4; t.v = 0; dress(t, course.S(P + 60)); return t; }) });
+  // one after the other: P = where he meets it, every `step` metres from P0 on, between a and b; cars: how long they are, in turn
+  const row = (a, b, P0, step, cars, seed) => { const L = []; for (let P = P0, i = 0; P < b; P += step, i++) { const n = cars[i % cars.length], hi = Math.min(P + 190, b - n * HULL_PITCH - 7); if (hi > P + 20) L.push([n, P, Math.max(a, P - 190), hi, seed + 10 * i]); } return L; };
+  const A1 = course.last(OUT1), B0 = course.first(OUT0) + 4, B1 = course.last(YEAR - 6), outer = [
+    mk(-CANAL.OUTER_X, 1, .35, spring, row(14, A1, 156, 316, [6, 5, 4], 11)), mk(-CANAL.OUTER_X, 1, .35, null, row(B0, B1, B0 + 60, 470, [5, 6, 4], 3)),
+    mk(CANAL.OUTER_X, -1, -.45, spring, row(14, A1, 82, 234, [3, 7, 4], 8)), mk(CANAL.OUTER_X, -1, -.45, null, row(B0, B1, B0 + 288, 470, [7, 4, 5], 5))];
   function near(t, S) { let s = 0; for (let i = -2; i < 3; i++) s += clamp(t.P + t.k * (S + i * 11 - t.P), t.lo, t.hi); return s / 5; }      // smoothed over 50 m: they set off and stop gently
   let prevS = null; function stepOuter(dt) {
-    const S0 = mod(-camera.position.z, LOOP); let disp = prevS === null ? 0 : S0 - prevS; if (Math.abs(disp) > 6) disp = 0; prevS = S0;
+    const S0 = course.v; let disp = prevS === null ? 0 : S0 - prevS; if (Math.abs(disp) > 6) disp = 0; prevS = S0;
     for (const o of outer) { const S = o.at ? o.at(S0) : S0; let best = 1e9; for (const t of o.boats) { const n = near(t, S); t.v = dt > 0 ? (n - near(t, S - disp)) / dt : 0; t.d = n - S; const c = Math.abs(t.d); if (c < best) { best = c; o.v = t.v; } } }      // o.v: speed of the one next to us (sound)
   }
 
   function postUpdate(dt) {
     stepOuter(dt); for (const b of all) b.begin(); lamps.n = 0; const fz = boatFrame.position.z, camZ = camera.position.z - fz, fv = ctx.boatVel.z / Math.max(dt, 1e-4), idt = 1 / Math.max(dt, 1e-4);
-    for (const h of active) { if (!h.parent || !h.visible) continue; const t = h.userData.boat, p = h.position; let vx = 0, vy = 0, vz = 0; if (!t.fresh) { vx = (p.x - t.px) * idt; vy = (p.y - t.py) * idt; vz = (p.z - t.pz) * idt; if (Math.abs(vx) + Math.abs(vy) + Math.abs(vz) > 90) vx = vy = vz = 0; } else { dress(t, -(fz + p.z) + 20); t.fresh = false; } t.px = p.x; t.py = p.y; t.pz = p.z; { const mine = Math.abs(p.x - dip.x) < 2.4 && p.z - t.cars * HULL_PITCH < camZ && p.z > camZ - 45; t.amp += ((mine ? 0 : .55) - t.amp) * Math.min(1, dt * (mine ? 14 : .9)); } emit(t, p.x, p.y, p.z, vx, vy, vz, camZ, t.amp); }
+    for (const h of active) { if (!h.parent || !h.visible) continue; const t = h.userData.boat, p = h.position; let vx = 0, vy = 0, vz = 0; if (!t.fresh) { vx = (p.x - t.px) * idt; vy = (p.y - t.py) * idt; vz = (p.z - t.pz) * idt; if (Math.abs(vx) + Math.abs(vy) + Math.abs(vz) > 90) vx = vy = vz = 0; } else { dress(t, course.sAt(fz + p.z - 20)); t.fresh = false; } t.px = p.x; t.py = p.y; t.pz = p.z; { const mine = Math.abs(p.x - dip.x) < 2.4 && p.z - t.cars * HULL_PITCH < camZ && p.z > camZ - 45; t.amp += ((mine ? 0 : .55) - t.amp) * Math.min(1, dt * (mine ? 14 : .9)); } emit(t, p.x, p.y, p.z, vx, vy, vz, camZ, t.amp); }
     for (const o of outer) for (const t of o.boats) if (t.d < VIEW) emit(t, o.x, 0, camZ - t.d, 0, 0, -t.v - fv, camZ, 1);
     for (const b of all) b.end();
   }

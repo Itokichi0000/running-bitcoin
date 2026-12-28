@@ -18,6 +18,7 @@ import { GLSL_COMMON } from './glsl.js';
 import { sunDisk } from './probes.js';
 import { lamps } from './lamps.js';
 import { LOOP, INDOOR, BOAT } from '../config.js';
+import { course } from '../course.js';
 
 // order of the opaque things in the camera and mirror pass: as three.js does it (material, then near to far), but inside one material plain, instanced and skinned meshes stay together (see shadows.js: every change costs a program look-up)
 // Which material is drawn first: what covers the others. He and the decks lie over a third of the picture, leaves stand before water and hills. At S 1240 that saves one in eight runs of the surface shader (1.81 -> 1.58 per pixel) and costs nothing, the materials still come one after the other
@@ -47,10 +48,10 @@ export class Pipeline {
     const q = quality, u = this.u = {
       uCam: T(new THREE.Vector3()), uInvVP: T(new THREE.Matrix4()), uVPj: T(new THREE.Matrix4()), uVPn: G.uVP, uPrevVP: G.uPrevVP, uV3: T(new THREE.Matrix3()), uPj: T(new THREE.Vector4()), uZp: T(new THREE.Vector2()), uProjPx: T(1),
       uRes: G.uRes, uHr: T(new THREE.Vector2(1, 1)), uFrame: G.uFrame, uTime: G.uTime, uDt: G.uDt, uReset: T(1), uSunDir: G.uSunDir, uSunColor: G.uSunColor, uShadowMap: G.uShadowMap, uShadowM: G.uShadowM, uShadowTexel: G.uShadowTexel, uShadowOn: G.uShadowOn, uShadowQ: G.uShadowQ,
-      uEnvTex: G.uEnvTex, uEnvInt: G.uEnvInt, uZoneLUT: G.uZoneLUT, uLoop: G.uLoop, uSkyTex: G.uSkyTex, tFogSky: T(), uTun: T(new THREE.Vector4(0, 0, INDOOR.HALF_W, INDOOR.HEIGHT)), uFog: T(new THREE.Vector4()), uMist: T(new THREE.Vector3()), uPhase: T(.1), uGate: T(1), uShaft: T(1),
+      uEnvTex: G.uEnvTex, uEnvInt: G.uEnvInt, uZoneLUT: G.uZoneLUT, uLoop: G.uLoop, uLeg: G.uLeg, uFold: G.uFold, uSkyTex: G.uSkyTex, tFogSky: T(), uTun: T(new THREE.Vector4(0, 0, INDOOR.HALF_W, INDOOR.HEIGHT)), uFog: T(new THREE.Vector4()), uMist: T(new THREE.Vector3()), uPhase: T(.1), uGate: T(1), uShaft: T(1),
       tC: T(), tN: T(), tD: T(), tV: T(), tAO: T(), tGI: T(), uGI: T(1), tRf: T(), tRfM: T(), tVol: T(), tMir: T(), tMirV: T(), tMirD: T(), uMir: T(new THREE.Vector4()), uMirVP: T(new THREE.Matrix4()), uMirIVP: T(new THREE.Matrix4()), tDk: T(), tDkV: T(), tDkD: T(), uDk: T(new THREE.Vector4()), uDkVP: T(new THREE.Matrix4()), uDkIVP: T(new THREE.Matrix4()),
     };
-    this.airUniforms = { uCam: u.uCam, uSunDir: G.uSunDir, uSunColor: G.uSunColor, tFogSky: u.tFogSky, uTun: u.uTun, uFog: u.uFog, uMist: u.uMist, uPhase: u.uPhase, uGate: u.uGate, uEnvTex: G.uEnvTex, uEnvInt: G.uEnvInt, uZoneLUT: G.uZoneLUT, uLoop: G.uLoop };
+    this.airUniforms = { uCam: u.uCam, uSunDir: G.uSunDir, uSunColor: G.uSunColor, tFogSky: u.tFogSky, uTun: u.uTun, uFog: u.uFog, uMist: u.uMist, uPhase: u.uPhase, uGate: u.uGate, uEnvTex: G.uEnvTex, uEnvInt: G.uEnvInt, uZoneLUT: G.uZoneLUT, uLoop: G.uLoop, uLeg: G.uLeg, uFold: G.uFold };
     const M = (frag, own = {}, defines = {}, extra = {}) => fsMaterial(frag, { ...u, ...own }, { defines, ...extra }); const D = {};
     if (q.ao) D.USE_AO = 1; if (q.ssr || q.mirror || q.deck) D.USE_RF = 1; if (q.vol) D.USE_VOL = 1; if (q.gi && q.ao) D.USE_GI = 1; if (q.contact) D.CONTACT = 1;
     this.mFog = M(SH.FOGSKY); this.mCombine = M(SH.COMBINE, {}, D); this.mTAA = M(SH.TAA, { tC: T(), tH: T(), tH2: T(), tVel: T(), uAge: T(1), uDtR: T(0), uJit: T(new THREE.Vector2()) }, { ...(q.level > 0 && { UP: 1 }), ...(this.one && { HAND: 1 }) }); this.mCopy = M(SH.COPY, { tC: T(), tH2: T() });
@@ -180,7 +181,7 @@ export class Pipeline {
     u.uVPj.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); u.uInvVP.value.copy(u.uVPj.value).invert(); u.uV3.value.setFromMatrix4(camera.matrixWorldInverse); u.uPj.value.set(1 / P[0], 1 / P[5], P[8], P[9]); u.uZp.value.set(P[10], P[14]); u.uProjPx.value = P[5] * h * .5;
     u.uReset.value = V ? 1 : (K.dbgT || 0) * .1;
     u.uFog.value.set(K.fog, K.fogH, K.dust, K.fogSun); u.uMist.value.set(K.mist, K.mistH, K.shaftIn); u.uPhase.value = K.phase; u.uShaft.value = K.shaft;
-    { const cz = camera.position.z, k = Math.ceil((-cz - INDOOR.S1 - 40) / LOOP) * LOOP + (((-cz) % LOOP + LOOP) % LOOP > INDOOR.S1 + 40 || INDOOR.S0 - ((-cz) % LOOP + LOOP) % LOOP > 620 ? 1e5 : 0); u.uTun.value.x = -(INDOOR.S0 + 1 + k); u.uTun.value.y = -(INDOOR.S1 - 1 + k); const t = Math.min(1, Math.max(0, (-cz - INDOOR.S1 + 98 - k) / 62)); u.uGate.value = .035 + .965 * t * t * (3 - 2 * t); }   // the copy of the closed buildings (mill and vault) that is not behind us
+    { const cz = camera.position.z, d1 = course.ahead(course.end(INDOOR.S1), 40), d0 = d1 - course.end(INDOOR.S1) + course.first(INDOOR.S0), far = d0 > 620 ? 1e5 : 0; u.uTun.value.x = cz - d0 - 1 - far; u.uTun.value.y = cz - d1 + 1 - far; const t = Math.min(1, Math.max(0, (98 - d1 - far) / 62)); u.uGate.value = .035 + .965 * t * t * (3 - 2 * t); }   // the copy of the closed buildings (mill and vault) that is not behind us
     if (V || this.freshSky) { this.freshSky = false; fsPass(r, this.mFog, this.fogSky); }
 
     place(scene); const au = scene.matrixWorldAutoUpdate; scene.matrixWorldAutoUpdate = false; r.autoClear = false;

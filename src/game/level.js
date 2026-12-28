@@ -17,6 +17,7 @@ import { clamp, makeRng, mod, smooth } from '../util.js';
 import { T, runSpeed, rollSpeed, laneTime, pace, solo, STEPS, known } from './tuning.js';
 import { Ways, TAU } from './bot.js';
 import { LANES, HULL_PITCH, BOAT, LOOP, YEAR, ZONES } from '../config.js';
+import { course } from '../course.js';
 
 const LEN = n => n * HULL_PITCH - BOAT.HULL_GAP;
 const TR = [0], DS = 10;                                       // table: metres of canal travelled when s metres of roof are behind him
@@ -25,10 +26,10 @@ export function travel(s) { if (s <= 0) return s * (1 + T.ROLL0 / T.RUN0); const
 // Character of the zones: more = how full of obstacles the lanes beside him are, 1 = as the plan says (tuning.js PACE), hop = share of gaps among the transitions, flank = how full of boats the other lanes are in the first few hundred metres (later they are full everywhere: ramp()),
 // full = how often both of them may carry a boat at the same time (otherwise open water with its reflections lies on one side of him),
 // lane = the lane the path likes best here, and which stays mostly free of other boats at first: at the festival the right one, close to the stalls on the quay
-// spring wide and airy, much hopping | matsuri full of boats | torii quiet, the gates have to be seen | mill close and busy between the wheels | vault dark, few obstacles, all of them lit | gorge narrow, one side open water | castle dense, the hardest stretch | neon long roofs, much to look at
+// spring wide and airy, much hopping | matsuri full of boats | torii quiet, the gates have to be seen | mill close and busy between the wheels | vault dark, all obstacles are lit | gorge narrow, one side open water | castle dense, the hardest stretch | neon long roofs, much to look at
 const STYLE = {
   spring: { more: 1.05, hop: .30, flank: .20, full: .15 }, matsuri: { more: 1.10, hop: .22, flank: .36, full: .2, lane: 2 }, torii: { more: .80, hop: .15, flank: .45, full: .2 }, mill: { more: 1.15, hop: .20, flank: .35, full: .15 },
-  vault: { more: .80, hop: .15, flank: .35, full: .1 }, gorge: { more: 1.00, hop: .30, flank: .15, full: .1 }, castle: { more: 1.25, hop: .14, flank: .30, full: .2 }, neon: { more: .95, hop: .20, flank: .40, full: .2 },
+  vault: { more: 1.00, hop: .15, flank: .35, full: .1 }, gorge: { more: 1.00, hop: .30, flank: .15, full: .1 }, castle: { more: 1.25, hop: .14, flank: .30, full: .2 }, neon: { more: .95, hop: .20, flank: .40, full: .2 },
   // the canal that is on no map: as full as the second year asks for, every place has its breath at the start
   sea: { more: 1.05, hop: .30, flank: .20, full: .15 }, abyss: { more: 1.00, hop: .16, flank: .35, full: .15 }, crystal: { more: 1.10, hop: .22, flank: .35, full: .15 }, moon: { more: 1.00, hop: .18, flank: .40, full: .2 }, lotus: { more: 1.00, hop: .30, flank: .20, full: .15 }, forge: { more: 1.20, hop: .18, flank: .35, full: .15 }, cloud: { more: 1.04, hop: .32, flank: .15, full: .1 }, stars: { more: 1.05, hop: .24, flank: .35, full: .2 },
 };
@@ -44,6 +45,10 @@ export const GATES = [[505, 'lintel', 'swing'], [628, 'lintel'], [848, 'cargo', 
   [2172, 'lintel', 'net'], [2448, 'cargo', 'anchor'], [2684, 'cargo', 'shard'], [2940, 'cargo', 'odoshi'], [3200, 'lintel', 'tonbo'], [3450, 'lintel', 'ladle'], [3708, 'lintel', 'kites'], [3970, 'cargo', 'meteor']], SWERVE = [990], BREAK = 1262;
 export const HOPS = [1061, BREAK, 2036, 3568, LOOP - 4], CALM = [[684, 742], [1064, 1236, 2], [1806, 1872], [1918, 1962], [2046, 2098], [2812, 2840], [3574, 3620]], EMPTY = [[1338, 1398], [634, 690, 1]];
 const EVS = [...GATES.filter(x => x[2]).map(x => x[0]), ...SWERVE];
+// He runs through a piece of every place several times (course.js). What belongs to the way in or to the way out comes once; where a place comes round four times or more, its machine works every second time, in a short piece (mill, storehouse) every third
+const FIRST = new Set([1061, 684, 1064, 1806, 2046, 2812, 3574]), LAST = new Set([628, 634, 1791, 1918, 2036, 3568, LOOP - 4]);
+export const spots = S => { if (FIRST.has(S)) return [course.first(S)]; if (LAST.has(S)) return [course.last(S)]; const L = course.every(S); const n = course.legS(S).L < 150 ? 3 : 2; return L.length > 3 ? L.filter((_, k) => k % n === 1) : L; };
+let laid = -1; const lay = new Map(), along = (list, f) => { if (laid !== course.ver) { laid = course.ver; lay.clear(); } let L = lay.get(list); if (!L) lay.set(list, L = list.flatMap(x => spots(f(x)).map(v => [v, x])).sort((p, q) => p[0] - q[0])); return L; };
 const HOP = 5.8, GAP = v => Math.min(5, Math.max(4, v * .22)), ARC = v => Math.min(3.5, Math.max(3, v * .175));   // gap of a set-piece hop; distance of the coins in a line: far enough apart to read as single coins; the same in the arc of a jump
 const SLACK = v => v * .115 + Math.max(0, v - 28) * .7;      // so far may a set-piece hop lie beside its place (he flies for .7 s); the faster he is the more, or the roofs, which are whole hulls long, would not fit in between any more
 const LOWC = .58, LEAD = 12, PAIR = .75;      // PAIR: how often a wall in the middle closes one side as well, late in the run
@@ -59,24 +64,24 @@ const FULL = 130, eye = new Ways();
 export const CROWD = { stack: 12, roll: 5, row: 4, top: 8, kasa: 8 }, VIEW = 290;
 
 export class Level {
-  constructor(seed = 1, S0 = 0, o) { this.reset(seed, S0, o); }
-  // S0 = where on the ring the run starts; open: false skips the taught opening
-  // at = metres that are already behind him (stills and tests of the later steps): everything is laid from there on, and he stands at S0 there. gallery = kind of obstacle (tuning.js STEPS): three long roofs side by side and nothing but that kind, the first one GALLERY metres ahead
-  reset(seed = 1, S0 = 0, { open = true, at = 0, gallery = null } = {}) {
-    this.at = at; if (at) { S0 -= travel(at); open = false; }
-    this.seed = seed; this.rng = makeRng(seed); this.boats = []; this.obstacles = []; this.coins = []; this.pickups = []; this.soft = []; this.path = []; this.gone = []; this.turns = []; this.last = -1; this.uid = 0; this.S0 = S0; this.end = [0, 0, 0]; this.nextPickup = 430 + at; this.lastN = 0; this.xtra = false; this.still = false;
+  constructor(seed = 1, V0 = 0, o) { this.reset(seed, V0, o); }
+  // V0 = where on the way the run starts (metres V of course.js, not S of the ring); open: false skips the taught opening
+  // at = metres that are already behind him (stills and tests of the later steps): everything is laid from there on, and he stands at V0 there. gallery = kind of obstacle (tuning.js STEPS): three long roofs side by side and nothing but that kind, the first one GALLERY metres ahead
+  reset(seed = 1, V0 = 0, { open = true, at = 0, gallery = null } = {}) {
+    this.at = at; this.age = course.S(V0) - travel(at); if (at) { V0 -= travel(at); open = false; }
+    this.seed = seed; this.rng = makeRng(seed); this.boats = []; this.obstacles = []; this.coins = []; this.pickups = []; this.soft = []; this.path = []; this.gone = []; this.turns = []; this.last = -1; this.uid = 0; this.V0 = V0; this.end = [0, 0, 0]; this.nextPickup = 430 + at; this.lastN = 0; this.xtra = false; this.still = false;
     // the golden path as it is being laid: lane and from = where he is now and since when, act = his last action, after = no action before this place, left = actions until the next breath, beat = how much longer than the shortest pause the pauses are now, owe / oweL = actions and lane changes that are behind the plan (PACE)
     this.lane = 1; this.from = 0; this.act = { p: 0, k: 'O' }; this.acts = []; this.after = 0; this.left = 2; this.beat = 1.3; this.owe = this.oweL = 0; this.zig = true;
     this.off = new Set(); this.sure = at + 60; this.hush = 0; this.done = 0; this.odd = 0; this.rows = 0; this.met = {}; this.quiet = []; this.rich = []; this.clear = 0; this.hold = [-1, 0]; this.lastCoin = 0; for (const [d, k] of STEPS) if (k && d < at) this.met[k] = d;      // done: up to here the other lanes are finished. met: where he has met a kind of obstacle for the first time
     if (gallery) { this._gallery(gallery, at); return; }
     if (open) this._opening(); else { this._boat(1, at - 34, 6, 0); this._boat(0, at + 8, 2); if (STYLE[this.zoneAt(at + 110)].lane === 2) this._boat(2, at + 20, 8); else this._boat(2, at + 34, 2); this.g = 1; this.enter = at + 42; this._row(LANES[1], at + 6, at + 45, 15.2); this.act.p = at + 30; this.after = this.done = this.lastCoin = at + 45; }      // first coins, then the first obstacle: one mistake can be paid for
   }
-  // --- ring <-> lanes
-  city(s) { return this.S0 + travel(s); }
-  sAt(S) { let s = Math.max(0, (S - this.S0) / 1.5); for (let i = 0; i < 6; i++) s = Math.max(0, s + (S - this.city(s)) / 1.5); return s; }
-  zoneAt(s) { const S = mod(this.city(s), LOOP); for (const z of ZONES) if (S < z.s1) return z.id; return 'spring'; }
+  // --- way <-> lanes. city: V, it goes on counting behind the end of the year
+  city(s) { return this.V0 + travel(s); }
+  sAt(V) { let s = Math.max(0, (V - this.V0) / 1.5); for (let i = 0; i < 6; i++) s = Math.max(0, s + (V - this.city(s)) / 1.5); return s; }
+  zoneAt(s) { return course.leg(this.city(s)).id; }
   // occurrences of the ring positions `list` between s = a and b, as distances
-  *_in(list, a, b, f = x => x) { const A = this.city(a), B = this.city(b); for (let l = Math.floor(A / LOOP); l * LOOP < B; l++) for (const x of list) { const S = f(x) + l * LOOP; if (S >= A && S < B) yield [this.sAt(S), x]; } }
+  *_in(list, a, b, f = x => x) { const A = this.city(a), B = this.city(b), L = along(list, f), T = course.total; for (let l = Math.floor(A / T); l * T < B; l++) for (const [v, x] of L) { const V = v + l * T; if (V >= A && V < B) yield [this.sAt(V), x]; } }
   gates(a, b) { return [...this._in(GATES, a, b, x => x[0])].filter(([s, x]) => x[2] || !this.off.has(Math.round(this.city(s)))).map(([s, x]) => ({ s, t: x[1], ev: x[2] })); }
   // the grilles
   *swerves(a, b) { for (const q of this._in(SWERVE, a, b)) if (!this.off.has(Math.round(this.city(q[0])))) yield q; }
@@ -96,9 +101,10 @@ export class Level {
   }
   roofAt(lane, s, pad = 0.35) { for (const t of this.boats) if (t.lane === lane && s >= t.s0 - pad && s <= t.s1 + pad) return t; return null; }
   // laps finished when s metres are behind him, counted like the message on the screen (game.js)
-  lap(s) { return s > 200 ? Math.floor(this.city(s) / YEAR) - Math.floor(this.city(200) / YEAR) : 0; }      // years: the ring has two of them
-  // 0 .. 1: rises all the time, and by a step of about .1 with every lap ("it gets a little harder"). For the length of the roofs; how much there is to do says tuning.js PACE
-  difficulty(s) { return 1 - Math.exp(-Math.max(0, s - 120) / 900 - .18 * this.lap(s)); }
+  lap(s) { return s > 200 ? this._gates(s) - this._gates(200) : 0; }      // years: the way has two of them, the old canal and the one that is on no map
+  _gates(s) { const V = this.city(s), T = course.total; return 2 * Math.floor(V / T) + (mod(V, T) >= course.end(YEAR) ? 1 : 0); }
+  // 0 .. 1: rises all the time, and by a step of about .1 with every YEAR metres that he has travelled ("it gets a little harder"). For the length of the roofs; how much there is to do says tuning.js PACE
+  difficulty(s) { return 1 - Math.exp(-Math.max(0, s - 120) / 900 - .18 * (s > 200 ? Math.floor((this.age + travel(s)) / YEAR) - Math.floor((this.age + travel(200)) / YEAR) : 0)); }
   overlap(s) { return runSpeed(s) * (1.75 - .55 * this.difficulty(s)); }      // time to see and make a lane change
 
   _gallery(kind, at) {
@@ -285,7 +291,7 @@ export class Level {
     const r = this.rng, q = this.act, V = runSpeed(q.p), P = pace(q.p, 1); if (f.c && k > .15 && f.p - q.p < V * 3) { this.left = 3; return; }      // a quiet place is a breath itself: he dances right up to it
     const B = clamp(r.range(1.3, 2.1) - .16 * this.owe, 1.25, 2.1), t = Math.max(B * .5, need(q.k, 'H', P, q.wall)), p = Math.max(this.after - V * .5, this.hush, q.p + t * V), s = Math.max(p + V * UP, this.clear); this.left = this._long(k); this.after = Math.max(this.after, Math.min(q.p + B * V, f.k === 'O' ? 1e9 : f.p));
     if (s > this.nextPickup && s < f.p - V * .1) { this.after = Math.max(this.after, s + V * .1); this.pickups.push({ id: this.uid++, type: r.chance(.6) ? 'bolt' : 'shield', lane: g, x: LANES[g], y: T.ROOF + 1.05, s, taken: false }); this.nextPickup = s + r.range(620, 900) * runSpeed(s) / 18; return; }
-    if (B > 1.3 && r.chance(.75) && [f, f.then].every(z => !z || z.p - p > V * Math.max(z.pad || 0, need('H', z.k, P)))) { const S = mod(this.city(p), LOOP); this._hang(g, p, S < 640 || S > 1806); this.after = Math.max(this.after, p + V * AIR); }
+    if (B > 1.3 && r.chance(.75) && [f, f.then].every(z => !z || z.p - p > V * Math.max(z.pad || 0, need('H', z.k, P)))) { const S = course.S(this.city(p)); this._hang(g, p, S < 640 || S > 1806); this.after = Math.max(this.after, p + V * AIR); }
   }
   // The first time: alone, on the way he takes, at a place without a set piece. Nothing else is asked for WAIT seconds before and after it, on no lane
   _debut(kind, g, f) {

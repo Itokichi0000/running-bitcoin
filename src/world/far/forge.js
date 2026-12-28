@@ -9,7 +9,7 @@ import { S0, S1, FALLS, LADLES, HAMMERS, GEARS, WAYS, wayY, POUR, gear, ladle } 
 import { motes, mist, halos, daylightGate } from './air.js';
 
 // what the lakes and the falls throw on the columns: a fall is a glowing pole, the lake a glowing floor
-const LIT = /* glsl */`{ vec3 warm = vec3(1.,.36,.095); float fl = .9+.1*sin(uTime*3.1+P.z*.3)*sin(uTime*1.7+P.x*.21), Sm = mod(-P.z,uLoop); vec3 L = warm*(.50*exp(-max(P.y+.8,0.)/4.6)*(.55+.45*saturate(.5-.5*s.N.y)))*fl;
+const LIT = /* glsl */`{ vec3 warm = vec3(1.,.36,.095); float fl = .9+.1*sin(uTime*3.1+P.z*.3)*sin(uTime*1.7+P.x*.21), Sm = ringS(P.z); vec3 L = warm*(.50*exp(-max(P.y+.8,0.)/4.6)*(.55+.45*saturate(.5-.5*s.N.y)))*fl;
   for (int i=0;i<${FALLS.length};i++) { vec4 F = uFall[i]; vec3 d = vec3(F.x-sign(F.x)*2.2-P.x, clamp(P.y+2.,0.,F.z)-P.y, Sm-F.y); d.z = Sm-F.y; float r2 = dot(d,d)+2.; if (r2 < 1500.) L += warm*vec3(1.,1.15,1.3)*(F.w*2.1*saturate(dot(s.N,d)/sqrt(r2)*.85+.15)/sqrt(r2)*(1.-smoothstep(500.,1500.,r2)))*fl; } float q = mod(Sm-${WAYS[0].toFixed(1)}+24.665,49.33)-24.665; if (P.y > 12. && Sm > ${(WAYS[0] - 24).toFixed(1)} && Sm < ${(WAYS[3] + 24).toFixed(1)}) { vec3 d = vec3(-P.x,clamp(P.y-2.,18.,50.)-P.y,q); float r2 = dot(d,d)+3.; L += warm*vec3(1.,1.15,1.3)*(9.*saturate(dot(s.N,d)/sqrt(r2)*.8+.2)/sqrt(r2)*(1.-smoothstep(260.,900.,r2)))*fl; } s.emissive += rk*L*s.ao; }`;      // the last one: the streams out of the roof
 export default {
   start(ctx, group) {

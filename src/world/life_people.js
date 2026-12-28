@@ -272,7 +272,7 @@ export const SURFACE = /* glsl */`
         float lb = vP.x > 13.5 && vP.x < 14.5 ? 1. : 1.-.42*smoothstep(.105,.165,abs(o.x))*smoothstep(.90,1.02,o.y)*(1.-smoothstep(1.26,1.36,o.y)); if (body != 2 && part != 3) lb *= 1.-.42*smoothstep(.76,.905,o.y)*(1.-smoothstep(.905,.925,o.y)); s.albedo *= lb*mix(.80,1.,smoothstep(.06,.55,o.y)); }
       if (cloth) s.albedo *= mix(.58, .40, step(3.5,float(d))*step(float(d),4.5))+mix(.56,.80,step(3.5,float(d))*step(float(d),4.5))*smoothstep(.05,.80,fo);
       // at night people stand in the light of the shops behind them (city of tomorrow: the light map of the street), and of the lantern in their own hand
-      float inStreet = step(1796., mod(-vWPos.z,uLoop)), shop = saturate(dot(s.N, normalize(vec3(sign(vWPos.x)*.90,.18,.22)))*.76+.24), nv1 = saturate(1.-dot(s.N,V)); shop *= shop;       // the shop windows behind them light one side, the other one lies in the shade of the street
+      float inStreet = step(1796., ringS(vWPos.z)), shop = saturate(dot(s.N, normalize(vec3(sign(vWPos.x)*.90,.18,.22)))*.76+.24), nv1 = saturate(1.-dot(s.N,V)); shop *= shop;       // the shop windows behind them light one side, the other one lies in the shade of the street
       s.emissive += s.albedo*street(vWPos, s.N)*1.15*s.ao*(.30+1.75*shop)+(s.albedo+.03)*vec3(1.,.64,.34)*(shop*.55+1.6*shop*nv1*nv1)*inStreet*uNight*s.ao;
       s.emissive += s.albedo*vec3(1.,.58,.27)*uNight*(1.-inStreet)*(d == 3 ? 1.25 : .70)*sq(saturate(.35+.65*dot(s.N, normalize(vec3(sign(vWPos.x)*.9,.35,.25)))))*(.6+.4*(1.-smoothstep(.4,2.4,o.y)));
       if (d == 3) s.emissive += s.albedo*vec3(.20,.27,.42)*uNight*(1.-inStreet)*(.55-.45*s.N.y)*mix(s.ao,1.,.4);       // the snow around them throws the light of the evening back from below

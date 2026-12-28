@@ -1,12 +1,12 @@
 // The three materials of the gorge: broken rock with wet streaks, lichen, moss, fallen leaves and (from afar) forest on it; the river in the depth; sheets of sunlit haze between the cliffs.
 import * as THREE from 'three';
-import { GLSL_COMMON, GLSL_ENV } from '../gfx/glsl.js';
+import { GLSL_COMMON, GLSL_ENV, GLSL_RING, GLSL_AHEAD } from '../gfx/glsl.js';
 import { GLSL_AIR } from '../gfx/pipeline_glsl.js';
-import { QUAD, BLEND } from './canal_spray.js';
+import { QUAD, BLEND, ECHO, echo } from './canal_spray.js';
 
 // vK: soil and litter 0..1, wet 0..1, forest seen from afar 0..1 (aMat y z w, but interpolated)
 const ROCK = /* glsl */`
-  float S = mod(-vWPos.z,uLoop), fp = max(length(gPx),length(gPy)); vec3 P = vec3(vWPos.x,vWPos.y,vWPos.z);
+  float S = ringS(vWPos.z), fp = max(length(gPx),length(gPy)); vec3 P = vec3(vWPos.x,vWPos.y,vWPos.z);
   float big = vnoise(P.xz*.045+P.y*.02), n1 = vnoise(vec2(P.x*.31+P.y*.4,P.z*.31)), n2 = vnoise(vec2(P.x*1.7+P.y*1.3,P.z*1.7)), cave = smoothstep(.40,.95,vCol.a);
   // the facets of the mesh stay edges, like broken rock
   vec3 Nf = cross(gPx,gPy); float nfl = length(Nf); if (nfl > 1e-12) { Nf /= nfl; if (dot(Nf,Ng) < 0.) Nf = -Nf; } else Nf = Ng; vec3 N0 = normalize(mix(Ng,Nf,.46*smoothstep(.10,.45,dot(Nf,Ng))));
@@ -35,7 +35,7 @@ const ROCK = /* glsl */`
   rk *= mix(.84,1.20,smoothstep(-.10,.55,s.N.y))*mix(.42,1.,ck); s.ao *= mix(.62,1.18,smoothstep(-.45,.55,N0.y+.35*s.N.y));      // edges that look up are washed pale and see the sky, what hangs over is dark
   s.ao *= mix(.55,1.,ck)*mix(.62,1.12,smoothstep(.25,.75,hf));
   // what lies on the ledges: moss, dry grass, a carpet of fallen leaves. Towards the castle the first snow lies over it, a flake here, a patch there
-  float snowy = smoothstep(1436.,1496.,S+(big-.5)*34.+(n1-.5)*20.);
+  float snowy = smoothstep(1458.,1500.,S+(big-.5)*22.+(n1-.5)*14.);
   float up = Ng.y*.40+N0.y*.60, on = smoothstep(.50,.62,up+(vK.x-.5)*.34+(n1-.5)*.30+(n2-.5)*.18+(a2.a-.5)*.20);
   if (on > .001) { float l1 = hash12(floor(P.xz*9.)), l2 = vnoise(P.xz*7.1), l3 = vnoise(P.xz*23.), fine = (1.-smoothstep(.03,.22,fp)); vec3 red = mix(vec3(.33,.045,.016), vec3(.46,.15,.022), vnoise(P.xz*.16+3.)); red = mix(red, vec3(.46,.29,.045), smoothstep(.55,.85,vnoise(P.xz*.09+9.))); red *= mix(1., .45+1.1*l1, fine); red = mix(vec3(luma(red)), red, .80)*mix(.45,1.25,smoothstep(.25,.75,vnoise(P.xz*2.6+31.)*.6+l3*.4)); red = mix(red, vec3(.075,.047,.030), smoothstep(.42,.64,vnoise(P.xz*.9+5.)*.62+l2*.38)*.88);      // here and there one sees the earth below
     vec3 grass = mix(vec3(.060,.075,.018), vec3(.20,.155,.055), n1)*mix(.75,1.25,l3), gr = mix(grass, red, smoothstep(.30,.56,vnoise(P.xz*.12+20.)*.6+n1*.45-.10*(l2-.5)))*(.55+.7*l2);
@@ -51,7 +51,7 @@ const ROCK = /* glsl */`
   s.albedo = min(rk, vec3(.9)); s.specOcc = mix(.45,1.,wet)*cave; settle(s, on > .5 ? 15 : 17, N0, vec4(1.,0.,0.,0.), false);
 `;
 const RIVER = /* glsl */`
-  float t = uTime, al = vUv.y, ac = vUv.x, S = mod(-vWPos.z,uLoop); vec2 q = vec2(ac*.055+.3*sin(al*.021), al*.021); float rap = smoothstep(.42,.70,vnoise(vec2(ac*.05,al*.030)+3.)), sp = t*mix(.05,.11,rap);
+  float t = uTime, al = vUv.y, ac = vUv.x, S = ringS(vWPos.z); vec2 q = vec2(ac*.055+.3*sin(al*.021), al*.021); float rap = smoothstep(.42,.70,vnoise(vec2(ac*.05,al*.030)+3.)), sp = t*mix(.05,.11,rap);
   vec4 a = texture(uFoam, q+vec2(0.,-sp)), b = texture(uFoam, q*vec2(2.7,1.9)+vec2(.37,-sp*2.1)), c = texture(uFoam, q*vec2(6.3,3.7)+vec2(.1,-sp*3.9));
   float edge = smoothstep(9.,13.5,abs(ac)), f = a.b*.45+b.a*.35+c.g*.30, foam = smoothstep(mix(.62,.40,rap),mix(.84,.62,rap),f+edge*.18);
   s.N = normalize(vec3((a.r-.45)*.55+(b.g-.45)*.45+(c.r-.4)*.25*rap, 1.5, (a.g-.45)*.45+(b.b-.45)*.45)*vec3(1.+rap,1.,1.+rap)); s.albedo = mix(vec3(.030,.075,.080), vec3(.80,.86,.88), foam); s.rough = mix(.20,.75,foam); s.f0 = .09;      // brighter than real water: from up here it has to be a ribbon of silver s.trans = foam*.3; s.transCol = vec3(.8,.9,.95);
@@ -67,10 +67,10 @@ export function gorgeMaterials(ctx) {
 // Sheets of haze: [{ x, y, S, w, h, a, warm }]   half sizes in metres. They stand upright between the cliffs, drift, and glow towards the sun. One instanced draw call, seen up to 700 m, gone in front of the camera
 export function haze(ctx, list) {
   const n = list.length, g = QUAD(), A = new Float32Array(n * 4), B = new Float32Array(n * 4); list.forEach((q, i) => { A.set([q.x, q.y, q.S, q.w], i * 4); B.set([q.h, q.a, q.warm ?? 1, (i * .618) % 1], i * 4); });
-  g.setAttribute('iP', new THREE.InstancedBufferAttribute(A, 4)); g.setAttribute('iK', new THREE.InstancedBufferAttribute(B, 4)); g.instanceCount = n;
+  g.setAttribute('iP', new THREE.InstancedBufferAttribute(A, 4)); g.setAttribute('iK', new THREE.InstancedBufferAttribute(B, 4)); g.instanceCount = n; echo(g);
   const m = new THREE.ShaderMaterial({ name: 'gorge-haze', glslVersion: THREE.GLSL3, ...BLEND, uniforms: { ...ctx.pipeline.airUniforms, uTime: ctx.G.uTime, uFoam: ctx.canal?.uniforms.uFoam ?? { value: null } },
-    vertexShader: /* glsl */`in vec4 iP, iK; uniform float uTime, uLoop; out vec2 vP, vS; out vec3 vW; flat out vec3 vK;
-      void main(){ float d = mod(iP.z+cameraPosition.z+60.,uLoop)-60., r = iK.w*6.28; vec3 c = vec3(iP.x+sin(uTime*.021+r)*7., iP.y+sin(uTime*.033+r*2.)*1.5, cameraPosition.z-d+cos(uTime*.017+r)*6.), e = c-cameraPosition; float dist = length(e.xz), a = iK.y*smoothstep(18.,70.,dist)*(1.-smoothstep(430.,640.,dist)); vK = vec3(a,iK.z,iK.w); vP = position.xy; vS = vec2(iP.w,iK.x);
+    vertexShader: /* glsl */`${GLSL_RING + GLSL_AHEAD}in vec4 iP, iK; uniform float uTime; out vec2 vP, vS; out vec3 vW; flat out vec3 vK;
+      void main(){ float d = ringTo(iP.z,60.,gl_InstanceID%${ECHO}), r = iK.w*6.28; vec3 c = vec3(iP.x+sin(uTime*.021+r)*7., iP.y+sin(uTime*.033+r*2.)*1.5, cameraPosition.z-d+cos(uTime*.017+r)*6.), e = c-cameraPosition; float dist = length(e.xz), a = iK.y*smoothstep(18.,70.,dist)*(1.-smoothstep(430.,640.,dist)); vK = vec3(a,iK.z,iK.w); vP = position.xy; vS = vec2(iP.w,iK.x);
         if (a < .004 || d < 0.) { gl_Position = vec4(0.,0.,2.,1.); vW = c; return; } vec2 h = normalize(e.xz+vec2(1e-3,-1e-3)); vW = c+vec3(-h.y,0.,h.x)*position.x*iP.w+vec3(0.,1.,0.)*position.y*iK.x; gl_Position = projectionMatrix*viewMatrix*vec4(vW,1.); }`,
     fragmentShader: GLSL_COMMON + GLSL_ENV + `uniform vec3 uSunDir, uSunColor;` + GLSL_AIR + /* glsl */`uniform sampler2D uFoam; uniform float uTime; in vec2 vP, vS; in vec3 vW; flat in vec3 vK; out vec4 o;
       void main(){ vec2 q = vP*vS*vec2(.0045,.011)+vK.z*13.7; vec4 a = textureLod(uFoam, q+vec2(uTime*.0011,0.), 0.), b = textureLod(uFoam, q*2.7-vec2(uTime*.0022,uTime*.0008)+.37, 0.); float n = a.b*.6+b.a*.4, r = length(vP), al = (1.-smoothstep(.05,1.,r+(n-.5)*.55))*smoothstep(.25,.85,n+.12)*vK.x*.75; if (al < .003) discard;

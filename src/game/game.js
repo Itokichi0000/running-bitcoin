@@ -16,7 +16,7 @@
 //   loose = true: the autopilot takes its hands off (films: he shall run into something)
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
-import { BOAT, LOOP, LANES, ZONES, named } from '../config.js';
+import { BOAT, LANES, ZONES, INDOOR, named } from '../config.js';
 import { DEG, mod, damp, clamp, sat, smooth } from '../util.js';
 import { Level } from './level.js';
 import { Player } from './player.js';
@@ -31,6 +31,7 @@ import { titleLanterns } from '../ui/lanterns.js';
 import { Book } from './book.js';
 import { PLAIN, ARTS, kitOf } from './goods.js';
 import { Stage, drift, DRIFT, spotOf, placeS, zoneId } from './title.js';
+import { course } from '../course.js';
 
 const ROOF = BOAT.ROOF_Y, AHEAD = 430, STEP = 1 / 120;
 // long clear roofs at the show places: the camera goes down and lets him run against the sky (metres on the ring; fades in and out over 14 m). Not in the city of the last night: from below, his hat and shoulders stand exactly
@@ -68,7 +69,7 @@ export default function build(ctx) {
     level.generate(P.s + AHEAD); prune(); let made = 0;
     if (mods.boats) for (const t of level.boats) if (!t.obj && t.s0 < P.s + AHEAD && made < 3) { t.obj = mods.boats.acquire({ cars: t.cars, line: t.line, kind: t.kind, seed: t.seed }); place(t.obj, LANES[t.lane], 0, t.s0); if (booted) made++; }
     // machines (o.ev) are drawn by props_ev.js: here they only get what stands still. Snow and dragon come out of the sky and have nothing of the kind
-    if (mods.props) { const X = mods.props; for (const o of level.obstacles) if (!o.obj && !o.bare && o.s < P.s + AHEAD) { if (BARE.has(o.ev)) { o.bare = true; continue; } const S = o.s - boatFrame.position.z; if (o.kind) { const m = X.special(o, S); if (!m) { o.bare = true; continue; } o.obj = m; place(m, o.x, ROOF, o.s); continue; } o.obj = o.ev ? X.event(o.ev, o.lane ? 1 : -1) : o.type === 'lintel' ? X.lintel(o.seed, S) : X.cargo(o.seed, S); place(o.obj, o.x, ROOF, o.s); }
+    if (mods.props) { const X = mods.props; for (const o of level.obstacles) if (!o.obj && !o.bare && o.s < P.s + AHEAD) { if (BARE.has(o.ev)) { o.bare = true; continue; } const S = course.S(o.s - boatFrame.position.z); if (o.kind) { const m = X.special(o, S); if (!m) { o.bare = true; continue; } o.obj = m; place(m, o.x, ROOF, o.s); continue; } o.obj = o.ev ? X.event(o.ev, o.lane ? 1 : -1) : o.type === 'lintel' ? X.lintel(o.seed, S) : X.cargo(o.seed, S); place(o.obj, o.x, ROOF, o.s); }
       for (const o of level.soft) if (o.kind === 'lamp' && !o.obj && o.s < P.s + 140) { o.obj = X.event('lamp'); place(o.obj, o.x, ROOF, o.s); }
       X.slip.off = 0; for (const t of level.boats) if (t.brk && t.obj) { const off = Events.shift(t, P), p = t.obj.position; if (off <= 0 && t.off === 0) continue; t.off = Math.max(0, off); X.slip.a = t.s0 - .5; X.slip.b = t.s1; X.slip.off = t.off; p.z = -(t.s0 - t.off); t.obj.updateMatrix(); t.obj.updateMatrixWorld(true); for (const o of level.obstacles) if (o.obj && o.lane === t.lane && o.s > t.s0 && o.s < t.s1) { o.obj.position.z = -(o.s - t.off); o.obj.updateMatrix(); o.obj.updateMatrixWorld(true); } } }      // the boat that breaks away
 
@@ -108,7 +109,9 @@ export default function build(ctx) {
   };
   function clear() { level.boats.forEach(dropBoat); level.obstacles.forEach(dropObst); level.pickups.forEach(dropPick); level.soft.forEach(dropSoft); }
   // a new run starts at the same place of the canal: only the boats under him are exchanged
-  function restart(newSeed, open = true, S = mod(P.s - boatFrame.position.z, LOOP)) { opened = level.opened = open; clear(); level.reset(newSeed, S, { open }); P.reset(); rolled = 0; bot.reset(); mods.props?.seek?.(); frameTo(-S); const b = booted; booted = false; sync(); booted = b; lastX = P.x; lastY = P.y; }
+  // where he is on the way (metres V of course.js; world z = -V)
+  const here = () => mod(P.s - boatFrame.position.z, course.total);
+  function restart(newSeed, open = true, V = here()) { opened = level.opened = open; clear(); level.reset(newSeed, V, { open }); P.reset(); rolled = 0; bot.reset(); mods.props?.seek?.(); frameTo(-V); const b = booted; booted = false; sync(); booted = b; lastX = P.x; lastY = P.y; }
   // put the boat frame so that the runner stands at world z
   function frameTo(z) { boatFrame.position.z = z + P.s; boatFrame.updateMatrix(); boatFrame.updateMatrixWorld(true); }
 
@@ -144,7 +147,7 @@ export default function build(ctx) {
   g.dress = fast => stage.show(ctx.manual ? { coat: 'shu', head: '', box: '', side: '', neck: '', feet: '', who: ctx.who } : stage.own, fast);
   g.start = () => { if (g.state === 'play') return; if (g.state === 'over') finish(); g.scored = false; if (going) { going(); going = null; fade = .35; } A()?.unlock?.(); if (g.state === 'title') { stage.untry?.(true); stage.leave(); } P.kit = g.auto || ctx.manual ? PLAIN : g.book.kit(); g.paid = 0; g.earned = { sum: 0, bonus: 0 }; if (g.state === 'over') { if (!ctx.manual) g.dress(true); restart(++seed, g.best < 400); cam.reset(); cam.blend = 1; for (let i = 0; i < 60; i++) stepCam(1 / 60); fade = .25; dead = 0; slowmo = 1; ctx.pipeline.reset = true; } else { replan(); P.launch = T.MOOR / T.ROLL0; cam.blend = 0; } been.clear(); g.runs++; P.speed = 5; UI()?.coins?.(P.coins, 0); g.newBest = g.newMost = g.beaten = false; g.lap = 0; g.step = 1; UI()?.step?.(1); g.zi = -1; g.coach = opened && g.best < 700 && COACH.some(c => !learned.has(c[3])); lesson = meet = null; ease = 1; setState('play'); };
   // the title is planned for the spot where the boats come to rest. Whoever starts earlier: plan the set pieces again from where the run really starts. The opening (and its boats) stays
-  function replan() { const S = mod(P.s - boatFrame.position.z, LOOP); rolled = 0; opened = taught; if (Math.abs(mod(S - level.S0 + LOOP / 2, LOOP) - LOOP / 2) < .5 && opened === level.opened) { P.reset(); return; } const old = new Map(level.boats.map(t => [t.id, t])), oldO = new Map(level.obstacles.map(o => [o.id, o])); level.pickups.forEach(dropPick); level.soft.forEach(dropSoft); level.reset(level.seed, S, { open: opened }); level.opened = opened; level.generate(AHEAD); for (const t of level.boats) { const q = old.get(t.id); if (q?.obj && q.s0 === t.s0 && q.lane === t.lane && q.cars === t.cars) { t.obj = q.obj; q.obj = null; } } for (const o of level.obstacles) { const q = oldO.get(o.id); if (q?.obj && q.s === o.s && q.x === o.x) { o.obj = q.obj; q.obj = null; } } old.forEach(dropBoat); oldO.forEach(dropObst); P.reset(); }
+  function replan() { const V = here(), T = course.total; rolled = 0; opened = taught; if (Math.abs(mod(V - level.V0 + T / 2, T) - T / 2) < .5 && opened === level.opened) { P.reset(); return; } const old = new Map(level.boats.map(t => [t.id, t])), oldO = new Map(level.obstacles.map(o => [o.id, o])); level.pickups.forEach(dropPick); level.soft.forEach(dropSoft); level.reset(level.seed, V, { open: opened }); level.opened = opened; level.generate(AHEAD); for (const t of level.boats) { const q = old.get(t.id); if (q?.obj && q.s0 === t.s0 && q.lane === t.lane && q.cars === t.cars) { t.obj = q.obj; q.obj = null; } } for (const o of level.obstacles) { const q = oldO.get(o.id); if (q?.obj && q.s === o.s && q.x === o.x) { o.obj = q.obj; q.obj = null; } } old.forEach(dropBoat); oldO.forEach(dropObst); P.reset(); }
   // after a pause time comes back slowly, so that nobody is thrown into a jump
   g.togglePause = (v = !g.paused) => { if (g.state !== 'play') v = false; if (v === g.paused) return; g.paused = v; if (v && !ctx.manual) stash(); if (!v) { slowmo = .1; thaw = 3.4; } UI()?.pause?.(v); A()?.pause?.(v); awake(); };
   g.onInput = a => {
@@ -158,13 +161,13 @@ export default function build(ctx) {
     if (a !== 'start' && !g.auto) P.input(a);
   };
   g.onReady = () => { booted = true; if (g.state === 'title') { UI()?.state?.('title', g); stage.ready(); if (!ctx.manual) { g.crane = stage.spot.crane ? 0 : 99; fade = stage.spot.crane ? 1 : 0; } } };
-  // the boats lie at S of the ring and drift to their rest from there; id: the place of the book, undefined: some spot for the tools
-  function settle(S, id) {
+  // the boats lie at S of the ring (V: this spot of the way, otherwise the first one) and drift to their rest from there; id: the place of the book, undefined: some spot for the tools
+  function settle(S, id, V = course.first(S)) {
     if (ctx.daylight) ctx.daylight.turn = 0;      // a new year begins
-    const place = id ?? zoneId(S), known = Math.abs(S - placeS(place)) < 1; taught = known ? !!spotOf(place).open && (place === 'spring' || g.best < 700) : true; P.kit = PLAIN; restart(id && !ctx.manual ? ++seed : level.seed, taught, S + DRIFT); frameTo(-S); P.S = S; moored = 0; cam.reset(); stage.at(S, known ? place : undefined);
+    const place = id ?? zoneId(S), known = Math.abs(S - placeS(place)) < 1; taught = known ? !!spotOf(place).open && (place === 'spring' || g.best < 700) : true; P.kit = PLAIN; restart(id && !ctx.manual ? ++seed : level.seed, taught, V + DRIFT); frameTo(-V); P.S = V; moored = 0; cam.reset(); stage.at(S, known ? place : undefined);
     ctx.world.shift(); for (const k in mods) if (k !== 'game') mods[k]?.seek?.(S); g.crane = 99; stage.frame(camera.aspect); frameCamera(0); ctx.pipeline.reset = true;
   }
-  g.toTitle = (S = mod(P.s - boatFrame.position.z, LOOP), id) => { going = null; stage.reset(); if (!ctx.manual) g.dress(true); settle(S, id); g.auto = false; g.paused = false; dead = 0; slowmo = 1; stop = flash = 0; fade = .2; lesson = meet = null; ease = 1; setState('title'); };
+  g.toTitle = (S, id) => { const V = S === undefined ? here() : course.first(S); going = null; stage.reset(); if (!ctx.manual) g.dress(true); settle(course.S(V), id, V); g.auto = false; g.paused = false; dead = 0; slowmo = 1; stop = flash = 0; fade = .2; lesson = meet = null; ease = 1; setState('title'); };
   // a run that is thrown away does not count, but what he had is a record if it is one, the koban are his, and he knows the places now
   const drop = () => { records(); pay(); g.book.saw(been, bare()); }, bare = () => (P.kit === PLAIN && !g.auto ? P.s : 0);
   // everything he has collected in this run goes into the money box, not only what is left in his hand: nothing is lost but the run. Always just the part that is not in there yet: a page that goes away and comes back in the middle of a run goes on where it was. Never for the autopilot
@@ -176,27 +179,28 @@ export default function build(ctx) {
   // the same while he is sitting down and the panel has not come yet, and in every pause: the settings load the page anew from there, and what is written into window.name while a page goes away comes too late for the next one (measured in Chrome: pagehide never, beforeunload only when the page itself loads anew). So without storage it is also done at every step of the difficulty
   function stash() { if (g.state === 'title' || g.scored) return; if (P.s > g.best) top('hikyaku-best', Math.floor(P.s)); if (P.taken > g.most) top('hikyaku-most', P.taken); if (g.step > g.high) top('hikyaku-step', g.step); pay(); g.book.saw(been, bare()); }
   // where he sat down, and how far it would have been to the next place
-  function way() { const S = mod(level.city(P.s), LOOP), k = zoneOf(S), z = ZONES[k], n = (k + 1) % ZONES.length, to = ZONES[n]; if (!z) return null; return { from: z.id, to: named(to, (ctx.daylight?.turn || 0) + (n ? 0 : 1)), left: Math.max(1, Math.ceil(z.s1 - S)), k: (S - z.s0) / (z.s1 - z.s0), seen: been.has(to.id) || g.book.d.seen.includes(to.id) }; }
+  function way() { const V = mod(level.city(P.s), course.total), k = zoneOf(course.S(V)), z = ZONES[k], n = (k + 1) % ZONES.length, to = ZONES[n]; if (!z) return null; const a = course.first(z.s0), e = course.end(z.s1); return { from: z.id, to: named(to, (ctx.daylight?.turn || 0) + (n ? 0 : 1)), left: Math.max(1, Math.ceil(e - V)), k: (V - a) / (e - a), seen: been.has(to.id) || g.book.d.seen.includes(to.id) }; }
   function finish() { if (g.scored) return; g.scored = true; const { newHigh } = records(), earned = pay(), kit = P.kit !== PLAIN, news = g.auto ? [] : g.book.ran({ m: Math.floor(P.s), c: P.taken, n: g.step, ids: [...been], k: kit }); UI()?.over?.({ taken: P.taken, dist: Math.floor(P.s), best: g.best, newBest: g.newBest, most: g.most, newMost: g.newMost, price: g.price, had: g.had, step: g.step, high: g.high, newHigh, news, earned, box: g.book.d.box, reach: g.book.reach(), kit, way: way() }); }
   g.demo = v => { g.auto = v; };
   // called around the warm-up frames: everything that is only needed later is drawn once now, so that its shader is ready
   let warm = null; g.warm = v => { if (v) { warm = (mods.props ? ['bolt', 'shield'] : []).map((t, i) => { const m = pickOf(t); m.position.set(i - .5, ROOF + 1, -P.s - 6); return m; }); mods.props?.dust?.(worldPos(), 1); mods.props?.burst?.(worldPos(ROOF + 1), runVel, 4); } else if (warm) { for (const m of warm) unpick(m); warm = null; clear(); mods.props?.seek?.(); const b = booted; booted = false; sync(); booted = b; } };
   const zoneOf = S => ZONES.findIndex(z => S >= z.s0 && S < z.s1);
-  // used by tools/shot.mjs: put the game, already running on autopilot, at ring position S
+  // used by tools/shot.mjs: put the game, already running on autopilot, at ring position S (where he passes it for the first time), goto: at the metre V of the way
   // at: metres that are behind him already, for the later steps of the difficulty; way: the seed of another course
   // who: with the art of this courier (for films and tests; who stands there is the business of runner.become)
-  g.seek = (S, at = 0, way = SHOW, who = '') => {
-    g.auto = true; g.state = 'play'; UI()?.state?.('play', g); S = mod(S, LOOP); clear(); level.reset(way, S - 230, { open: false, at }); P.kit = who ? kitOf({}, who) : PLAIN; P.reset(); rolled = 0; bot.reset(); P.coins = 42; if (!at) P.speed = T.RUN0; cam.reset(); cam.blend = 1; frameTo(-S);
-    for (let i = 0; i < 2400 && P.S < S; i++) { level.generate(P.s + AHEAD); bot.update(P, level); P.step(1 / 60); prune(); if (P.S > S - 90) { view.vx = (P.x - lastX) * 60; stepCam(1 / 60); } lastX = P.x; }
-    P.rolled = 0; rolled = 0; frameTo(-S); lastY = P.y; st.time = 0; fade = 1; slowmo = 1; g.zi = zoneOf(S); g.step = stepAt(P.s); UI()?.zone?.(ZONES[g.zi], true); UI()?.step?.(g.step); const b = booted; booted = false; sync(); booted = b; frameCamera(0); UI()?.coins?.(P.coins, 0); };
+  g.seek = (S, ...o) => g.goto(course.first(S), ...o);
+  g.goto = (V, at = 0, way = SHOW, who = '') => {
+    g.auto = true; g.state = 'play'; UI()?.state?.('play', g); V = mod(V, course.total); clear(); level.reset(way, V - 230, { open: false, at }); P.kit = who ? kitOf({}, who) : PLAIN; P.reset(); rolled = 0; bot.reset(); P.coins = 42; if (!at) P.speed = T.RUN0; cam.reset(); cam.blend = 1; frameTo(-V);
+    for (let i = 0; i < 2400 && P.S < V; i++) { level.generate(P.s + AHEAD); bot.update(P, level); P.step(1 / 60); prune(); if (P.S > V - 90) { view.vx = (P.x - lastX) * 60; stepCam(1 / 60); } lastX = P.x; }
+    P.rolled = 0; rolled = 0; frameTo(-V); lastY = P.y; st.time = 0; fade = 1; slowmo = 1; g.zi = zoneOf(course.S(V)); g.step = stepAt(P.s); UI()?.zone?.(ZONES[g.zi], true); UI()?.step?.(g.step); const b = booted; booted = false; sync(); booted = b; frameCamera(0); UI()?.coins?.(P.coins, 0); };
 
   // stills of one kind of obstacle (tuning.js STEPS): he runs on the middle one of three long roofs at ring position S, the first of them is tau seconds ahead. Then RB.step(1) .. as usual; free = true: nobody steers, he runs into it
   g.show = (kind, S = 120, tau = 1.5, { at = 0, free = false, lane = 1 } = {}) => {
-    g.auto = false; g.state = 'play'; UI()?.state?.('play', g); clear(); level.reset(SHOW, S, { at, gallery: kind }); P.kit = PLAIN; P.reset(); rolled = 0; P.coins = 999; if (!free) P.inv = 1e9; P.lane = lane; P.x = LANES[lane]; P.speed = P.speed || T.RUN0; const s = at + Level.GALLERY - tau * runSpeed(at); P.s = s; P.S = level.city(s); frameTo(-mod(P.S, LOOP)); cam.reset(); cam.blend = 1; lastX = P.x; lastY = P.y; for (let i = 0; i < 90; i++) stepCam(1 / 60); g.step = stepAt(P.s); g.zi = zoneOf(mod(P.S, LOOP)); UI()?.zone?.(ZONES[g.zi], true); UI()?.step?.(g.step); fade = 1; slowmo = 1; const b = booted; booted = false; sync(); booted = b; frameCamera(0); };
+    g.auto = false; g.state = 'play'; UI()?.state?.('play', g); clear(); level.reset(SHOW, course.first(S), { at, gallery: kind }); P.kit = PLAIN; P.reset(); rolled = 0; P.coins = 999; if (!free) P.inv = 1e9; P.lane = lane; P.x = LANES[lane]; P.speed = P.speed || T.RUN0; const s = at + Level.GALLERY - tau * runSpeed(at); P.s = s; P.S = level.city(s); frameTo(-mod(P.S, course.total)); cam.reset(); cam.blend = 1; lastX = P.x; lastY = P.y; for (let i = 0; i < 90; i++) stepCam(1 / 60); g.step = stepAt(P.s); g.zi = zoneOf(course.S(P.S)); UI()?.zone?.(ZONES[g.zi], true); UI()?.step?.(g.step); fade = 1; slowmo = 1; const b = booted; booted = false; sync(); booted = b; frameCamera(0); };
 
   // --- camera ---------------------------------------------------------------------------------------------------------------
   function stepCam(dt) {
-    const o = view, S = mod(P.S, LOOP), ln = P.laneAt(P.x), roof = level.roofAt(ln, P.s), v = Math.max(P.speed, 8); let d = roof ? roof.s1 - P.s : 0, under = false, over = false, low = 0;
+    const o = view, S = course.S(P.S), ln = P.laneAt(P.x), roof = level.roofAt(ln, P.s), v = Math.max(P.speed, 8); let d = roof ? roof.s1 - P.s : 0, under = false, over = false, low = 0;
     for (const q of level.obstacles) { const r = q.s - P.s; if (q.lane === ln && r > -.5 && r < d) d = r; if (q.type === 'lintel' && !q.hit && Math.abs(P.x - q.x) < 1.9 && r < .8 && r > -cam.out.dz - .8) under = true; if (q.type === 'cargo' && !q.hit && Math.abs(P.x - q.x) < 1.9 && r < .3 && r > -cam.out.dz - .9) over = true;
       if (P.dead && q.type !== 'cargo' && q.obj && r < -.25 && r > -cam.out.dz - 1.6 && Math.abs(P.x - q.x) < 3.6) q.obj.visible = false; }      // he is out just behind a crossbar: the camera falls back through it, and a beam across the last picture would hide him
    
@@ -233,8 +237,8 @@ export default function build(ctx) {
     flash = Math.max(0, flash - real * 2.6); dead = damp(dead, g.state === 'over' ? 1 : 0, g.state === 'over' ? 2.2 : 8, real); const pp = ctx.pipeline.pp; pp.lens = g.state === 'over' ? 1 : stage.lens; pp.flash = flash * .22; pp.dead = dead * .5; pp.sat = 1 + (P.bolt > 0 ? .1 : 0) - .55 * hold; pp.blur = 1 + (P.bolt > 0 ? .4 : 0); if (going) { fade = Math.max(0, fade - real * 5); if (!fade) { const f = going; going = null; f(); } } else fade = Math.min(1, fade + real * 3.6); pp.tint.setScalar(fade * fade * (3 - 2 * fade) * stage.dim);
     if (g.state === 'over' && g.stateT > REST) finish(); if (g.state !== 'over') g.scored = false;
     // messages by place, warning when the next hit cannot be paid, hints, milestones
-    const cs = mod(-rz, LOOP), zi = zoneOf(cs); if (g.state === 'play') { year(); if (zi !== g.zi) { const id = ZONES[zi].id, first = !g.auto && !been.has(id) && !g.book.d.seen.includes(id); g.zi = zi; been.add(id); UI()?.zone?.(named(ZONES[zi], ctx.daylight?.turn), false, first); if (first) A()?.sfx?.('news'); } UI()?.power?.(P.bolt / P.kit.drum, P.shield); UI()?.art?.(P.kit.art, P.art, P.tick > 0); const low = P.s > 90 && !P.shield && !(P.kit.art === 'mend' && P.art >= 1) && P.spare < 0 && P.coins < P.cost(); if (low !== danger) UI()?.danger?.(danger = low); climb(); if (!g.auto) { teach(); marks(); } }
-    A()?.update?.(real, { S: cs, zone: ZONES[zi]?.id, speed: P.speed + P.roll, playing: g.state === 'play', dead: P.dead, bolt: P.bolt > 0, dist: P.s, step: g.step, beside: beside() });
+    const cs = course.sAt(rz), zi = zoneOf(cs); if (g.state === 'play') { year(); if (zi !== g.zi) { const id = ZONES[zi].id, first = !g.auto && !been.has(id) && !g.book.d.seen.includes(id); g.zi = zi; been.add(id); UI()?.zone?.(named(ZONES[zi], ctx.daylight?.turn), false, first); if (first) A()?.sfx?.('news'); } UI()?.power?.(P.bolt / P.kit.drum, P.shield); UI()?.art?.(P.kit.art, P.art, P.tick > 0); const low = P.s > 90 && !P.shield && !(P.kit.art === 'mend' && P.art >= 1) && P.spare < 0 && P.coins < P.cost(); if (low !== danger) UI()?.danger?.(danger = low); climb(); if (!g.auto) { teach(); marks(); } }
+    A()?.update?.(real, { S: cs, flow: course.flow(-rz), hall: mod(course.end(INDOOR.S1) + rz, course.total), zone: ZONES[zi]?.id, speed: P.speed + P.roll, playing: g.state === 'play', dead: P.dead, bolt: P.bolt > 0, dist: P.s, step: g.step, beside: beside() });
     frameCamera(real);
   };
   // how much of an oncoming boat of other people is next to him (0..1), and at which side: for the sound of it rushing past

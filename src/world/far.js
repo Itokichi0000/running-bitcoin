@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import { ZONES, LOOP, lightOf } from '../config.js';
 import { mod } from '../util.js';
+import { course } from '../course.js';
 import { finishMesh, place as unpack, FORMAT } from '../gfx/geo.js';
 import { PROBES } from '../gfx/probes.js';
 import { lamps } from '../gfx/lamps.js';
@@ -67,7 +68,7 @@ export default async function build(ctx) {
   }
   // The old places always stand, but when he comes round again another sky hangs over them (config.js TURNS): their probe is captured anew while he is still far away, and at once when the picture is dark
   const old = ZONES.map((z, k) => ({ z, k, run: null })).filter(o => !o.z.far && !PROBES[o.k].indoor);
-  const ahead = z => { const S = mod(-ctx.camera.position.z, LOOP), len = z.s1 - z.s0; return mod(z.s0 - S + len + BEHIND, LOOP) - len - BEHIND; }, turnAt = z => (ctx.daylight?.turn || 0) + Math.floor((mod(-ctx.camera.position.z, LOOP) + ahead(z) + .5) / LOOP);
+  const span = z => course.last(z.s1 - .01) - course.first(z.s0), ahead = z => course.ahead(course.first(z.s0), span(z) + BEHIND), turnAt = z => (ctx.daylight?.turn || 0) + Math.floor((course.v + ahead(z) + .5) / course.total);      // metres to its beginning along the way (course.js), negative inside it
   function* relit(o, n, sky) { while (stream && !ctx.sky.sets[sky]) { o.idle = true; yield; } for (const s of ctx.probes.steps(o.k, ctx, n)) { void s; yield; } }
   function again(busy) {
     for (const o of old) {
@@ -84,9 +85,9 @@ export default async function build(ctx) {
   const names = [];
   // before the light and the chunks of this frame are set (main.js)
   function before(dt) {
-    void dt; const S = mod(-ctx.camera.position.z, LOOP); let busy = false;
+    void dt; let busy = false;
     for (const P of all) {
-      const len = P.z.s1 - P.z.s0, d = mod(P.z.s0 - S + len + BEHIND, LOOP) - len - BEHIND;      // metres to its beginning, negative inside it
+      const d = ahead(P.z);
       if (d > (stream ? AHEAD : CLOSE)) { if (P.state) down(P); continue; }
       if (P.state === 0) { if (stream && d > 60) { if (!all.some(o => o.state === 1)) ask(P); } else here(P); }
       if (P.state === 1 && d < 25) here(P);      // nobody may run into nothing
@@ -94,9 +95,9 @@ export default async function build(ctx) {
       if (P.run && !busy) { const now = !stream || d < 25 && P.state < 3; do { P.idle = false; if (P.run.next().done) { P.run = null; break; } } while (now && !(stream && P.idle && P.state === 3)); busy = !P.idle; }
     }
     busy = again(busy);
-    if (stream || CLOSE === AHEAD) { names.length = 0; for (const z of ZONES) { const d = mod(z.s0 - S + (z.s1 - z.s0), LOOP) - (z.s1 - z.s0); const sky = lightOf(z, turnAt(z)); if (d < AHEAD && !names.includes(sky)) names.push(sky); } const home = ZONES.find(z => z.id === ctx.mods.game?.book?.get?.('place')) || ZONES[0]; for (let n = stream ? 1 : 200; n && !busy; n--) ctx.sky.want(names, quality.lean ? 6 : 8, home.sky); }
+    if (stream || CLOSE === AHEAD) { names.length = 0; for (const z of ZONES) { const d = course.ahead(course.first(z.s0), span(z)); const sky = lightOf(z, turnAt(z)); if (d < AHEAD && !names.includes(sky)) names.push(sky); } const home = ZONES.find(z => z.id === ctx.mods.game?.book?.get?.('place')) || ZONES[0]; for (let n = stream ? 1 : 200; n && !busy; n--) ctx.sky.want(names, quality.lean ? 6 : 8, home.sky); }
   }
   // tools/live.mjs: another version of a place into the running page
   async function swap(id, def, data) { const P = all.find(o => o.id === id); down(P); if (def) { P.def = def; P.mats = null; P.chunk.on = false; P.chunk.object.visible = false; world.remove(P.chunk); const g = new THREE.Group(); P.chunk = world.add({ s0: P.z.s0, s1: P.z.s1, object: g, name: 'far-' + id, behind: 30 }); await def.start?.(ctx, g); } P.seen = false; P.data = data; P.state = 2; }
-  const api = { all, swap, signTable, around: id => { const P = all.find(o => o.id === id); P.lit = null; return around(P); }, before, postUpdate(dt, t) { const S = mod(-ctx.camera.position.z, LOOP); for (const P of all) if (P.tick) P.tick(dt, t, S); }, stats: () => all.map(P => [P.id, P.state, P.live.length]) }; return api;
+  const api = { all, swap, signTable, around: id => { const P = all.find(o => o.id === id); P.lit = null; return around(P); }, before, postUpdate(dt, t) { for (const P of all) if (P.tick) P.tick(dt, t, course.s); }, stats: () => all.map(P => [P.id, P.state, P.live.length]) }; return api;
 }

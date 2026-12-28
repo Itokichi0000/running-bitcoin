@@ -3,7 +3,7 @@
 //   make(id, quality, old)   -> { id, parts: [{ o, p }], lamps }      old: lamps of the neighbours that already lie in the lamp texture
 // A place is a list of parts, <id>_shapes.js:   export default q => ({ parts: [part, ..], lamps: [[x, y, S, r, g, b, size, reach], ..] })
 //   { s0, s1, name, build(k, L), seed, lodDist, ... }        a chunk of the building kit (wa.js chunk): near, middle and far version, one draw call each
-//   { s0, s1, name, mat, build(g, detail, L), lodDist, .. }  a mesh of a material of the place itself (materials() in <id>.js). detail 1 near on big cards, .55 on phones, .25 the far version (only with lodDist)
+//   { s0, s1, name, mat, build(g, detail, L), lodDist, .. }  a mesh of a material of the place itself (materials() in <id>.js). detail 1 near on big cards, .55 on phones, .25 the far version (only with lodDist; rough: [phones, big cards] another detail for it)
 //                                                            raw: positions stay floats in metres (for shaders that move the vertices)
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
@@ -13,9 +13,9 @@ import { GeoBuilder, pack } from '../../gfx/geo.js';
 import { gather, merge, cells, glow, put, PER, CELL, GS, ROW0, ROWS, FROW, LPR, NS, GZ } from '../../gfx/lamps_bake.js';
 import { SHAPES } from './shapes.js';
 
-function own({ s0, s1, build, lodDist, raw }, q) {
+function own({ s0, s1, build, lodDist, raw, rough = [.18, .25] }, q) {
   const make = d => { const g = new GeoBuilder(); build(g, d, s1 - s0); if (!g.verts) return null; const geo = g.geometry(); if (!raw) return pack(geo); geo.computeBoundingSphere(); geo.computeBoundingBox(); return geo; };
-  return { near: make(q.lean ? .55 : q.level < 3 ? .75 : 1), far: lodDist ? make(q.lean ? .18 : .25) : null };
+  return { near: make(q.lean ? .55 : q.level < 3 ? .75 : 1), far: lodDist ? make(rough[q.lean ? 0 : 1]) : null };
 }
 export function make(id, q, old = []) {
   const i = Object.keys(SHAPES).indexOf(id), Z = zone(id), set = SHAPES[id](q), parts = [], raw = [], m = new THREE.Matrix4();

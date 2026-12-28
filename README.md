@@ -70,25 +70,27 @@
 
 ## The lap
 
+Every place lasts about 20 to 30 seconds (`src/course.js`).
+
 | from | place | season and light |
 |---|---|---|
 | 0 m | 花の宿場 Blossom Town | spring, dawn |
-| 360 m | 夏祭りの大川 Festival River | summer, high day |
-| 680 m | 千の鳥居 Thousand Gates | forest shade |
-| 800 m | 採掘堂 The Great Mill | inside, one shaft of sun |
-| 940 m | 大蔵 Cold Storage | inside, cool |
-| 1,060 m | 紅葉の水路橋 Maple Aqueduct | autumn, sunset |
-| 1,500 m | 雪の城下 Snow Castle | winter, blue hour |
-| 1,800 m | 電光横丁 Lightning Alley | New Year's Eve, night |
-| 2,040 m | 初日の大海原 First Sunrise Sea | beyond the year: the first sun, a great wave |
-| 2,310 m | 龍宮の回廊 Dragon Palace Passage | on the floor of the sea, behind glass |
-| 2,560 m | 水晶の坑道 Crystal Mine | under the earth |
-| 2,800 m | 月の竹林 Moon Bamboo | a giant moon in the mist |
-| 3,060 m | 霞の蓮池 Lotus Mist | mountains like ink on silk |
-| 3,310 m | 火の山の鋳場 Volcano Forge | falls of molten gold |
-| 3,570 m | 雲海の空橋 Sky Bridge | above the clouds |
-| 3,830 m | 天の川 River of Stars | the night sky itself |
-| 4,080 m | 花の宿場 again, by moonlight | from here on every place comes back at another hour (`TURNS` in `src/config.js`) |
+| 720 m | 夏祭りの大川 Festival River | summer, high day |
+| 1,680 m | 千の鳥居 Thousand Gates | forest shade |
+| 2,400 m | 採掘堂 The Great Mill | inside, one shaft of sun |
+| 3,260 m | 大蔵 Cold Storage | inside, cool |
+| 4,280 m | 紅葉の水路橋 Maple Aqueduct | autumn, sunset |
+| 5,520 m | 雪の城下 Snow Castle | winter, blue hour |
+| 6,720 m | 電光横丁 Lightning Alley | New Year's Eve, night |
+| 8,160 m | 初日の大海原 First Sunrise Sea | beyond the year: the first sun, a great wave |
+| 9,240 m | 龍宮の回廊 Dragon Palace Passage | on the floor of the sea, behind glass |
+| 10,240 m | 水晶の坑道 Crystal Mine | under the earth |
+| 11,200 m | 月の竹林 Moon Bamboo | a giant moon in the mist |
+| 12,240 m | 霞の蓮池 Lotus Mist | mountains like ink on silk |
+| 13,240 m | 火の山の鋳場 Volcano Forge | falls of molten gold |
+| 14,280 m | 雲海の空橋 Sky Bridge | above the clouds |
+| 15,320 m | 天の川 River of Stars | the night sky itself |
+| 16,320 m | 花の宿場 again, by moonlight | from here on every place comes back at another hour (`TURNS` in `src/config.js`) |
 
 The world is described in [`docs/WORLD.md`](docs/WORLD.md).
 
@@ -121,6 +123,7 @@ The browser tests need Playwright with Chromium. They run on the software render
 
 | command | checks |
 |---|---|
+| `node tests/course.test.mjs` | how long he runs through every place, and that light and way never jump |
 | `node tests/level.test.mjs` | an autopilot runs many kilometres of generated canal and must never be hit |
 | `node tests/feel.test.mjs`, `balance.mjs` | jump, slide and change of boat; framing; poses; difficulty and coins |
 | `node tests/scale.test.mjs` | choice of the tier, picture sizes on HiDPI and 4K screens, resolution control at 30 to 144 Hz, down to 500 ms per frame (simulated) |
@@ -129,7 +132,7 @@ The browser tests need Playwright with Chromium. They run on the software render
 | `node tests/shop.test.mjs`, `body.test.mjs` | the money box, prices, skills, old and broken books, two tabs; every outfit on the figure: parts, budgets, free view |
 | `node tests/menu.mjs [html] [--part doll,shop]` | the title in the real page: poking him, starting from every state, mouse, fingers, keyboard and gamepad through every sheet, coats and places, trying on and buying, what a run pays, blocked storage, the way back from pause and end panel, a run from each place, every word in both languages |
 | `node tests/play.mjs [html]` | plays the real page: title, run, the leap out of the halls, pause, spring run down, the picture to keep, start again |
-| `node tests/wrap.mjs [html]` | the end of the year (the ring closes), touch input |
+| `node tests/wrap.mjs [html]` | the end of the year (he is in the first town again), touch input |
 | `node tests/robust.mjs [html] [--part load,buttons]` | no WebGL 2, blocked storage, hidden tab, odd window sizes, buttons by keyboard, rest during the pause, graphics context lost while loading and during play |
 | `node tests/embed.mjs [html] [--one sandbox]` | `file://`, sandboxed frame with a strict content policy, no workers; what he has bought survives a reload without storage |
 | `node tests/limits.mjs [html] [--q low,mobile,medium]` | every shader against the limits of WebGL 2 and phones, feedback loops, shaders compiled too late, every outfit without anything new on the card, memory per tier (`--help` lists the options) |

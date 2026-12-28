@@ -41,7 +41,7 @@ const CREW = { ferry: [[.05, .36, 2.95, 0, 'pole'], [-.12, .15, .1, 0, 'sit'], [
 export const BOAT_KINDS = Object.keys(MAKE);
 
 export async function boats(core) {
-  const { ctx, cam, A, active, seen, OPT, POSE } = core, P = {}, fleets = []; for (const k of BOAT_KINDS) { P[k] = core.pool(ctx.scene, MAKE[k]().geometry(), ctx.mats.surfaceInstVel, 22, { vel: true, name: 'life-boat-' + k, passes: 'vms' }); await core.pause(); }
+  const { ctx, cam, A, spots, at, seen, OPT, POSE } = core, P = {}, fleets = []; for (const k of BOAT_KINDS) { P[k] = core.pool(ctx.scene, MAKE[k]().geometry(), ctx.mats.surfaceInstVel, 22, { vel: true, name: 'life-boat-' + k, passes: 'vms' }); await core.pause(); }
   const bit = (...n) => n.reduce((a, k) => a | 1 << OPT[k], 0);
   // list: [[x, z, yaw, kind, { speed, crew: false, dress }]]   or   x, z0, z1, count, speed (+ = away from the runner), kinds: several of them spread over the stretch
   function add(group, o) {
@@ -50,7 +50,7 @@ export async function boats(core) {
     fleets.push({ group, list: L, zN: o.z0 !== undefined ? Math.max(o.z0, o.z1) : 0, zF: o.z0 !== undefined ? Math.min(o.z0, o.z1) : 0, y: o.y ?? 0 }); return null;
   }
   function sync(dt, t) {
-    for (let n = 0; n < fleets.length; n++) { const it = fleets[n]; if (!active(it)) continue; const e = it.group.matrixWorld.elements, L = it.list, len = it.zN - it.zF;
+    for (let n = 0; n < fleets.length; n++) for (let u = 0, U = spots(fleets[n]); u < U; u++) { const it = fleets[n], e = at(it, u), L = it.list, len = it.zN - it.zF;
       for (let i = 0; i < L.length; i++) { const b = L[i], c = Math.cos(b.yaw), s = Math.sin(b.yaw); let x = b.x, z = b.z, k = 1; if (b.v) { if (len > 4) {      // boats of a list only look as if they were moving: they keep their place
           const q = mod(z - it.zF - c * b.v * t, len); z = it.zF + q; k = clamp(Math.min(q, len - q) / 2, .01, 1); } }
         x += e[12]; z += e[14]; const dx = x - cam.x, dz = z - cam.z, q = dx * dx + dz * dz; if (q > 78000 || !seen(dx, dz, 6)) continue; const a = t * .9 + b.ph, y = e[13] + it.y + .02 * Math.sin(a) + .012 * Math.sin(a * 1.7), rl = .018 * Math.sin(a * .83 + 1) * b.roll, pt = .010 * Math.sin(a * .61);

@@ -78,8 +78,8 @@ export const TURNS = [{}, {
 const round = turn => TURNS[((turn % TURNS.length) + TURNS.length) % TURNS.length];
 export const lightOf = (z, turn = 0) => round(turn)[z.id]?.sky || z.sky, named = (z, turn = 0) => { const n = round(turn)[z.id]; return n?.ja ? { ...z, ...n } : z; };
 export const zone = id => ZONES.find(z => z.id === id), kin = id => zone(id)?.like || id;
-// where the light is so low that a lantern is worth something (goods.js ARTS)
-export const DARK = ['torii', 'mill', 'vault', 'castle', 'neon', 'abyss', 'crystal', 'moon', 'forge', 'stars'], dark = S => { S = ((S % LOOP) + LOOP) % LOOP; return ZONES.some(z => S >= z.s0 && S < z.s1 && DARK.includes(z.id)); };
+// where the light is so low that a lantern is worth something (goods.js ARTS). Not the crystals and not the forge: they shine by themselves
+export const DARK = ['torii', 'mill', 'vault', 'castle', 'neon', 'abyss', 'moon', 'stars'], dark = S => { S = ((S % LOOP) + LOOP) % LOOP; return ZONES.some(z => S >= z.s0 && S < z.s1 && DARK.includes(z.id)); };
 export const zoneAt = S => ZONES.find(z => S < z.s1) || ZONES[0];
 // closed building: no sky, no sun, no weather. Box used by fog, probes and lamps
 export const INDOOR = { S0: 800, S1: 1060, HALF_W: 22, HEIGHT: 24 };

@@ -17,10 +17,11 @@
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
 import { GeoBuilder, finishMesh } from '../gfx/geo.js';
-import { GLSL_COMMON } from '../gfx/glsl.js';
+import { GLSL_COMMON, GLSL_RING, GLSL_AHEAD } from '../gfx/glsl.js';
 import { G } from '../gfx/uniforms.js';
 import { Kit, clothMaterial, SURF, TAU } from './wa_core.js';
-import { QUAD, BLEND } from './canal_spray.js';
+import { QUAD, BLEND, ECHO, echo } from './canal_spray.js';
+import { course } from '../course.js';
 
 const SHARE = new Map(); let timer = 0;
 const later = () => { clearTimeout(timer); timer = setTimeout(() => SHARE.clear(), 9000); timer.unref?.(); };
@@ -43,16 +44,16 @@ const DEFORM = /* glsl */`{ int hx = int(aHow.x+.5), how = hx/8, ax = hx-how*8; 
     if (how == 0) { a1 = mod(w*uTime,6.2831853)+aHow.y; a0 = a1-w*uDt; } else if (how == 1) { a1 = aHow.z*lift(uBeat.x*w+aHow.y); a0 = aHow.z*lift(uBeat.y*w+aHow.y); }
     else if (how == 2) { d1 = dir*mod(uTime*w,aHow.z); d0 = d1-dir*w*uDt; } else if (how == 3) { a1 = aHow.z*sin(w*uTime+aHow.y); a0 = aHow.z*sin(w*(uTime-uDt)+aHow.y); } else if (how == 5) { float zp = (M*vec4(c,1.)).z; d1 = dir*aHow.z*rise(uRun.x-zp,w); d0 = dir*aHow.z*rise(uRun.y-zp,w); } else { d1 = dir*aHow.z*lift(uBeat.x*w+aHow.y); d0 = dir*aHow.z*lift(uBeat.y*w+aHow.y); }
     vec3 q = p-c, p1 = c+rotA(q,ax,a1)+d1, p0 = c+rotA(q,ax,a0)+d0; p = p1; n = rotA(n,ax,a1); vVel += mat3(M)*(p1-p0); }`;
-const PARS = /* glsl */`in vec4 aPiv; in vec3 aHow; uniform vec2 uBeat, uRun; uniform float uLoop;      // uRun: z of the runner's camera now and one frame ago. aPiv: centre, speed   aHow: kind * 8 + axis, phase, size   uBeat: beats of the music now and one frame ago
+const PARS = /* glsl */`in vec4 aPiv; in vec3 aHow; uniform vec2 uBeat, uRun;      // uRun: z of the runner's camera now and one frame ago. aPiv: centre, speed   aHow: kind * 8 + axis, phase, size   uBeat: beats of the music now and one frame ago
 vec3 rotA(vec3 v, int ax, float a){ float c = cos(a), s = sin(a); return ax == 0 ? vec3(v.x, c*v.y-s*v.z, s*v.y+c*v.z) : ax == 1 ? vec3(c*v.x+s*v.z, v.y, c*v.z-s*v.x) : vec3(c*v.x-s*v.y, s*v.x+c*v.y, v.z); }
-float rise(float d, float w){ d = mod(d+80.,uLoop)-80.; float x = saturate((w-d)/26.); return x*x*(3.-2.*x)+.025*sin(x*18.85)*(1.-x); }      // a jerk when the windlass bites
+float rise(float d, float w){ float x = saturate((w-d)/26.); return x*x*(3.-2.*x)+.025*sin(x*18.85)*(1.-x); }      // a jerk when the windlass bites
 float lift(float b){ b = fract(b); return b < .10 ? .05*sin(b*31.416)*(1.-b*10.) : smoothstep(.12,.80,b)*(1.-pow(saturate((b-.82)/.18),2.2)); }      // the blow falls at 0: a small bounce, a slow rise by the cam, a free fall
 `;
 export function moverMaterial(ctx) {
   return ctx.mats.machine ||= ctx.mats.make({ name: 'machine', uniforms: U, defines: { SURF_LITE: 1 }, vertexPars: PARS, vertexDeform: DEFORM, surf: /* glsl */`int id = int(vMat.x+.5); float em = vMat.y/255.; em = em*em*60.;
     if (id < 40) { surfLib(s, id, vUv, 1.); s.albedo *= vCol.rgb; s.rough = clamp(s.rough+(vMat.z-128.)/128., .04, 1.); s.emissive = vCol.rgb*em; } else specialSurf(s, id, V, Ng, em);
     if (id == 3) s.rough = max(.22, s.rough-.20);
-    float zS = mod(-vWPos.z, uLoop); if (zS > 945. && s.metal > .5 && vWPos.y > 7.5 && vWPos.y < 16.) { float q = hash12(vec2(floor(vWPos.x*1.51), floor(vWPos.y*.74)+floor(zS*.1)*7.)), d = -vRel.z-(8.+30.*q); s.emissive += vec3(1.,.76,.36)*(10.*exp(-d*d*.55)+2.*exp(-sq(d-6.)*.2))*s.albedo; }      // the keys of the storehouse: one after the other flashes as he comes near
+    float zS = ringS(vWPos.z); if (zS > 945. && s.metal > .5 && vWPos.y > 7.5 && vWPos.y < 16.) { float q = hash12(vec2(floor(vWPos.x*1.51), floor(vWPos.y*.74)+floor(zS*.1)*7.)), d = -vRel.z-(8.+30.*q); s.emissive += vec3(1.,.76,.36)*(10.*exp(-d*d*.55)+2.*exp(-sq(d-6.)*.2))*s.albedo; }      // the keys of the storehouse: one after the other flashes as he comes near
     if (vWPos.y < 13. && id == 2) { s.albedo *= .80; s.rough = max(.14, s.rough-.46); float px = length(vRel)*.0012, d = vnoise(vec2(vUv.x*26.+vWPos.x*7., vUv.y*2.6-uTime*2.3))*vnoise(vec2(vUv.x*3.1+4., vUv.y*1.1-uTime*.6)); s.rough = mix(s.rough, .06, smoothstep(.25,.5,d)); s.emissive += vec3(.62,.80,1.)*.11*smoothstep(.42,.75,d)*(1.-smoothstep(.02,.06,px)); }` });      // the boards of the water wheels (cedar) are dripping wet, water runs down them and catches the light of the great windows
 }
 class Mover { constructor() { this.g = new GeoBuilder(); this.runs = []; }
@@ -77,11 +78,11 @@ export function beams(ctx, list, name = 'beams') {
   list = list.map(q => q.ring ? { a: [q.ring[0], .12, q.ring[1]], b: [q.ring[0], .12, q.ring[1]], wa: q.r, wb: -99, col: q.col, k: q.k, t: q.rate } : q);
   const n = list.length, g = QUAD(), A = new Float32Array(n * 4), E = new Float32Array(n * 4), C = new Float32Array(n * 4); g.instanceCount = n;
   list.forEach((q, i) => { const o = i * 4, a = q.a || q.p, b = q.b || q.p; A.set([a[0], a[1], a[2], q.wa ?? q.r], o); E.set([b[0], b[1], b[2], q.b ? (q.wb ?? q.wa) : -q.r], o); C.set([q.col[0] * q.k, q.col[1] * q.k, q.col[2] * q.k, q.t || 0], o); });
-  for (const [k, v] of [['iA', A], ['iB', E], ['iC', C]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(v, 4));
-  const m = new THREE.ShaderMaterial({ name: 'hall-' + name, glslVersion: THREE.GLSL3, ...BLEND, uniforms: { uTime: ctx.G.uTime, uLoop: ctx.G.uLoop, uGain: { value: 1 }, ...U },
-    vertexShader: /* glsl */`in vec4 iA, iB, iC; uniform float uTime, uLoop; uniform vec2 uBeat; out vec2 vP; out vec3 vC; out vec3 vW; flat out float vR, vT;
+  for (const [k, v] of [['iA', A], ['iB', E], ['iC', C]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(v, 4)); echo(g);
+  const m = new THREE.ShaderMaterial({ name: 'hall-' + name, glslVersion: THREE.GLSL3, ...BLEND, uniforms: { uTime: ctx.G.uTime, uLoop: ctx.G.uLoop, uLeg: ctx.G.uLeg, uFold: ctx.G.uFold, uGain: { value: 1 }, ...U },
+    vertexShader: /* glsl */`${GLSL_RING + GLSL_AHEAD}in vec4 iA, iB, iC; uniform float uTime; uniform vec2 uBeat; out vec2 vP; out vec3 vC; out vec3 vW; flat out float vR, vT;
       vec3 at(vec3 q, float z){ return vec3(q.xy, z-(q.z-iA.z)); }
-      void main(){ float d = mod(iA.z+cameraPosition.z+60.,uLoop)-60., z0 = cameraPosition.z-d; vec3 a = at(iA.xyz,z0), b = at(iB.xyz,z0); vP = position.xy; vR = iB.w < -90. ? 2. : iB.w < 0. ? 1. : 0.; vT = iC.w; vec3 w;
+      void main(){ float d = ringTo(iA.z,60.,gl_InstanceID%${ECHO}), z0 = cameraPosition.z-d; vec3 a = at(iA.xyz,z0), b = at(iB.xyz,z0); vP = position.xy; vR = iB.w < -90. ? 2. : iB.w < 0. ? 1. : 0.; vT = iC.w; vec3 w;
         if (vR > 1.5) w = a+vec3(position.x,0.,position.y)*iA.w;
         else if (vR > .5) { vec3 e = a-cameraPosition, f = normalize(e), r = normalize(cross(f,vec3(0.,1.,0.))), u = cross(r,f); w = a+(r*position.x+u*position.y)*iA.w; w -= f*min(iA.w*.4,length(e)*.3); }
         else { vec3 t = normalize(b-a), m = mix(a,b,position.y*.5+.5), s = normalize(cross(t, m-cameraPosition)); w = m+s*position.x*mix(iA.w,iB.w,position.y*.5+.5); }
@@ -97,15 +98,15 @@ export function beams(ctx, list, name = 'beams') {
 // sparks at the anvils: every blow throws a handful, worked out in the vertex shader. list [[x, y, S, rate, phase, dir], ...] as in the hammers
 export function sparks(ctx, list, per = 14) {
   const n = list.length * per, g = QUAD(), A = new Float32Array(n * 4), E = new Float32Array(n * 4); g.instanceCount = n; list.forEach((q, i) => { for (let j = 0; j < per; j++) { const o = (i * per + j) * 4; A.set([q[0], q[1], q[2], q[3]], o); E.set([q[4], q[5], (i * 13.7 + j * 7.31) % 97, j / per], o); } });
-  for (const [k, v] of [['iA', A], ['iB', E]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(v, 4));
-  const m = new THREE.ShaderMaterial({ name: 'hall-sparks', glslVersion: THREE.GLSL3, ...BLEND, uniforms: { uLoop: ctx.G.uLoop, ...U },
-    vertexShader: GLSL_COMMON + /* glsl */`in vec4 iA, iB; uniform float uLoop; uniform vec2 uBeat; out vec2 vP; out float vK;
-      void main(){ float d = mod(iA.z+cameraPosition.z+40.,uLoop)-40., b = uBeat.x*iA.w+iB.x, t = fract(b)/iA.w*.375, life = .35+.45*hash11(iB.z+3.); vec3 h = hash32(vec2(iB.z*3.1,floor(b)*.37+iB.z)); vP = position.xy; vK = 0.; gl_Position = vec4(0.,0.,2.,1.);
+  for (const [k, v] of [['iA', A], ['iB', E]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(v, 4)); echo(g);
+  const m = new THREE.ShaderMaterial({ name: 'hall-sparks', glslVersion: THREE.GLSL3, ...BLEND, uniforms: { uLoop: ctx.G.uLoop, uLeg: ctx.G.uLeg, uFold: ctx.G.uFold, ...U },
+    vertexShader: GLSL_COMMON + /* glsl */`${GLSL_RING + GLSL_AHEAD}in vec4 iA, iB; uniform vec2 uBeat; out vec2 vP; out float vK;
+      void main(){ float d = ringTo(iA.z,40.,gl_InstanceID%${ECHO}), b = uBeat.x*iA.w+iB.x, t = fract(b)/iA.w*.375, life = .35+.45*hash11(iB.z+3.); vec3 h = hash32(vec2(iB.z*3.1,floor(b)*.37+iB.z)); vP = position.xy; vK = 0.; gl_Position = vec4(0.,0.,2.,1.);
         if (t > life || d > 130. || d < -4.) return; float a = h.x*6.2832; vec3 v = vec3(cos(a)*(1.5+3.5*h.y)+iB.y*2.4, 1.2+5.*h.z*h.z, sin(a)*(1.5+3.5*h.y)), c = vec3(iA.xy,cameraPosition.z-d)+v*t+vec3(0.,-4.9*t*t,0.), u = v+vec3(0.,-9.8*t,0.); c.y = max(c.y,1.75); vK = 1.-t/life;
         vec3 q = (viewMatrix*vec4(c,1.)).xyz; vec2 s = normalize((mat3(viewMatrix)*u).xy+1e-4); float w = .010+.0011*d; q.xy += s*position.y*(.05+.035*length(u)*vK)+vec2(-s.y,s.x)*position.x*w; gl_Position = projectionMatrix*vec4(q,1.); }`,
     fragmentShader: /* glsl */`in vec2 vP; in float vK; out vec4 o; void main(){ float k = (1.-vP.x*vP.x)*(1.-vP.y*vP.y); if (k < .01) discard; vec3 c = mix(vec3(9.,1.6,.15), vec3(26.,15.,6.), vK*vK)*k*min(vK*3.,1.); o = vec4(c, k*.5); }` });
   const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.matrixAutoUpdate = false; me.name = 'hall-sparks'; me.renderOrder = 4; ctx.fxScene.add(me); return me;
 }
 // which part of the ring needs these draw calls at all
-export const showBetween = (mesh, S, a, b) => { mesh.visible = S > a && S < b; };
+export const showBetween = (mesh, a, b) => { mesh.visible = course.within(a, b); };
 export { TAU };

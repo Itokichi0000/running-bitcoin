@@ -88,7 +88,7 @@ void hoar(inout Surf s, vec3 Ng){
 // wet: soaked at night in the city, dew and a few puddles left by the night on what looks up in the morning (spring), spray in the gorge beside the falls
 vec3 placeAt(float S, float wob){ S += (wob-.5)*22.; return vec3(smoothstep(1486.,1514.,S)*(1.-smoothstep(1786.,1814.,S)), smoothstep(674.,694.,S)*(1.-smoothstep(790.,802.,S)), smoothstep(1794.,1820.,S)*(1.-.62*smoothstep(2024.,2040.,S))+(S < 1000. ? .38*(1.-smoothstep(318.,352.,S)) : 0.)); }
 void settle(inout Surf s, int id, vec3 Ng, vec4 gain, bool own){
-  float S = mod(-vWPos.z, uLoop), y = vWPos.y; vec3 pl = placeAt(S, gMacro.r)*gain.xyz;
+  float S = ringFlow(vWPos.z), y = vWPos.y; vec3 pl = placeAt(S, gMacro.r)*gain.xyz;
   float foot = gain.z*(1.-smoothstep(.10,.62+.35*gMacro.b,y))*step(-3.,y); if (S > 1052. && S < 1508. && abs(vWPos.x) > 7.8) foot = 0.;           // beside the aqueduct there is a gorge, not water
   if (!own && id < 40 && abs(Ng.y) < .45 && y > 1.5 && y < 3. && abs(vWPos.x) > 13.4 && (S < 800. || S > 1508.)) {       // what the rain throws up from the paving stays on the foot of every wall, ragged, darker and duller towards the ground
     float n0 = vnoise(vec2(dot(vWPos.xz,vec2(-Ng.z,Ng.x))*2.3,y*1.7)), d0 = 1.-smoothstep(1.62,1.95+.75*n0,y); s.albedo *= mix(vec3(1.),vec3(.60,.545,.47),d0*(.55+.45*gMacro.b)*(1.-.5*s.metal)); s.rough = mix(s.rough,max(s.rough,.72),d0*.7); }
@@ -308,7 +308,7 @@ void specialSurf(inout Surf s, int id, vec3 V, vec3 Ng, float em){
     vec4 t = texture(uLeafTex, vUv); vec2 fw = (abs(gUx)+abs(gUy))*float(textureSize(uLeafTex,0).x); float lod = max(0., log2(max(max(fw.x,fw.y),1e-6))); if (t.a*(1.+lod*.28) < .42) discard;
     vec3 c = t.rgb*vCol.rgb; c *= .86+.28*fract(vSeed*13.7); s.albedo = c; s.rough = .52; float gr_ = saturate((c.g-max(c.r,c.b))*7.); s.trans = .85-.42*gr_; s.transCol = pow(max(c,vec3(0.)), vec3(.82))*mix(vec3(1.12,1.,.42),vec3(1.25,.92,.55),gr_);      // green against the low sun glows, but never like a neon tube
     s.f0 = .032; s.specOcc = .55;
-    float sn = placeAt(mod(-vWPos.z, uLoop), .5).x*step(1.5,vWPos.y); if (sn > 0.) { float k = sn*smoothstep(.05,.62,Ng.y+(fract(vSeed*7.7)-.5)*.35+(vnoise(vWPos.xz*2.3)-.5)*.5)*smoothstep(.35,.8,vCol.a); s.albedo = mix(s.albedo, vec3(.78,.80,.84), k); s.trans *= 1.-.7*k; s.transCol = mix(s.transCol, vec3(.7,.75,.85), k); s.rough = mix(s.rough,.75,k); }   // snow lies on the pads of the pines
+    float sn = placeAt(ringFlow(vWPos.z), .5).x*step(1.5,vWPos.y); if (sn > 0.) { float k = sn*smoothstep(.05,.62,Ng.y+(fract(vSeed*7.7)-.5)*.35+(vnoise(vWPos.xz*2.3)-.5)*.5)*smoothstep(.35,.8,vCol.a); s.albedo = mix(s.albedo, vec3(.78,.80,.84), k); s.trans *= 1.-.7*k; s.transCol = mix(s.transCol, vec3(.7,.75,.85), k); s.rough = mix(s.rough,.75,k); }   // snow lies on the pads of the pines
   } else if (id == 45) {                // LIGHT -----------------------------------------------------
     s.albedo = vCol.rgb*.4; s.emissive = vCol.rgb*em; s.rough = .4;
   } else if (id == 46) {                // GLASS -----------------------------------------------------

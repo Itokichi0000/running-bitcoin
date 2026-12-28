@@ -32,7 +32,7 @@ export class Town {
     this.ctx = ctx; const q = ctx.quality; this.tiles = q.tiles !== false && !q.lean; this.near = q.level < 3 ? 36 : 46; this.far = q.lean ? 76 : 88; this.view = 440; this.cl = new Kit({}); this.shared = new Map(); this.K = {}; this.H = []; this.back = []; this.edge = []; this.extra = [];
     for (const n in kinds) this.K[n] = { ...kinds[n], name: n, at: [] };
   }
-  put(name, side, x, y, S, tint = '#ffffff') { const K = this.K[name]; if (!K) { console.warn('spring: no house', name); return S; } const h = { K, side, x, y, S, tint, W: K.W, i: K.at.length, lv: -1 }; K.at.push(h); this.H.push(h); return S + K.W; }
+  put(name, side, x, y, S, tint = '#ffffff') { const K = this.K[name]; if (!K) { console.warn('spring: no house', name); return S; } const h = { K, side, x, y, S, tint, W: K.W, i: K.at.length, lv: -1, o: 0 }; K.at.push(h); this.H.push(h); return S + K.W; }
   // a model in the frame of a front that looks at the camera: both ends are 'near' for the kit then
   _make(K, o) { const k = new Kit({ ...o, seed: 1, density: this.ctx.quality.density }); k.side = 'F'; k.y0 = 1.6; K.build(k); const M = k.g.M.a; for (let i = 0; i < k.g.M.n; i += 4) { const id = M[i]; if ((id === SURF.SHOJI || id === SURF.LATTICE) && M[i + 1] === 0 && (M[i + 3] * 7 & 15) < 8) M[i + 1] = LIT; else if (id === SURF.SHOP) M[i + 1] = LIT + 12; } return k; }      // early morning: half of the rooms already have a lamp burning, the shops are open
   _mat(h, z0 = 0, out = _m) { out.makeRotationY(h.side === 'L' ? HP : -HP); out.setPosition(h.side === 'L' ? -h.x : h.x, h.y, z0 - (h.side === 'L' ? h.S : h.S + h.W)); return out; }
@@ -63,22 +63,26 @@ export class Town {
       far.layers.enable(1); proxy.layers.set(1); proxy.layers.enable(2); proxy.name = far.name = 'spring-houses'; lod.add(far); object.add(proxy); object.userData.mirror = on => { on ? proxy.layers.enable(0) : proxy.layers.disable(0); };
       return world.add({ s0: c * LEN, s1: (c + 1) * LEN, object, lod, lodDist: this.far, behind: 34, far: this.view, name: 'spring-houses' }); });
     const zone = (g, mt, name) => { const m = new THREE.Mesh(g, mt); m.name = name; m.matrixAutoUpdate = false; m.updateMatrix(); m.frustumCulled = false; m.visible = false; root.add(m); return m; };
-    this.back_ = zone(backs.g.geometry(), mat, 'spring-back'); this.back_.userData.noMirror = true; this.bo = bo; const cg = cloth.c.geometry(); this.co = cutZ(cg, CUT); this.cloth_ = zone(cg, clothMaterial(ctx), 'spring-cloth'); this.cl = this.shared = null;
-    for (const K of Object.values(this.K)) K.on = [0, 0]; this.z0 = NaN;
+    const bg = backs.g.geometry(), cg = cloth.c.geometry(), cm = clothMaterial(ctx), twin = g => { const t = new THREE.BufferGeometry(); for (const n in g.attributes) t.setAttribute(n, g.attributes[n]); t.setIndex(g.index); t.boundingBox = g.boundingBox; t.boundingSphere = g.boundingSphere; return t; }; this.bo = bo; this.co = cutZ(cg, CUT); this.cl = this.shared = null;
+    this.Q = [0, 1].map(i => { const back = zone(i ? twin(bg) : bg, mat, 'spring-back'), cloth = zone(i ? twin(cg) : cg, cm, 'spring-cloth'); back.userData.noMirror = true; return { z: 0, a: 99, b: -1, back, cloth }; });
+    for (const K of Object.values(this.K)) K.on = [0, 0]; this.z0 = 0;
   }
   _pool(geo, cap, name) { const m = new THREE.InstancedMesh(geo, townMaterial(this.ctx, true), cap); m.name = name; m.frustumCulled = false; m.matrixAutoUpdate = false; m.count = 0; m.visible = false; m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3); m.userData.n = 0;
     // camera only: the pass is recognised as in pool.js, everything else sees the merged mesh of the chunk
     m.onBeforeRender = (r, s, cam) => { const e = cam.projectionMatrix.elements; m.count = cam.isOrthographicCamera || Math.abs(e[2]) + Math.abs(e[6]) > 1e-6 ? 0 : m.userData.n; }; m.onAfterRender = () => { m.count = m.userData.n; }; this.root.add(m); return m; }
+  // He runs through the town more than once (course.js): around the seam the last houses of one pass and the first ones of the next are near at the same time. Every chunk knows where it stands, so there are up to two stretches of houses with a shift of their own;
+  // the second rows and the cloth have a second mesh over the same buffers for that
   update(cam) {
-    if (!this.C) return; let z0 = NaN; for (const c of this.C) if (c && c.on) { z0 = c.z + c.s0; break; }
-    if (Number.isNaN(z0)) { if (this.root.visible) this.root.visible = false; return; } this.root.visible = true;
-    if (z0 !== this.z0) { this.z0 = z0; this.root.position.set(0, 0, z0); this.root.updateMatrix(); this.root.updateMatrixWorld(true); }
+    if (!this.C) return; const Q = this.Q, e = cam.matrixWorld.elements; let on = false, nq = 0; for (const q of Q) { q.a = 99; q.b = -1; }
+    for (let i = 0; i < this.C.length; i++) { const c = this.C[i]; if (!c || !c.on) continue; on = true; if (!c.near) continue; const z = c.z + c.s0; let g = 0; while (g < nq && Math.abs(Q[g].z - z) > 1) g++; if (g > 1) continue; const q = Q[g]; if (g === nq) { nq++; q.z = z; } q.a = Math.min(q.a, i); q.b = i; }
+    if (!on) { if (this.root.visible) this.root.visible = false; return; } this.root.visible = true; if (nq && Q[0].z !== this.z0) { this.z0 = Q[0].z; this.root.position.set(0, 0, this.z0); this.root.updateMatrix(); this.root.updateMatrixWorld(true); } const z0 = this.z0;
     // second rows: where the near models stand. Cloth: from the feet of the camera to where the far models begin
-    { let a = 99, b = -1; for (let i = 0; i < this.C.length; i++) if (this.C[i]?.on && this.C[i].near) { a = Math.min(a, i); b = i; } const m = this.back_, q = this.cloth_, S = z0 - cam.matrixWorld.elements[14]; m.visible = b >= 0 && this.bo[b + 1] > this.bo[a]; if (m.visible) m.geometry.setDrawRange(this.bo[a], this.bo[b + 1] - this.bo[a]);
+    for (let g = 0; g < 2; g++) { const { a, b, z, back: m, cloth: q } = Q[g], S = z - e[14]; if (g && b >= 0 && Math.abs(m.position.z - (z - z0)) > 1e-4) for (const o of [m, q]) { o.position.z = z - z0; o.updateMatrix(); o.updateMatrixWorld(true); }
+      m.visible = b >= 0 && this.bo[b + 1] > this.bo[a]; if (m.visible) m.geometry.setDrawRange(this.bo[a], this.bo[b + 1] - this.bo[a]);
       const n = this.co.length - 1, lim = v => Math.max(0, Math.min(n, v)), i0 = this.co[lim(Math.floor((S - 16) / CUT))] * 3, i1 = b < 0 ? 0 : this.co[lim(Math.ceil(Math.min(S + 125, (b + 1) * LEN) / CUT))] * 3; q.visible = i1 > i0; if (q.visible) q.geometry.setDrawRange(i0, i1 - i0); }
-    const e = cam.matrixWorld.elements, fx = -e[8], fz = -e[10], l = Math.hypot(fx, fz) || 1, cx = e[12], cz = e[14] - z0, k = cam.projectionMatrix.elements[0] * Math.max(.35, l);
+    const fx = -e[8], fz = -e[10], l = Math.hypot(fx, fz) || 1, cx = e[12], cz = e[14] - z0, k = cam.projectionMatrix.elements[0] * Math.max(.35, l);
     for (const n in this.K) { const K = this.K[n]; let dirty = false; if (!K.mesh) continue;
-      for (let i = 0; i < K.at.length; i++) { const h = K.at[i], c = this.C[h.c]; let lv = -1; if (c && c.on && c.near) { const x = (h.side === 'L' ? -1 : 1) * (h.x + 4), z = -h.S - h.W / 2, dx = x - cx, dz = z - cz, f = (dx * fx + dz * fz) / l, s = Math.abs(-dx * fz + dz * fx) / l, r = h.W / 2 + 5; if (f > -r && s * k < f + r * 1.7) lv = K.mesh[0] && Math.max(Math.abs(dz) - h.W / 2, 0) < this.near ? 0 : 1; } if (lv !== h.lv) { h.lv = lv; dirty = true; } }
-      if (dirty) for (let l1 = 0; l1 < 2; l1++) { const m = K.mesh[l1]; if (!m) continue; let a = 0; const M = m.instanceMatrix, C = m.instanceColor; for (let i = 0; i < K.at.length; i++) { const h = K.at[i]; if (h.lv !== l1) continue; this._mat(h); _m.toArray(M.array, a * 16); C.array[a * 3] = h.col.r; C.array[a * 3 + 1] = h.col.g; C.array[a * 3 + 2] = h.col.b; a++; } m.userData.n = m.count = a; m.visible = a > 0; if (a) { M.needsUpdate = true; C.needsUpdate = true; } } }
+      for (let i = 0; i < K.at.length; i++) { const h = K.at[i], c = this.C[h.c]; let lv = -1; if (c && c.on && c.near) { const o = c.z + c.s0 - z0, x = (h.side === 'L' ? -1 : 1) * (h.x + 4), z = o - h.S - h.W / 2, dx = x - cx, dz = z - cz, f = (dx * fx + dz * fz) / l, s = Math.abs(-dx * fz + dz * fx) / l, r = h.W / 2 + 5; if (f > -r && s * k < f + r * 1.7) lv = K.mesh[0] && Math.max(Math.abs(dz) - h.W / 2, 0) < this.near ? 0 : 1; if (Math.abs(o - h.o) > 1e-3) { h.o = o; dirty = true; } } if (lv !== h.lv) { h.lv = lv; dirty = true; } }
+      if (dirty) for (let l1 = 0; l1 < 2; l1++) { const m = K.mesh[l1]; if (!m) continue; let a = 0; const M = m.instanceMatrix, C = m.instanceColor; for (let i = 0; i < K.at.length; i++) { const h = K.at[i]; if (h.lv !== l1) continue; this._mat(h, h.o); _m.toArray(M.array, a * 16); C.array[a * 3] = h.col.r; C.array[a * 3 + 1] = h.col.g; C.array[a * 3 + 2] = h.col.b; a++; } m.userData.n = m.count = a; m.visible = a > 0; if (a) { M.needsUpdate = true; C.needsUpdate = true; } } }
   }
 }

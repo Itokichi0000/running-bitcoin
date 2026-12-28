@@ -15,6 +15,7 @@ import { clamp, makeRng, mod, smooth } from '../util.js';
 import { bar, bev, pole, lantern } from './boats_hull.js';
 import { FINE } from './props_geo.js';
 import { ROLL_K, TOP_T } from './tuning.js';
+import { course } from '../course.js';
 
 const R = BOAT.ROOF_Y, PI2 = Math.PI * 2, OY = 10, LR = [-1, 1], HOOPS = [.20, .60], sq = x => x * x;
 export const KINDS = ['roll', 'top'], GEO = {};
@@ -92,7 +93,7 @@ export class Mover {
     this.bits = Array.from({ length: 64 }, () => ({ on: false, o: null, k: '', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, a: 0, b: 0, c: 0, wa: 0, wb: 0, wc: 0, wet: false, s: 1 })); this.next = 0;
   }
   // nothing of theirs stands still. Which barrel it is depends on where he will meet it, not on where it lies now: the boats drift on until then
-  make(o, S) { if (o.kind === 'roll') { const L = this.ctx.mods.game?.level, Q = L?.city ? mod(L.city(o.s), LOOP) : S; o.look = DARK.some(([a, b]) => Q >= a && Q < b) ? 1 : 0; } return null; }
+  make(o, S) { if (o.kind === 'roll') { const L = this.ctx.mods.game?.level, Q = L?.city ? course.S(L.city(o.s)) : S; o.look = DARK.some(([a, b]) => Q >= a && Q < b) ? 1 : 0; } return null; }
   step(o, e, P, dt, t, tau, x, z) {
     if (o.kind === 'roll') this.roll(o, e, P, dt, t, tau, x, z); else if (o.kind === 'top') this.top(o, e, P, dt, t, tau, x, z); if (o.hit) this.scatter(o, dt);
   }

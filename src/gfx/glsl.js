@@ -26,12 +26,33 @@ vec3 octDec(vec2 e){ vec3 n = vec3(e.x, 1.-abs(e.x)-abs(e.y), e.y); if(n.y<0.) n
 float ign(vec2 p){ return fract(52.9829189*fract(dot(p, vec2(.06711056,.00583715)))); }
 `;
 
+// Where is this on the ring? He runs through a piece of every place several times (course.js), so a world z is folded back to the S at which things were built
+//   ringS(z)          the S that stands there: for what has its exact place (lamps, paint, windows)
+//   ringFlow(z)       the S for what belongs to a place as a whole (season, light probe, weather, the character of the water): no jump where the piece begins again
+//   ringRel(z, S)     z measured back from the last copy of S: for the light of a gate that stands only once
+export const GLSL_RING = /* glsl */`
+uniform float uLoop; uniform highp vec4 uLeg[4], uFold[4];
+int ringLeg(float z){ return z > uLeg[1].x ? 0 : z > uLeg[2].x ? 1 : z > uLeg[3].x ? 2 : 3; }
+float ringS(float z){ vec4 f = uFold[ringLeg(z)]; float d = f.x-z; return mod(f.w+d-f.y*clamp(floor(d/f.y),0.,f.z-1.), uLoop); }
+float ringFlow(float z){ vec4 g = uLeg[ringLeg(z)]; float x = g.x-z, m = min(60.,g.w*.44); return mod(g.z+(x < m ? x : x > g.y-m ? x-g.y+g.w : m+(x-m)*(g.w-2.*m)/(g.y-2.*m)), uLoop); }
+// near a seam inside a place: S of this side, S as the other side counts it, metres to the seam (+ it lies ahead, - behind; 1e3: none near). For fields that reach across it (light of lamps)
+vec3 ringSeam(float z){ vec4 f = uFold[ringLeg(z)]; float d = f.x-z, k = clamp(floor(d/f.y),0.,f.z-1.), u = d-k*f.y, S = f.w+u; vec3 r = u < f.y*.5 ? (k > .5 ? vec3(S,S+f.y,-max(u,1e-4)) : vec3(S,S,1e3)) : k < f.z-1.5 ? vec3(S,S-f.y,f.y-u) : vec3(S,S,1e3); r.xy = mod(r.xy,uLoop); return r; }
+float ringBlend(vec3 s, float w){ return .5*(1.-smoothstep(0.,w,abs(s.z))); }      // how much of the other side to take
+float ringOnce(float z){ vec4 f = uFold[ringLeg(z)]; return step((f.z-1.)*f.y,f.x-z); }      // 1 in the last pass
+float ringRel(float z, float S){ for (int i=0;i<4;i++) { vec4 g = uLeg[i], f = uFold[i]; if (S <= g.z || S > g.z+g.w) continue; return S+(g.x-(S-g.z)-(S > f.w ? (f.z-1.)*f.y : 0.))-z; } return ringS(z); }
+`;
+// For lists of cards that find their place by themselves: metres from the camera to the copy number e (0: the nearest) of a thing that stands at S and is not further than `back` behind him. 1e5: there is no such copy
+export const GLSL_AHEAD = /* glsl */`
+float ringTo(float S, float back, int e){ S = mod(S,uLoop); for (int i=0;i<4;i++) { vec4 g = uLeg[i], f = uFold[i]; float u = S-g.z; if (u < 0. || u >= g.w) continue; bool many = S >= f.w && S < f.w+f.y; float d = cameraPosition.z-g.x+u+(S >= f.w+f.y ? (f.z-1.)*f.y : 0.), n = many ? f.z : 1.;
+    float k = max(0.,ceil((-back-d)/f.y)); if (k >= n) continue; k += float(e); if (k < n) return d+k*f.y; e = int(k-n+.5); } return 1e5; }
+`;
+
 // Environment probes: octahedral maps in a texture array. See gfx/probes.js.
 export const ENV_LEVELS = 6;            // roughness levels (+1 irradiance layer)
-export const GLSL_ENV = /* glsl */`
+export const GLSL_ENV = GLSL_RING + /* glsl */`
 uniform highp sampler2DArray uEnvTex;
 uniform highp sampler2D uZoneLUT;
-uniform float uEnvInt, uLoop;
+uniform float uEnvInt;
 #define ENV_STRIDE 7.0
 vec3 envLayer(vec3 d, float layer){
   float sz = float(textureSize(uEnvTex,0).x);
@@ -40,7 +61,7 @@ vec3 envLayer(vec3 d, float layer){
 }
 struct ZoneInfo { float a, b, t; float indoorW, indoorH, occH; vec3 ta, tb; };   // a, b: probes, t: mix   occH: typical height of the houses at |x| = 15 (indoors: of the ceiling)   ta, tb: light of the moment / light in which the probe was captured (a zone of the day seen from the dawn must not glow)
 ZoneInfo zoneAt(float worldZ){
-  float S = mod(-worldZ, uLoop);
+  float S = ringFlow(worldZ);
   int i = int(S/uLoop*float(textureSize(uZoneLUT,0).x));
   vec4 p = texelFetch(uZoneLUT, ivec2(i,0), 0), q = texelFetch(uZoneLUT, ivec2(i,1), 0);
   ZoneInfo z; z.a = p.x; z.b = p.y; z.t = smoothstep(p.z, p.w, S);
@@ -145,7 +166,7 @@ vec3 skyColor(vec3 d){
 export const GLSL_ROOF = GLSL_SKY + /* glsl */`
 vec3 roofEnv(vec3 wp, vec3 N, vec3 R, float rough, ZoneInfo zi, vec3 es){
   float k = roofPlane(wp,N)*(1.-smoothstep(.14,.44,rough)); if (k < .01 || (zi.indoorW > 0. && abs(wp.x) < zi.indoorW)) return es;
-  R.y = max(R.y,.015); R = normalize(R); float h = wp.y+R.y*(16.5-wp.x*(R.x<0.?-1.:1.))/max(abs(R.x),.01), S = mod(-wp.z,uLoop); k *= zi.occH < 1. ? 1. : smoothstep(zi.occH*.7,zi.occH*1.25,h);
+  R.y = max(R.y,.015); R = normalize(R); float h = wp.y+R.y*(16.5-wp.x*(R.x<0.?-1.:1.))/max(abs(R.x),.01), S = ringFlow(wp.z); k *= zi.occH < 1. ? 1. : smoothstep(zi.occH*.7,zi.occH*1.25,h);
   k *= 1.-.90*smoothstep(650.,676.,S)*(1.-smoothstep(1058.,1062.,S));       // crowns and roofs close over the canal in the wood and in the halls
   vec3 c = skyColor(R)*uEnvInt; c = mix(c, vec3(luma(c)), .30);           // old lacquer and damp wood take some of the blue away
   c *= min(1., 3.*luma(es)/max(luma(c),1e-4)); return mix(es, c, k);
@@ -171,7 +192,7 @@ float V_Smith(float NoV, float NoL, float a){ float k=a*.5; return .25/((NoV*(1.
 vec3 F_Sch(vec3 f0, float u){ return f0+(max(vec3(saturate(dot(f0,vec3(16.7)))),f0)-f0)*pow(1.-u,5.); }      // cloth and the like, below 2 %, have no white edge
 ${GLSL_LAMPS}
 // Closed halls know no time of day: from the gate of the mill to the gate of the storehouse every lamp burns at full strength, although it is noon outside (uLamp of everything that comes after shade() is this, see below)
-float lampsAt(vec3 p){ float S = mod(-p.z,uLoop); return abs(p.x) < ${INDOOR.HALF_W + 1}. && p.y < ${INDOOR.HEIGHT + 1}. ? mix(uLamp, 1., smoothstep(${INDOOR.S0}.,${INDOOR.S0 + 16}.,S)*(1.-smoothstep(${INDOOR.S1 - 16}.,${INDOOR.S1}.,S))) : uLamp; }
+float lampsAt(vec3 p){ float S = ringFlow(p.z); return abs(p.x) < ${INDOOR.HALF_W + 1}. && p.y < ${INDOOR.HEIGHT + 1}. ? mix(uLamp, 1., smoothstep(${INDOOR.S0}.,${INDOOR.S0 + 16}.,S)*(1.-smoothstep(${INDOOR.S1 - 16}.,${INDOOR.S1}.,S))) : uLamp; }
 // the point of the sun's disc that lies nearest to the mirrored ray: on gloss the highlight is a small round sun and not a pin prick
 vec3 discDir(vec3 L, vec3 R){ const float r = .0105; float c = dot(L,R); if (c > .99994) return R; vec3 q = R-c*L; return normalize(L+q*(r/max(length(q),1e-4))); }
 // What the sunlit quay throws back. The probe hangs in the middle of the canal, 7 m up, and mostly sees dark water; a wall that stands on pale paving gets nearly half of its light from below: the undersides of
